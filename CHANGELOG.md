@@ -25,6 +25,7 @@ All notable changes to this plugin are documented here.
 - `docs/DETAIL.md`（改为 README 回退详情）。
 
 ### Fixed
+- `bump.config.mjs` 的 `tag` / `commit` 占位符从 `{version}` 改为 bumpp 10 的 `%s`：此前实测会生成 `v{version}0.1.1` 之类的 tag 名；临时 clone 实测 `npm run release -- --release patch` 现在产出 `v0.1.1` tag 与 `chore(release): v0.1.1` 提交。
 - `npm test` / `test:coverage` 改为 `node --test`（自动发现 `test/*.test.mjs`）：`node --test test/` 在 Node 22/24 CI 上被当作模块路径而失败（Node 20 通过）。
 - `lib/pipeline.js` 删除无意义自赋值；清理 ESLint 警告（未用变量/转义等）。
 

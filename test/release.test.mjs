@@ -76,7 +76,8 @@ test('package metadata is release-ready for 0.1.0', () => {
   assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime npm dependencies');
   assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
   assert.equal(pkg.scripts.release, 'bumpp');
-  assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v{version}'));
+  assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
+  assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp 10 uses %s, not {version}');
   assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('0.1.0'));
 });
 
