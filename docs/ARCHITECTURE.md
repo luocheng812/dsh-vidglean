@@ -1,6 +1,6 @@
-# 架构（VidGlean / 观笺 0.1.0）
+# 架构（VidGlean / 观笺 0.1.1）
 
-> 以 0.1.0 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`。
+> 以 0.1.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI。
 
 ## 1. 一句话
 
@@ -30,24 +30,25 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
   lib/store.js → ~/.dsh/vidglean/library/<id>/*.json + media
 ```
 
-## 2. 模块职责（0.1.0 实际行数）
+## 2. 模块职责（0.1.1 实际行数）
 
-| 层 | 文件 | 行数 | 职责 |
-|---|---|---:|---|
-| **Host 入口** | `lib/index.js` | 1194 | `apply(ctx)` 注册工具 + HTTP；ops；jobs Map；环境/存储/账号信息 |
-| 设置与凭据 | `lib/settings.js` | 368 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件 |
-| 工具定义 | `lib/define-tool.js` | 812 | vendored 的 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT） |
-| **素材流水线** | `lib/pipeline.js` | 535 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` `asrTranscribe` `muxAudioVideo` `extractAudioWav` |
-| B 站源 | `lib/bili.js` | 294 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo |
-| yt-dlp 源 | `lib/youtube.js` | 283 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面 |
-| 平台标签 | `lib/platforms.js` | 19 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点） |
-| **AI 分析** | `lib/analyze.js` | 411 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown` |
-| **存储** | `lib/store.js` | 148 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos` |
-| 知识库 | `lib/knowledge.js` | 207 | `normTag(s)`；`searchLibrary`（标题/作者/标签/总结/笔记章节要点/概念/公式/闪卡/自测/转写）；`buildKnowledgePack` |
-| **客户端** | `client/client.js` | 2171 | 单文件 React（`h()` 无 JSX/无构建）；`vg-*` CSS 内联；`StudyApp` 资料库 + 8 内容 tab + 4 设置 tab + 轮询 |
-| Python | `py/transcribe.py` 82 / `py/ytdlp_helper.py` 145 / `py/qr_svg.py` 37 | — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL |
-| 测试 | `test/*.test.mjs` | 5 文件 660 | node:test：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单 |
-| 发布校验 | `scripts/verify-pack.mjs` | 74 | `npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale） |
+| 层             | 文件                                                                 |        行数 | 职责                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------- | ----------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Host 入口**  | `lib/index.js`                                                       |        1381 | `apply(ctx)` 注册工具 + HTTP；ops；jobs Map（上限 100 + 取消 + 同视频互斥）；环境探测 TTL 缓存；环境/存储/账号信息                                           |
+| 设置与凭据     | `lib/settings.js`                                                    |         379 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件                                        |
+| 工具定义       | `lib/define-tool.js`                                                 |         813 | vendored 的 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT）                                                                                         |
+| 取消           | `lib/abort.js`                                                       |          15 | `abortError()` / `throwIfAborted()`：统一 `AbortError`，供 DSH 归类为 `ABORTED`                                                                              |
+| **素材流水线** | `lib/pipeline.js`                                                    |         569 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` 子进程随 `signal` 中止；`asrTranscribe` `muxAudioVideo` `extractAudioWav` |
+| B 站源         | `lib/bili.js`                                                        |         305 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo（均支持 `signal`）                                                   |
+| yt-dlp 源      | `lib/youtube.js`                                                     |         305 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面（子进程可中止）                                                    |
+| 平台标签       | `lib/platforms.js`                                                   |          20 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点）                                                                                                  |
+| **AI 分析**    | `lib/analyze.js`                                                     |         417 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown`；取消归类为 AbortError            |
+| **存储**       | `lib/store.js`                                                       |         149 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos`                                                                         |
+| 知识库         | `lib/knowledge.js`                                                   |         208 | `normTag(s)`；`searchLibrary`（标题/作者/标签/总结/笔记章节要点/概念/公式/闪卡/自测/转写）；`buildKnowledgePack`                                             |
+| **客户端**     | `client/client.js`                                                   |        2195 | 单文件 React（`h()` 无 JSX/无构建）；`vg-*` CSS 内联；`StudyApp` 资料库 + 8 内容 tab + 4 设置 tab + 轮询；取消任务按钮                                       |
+| Python         | `py/transcribe.py` 82 / `py/ytdlp_helper.py` 145 / `py/qr_svg.py` 37 |           — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL                                                                |
+| 测试           | `test/*.test.mjs`                                                    | 7 文件 1054 | node:test（58 个）：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单、取消/abort、真实 opDelete                                                 |
+| 发布校验       | `scripts/verify-pack.mjs`                                            |          73 | `npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale）                                                                                         |
 
 ## 3. 装配（`apply(ctx)`）
 
@@ -65,23 +66,25 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
 
 ### 4.1 Agent 工具 `video_study(action, …)`
 
-| 类别 | action | 行为 |
-|---|---|---|
-| 取材 | `ingest` | 只转写、不调模型（`opIngest` → `prepare`）→ 返回 `formatIngestResult` |
-| 一条龙 | `learn` | `opLearn`：ingest → summary → notes → cards → quiz；每步 try/catch，失败记 `*Error` 不中断 |
-| 分步 | `summary / notes / cards / quiz` | 调对应 analyze 函数 → 写 JSON → 更新 meta 摘要字段 |
-| 追问 | `ask` | `rankSegments(transcript.segments, question, 10)` → 带 `[mm:ss]` 引用的回答 → 追加 `chat.json` |
-| 阅读 | `list / show / doctor` | 资料库列表 / 单条详情 / 依赖自检 |
-| 管理 | `search / tag / pack / export / delete` | 全库正文搜索；写 tags；知识包（`ids` 数组可选）；`notes.md`；删目录+该 id 的 exports 快照 |
+| 类别   | action                                  | 行为                                                                                           |
+| ------ | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 取材   | `ingest`                                | 只转写、不调模型（`opIngest` → `prepare`）→ 返回 `formatIngestResult`                          |
+| 一条龙 | `learn`                                 | `opLearn`：ingest → summary → notes → cards → quiz；每步 try/catch，失败记 `*Error` 不中断     |
+| 分步   | `summary / notes / cards / quiz`        | 调对应 analyze 函数 → 写 JSON → 更新 meta 摘要字段                                             |
+| 追问   | `ask`                                   | `rankSegments(transcript.segments, question, 10)` → 带 `[mm:ss]` 引用的回答 → 追加 `chat.json` |
+| 阅读   | `list / show / doctor`                  | 资料库列表 / 单条详情 / 依赖自检                                                               |
+| 管理   | `search / tag / pack / export / delete` | 全库正文搜索；写 tags；知识包（`ids` 数组可选）；`notes.md`；删目录+该 id 的 exports 快照      |
 
-`execute` 内用 `if (a === ...)` 串行分发；异常统一转成 `VidGlean（观笺）出错（CODE）：…` 文本 + 最近 8 条日志。超时 1 小时。`toolsFor(ctxRef, deps)` 支持注入 op 实现，用于回归测试。
+`execute(args, exec)` 把调用方拥有的 `exec.signal` 透传到 op 与子进程（`AbortError` 会原样抛出，由 DSH 归类为 `ABORTED`，不再写成错误文本）；其余异常统一转成 `VidGlean（观笺）出错（CODE）：…` 文本 + 最近 8 条日志。`timeoutMs` 1 小时。`toolsFor(ctxRef, deps)` 支持注入 op 实现，用于回归测试。
 
 ### 4.2 Web API `/api/vidglean/*`（同源、无框架）
 
 - **读**：`GET /status`、`/library`、`/video?id=`、`/cover?id=`、`/account`、`/storage`、`/search?q=&platform=&tag=&limit=`（limit 1–100）、`/jobs`（最近 30）、`/job?id=`。
-- **写**：`POST /settings`（仅 `asrModel/language/keepMedia/provider/model/youtubeProxy/youtubeMaxHeight`；其他键 400 `BAD_SETTING`）、`/bili-qr`、`/bili-qr-poll`、`/bili-sessdata`、`/bili-logout`、`/youtube-cookies`、`/yt-test`、`/video-tags`、`/knowledge-pack`、`/open-folder`、`/storage/clean`、`/jobs`、`/jobs/clear`。
-- 统一响应：`{ ok:true, value }` / `{ ok:false, error, code? }`；404/400/500 有对应 HTTP 状态。`/status` 与 `/account` 只返回 `hasCookie` / `hasYoutubeCookies` 等布尔与字节数，不返回 Cookie 值或路径。
-- **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后把结果快照写到 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）。
+- **写**：`POST /settings`（仅 `asrModel/language/keepMedia/provider/model/youtubeProxy/youtubeMaxHeight`；其他键 400 `BAD_SETTING`；值类型/范围也校验：asrModel 枚举、youtubeMaxHeight ∈ {360,480,720,1080}、language 枚举、proxy 形如 `http[s]://` 或 `socks5://`、keepMedia 布尔）、`/bili-qr`、`/bili-qr-poll`、`/bili-sessdata`、`/bili-logout`、`/youtube-cookies`、`/yt-test`、`/video-tags`、`/knowledge-pack`、`/open-folder`、`/storage/clean`、`/jobs`、`/jobs/cancel`、`/jobs/clear`。
+- 统一响应：`{ ok:true, value }` / `{ ok:false, error, code? }`；404/400/409/413/500 有对应 HTTP 状态；`readBody` 上限 2 MiB（超出 413 `BODY_TOO_LARGE`）。`/status` 与 `/account` 只返回 `hasCookie` / `hasYoutubeCookies` 等布尔与字节数，不返回 Cookie 值或路径。
+- **性能**：`environment()` 要顺序 spawn FFmpeg/Python（5 个探针），`/status` 用 60s TTL 缓存 + in-flight Promise 去重；`?fresh=1` 强制重探（客户端「重新检测依赖」按钮）；`accountInfo` 的 B 站登录态同样缓存 60s。`/doctor` 仍直接探测。
+- **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status: running|done|error|cancelled, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后把结果快照写到 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）。
+- **并发与容量**：`Map` 上限 100（`pruneJobs` 只淘汰已完成的最老条目）；同一视频的写任务互斥、删除前检查运行中 job（409 `JOB_CONFLICT`）；`POST /jobs/cancel {id}` → `AbortController.abort()` → 正在跑的 op 收到 signal → `status='cancelled'`；客户端进度页有「取消任务」按钮。
 - **共用 op**：面板「一键学习」走 `/jobs` → `opLearn`；Agent 走 `video_study learn` → 同一 `opLearn`。无第二套业务逻辑。
 
 ## 5. 平台层（三值分发，不是注册表）
@@ -106,6 +109,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ```
 
 - 临时产物 `.asr.json`、`audio.wav`、`.yt-tmp-*` 用后清；`ensureMedia` 会重试缺失的 mp4。
+- **取消**：`signal` 从 `video_study` 的 `exec.signal` / job 的 `AbortController` 一路传到 `op*` → `analyze.streamCompletion` → `prepare` → `bili.*` 的 fetch `signal` 与 `pipeline.run` / `youtube.runPython` 子进程 `kill()`；`opLearn` 取消时立刻停止后续步骤而不是把取消记成 `*Error`。
 - 重入：已有转写复用（`force` 才重做）；`opDelete` 删目录与该 id 的 exports 快照。
 - 错误码：`BAD_INPUT`、`ASR_EMPTY`、`ASR_FAILED`、`NO_AUDIO`、`NO_FORMATS`、`UNSUPPORTED_URL`、`YOUTUBE_*`、`BiliError` 等。
 
@@ -116,7 +120,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **长度预算**：`transcriptForPrompt` 严格 ≤ maxChars（头 88% + 尾 12%）；`parseJsonLoose` 容错解析（去 code fence、去尾逗号）。
 - **导出**：`renderNotesMarkdown(meta, transcript, summary, notes, quiz, cards)`；`transcript=null` 时不输出「五、原文」。`opExport` 写 `notes.md`。
 
-## 8. 设置、凭据与存储（0.1.0）
+## 8. 设置、凭据与存储（0.1.1）
 
 ### 8.1 数据根
 
@@ -153,6 +157,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 - `safeId`：`[^a-zA-Z0-9_-]→_，≤80`，空串抛错；`videoDir(id)` 拒绝空 id（避免等于 LIB_DIR）。
 - `atomicWrite`：临时文件 `<file>.<pid>.<Date.now()>.<rand>.tmp` + rename。`settings` 写串行化；chmod 600。
+- `opDelete` 用 `path.relative(LIB_DIR, dir)` 校验包含关系（不依赖 `\` 分隔符；0.1.0 的 `LIB_DIR + '\\'` 前缀在 POSIX 上恒 false 导致删除必失败，已修并有跨平台测试）。
 - `listVideos()` 只读每目录 meta 返回 `summaryOf(meta)`；列表按 updatedAt 降序。
 - **尚未实现**：`knowledge.json` 唯一真源、全文索引。
 
@@ -170,27 +175,30 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 单文件、无构建：`React.createElement`（别名 `h`）；CSS 为模板字符串，class 前缀 `vg-`；样式注入 `<style data-dsh-vidglean>`。
 - `StudyApp()` 各 state：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr…。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
-- 轮询：`pollJob` 1.2 s 一次；`aliveRef` 防卸载后 setState；2 小时超时；失败时进度页显示错误。异步回写（ask/tags/favorite/生成）按 id 防护，避免串到另一个视频。
+- 轮询：`pollJob` 1.2 s 一次；`aliveRef` 防卸载后 setState；2 小时超时；`status='cancelled'` 单独处理；失败时进度页显示错误；进度页运行中显示「取消任务」按钮（`POST /jobs/cancel`）。异步回写（ask/tags/favorite/生成）按 id 防护，避免串到另一个视频。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区。
 
 ## 11. 失败策略与安全
 
 - `opLearn` 部分成功：每步失败记录在 result 的 `*Error`，面板显示横幅并可重试失败项。
-- API 参数校验：`video-tags` 要求对象；favorite 只认 boolean；search limit clamp 1–100；`readBody` 非对象回落 `{}`；`/settings` 白名单键。
-- 路径安全：safeId 拒空；opDelete 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`。
+- API 参数校验：`video-tags` 要求对象；favorite 只认 boolean；search limit clamp 1–100；`readBody` 非对象回落 `{}` 且 ≤2 MiB；`/settings` 白名单键 + 值校验。
+- 路径安全：safeId 拒空；opDelete 用 `path.relative` 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`。
+- 卸载：`apply(ctx)` 的 effect disposer 在 `ctxRefRef.current === ctxProxy` 时恢复 `prevRef`（0.1.0 的条件恒不成立，proxy 永不释放）。
 - 隐私：Cookie/SESSDATA 存 DSH 凭据库；settings.json 仅非敏感设置；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
 - 无云端服务、无统计、无运行期 npm 依赖。
 
 ## 12. 已知缺口 / 后续方向
 
+> 0.1.1 已修：POSIX 上 `opDelete` 必失败（路径前缀用 `\\`）、`ctxRefRef` 卸载不复位、`exec.signal` 未透传/子进程不可取消、`/status` 每次 5 个探针、`readBody` 无上限、jobs Map 无上限/无同视频互斥、`/settings` 只白名单键不校验值、CI 缺 Windows、文档漂移。更完整的 UI 合规与架构演进设计见 `vidglean-design/01-ui-compliance-design.md` 与 `02-architecture-roadmap.md`（设计稿，未实施）。
+
 1. **平台**：仍是三值 if 分发 + 两个执行器（bili.js / youtube.js），没有 PlatformAdapter 注册表；generic 共享 YouTube proxy/cookies；字幕仅 json3；id hash 含 query（utm 会生成新条目）。
 2. **存储**：仍是多 JSON 文件（无 knowledge.json 单真源）；notes.md 只由 export/pack 生成；无全文索引（searchLibrary 现场读文件）。
-3. **状态**：jobs 全在内存（重启丢日志/结果）；jobs Map 无容量上限。
-4. **测试**：node:test（平台、工具分发、设置/凭据、HTTP API、知识包、打包清单）；无 UI/真实下载/LLM 集成测试；CI 仅语法/单测/打包检查。
+3. **状态**：jobs 全在内存（重启丢日志/结果）；已有容量上限 100 与 60s 环境缓存，但无持久化、无进度百分比。
+4. **测试**：node:test（平台、工具分发、设置/凭据、HTTP API、知识包、打包清单、取消）；无 UI/真实下载/LLM 集成测试；CI 已加 windows-latest（Node 20/22/24 × ubuntu/windows）。
 5. **素材**：断点续传/下载完整性未校验；B 站 playurl 无 durl 回退；yt-dlp 视频 fallback `/best` 可能超 maxHeight；B 站 ASR 固定用所选 language。
 6. **AI**：RAG 只有简单关键词打分（无 IDF/停用词），零命中会退到最早片段；citations 是检索片段不是模型实际引用；无长视频分块摘要。
 7. **知识库**：无主题/合辑/复习状态/双向导入导出；`knowledge.json` 迁移未做。
-8. **客户端**：1000+ 行单文件、可见文案仍硬编码中文（未接宿主 locale 服务）、brand 色仍有多处字面量、5 处 window.confirm/alert、扫码 dialog 无 focus trap。
+8. **客户端**（设计见 01 稿，未实施）：单文件 2195 行、可见文案仍硬编码中文（未接宿主 locale 服务）、字面色与 var fallback 仍在、5 处 window.confirm/alert、扫码 dialog 无 focus trap、进度页只有日志无 progressbar。
 
 ## 13. 关键契约速查
 
@@ -199,6 +207,6 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`。
 - settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。
 - 数据根：`~/.dsh/vidglean`（唯一）。
-- 版本：package.json 0.1.0；`/status.version` 读 package.json。
+- 版本：package.json 0.1.1；`/status.version` 读 package.json。
 - 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `npm publish --access public`；发布前 `npm run check`。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

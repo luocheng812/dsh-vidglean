@@ -144,3 +144,42 @@ test('unknown action and missing url return friendly errors', async () => {
   assert.match((await tool.execute({ action: 'doctor', url: 'x' })) ?? '', /.*/);
   assert.equal(calls.length, 0);
 });
+
+test('execute forwards the caller-owned AbortSignal to operations and rethrows AbortError', async () => {
+  const seen = [];
+  const { tool } = harness({
+    opAsk: async (p, o) => {
+      seen.push(o.signal);
+      return { text: 'A', citations: [] };
+    },
+  });
+  const ac = new AbortController();
+  await tool.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: ac.signal });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0], ac.signal, 'the exact signal object is forwarded');
+
+  const { tool: t2 } = harness({
+    opAsk: async () => {
+      const e = new Error('cancelled');
+      e.name = 'AbortError';
+      throw e;
+    },
+  });
+  await assert.rejects(t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: new AbortController().signal }), (e) => e.name === 'AbortError');
+});
+
+test('execute turns a pre-aborted signal into a rejected AbortError, not an error string', async () => {
+  const ac = new AbortController();
+  ac.abort();
+  const { tool } = harness({
+    opIngest: async (_p, o) => {
+      if (o.signal?.aborted) {
+        const e = new Error('cancelled');
+        e.name = 'AbortError';
+        throw e;
+      }
+      return { id: 'x', meta: {} };
+    },
+  });
+  await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => e.name === 'AbortError');
+});

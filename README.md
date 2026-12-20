@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.1.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.1.1 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -150,6 +150,7 @@ test/               node:test 单测（npm test）
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/cookies 设置。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
+- 0.1.0 评审后的 UI 合规设计与架构演进路线： [docs/design/01-ui-compliance-design.md](docs/design/01-ui-compliance-design.md)、[docs/design/02-architecture-roadmap.md](docs/design/02-architecture-roadmap.md)。
 
 ## 许可
 

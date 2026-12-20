@@ -24,6 +24,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
 const required = [
   'lib/index.js',
+  'lib/abort.js',
   'lib/settings.js',
   'lib/define-tool.js',
   'lib/pipeline.js',

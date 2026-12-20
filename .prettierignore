@@ -1,5 +1,5 @@
 node_modules
 package-lock.json
 lib/define-tool.js
-docs/ARCHITECTURE.md
-CHANGELOG.md
+# 设计稿是长文/表格，保留原排版与行号引用
+docs/design

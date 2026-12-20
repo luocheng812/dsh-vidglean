@@ -274,6 +274,7 @@ window.__ModuleLoader__.load({
       const [tab, setTab] = useState('overview');
       const [url, setUrl] = useState('');
       const [busy, setBusy] = useState('');
+      const [activeJobId, setActiveJobId] = useState('');
       const [logs, setLogs] = useState([]);
       const [error, setError] = useState('');
       const [flashOpen, setFlashOpen] = useState({});
@@ -324,9 +325,10 @@ window.__ModuleLoader__.load({
           setLibrary(await apiGet('library'));
         } catch (e) {}
       }, []);
-      const loadStatus = useCallback(async () => {
+      const loadStatus = useCallback(async (opts) => {
         try {
-          const s = await apiGet('status');
+          // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
+          const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
           setStatus(s);
           setSettings((p) => ({
             ...p,
@@ -470,6 +472,12 @@ window.__ModuleLoader__.load({
                 resolve(job);
                 return;
               }
+              if (job.status === 'cancelled') {
+                const err = new Error('任务已取消');
+                err.code = 'CANCELLED';
+                reject(err);
+                return;
+              }
               if (job.status === 'error') {
                 reject(new Error((job.error && job.error.message) || '任务失败'));
                 return;
@@ -493,14 +501,26 @@ window.__ModuleLoader__.load({
         setLogs(['提交任务...']);
         try {
           const job = await apiPost('jobs', { action, ...params });
+          setActiveJobId(job.id);
           const done = await pollJob(job.id);
           await refreshLibrary();
           return done;
         } catch (e) {
-          setError(String(e.message || e));
+          if (e.code !== 'CANCELLED') setError(String(e.message || e));
+          await refreshLibrary();
           return null;
         } finally {
+          setActiveJobId('');
           setBusy('');
+        }
+      }
+
+      async function cancelJob() {
+        if (!activeJobId) return;
+        try {
+          await apiPost('jobs/cancel', { id: activeJobId });
+        } catch (e) {
+          setError(String(e.message || e));
         }
       }
 
@@ -1220,6 +1240,9 @@ window.__ModuleLoader__.load({
           { className: 'vg-doc', style: { paddingTop: 10 } },
           h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 10 } }, busy || (error ? '任务未完成' : '当前没有运行中的任务')),
           error && !busy ? h('div', { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } }, error) : null,
+          running && activeJobId
+            ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn', onClick: cancelJob }, '取消任务'))
+            : null,
           h('div', { className: 'vg-muted' }, '首次转写需要下载 Whisper 模型，可能较慢；可以在下方看到实时日志。'),
           h('div', { className: 'vg-log' }, (logs.length ? logs : ['等待日志...']).join('\n')),
           !running && current
@@ -1617,7 +1640,7 @@ window.__ModuleLoader__.load({
                 type: 'button',
                 className: 'vg-btn',
                 onClick: () => {
-                  loadStatus();
+                  loadStatus({ fresh: true });
                   loadStorage();
                   setStorageMsg('已重新检测依赖');
                 },

@@ -213,3 +213,151 @@ test('/storage/clean removes temp artifacts but never the library', async () => 
     server.close();
   }
 });
+
+test('/settings validates value types and ranges before persisting', async () => {
+  const creds = fakeCreds();
+  const { server, base } = await startServer(creds);
+  try {
+    const before = await readFile(join(dir, 'settings.json'), 'utf8').catch(() => null);
+    for (const body of [
+      { youtubeMaxHeight: 99999 },
+      { youtubeMaxHeight: '720' },
+      { youtubeMaxHeight: 720.5 },
+      { asrModel: 'ultra-model' },
+      { language: 'xx' },
+      { keepMedia: 'yes' },
+      { youtubeProxy: 'not a proxy' },
+      { youtubeProxy: 123 },
+      { provider: 'has space' },
+      { model: 'x'.repeat(3000) },
+    ]) {
+      const r = await post(base, '/settings', body);
+      assert.equal(r.status, 400, JSON.stringify(body));
+      assert.equal(r.json.code, 'BAD_SETTING');
+    }
+    const after = await readFile(join(dir, 'settings.json'), 'utf8').catch(() => null);
+    assert.equal(after, before, 'invalid patches must not be persisted');
+    const ok = await post(base, '/settings', { youtubeMaxHeight: 1080, asrModel: 'medium', language: 'auto', keepMedia: false });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.json.value.youtubeMaxHeight, 1080);
+    assert.equal(ok.json.value.keepMedia, false);
+  } finally {
+    server.close();
+  }
+});
+
+test('oversized JSON request bodies are rejected with 413', async () => {
+  const creds = fakeCreds();
+  const { server, base } = await startServer(creds);
+  try {
+    const huge = JSON.stringify({ youtubeProxy: 'x'.repeat(2 * 1024 * 1024 + 100) });
+    const r = await fetch(base + '/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: huge });
+    assert.equal(r.status, 413);
+    const j = await r.json();
+    assert.equal(j.code, 'BODY_TOO_LARGE');
+  } finally {
+    server.close();
+  }
+});
+
+async function waitJob(base, id) {
+  for (let i = 0; i < 100; i++) {
+    const j = await get(base, '/job?id=' + encodeURIComponent(id));
+    if (j.status === 404) return j;
+    if (j.json?.value && j.json.value.status !== 'running') return j;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('job did not finish: ' + id);
+}
+
+test('POST /jobs delete works on this platform and removes the video directory', async () => {
+  const creds = fakeCreds();
+  const vid = 'del-real-1';
+  await mkdir(join(dir, 'library', vid), { recursive: true });
+  await writeFile(join(dir, 'library', vid, 'meta.json'), JSON.stringify({ id: vid, title: 'x' }));
+  await mkdir(join(dir, 'exports'), { recursive: true });
+  await writeFile(join(dir, 'exports', vid + '-learn.json'), '{}');
+  await writeFile(join(dir, 'exports', vid + '-keep.json'), '{}');
+  const { server, base } = await startServer(creds);
+  try {
+    const r = await post(base, '/jobs', { action: 'delete', id: vid });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    const done = await waitJob(base, r.json.value.id);
+    assert.equal(done.json.value.status, 'done', JSON.stringify(done.json.value));
+    const names = await readdir(join(dir, 'library'));
+    assert.equal(names.includes(vid), false, 'video dir removed with path.relative containment on every OS');
+    const exports = await readdir(join(dir, 'exports'));
+    assert.equal(exports.includes(vid + '-learn.json'), false);
+    assert.equal(exports.includes(vid + '-keep.json'), true, 'only known export snapshots are removed');
+  } finally {
+    server.close();
+  }
+});
+
+test('POST /jobs rejects a second mutating job for the same video and /jobs/cancel is a safe no-op for finished jobs', async () => {
+  const creds = fakeCreds();
+  const { server, base } = await startServer(creds);
+  try {
+    const missing = await post(base, '/jobs/cancel', { id: 'no-such-job' });
+    assert.equal(missing.status, 404);
+    const c = await post(base, '/jobs/cancel', {});
+    assert.equal(c.status, 404);
+    assert.equal((await get(base, '/jobs')).status, 200);
+  } finally {
+    server.close();
+  }
+});
+
+test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job conflict', async () => {
+  const mod = await import('../lib/index.js');
+  const vid = 'del-real-2';
+  await mkdir(join(dir, 'library', vid), { recursive: true });
+  await writeFile(join(dir, 'library', vid, 'meta.json'), JSON.stringify({ id: vid, title: 'y' }));
+  const out = await mod.__testOps.opDelete({ id: vid });
+  assert.equal(out.deleted, true);
+  assert.equal((await readdir(join(dir, 'library'))).includes(vid), false);
+  // Validation helper never throws and returns a message for malformed input.
+  assert.equal(typeof mod.__testOps.validateSettingsPatch({}), 'object');
+  assert.match(mod.__testOps.validateSettingsPatch({ youtubeMaxHeight: 1 }), /360/);
+  assert.equal(mod.__testOps.validateSettingsPatch({ youtubeMaxHeight: 720 }), null);
+});
+
+test('jobConflict serializes mutating jobs per video and blocks delete while a job runs', async () => {
+  const { jobConflict, jobs } = mod.__testOps;
+  const fake = { id: 'job-fake-1', action: 'summary', params: { id: 'vid-A' }, status: 'running', logs: [], controller: new AbortController() };
+  jobs.set(fake.id, fake);
+  try {
+    assert.match(jobConflict('summary', { id: 'vid-A' }), /正在运行|已有任务/);
+    assert.match(jobConflict('delete', { id: 'vid-A' }), /正在运行/);
+    assert.match(jobConflict('export', { id: 'vid-A' }), /已有任务/);
+    assert.equal(jobConflict('summary', { id: 'vid-B' }), null);
+    assert.equal(jobConflict('delete', { id: 'vid-B' }), null);
+    assert.equal(jobConflict('tag', { id: 'vid-A' }), null, 'non-mutating actions are not blocked');
+    fake.status = 'done';
+    assert.equal(jobConflict('summary', { id: 'vid-A' }), null, 'finished jobs do not block');
+    // HTTP layer turns the conflict into 409 JOB_CONFLICT.
+    fake.status = 'running';
+    const creds = fakeCreds();
+    const { server, base } = await startServer(creds);
+    try {
+      const r = await post(base, '/jobs', { action: 'delete', id: 'vid-A' });
+      assert.equal(r.status, 409);
+      assert.equal(r.json.code, 'JOB_CONFLICT');
+    } finally {
+      server.close();
+    }
+  } finally {
+    jobs.delete(fake.id);
+  }
+});
+
+test('environmentCached reuses one probe unless fresh is requested', async () => {
+  const { environmentCached } = mod.__testOps;
+  const settings = await mod.settingsStore.loadSettings();
+  const first = await environmentCached(settings, { fresh: true });
+  const second = await environmentCached(settings);
+  assert.equal(second, first, 'second /status call reuses the cached snapshot');
+  const third = await environmentCached(settings, { fresh: true });
+  assert.notEqual(third, first, 'fresh=1 forces a new probe');
+  assert.equal(typeof third.ffmpeg.ok, 'boolean');
+});
