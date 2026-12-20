@@ -1,9 +1,10 @@
 {
   "name": "dsh-vidglean",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "观笺（VidGlean）· 多平台视频学习与知识库：B 站 / YouTube 及任意 yt-dlp 站点视频 → 字幕或 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持标签、收藏、全库搜索、知识包导出。",
   "type": "module",
   "main": "lib/index.js",
+  "icon": "icon.svg",
   "exports": {
     ".": "./lib/index.js",
     "./client": "./client/client.js",
@@ -15,9 +16,9 @@
     "lib",
     "client",
     "py",
+    "docs/ARCHITECTURE.md",
     "docs/DETAIL.md",
     "docs/PROVENANCE.md",
-    "docs/release",
     "locale",
     "icon.svg",
     "cordis.patch.yml",
@@ -51,11 +52,11 @@
   },
   "engines": {
     "node": ">=20",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": ">=0.3.0-rc.4"
   },
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/platforms.test.mjs"
+    "test": "node --test test/"
   },
   "author": "klausluo",
   "repository": {

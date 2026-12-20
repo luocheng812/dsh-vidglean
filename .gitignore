@@ -21,7 +21,7 @@ _*/
 
 # release zips are built outside the repo
 *.zip
-# runtime data dirs if BILI_STUDY_HOME ever points inside the repo
+# runtime data dirs if VIDGLEAN_HOME ever points inside the repo
 library/
 exports/
 models/

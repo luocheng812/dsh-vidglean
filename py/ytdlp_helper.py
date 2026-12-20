@@ -9,7 +9,7 @@ def _opts(proxy, cookies, extra=None):
     o = {'quiet': True, 'no_warnings': True, 'noplaylist': True, 'cachedir': False}
     # Some local proxies (corporate MITM / Clash) break TLS verification for
     # non-YouTube sites. Opt in via env when the user's proxy needs it.
-    if os.environ.get('VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES') == '1' or os.environ.get('BILI_STUDY_YTDLP_NO_CHECK_CERTIFICATES') == '1':
+    if os.environ.get('VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES') == '1':
         o['nocheckcertificate'] = True
     if proxy:
         o['proxy'] = proxy
@@ -134,7 +134,9 @@ def main():
     try:
         args.func(args)
     except Exception as e:
-        try: _write(args.out, {'ok': False, 'error': str(e)[:1000]})
+        try:
+            err_path = args.out + '.json' if args.cmd == 'thumb' else args.out
+            _write(err_path, {'ok': False, 'error': str(e)[:1000]})
         except Exception: pass
         sys.stderr.write(str(e)[:800] + '\n')
         sys.exit(1)

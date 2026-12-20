@@ -1,46 +1,40 @@
-﻿# Changelog
+# Changelog
 
-All notable changes to this plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-versions follow [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
+All notable changes to this plugin are documented here.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-20
+
+### Changed（清理与去兼容）
+- **全量去旧名/去兼容**：删除工具别名 `bilibili_study`、旧 API 前缀 `/api/bili-study`、旧环境变量 `BILI_STUDY_*`、旧数据目录回退（`~/.dsh/bili-study`）、settings v1 迁移、旧知识包 schema、旧登录元数据字段；客户端 CSS 前缀 `bs-` → `vg-`。
+- **数据迁移**：`~/.dsh/bili-study` 整体迁到 `~/.dsh/vidglean`（含 library、models、exports、settings），重建 venv 于新路径，重写 meta/导出中的绝对路径。`DATA_ROOT` 现在只由 `VIDGLEAN_HOME` 或 `~/.dsh/vidglean` 决定。
+- 文档重写：`docs/ARCHITECTURE.md`（0.6.0 架构与代码地图）、`docs/DETAIL.md`、`README.md`、`docs/PROVENANCE.md`；删除已被取代的 `docs/design`、`docs/knowledge`、`docs/release`、`docs/CAPABILITY-SUMMARY.md` 与旧 `dist/`。
+
+### Fixed（代码审查发现）
+- **工具 `ingest` 以前实际走了 `opLearn`（会调用模型）** → 现在只转写。
+- **空 id 调 delete 会删空整个 library** → `safeId`/`videoDir` 拒绝空 id，`opDelete` 校验路径与 id；exports 快照用 safeId、删除按精确 id+action 正则（不再前缀误删）。
+- 重新 ingest 保留 `tags / collections / favorite / studiedAt`（不再清空用户状态）。
+- B 站 ASR 空结果抛 `ASR_EMPTY`；ffmpeg 抽 WAV 失败直接 `ASR_FAILED`（不再静默回退到不兼容的 PyAV 解码）。
+- 15B 的 `preprocessor_config.json` 不再每次被判缺失而重下（离线 ASR 可用了）。
+- 缩略图下载失败不再把错误 JSON 写进 `cover.webp` 并永久缓存；`getThumbnail` 校验图片 magic。
+- YouTube URL 识别锚定 host（`notyoutube.com/watch?v=...` 不再被当 YouTube）。
+- `transcriptForPrompt` 超预算修复（头 88% + 尾 12%，总长 ≤ maxChars）；空笔记/数组不再被当成成功；笔记/总结 prompt 不再写死「B 站/UP 主」。
+- 知识包：`notes.md` 现场用结构化数据生成（不依赖旧导出）、`items[].files` 只列实际文件、`schema` 改为 `dsh-vidglean/knowledge-pack@1`；知识包 generatorVersion 读 package.json。
+- 全库正文搜索补齐笔记章节/要点/公式/闪卡/自测；搜索 limit clamp 1–100。
+- 清除 YouTube cookies 会真正删除 `youtube-cookies.txt` 本机副本。
+- `ensureMedia` 只报告存在且非空的文件；缺 mp4 时会重试 mux；`meta.files.audio` 在 YouTube ASR 分支也记录。
+- 客户端：YouTube 设置副标题 cookies 状态读对字段；轮询加 unmount/超时保护；ask/tags/favorite/生成结果按 id 防串写；任务失败进度页显示错误；kb 搜索快照与筛选同步；`.bs-hint` 等缺失样式修复；标签保存失败不清空输入。
+- 移除死代码（`chunkTranscript`、mindmap 生成函数、`probeDuration`、`toPlainTranscript`、`getOfficialSummary`、`captionLangs`、`textResult` 等）与未用导入/变量。
+- `package.json`：版本 0.6.0，补 `icon`，`files` 加 `docs/ARCHITECTURE.md`，test 脚本改为 `node --test test/`。
 
 ## [0.5.0] - 2026-12-20
 
-### Added
-- Platform adapter registry (`lib/platforms.js`): `platformOf()` now recognizes `bilibili`, `youtube`, and `generic` (any other yt-dlp-supported site).
-- Generic yt-dlp adapter: paste any supported URL (Vimeo, TED, archive.org, …). Local id: `web-<host>-<hash>`; `platform: "generic"`; subtitle/ASR chain identical to YouTube.
-- 资料库新增「其他站点」平台筛选（仅有 generic 条目时出现）。
-- Git repository initialized, LICENSE (MIT), THIRD-PARTY-NOTICES.md, CHANGELOG, .gitignore, `test/` (8 cases, `npm test`), package metadata (`repository`, `license`, `author`, `scripts`, `homepage`, `bugs`).
-- `npm test` (node:test) smoke tests for platform detection and tag normalization.
+- 平台扩展：`platformOf()` 支持 `bilibili | youtube | generic`；任意 http(s) URL 走 yt-dlp 通用适配器；资料库「其他站点」筛选。
+- 发布工程：git 仓库、MIT LICENSE、THIRD-PARTY-NOTICES、CHANGELOG、.gitignore、test/（node:test）。
+- 改名 `dsh-bili-study` → `dsh-vidglean`（观笺 / VidGlean）。
 
-### Changed
-- **Renamed:** `dsh-bili-study` → `dsh-vidglean` (观笺 / VidGlean). Old npm name is taken by another plugin and the old name was Bilibili-specific. Compatibility kept: tool `video_study` + legacy alias `bilibili_study`, old API prefix `/api/bili-study` (0.5.x), legacy data dir `~/.dsh/bili-study`, `BILI_STUDY_*` env vars (new `VIDGLEAN_*` win). See `docs/release/08-naming.md`.
-- Package version 0.5.0; docs synced.
-- yt-dlp helper: `bestaudio/.../best` fallback for generic sites; dynamic `audio.*` scan; optional env `BILI_STUDY_YTDLP_NO_CHECK_CERTIFICATES=1` for TLS-inspecting proxies; clearer errors for unsupported URL / no formats.
+## [0.4.0] 及更早
 
-### Fixed
-- 搜索命中列表里变量遮蔽导致面板崩溃（`kbSearchHits.map((h)=>h(...))` → hit）。
-- 资料库条目里嵌套 <button> 导致点击视频不生效（改为 div role=button + 独立标签按钮）。
-- 之前 `platformOf` 把非 YouTube 的任意 URL 误当 B 站分支（导致 generic 站点报「不是可识别的 B 站视频链接」）。
-
-## [0.4.0] - 2026-12-20
-
-### Added
-- Knowledge-base start: document tags, favorite, full-library body search (`搜正文` / `video_study action=search`), read-only share-profile knowledge pack (`导出知识包` / `action=pack`).
-- Four research docs: `docs/knowledge/01-kb-management.md`, `02-knowledge-schema.md`, `03-remote-storage.md`, `04-sharing.md`, plus `00-overview.md`.
-
-## [0.3.0] - 2026-12-20
-
-### Added
-- Product-level redesign: settings as an independent page with 4 tabs (B站 / YouTube / 转写与模型 / 存储与依赖), library platform/status filters + search, account pills, YouTube cookies import, settings v2 + v1 migration backup, single-source version, `about` card, storage stats/cleanup, Bilibili QR login with countdown.
-
-## [0.2.0] - 2026-12-20
-
-### Added
-- YouTube source via yt-dlp; proxy auto-detect; cookies; tool renamed `video_study` (alias `bilibili_study`).
-
-## [0.1.0] - 2026-12-20
-
-### Added
-- Initial Bilibili learning assistant: ingest, transcript (subtitles or Whisper), summaries, notes, mind map, flashcards, quiz, timestamped Q&A, Markdown export.
+- 0.4.0：标签、收藏、全库正文搜索、只读知识包。
+- 0.3.0：设置独立页（4 tab）、B 站扫码登录、YouTube cookies、转写设置、存储统计。
+- 0.2.0：YouTube（yt-dlp）支持、代理探测。
+- 0.1.0：B 站视频学习助手初版（转写、总结、笔记、导图、闪卡、自测、追问、导出）。

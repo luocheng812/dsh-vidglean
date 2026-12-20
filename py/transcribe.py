@@ -9,7 +9,9 @@ def fetch_model(model_name, dest):
     os.makedirs(dest, exist_ok=True)
     for name in files:
         out = os.path.join(dest, name)
-        if os.path.isfile(out) and os.path.getsize(out) > 1000:
+        # Some files are legitimately tiny (preprocessor_config.json is ~15 bytes).
+        min_size = 1000 if name == 'model.bin' else 1
+        if os.path.isfile(out) and os.path.getsize(out) >= min_size:
             continue
         url = base + '/Systran/faster-whisper-' + model_name + '/resolve/main/' + name
         tmp = out + '.part'
@@ -39,16 +41,13 @@ def main():
     # Prefer a model downloaded into the plugin data dir. If missing, fetch it
     # from the mirror with a streaming HTTP GET (huggingface_hub may hang on
     # large Xet downloads on slow/unstable networks).
-    # Model directory follows the plugin data root (new name first; legacy ~/.dsh/bili-study fallback).
-    env_home = os.environ.get('VIDGLEAN_HOME') or os.environ.get('BILI_STUDY_HOME')
+    # Model directory follows the plugin data root.
+    env_home = os.environ.get('VIDGLEAN_HOME')
     if env_home:
         data_root = env_home
     else:
         dsh_home = os.environ.get('DSH_HOME') or os.path.join(os.path.expanduser('~'), '.dsh')
         data_root = os.path.join(dsh_home, 'vidglean')
-        legacy_root = os.path.join(dsh_home, 'bili-study')
-        if not os.path.isdir(data_root) and os.path.isdir(legacy_root):
-            data_root = legacy_root
     local_dir = os.path.join(data_root, 'models', 'faster-whisper-' + args.model)
     model_bin = os.path.join(local_dir, 'model.bin')
     if not (os.path.isfile(model_bin) and os.path.getsize(model_bin) > 1000000):

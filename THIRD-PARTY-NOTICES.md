@@ -6,7 +6,7 @@ This plugin is MIT-licensed (see [LICENSE](LICENSE)). It bundles or depends on t
 
 - **lib/define-tool.js** — vendored from `@deepseek-ai/dsh-tools` (DeepSeek Harness), Copyright © 2026 DeepSeek. MIT License. Only the pure `defineTool` / JSON-schema helpers are included; the file header documents the change. See the upstream project (DeepSeek Harness) for the full license text.
 
-## Python runtime dependencies (installed in ~/.dsh/bili-study/venv, not vendored)
+## Python runtime dependencies (installed in ~/.dsh/vidglean/venv, not vendored)
 
 | Package | Version | License | Purpose |
 |---|---|---|---|
