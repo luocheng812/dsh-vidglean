@@ -814,7 +814,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'bs-field' },
             h('label', null, '数据目录'),
             h('div', { className: 'bs-kv' }, h('code', { className: 'bs-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/bili-study')),
-            h('div', { className: 'bs-hint' }, '插件所有数据都在这个目录（可用环境变量 BILI_STUDY_HOME 覆盖）。')
+            h('div', { className: 'bs-hint' }, '插件所有数据都在这个目录（可用环境变量 VIDGLEAN_HOME 覆盖；旧 BILI_STUDY_HOME 仍兼容）。')
           ),
           h('div', { className: 'bs-row' },
             h('button', { type: 'button', className: 'bs-btn', onClick: () => openFolder('dataRoot') }, '打开数据目录'),
