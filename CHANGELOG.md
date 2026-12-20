@@ -25,6 +25,7 @@ All notable changes to this plugin are documented here.
 - `docs/DETAIL.md`（改为 README 回退详情）。
 
 ### Fixed
+- `npm test` / `test:coverage` 改为 `node --test`（自动发现 `test/*.test.mjs`）：`node --test test/` 在 Node 22/24 CI 上被当作模块路径而失败（Node 20 通过）。
 - `lib/pipeline.js` 删除无意义自赋值；清理 ESLint 警告（未用变量/转义等）。
 
 ## [0.6.0] - 2026-12-20（内部迭代，未发布）
