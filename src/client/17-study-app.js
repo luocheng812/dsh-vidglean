@@ -1,0 +1,192 @@
+    /* ---------------- stateful container ----------------
+     * StudyApp owns no markup of its own any more: useStudyState() provides the
+     * state bag (state, setters, loaders, actions), this function derives the
+     * filter/tab view data and wires explicit props into the extracted views.
+     */
+    function StudyApp() {
+      const state = useStudyState();
+      const {
+        status, library, current, tab, url, busy, activeJobId, logs, error, flashOpen, quizShow,
+        question, askBusy, settings, settingsMsg, settingsTab, account, storage,
+        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
+        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
+        partial, libQuery, qr, qrMsg, qrLeft,
+        setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
+        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
+        setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
+        ytFileRef, loadStatus, loadAccount, loadStorage,
+        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, toggleFavorite,
+        exportKnowledgePack, openVideo, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
+        openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
+        biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath,
+      } = state;
+
+      const authedYt = Boolean(account?.youtube?.cookies?.configured);
+
+      const tabs = [
+        ['overview', '概览'],
+        ['summary', 'AI 总结'],
+        ['notes', '知识点'],
+        ['mindmap', '思维导图'],
+        ['cards', '闪卡'],
+        ['quiz', '自测'],
+        ['transcript', '原文'],
+        ['ask', '追问'],
+      ];
+      const meta = current?.meta;
+
+      const q = libQuery.trim().toLowerCase();
+      const statusOf = (v) => {
+        if (v.error) return 'failed';
+        if (!v.transcriptSource) return 'untranscribed';
+        if (v.hasSummary && v.hasNotes) return 'done';
+        return 'pending';
+      };
+      const visibleLibrary = library.filter((v) => {
+        if (libFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== libFilter) return false;
+        if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
+        if (libTag && !(Array.isArray(v.tags) && v.tags.includes(libTag))) return false;
+        if (!q) return true;
+        return (
+          String(v.title || '')
+            .toLowerCase()
+            .includes(q) ||
+          String(v.author || '')
+            .toLowerCase()
+            .includes(q) ||
+          String(v.id || '')
+            .toLowerCase()
+            .includes(q)
+        );
+      });
+      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || Boolean(libTag) || Boolean(q);
+      const clearFilters = () => {
+        setLibFilter('all');
+        setLibStatus('any');
+        setLibTag('');
+        setLibQuery('');
+        setKbSearchHits(null);
+      };
+      const currentHidden = Boolean(current && !visibleLibrary.some((v) => v.id === current.meta.id));
+
+      const settingsProps = {
+        settingsTab,
+        status,
+        settings,
+        settingsMsg,
+        setSettings,
+        setSettingsTab,
+        setSettingsMsg,
+        account,
+        storage,
+        storageMsg,
+        loadStatus,
+        loadAccount,
+        loadStorage,
+        setStorageMsg,
+        qr,
+        qrMsg,
+        qrLeft,
+        ytCookieText,
+        setYtCookieText,
+        ytTestBusy,
+        ytTestMsg,
+        authedYt,
+        ytFileRef,
+        openBiliQr,
+        closeBiliQr,
+        ownBiliSave,
+        ownYoutubeSave,
+        ownTranscribeSave,
+        biliLogout,
+        testYoutube,
+        saveYtCookieText,
+        onPickYtCookieFile,
+        clearYtCookies,
+        cleanStorage,
+        openFolder,
+        copyPath,
+      };
+
+      return h(
+        'div',
+        { className: 'vg-root' },
+        h(appHeader, {
+          status, tab, url, busy, error, packMsg, packBusy,
+          setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack,
+        }),
+        h(
+          'div',
+          { className: 'vg-body' },
+          h(libraryPane, {
+            library, visibleLibrary, current, libFilter, libStatus, libTag, libQuery,
+            kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
+            clearFilters, clearKbSearch, runKbSearch, openVideo,
+            setLibFilter, setLibStatus, setLibTag, setLibQuery,
+          }),
+          h(
+            'div',
+            { className: 'vg-main' },
+            current && tab !== 'settings'
+              ? h(
+                  'div',
+                  { className: 'vg-tabs' },
+                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), onClick: () => setTab(k) }, l)),
+                  h(
+                    'button',
+                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), onClick: () => setTab('progress'), style: { display: busy ? undefined : 'none' } },
+                    '进度'
+                  )
+                )
+              : null,
+            h(
+              'div',
+              { className: 'vg-content' },
+              tab === 'settings'
+                ? h(viewSettings, settingsProps)
+                : tab === 'progress'
+                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab })
+                  : h(
+                      React.Fragment,
+                      null,
+                      currentHidden
+                        ? h(
+                            'div',
+                            { className: 'vg-banner', role: 'status' },
+                            '当前视频不在左侧筛选结果中。 ',
+                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, '回到全部')
+                          )
+                        : null,
+                      h(partialBanner, { partial, current, doTabAction, setPartial }),
+                      !current
+                        ? h(
+                            'div',
+                            { className: 'vg-empty' },
+                            h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'),
+                            '把 B 站或 YouTube 视频变成可学习、可复习的笔记。',
+                            h('br'),
+                            '粘贴链接 → 一键学习 → 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 追问。'
+                          )
+                        : tab === 'overview'
+                          ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                          : tab === 'summary'
+                            ? h(viewSummary, { current, meta, busy, doTabAction })
+                            : tab === 'notes'
+                              ? h(viewNotes, { current, meta, busy, doTabAction })
+                              : tab === 'mindmap'
+                                ? h(viewMindmap, { current, meta, busy, doTabAction })
+                                : tab === 'cards'
+                                  ? h(viewCards, { current, meta, busy, doTabAction, flashOpen, setFlashOpen })
+                                  : tab === 'quiz'
+                                    ? h(viewQuiz, { current, meta, busy, doTabAction, quizShow, setQuizShow })
+                                    : tab === 'transcript'
+                                      ? h(viewTranscript, { current, meta })
+                                      : tab === 'ask'
+                                        ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
+                                        : h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                    )
+            )
+          ),
+        )
+      );
+    }

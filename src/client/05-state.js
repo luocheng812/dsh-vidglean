@@ -1,0 +1,141 @@
+    /* ---------------- state container ----------------
+     * useStudyState owns every piece of React state, the five refs, the data
+     * loaders and the list data effect. Action closures come from two pure
+     * factories (06-video-actions.js, 07-settings-actions.js) that receive
+     * the current render values through one object and return the handlers.
+     */
+    function useStudyState() {
+      const [status, setStatus] = useState(null);
+      const [library, setLibrary] = useState([]);
+      const [current, setCurrent] = useState(null);
+      const [tab, setTab] = useState('overview');
+      const [url, setUrl] = useState('');
+      const [busy, setBusy] = useState('');
+      const [activeJobId, setActiveJobId] = useState('');
+      const [logs, setLogs] = useState([]);
+      const [error, setError] = useState('');
+      const [flashOpen, setFlashOpen] = useState({});
+      const [quizShow, setQuizShow] = useState({});
+      const [question, setQuestion] = useState('');
+      const [askBusy, setAskBusy] = useState(false);
+      const [settings, setSettings] = useState({
+        hasCookie: false,
+        hasYoutubeCookies: false,
+        youtubeProxy: '',
+        youtubeMaxHeight: 720,
+        asrModel: 'small',
+        language: 'zh',
+        keepMedia: true,
+        cookie: '',
+      });
+      const [settingsMsg, setSettingsMsg] = useState('');
+      const [settingsTab, setSettingsTab] = useState('bili');
+      const [account, setAccount] = useState(null);
+      const [storage, setStorage] = useState(null);
+      const [ytCookieText, setYtCookieText] = useState('');
+      const [ytTestMsg, setYtTestMsg] = useState('');
+      const [ytTestBusy, setYtTestBusy] = useState(false);
+      const [storageMsg, setStorageMsg] = useState('');
+      const [libFilter, setLibFilter] = useState('all');
+      const [libStatus, setLibStatus] = useState('any');
+      const [libTag, setLibTag] = useState('');
+      const [kbSearchHits, setKbSearchHits] = useState(null);
+      const [kbSearchQ, setKbSearchQ] = useState('');
+      const [kbSearchBusy, setKbSearchBusy] = useState(false);
+      const [tagEdit, setTagEdit] = useState('');
+      const [favBusy, setFavBusy] = useState(false);
+      const [packBusy, setPackBusy] = useState(false);
+      const [packMsg, setPackMsg] = useState('');
+      const [partial, setPartial] = useState(null);
+      const [libQuery, setLibQuery] = useState('');
+      const [qr, setQr] = useState(null);
+      const [qrMsg, setQrMsg] = useState('');
+      const [qrLeft, setQrLeft] = useState(0);
+      const qrTimer = useRef(null);
+      const qrTick = useRef(null);
+      const pollRef = useRef(null);
+      const aliveRef = useRef(true);
+      const ytFileRef = useRef(null);
+
+      const refreshLibrary = useCallback(async () => {
+        try {
+          setLibrary(await apiGet('library'));
+        } catch (e) {}
+      }, []);
+      const loadStatus = useCallback(async (opts) => {
+        try {
+          // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
+          const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
+          setStatus(s);
+          setSettings((p) => ({
+            ...p,
+            hasCookie: s.settings.hasCookie,
+            hasYoutubeCookies: s.settings.hasYoutubeCookies,
+            youtubeProxy: s.settings.youtubeProxy || '',
+            youtubeMaxHeight: s.settings.youtubeMaxHeight || 720,
+            asrModel: s.settings.asrModel,
+            language: s.settings.language,
+            keepMedia: s.settings.keepMedia,
+          }));
+        } catch (e) {
+          setError(String(e.message || e));
+        }
+      }, []);
+      const loadAccount = useCallback(async () => {
+        try {
+          setAccount(await apiGet('account'));
+        } catch (e) {}
+      }, []);
+      const loadStorage = useCallback(async () => {
+        try {
+          setStorage(await apiGet('storage'));
+        } catch (e) {}
+      }, []);
+      const prevTabRef = useRef('overview');
+
+      useEffect(() => {
+        loadStatus();
+        refreshLibrary();
+        return () => {
+          aliveRef.current = false;
+          if (pollRef.current) clearTimeout(pollRef.current);
+          if (qrTimer.current) clearInterval(qrTimer.current);
+          if (qrTick.current) clearInterval(qrTick.current);
+        };
+      }, []);
+
+      const videoActions = createVideoActions({
+        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery,
+        prevTabRef, pollRef, aliveRef,
+        refreshLibrary, loadStatus, loadAccount, loadStorage,
+        setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
+        setFlashOpen, setQuizShow, setTagEdit, setPackMsg, setPackBusy, setPartial, setUrl,
+        setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
+      });
+      const settingsActions = createSettingsActions({
+        settings, ytCookieText, qrTimer, qrTick,
+        loadStatus, loadAccount, loadStorage,
+        setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
+        setSettingsMsg, setYtCookieText, setStorageMsg,
+      });
+
+      return {
+        // state values
+        status, library, current, tab, url, busy, activeJobId, logs, error, flashOpen, quizShow,
+        question, askBusy, settings, settingsMsg, settingsTab, account, storage,
+        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
+        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
+        partial, libQuery, qr, qrMsg, qrLeft,
+        // setters used by the shell and the extracted views
+        setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
+        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
+        setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
+        // refs
+        ytFileRef,
+        // data loaders
+        loadStatus, loadAccount, loadStorage,
+        // action closures (06-video-actions.js / 07-settings-actions.js)
+        ...videoActions,
+        ...settingsActions,
+      };
+    }

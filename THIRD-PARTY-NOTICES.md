@@ -2,9 +2,9 @@
 
 This plugin is MIT-licensed (see [LICENSE](LICENSE)). It bundles or depends on the following third-party components:
 
-## Vendored code
+## Peer dependency: @deepseek-ai/dsh-tools@0.3.0-rc.4
 
-- **lib/define-tool.js** — vendored from `@deepseek-ai/dsh-tools@0.3.0-rc.4` (DeepSeek Harness), Copyright © 2026 DeepSeek. MIT License. Only the pure `defineTool` / JSON-schema helpers are included; the file header documents the change. The upstream MIT license follows below.
+- The `video_study` tool is declared with the official `defineTool` helper from `@deepseek-ai/dsh-tools@0.3.0-rc.4` (DeepSeek Harness), Copyright © 2026 DeepSeek. MIT License. It is a peer dependency supplied by the DSH installation, not vendored or redistributed in this package; `lib/define-tool.js` has been removed. The upstream MIT license follows below.
 
 ```
 MIT License

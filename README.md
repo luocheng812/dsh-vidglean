@@ -83,7 +83,7 @@ Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 
 ## 依赖
 
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots`，不依赖其他 DSH 插件。
-- **零运行期 npm 依赖**：客户端是原生 React `h()`，无打包步骤；`lib/define-tool.js` vendored 自 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（MIT，见 THIRD-PARTY-NOTICES.md）。
+- **无运行期 `dependencies`**：唯一的 npm peer 依赖是官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供；不再 vendored 副本）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler、无运行期依赖）。
 - **Python venv**（`~/.dsh/vidglean/venv`）：`faster-whisper` 1.2.1、`yt-dlp` 2026.12.12、`qrcode` 8.3.1。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 20.11（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
@@ -103,21 +103,34 @@ npm publish --access public
 ## 开发与测试
 
 ```bash
-npm ci                  # 安装 devDependencies（运行期无依赖）
-npm run lint            # ESLint（lib/define-tool.js 为 vendored，已忽略）
+npm ci                  # 安装 devDependencies（含 @deepseek-ai/dsh-tools，仅 peer + dev）
+npm run lint            # ESLint（lint index.js/lib、测试、脚本与生成的 client.js）
 npm run format:check    # Prettier
+npm run build           # src/client/*.js → client.js（Prettier 格式化拼接，提交产物）
+                        # 改 src/client/* 后先 build；npm run check 会先自动 build
 npm test                # node --test（无需网络）
 npm run test:coverage   # 覆盖率报告
 npm run verify:pack     # npm pack --dry-run 清单校验（不发布）
-npm run check           # 以上全部
+npm run check           # build + format:check + lint + test + verify:pack（以上全部）
 ```
 
-`test/` 覆盖平台识别、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单。云端不跑真实下载 / LLM 调用。
+`test/host/` 覆盖平台识别、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册与视图组件可独立渲染。云端不跑真实下载 / LLM 调用。
 
 ## 目录结构
 
 ```
-lib/index.js        宿主入口：apply(ctx)、工具注册、HTTP API、任务队列、ops
+index.js            宿主装配入口：export name/inject/VERSION/apply(ctx)，只做注册
+lib/router.js       HTTP /api/vidglean 路由表与统一错误边界；lib/routes/* 按资源拆的 handler
+lib/tools.js        video_study 工具定义（defineTool schema + action 分发）
+lib/ops.js          任务操作：ingest/summary/notes/cards/quiz/ask/learn/export/delete
+lib/jobs.js         内存任务队列、compact、按视频互斥的 jobConflict
+lib/state.js        绑定 ctx、settingsStore、loadSettings/saveSettings/readSecrets
+lib/environment.js  ffmpeg/Python/ASR/yt-dlp/qrcode 探测缓存
+lib/account.js      B 站登录态缓存与账户快照
+lib/storage.js      存储统计
+lib/http.js         JSON 响应、请求体读取、2 MiB 上限
+lib/validate.js     POST /settings 校验
+lib/format.js       video_study 文本结果格式化
 lib/settings.js     设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件
 lib/pipeline.js     统一素材流水线：platformOf/prepare → 字幕 → ASR → 媒体；ffmpeg/ASR 封装
 lib/bili.js         B 站 web API：BV/av 解析、WBI、字幕、DASH、扫码登录、nav 登录态
@@ -126,20 +139,21 @@ lib/platforms.js    平台标签映射（B站 / YouTube / 其他站点）
 lib/analyze.js      模型调用与 prompt：总结/笔记/闪卡/测验/追问/Markdown
 lib/knowledge.js    标签规范化、全库正文搜索、只读知识包导出
 lib/store.js        本地资料库：DATA_ROOT、原子写、视频读写
-lib/define-tool.js  工具定义助手（vendored）
 py/transcribe.py    faster-whisper 转写（WAV stdlib 解码）
 py/ytdlp_helper.py  yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
 py/qr_svg.py        B 站登录二维码 → SVG data URL
-client/client.js    单文件 React 面板 UI：资料库、8 个内容 tab、4-tab 设置
+src/client/         客户端源码分片：header / css / api / markdown / views / settings / app / apply
+scripts/build-client.mjs  src/client 按文件名拼接并 Prettier 格式化为根 client.js
+client.js           构建产物（提交，勿手改）
 docs/ARCHITECTURE.md 架构与代码地图
 docs/PROVENANCE.md  来源与出处、依赖边界
-test/               node:test 单测（npm test）
+test/host/          node:test 宿主单测；test/client/ 客户端静态测试
 ```
 
 ## 架构速览
 
-- 单包双端：Host（Node）注册工具 `video_study` + HTTP `/api/vidglean/*`；Client 是同一包内无构建的 React 面板。
-- 两条入口共享 `lib/index.js` 的 `op*`：UI 通过 `POST /jobs`（内存任务队列 + 轮询 `/job`）；Agent 直接调工具。
+- 单包双端：Host（Node）注册工具 `video_study` + HTTP `/api/vidglean/*`；Client 是同一包内的 React 面板，源码在 `src/client/`，构建成 `client.js`。
+- 两条入口共享 `lib/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`lib/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `lib/tools.js` 的 `video_study`。
 - 平台三路分发：`bilibili`（专用 web API）→ `youtube` / `generic`（yt-dlp 通用适配器）。
 - 数据根唯一：`~/.dsh/vidglean`；条目一个目录一套 JSON；知识包导出到 `exports/knowledge-pack-<时间>/`。
 - 详细分层、数据流、已知缺口见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
@@ -150,7 +164,7 @@ test/               node:test 单测（npm test）
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/cookies 设置。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
-- 0.1.0 评审后的 UI 合规设计与架构演进路线： [docs/design/01-ui-compliance-design.md](docs/design/01-ui-compliance-design.md)、[docs/design/02-architecture-roadmap.md](docs/design/02-architecture-roadmap.md)。
+- 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（未实施；归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
 
 ## 许可
 

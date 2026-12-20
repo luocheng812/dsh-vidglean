@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { platformOf } from '../lib/pipeline.js';
-import { labelOf } from '../lib/platforms.js';
-import { extractId, extractUrlId } from '../lib/youtube.js';
-import { normTags } from '../lib/knowledge.js';
+import { platformOf } from '../../lib/pipeline.js';
+import { labelOf } from '../../lib/platforms.js';
+import { extractId, extractUrlId } from '../../lib/youtube.js';
+import { normTags } from '../../lib/knowledge.js';
 
 test('platform detection: YouTube links and ids', () => {
   for (const s of ['https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'https://youtu.be/dQw4w9WgXcQ', 'dQw4w9WgXcQ']) assert.equal(platformOf(s), 'youtube');

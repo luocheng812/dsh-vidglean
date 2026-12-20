@@ -1,21 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+const existsSyncCompat = existsSync;
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 test('no legacy name in shipped runtime files', () => {
   const files = [];
-  for (const dir of ['lib', 'client', 'py', 'test', 'locale', 'docs']) {
+  for (const dir of ['lib', 'py', 'test', 'locale', 'docs']) {
     for (const rel of readdirSync(join(ROOT, dir))) {
       const p = join(ROOT, dir, rel);
       if (statSync(p).isFile()) files.push(p);
     }
   }
-  files.push(join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
+  files.push(join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
+  for (const rel of ['lib/routes', 'test/host']) {
+    for (const f of readdirSync(join(ROOT, rel))) if (statSync(join(ROOT, rel, f)).isFile()) files.push(join(ROOT, rel, f));
+  }
   const hits = [];
   for (const f of files) {
     if (f === fileURLToPath(import.meta.url)) continue; // the test itself must name the forbidden pattern
@@ -36,7 +40,7 @@ test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh
 });
 
 test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async () => {
-  const store = await import('../lib/store.js');
+  const store = await import('../../lib/store.js');
   assert.throws(() => store.safeId(''));
   assert.throws(() => store.safeId(undefined));
   assert.throws(() => store.videoDir(''));
@@ -44,7 +48,7 @@ test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async ()
 });
 
 test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () => {
-  const yt = await import('../lib/youtube.js');
+  const yt = await import('../../lib/youtube.js');
   assert.equal(yt.extractId('https://notyoutube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://example.com/?u=youtube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
@@ -52,14 +56,14 @@ test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () 
 });
 
 test('transcriptForPrompt respects the maxChars budget', async () => {
-  const { transcriptForPrompt } = await import('../lib/analyze.js');
+  const { transcriptForPrompt } = await import('../../lib/analyze.js');
   const segs = Array.from({ length: 100 }, (_, i) => ({ start: i * 10, end: i * 10 + 9, text: '长'.repeat(500) }));
   const out = transcriptForPrompt({ segments: segs }, 1000);
   assert.ok(out.length <= 1000, 'length=' + out.length);
 });
 
 test('normalizeNotes rejects arrays and empty objects', async () => {
-  const { normalizeNotes } = await import('../lib/analyze.js');
+  const { normalizeNotes } = await import('../../lib/analyze.js');
   assert.equal(normalizeNotes([]), null);
   assert.equal(normalizeNotes({}), null);
   assert.equal(normalizeNotes(null), null);
@@ -106,13 +110,16 @@ test('icon is an original 36x36 transparent LineIcon with no brand fill', () => 
   assert.equal(Buffer.byteLength(svg) <= 256 * 1024, true);
 });
 
-test('release files: CI, license text, vendored pin', () => {
+test('release files: CI, license text, peer dependency pin', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ci, /npm run check/);
   assert.match(ci, /20\.x/);
   const notices = readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   assert.match(notices, /Permission is hereby granted, free of charge/);
   assert.match(notices, /@deepseek-ai\/dsh-tools@0\.3\.0-rc\.4/);
-  const toolHeader = readFileSync(join(ROOT, 'lib/define-tool.js'), 'utf8').slice(0, 1400);
-  assert.match(toolHeader, /0\.3\.0-rc\.4/);
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '^0.3.0-rc.4');
+  assert.equal(existsSyncCompat(join(ROOT, 'lib/define-tool.js')), false, 'vendored define-tool copy is gone');
+  const toolsSource = readFileSync(join(ROOT, 'lib/tools.js'), 'utf8');
+  assert.match(toolsSource, /import \{ defineTool \} from '@deepseek-ai\/dsh-tools'/);
 });

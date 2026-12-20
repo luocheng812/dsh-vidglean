@@ -7,8 +7,13 @@ import http from 'node:http';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
 process.env.VIDGLEAN_HOME = dir;
-const mod = await import('../lib/index.js');
-const { CREDENTIAL_KEYS } = await import('../lib/settings.js');
+const mod = await import('../../index.js');
+const { CREDENTIAL_KEYS } = await import('../../lib/settings.js');
+const { jobs, jobConflict } = await import('../../lib/jobs.js');
+const { environmentCached } = await import('../../lib/environment.js');
+const { settingsStore } = await import('../../lib/state.js');
+const { opDelete } = await import('../../lib/ops.js');
+const { validateSettingsPatch } = await import('../../lib/validate.js');
 
 function fakeCreds(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -309,21 +314,19 @@ test('POST /jobs rejects a second mutating job for the same video and /jobs/canc
 });
 
 test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job conflict', async () => {
-  const mod = await import('../lib/index.js');
   const vid = 'del-real-2';
   await mkdir(join(dir, 'library', vid), { recursive: true });
   await writeFile(join(dir, 'library', vid, 'meta.json'), JSON.stringify({ id: vid, title: 'y' }));
-  const out = await mod.__testOps.opDelete({ id: vid });
+  const out = await opDelete({ id: vid });
   assert.equal(out.deleted, true);
   assert.equal((await readdir(join(dir, 'library'))).includes(vid), false);
   // Validation helper never throws and returns a message for malformed input.
-  assert.equal(typeof mod.__testOps.validateSettingsPatch({}), 'object');
-  assert.match(mod.__testOps.validateSettingsPatch({ youtubeMaxHeight: 1 }), /360/);
-  assert.equal(mod.__testOps.validateSettingsPatch({ youtubeMaxHeight: 720 }), null);
+  assert.equal(typeof validateSettingsPatch({}), 'object');
+  assert.match(validateSettingsPatch({ youtubeMaxHeight: 1 }), /360/);
+  assert.equal(validateSettingsPatch({ youtubeMaxHeight: 720 }), null);
 });
 
 test('jobConflict serializes mutating jobs per video and blocks delete while a job runs', async () => {
-  const { jobConflict, jobs } = mod.__testOps;
   const fake = { id: 'job-fake-1', action: 'summary', params: { id: 'vid-A' }, status: 'running', logs: [], controller: new AbortController() };
   jobs.set(fake.id, fake);
   try {
@@ -352,8 +355,7 @@ test('jobConflict serializes mutating jobs per video and blocks delete while a j
 });
 
 test('environmentCached reuses one probe unless fresh is requested', async () => {
-  const { environmentCached } = mod.__testOps;
-  const settings = await mod.settingsStore.loadSettings();
+  const settings = await settingsStore.loadSettings();
   const first = await environmentCached(settings, { fresh: true });
   const second = await environmentCached(settings);
   assert.equal(second, first, 'second /status call reuses the cached snapshot');

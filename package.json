@@ -3,18 +3,19 @@
   "version": "0.1.1",
   "description": "观笺 VidGlean — 在 DeepSeek Harness 中把视频变成可学习、可复习的知识：B 站 / YouTube / 其他 yt-dlp 站点 → 字幕或本机 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持资料库、标签、收藏、全库搜索与知识包导出。",
   "type": "module",
-  "main": "lib/index.js",
+  "main": "index.js",
   "icon": "icon.svg",
   "exports": {
-    ".": "./lib/index.js",
-    "./client": "./client/client.js",
+    ".": "./index.js",
+    "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
     "./package.json": "./package.json"
   },
   "files": [
+    "index.js",
+    "client.js",
     "lib",
-    "client",
     "py",
     "docs/ARCHITECTURE.md",
     "docs/PROVENANCE.md",
@@ -55,13 +56,14 @@
   },
   "license": "MIT",
   "scripts": {
+    "build": "node scripts/build-client.mjs",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:pack": "node scripts/verify-pack.mjs",
-    "check": "npm run format:check && npm run lint && npm test && npm run verify:pack",
+    "check": "npm run build && npm run format:check && npm run lint && npm test && npm run verify:pack",
     "release": "bumpp",
     "release:check": "npm run check"
   },
@@ -78,10 +80,14 @@
     "url": "https://github.com/luocheng812/dsh-vidglean/issues"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.4",
     "@eslint/js": "^9.39.5",
     "bumpp": "^10.4.1",
     "eslint": "^9.39.5",
     "globals": "^16.5.0",
     "prettier": "^3.10.3"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-tools": "^0.3.0-rc.4"
   }
 }

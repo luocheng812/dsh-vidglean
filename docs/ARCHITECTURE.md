@@ -1,21 +1,25 @@
 # 架构（VidGlean / 观笺 0.1.1）
 
 > 以 0.1.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI。
+>
+> 0.1.1 之后做了一次**不改行为的结构重构**：宿主 `lib/index.js`（1389 行）拆成根 `index.js` + `lib/*` 模块与 `lib/routes/*`；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；`lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。版本号仍为 0.1.1。
 
 ## 1. 一句话
 
-**一个 DSH 原生「单包双端」插件**：Host（Node，`lib/index.js`）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`client/client.js`）是同一包里的无构建 React 面板；Python 子进程（`py/`）只做本机 ASR 与 yt-dlp 提取；非敏感设置落本机 `~/.dsh/vidglean/settings.json`，登录 Cookie 存 DSH 凭据库。
+**一个 DSH 原生「单包双端」插件**：Host（Node，根 `index.js` 装配 + `lib/*` 模块）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`src/client/*` → 构建为根 `client.js`）是同一包里的原生 React `h()` 面板；Python 子进程（`py/`）只做本机 ASR 与 yt-dlp 提取；非敏感设置落本机 `~/.dsh/vidglean/settings.json`，登录 Cookie 存 DSH 凭据库。
 
 ```
 Agent: video_study(action, …)
         │
         ▼
-lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch── client/client.js (React h())
-  ├─ toolsFor() → defineTool → tools.register
-  ├─ createApiHandler() → webServer.register({kind:'prefix'})
-  ├─ jobs Map: startJob() + GET /job 轮询
+index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch── client.js (src/client/*, React h())
+  ├─ lib/tools.js → toolsFor() → defineTool → tools.register
+  ├─ lib/router.js → createApiHandler → webServer.register({kind:'prefix'})
+  ├─ lib/routes/* → status / library / storage / account / settings / jobs
+  ├─ lib/jobs.js: jobs Map: startJob() + GET /job 轮询 + jobConflict
   ├─ lib/settings.js: settings schema 3 + credential records + migration
-  └─ ops: opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
+  ├─ lib/state.js: ctxRefRef / settingsStore / loadSettings / readSecrets
+  └─ lib/ops.js: opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
         │                    │                     │
         ▼                    ▼                     ▼
   lib/pipeline.js     lib/analyze.js        lib/knowledge.js
@@ -30,37 +34,46 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
   lib/store.js → ~/.dsh/vidglean/library/<id>/*.json + media
 ```
 
-## 2. 模块职责（0.1.1 实际行数）
+## 2. 模块职责（结构重构后）
 
-| 层             | 文件                                                                 |        行数 | 职责                                                                                                                                                         |
-| -------------- | -------------------------------------------------------------------- | ----------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Host 入口**  | `lib/index.js`                                                       |        1381 | `apply(ctx)` 注册工具 + HTTP；ops；jobs Map（上限 100 + 取消 + 同视频互斥）；环境探测 TTL 缓存；环境/存储/账号信息                                           |
-| 设置与凭据     | `lib/settings.js`                                                    |         379 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件                                        |
-| 工具定义       | `lib/define-tool.js`                                                 |         813 | vendored 的 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT）                                                                                         |
-| 取消           | `lib/abort.js`                                                       |          15 | `abortError()` / `throwIfAborted()`：统一 `AbortError`，供 DSH 归类为 `ABORTED`                                                                              |
-| **素材流水线** | `lib/pipeline.js`                                                    |         569 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` 子进程随 `signal` 中止；`asrTranscribe` `muxAudioVideo` `extractAudioWav` |
-| B 站源         | `lib/bili.js`                                                        |         305 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo（均支持 `signal`）                                                   |
-| yt-dlp 源      | `lib/youtube.js`                                                     |         305 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面（子进程可中止）                                                    |
-| 平台标签       | `lib/platforms.js`                                                   |          20 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点）                                                                                                  |
-| **AI 分析**    | `lib/analyze.js`                                                     |         417 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown`；取消归类为 AbortError            |
-| **存储**       | `lib/store.js`                                                       |         149 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos`                                                                         |
-| 知识库         | `lib/knowledge.js`                                                   |         208 | `normTag(s)`；`searchLibrary`（标题/作者/标签/总结/笔记章节要点/概念/公式/闪卡/自测/转写）；`buildKnowledgePack`                                             |
-| **客户端**     | `client/client.js`                                                   |        2195 | 单文件 React（`h()` 无 JSX/无构建）；`vg-*` CSS 内联；`StudyApp` 资料库 + 8 内容 tab + 4 设置 tab + 轮询；取消任务按钮                                       |
-| Python         | `py/transcribe.py` 82 / `py/ytdlp_helper.py` 145 / `py/qr_svg.py` 37 |           — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL                                                                |
-| 测试           | `test/*.test.mjs`                                                    | 7 文件 1054 | node:test（58 个）：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单、取消/abort、真实 opDelete                                                 |
-| 发布校验       | `scripts/verify-pack.mjs`                                            |          73 | `npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale）                                                                                         |
+| 层             | 文件                                                                                  |         行数 | 职责                                                                                                                                                         |
+| -------------- | ------------------------------------------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Host 入口**  | `index.js`                                                                            |           73 | 只装配：`export name/inject/VERSION`；`apply(ctx)` 注册 llm 代理、tools、HTTP API 与初始化 effect                                                            |
+| 路由           | `lib/router.js`                                                                       |           60 | 方法 + 路由表 → handler（`lib/routes/*`）；统一 404/413/500 JSON 边界                                                                                        |
+| 路由 handler   | `lib/routes/status.js` `library.js` `storage.js` `account.js` `settings.js` `jobs.js` |       59–133 | 按资源拆的 HTTP handler，行为/文案/状态码同重构前                                                                                                            |
+| 任务           | `lib/jobs.js`                                                                         |           77 | 内存任务 Map（上限 100、取消、日志）、`startJob`/`compactJob`、`jobConflict` 互斥                                                                            |
+| 操作           | `lib/ops.js`                                                                          |          206 | `opIngest/opSummary/opNotes/opCards/opQuiz/opAsk/opLearn/opExport/opDelete`、`loadVideo`                                                                     |
+| 状态           | `lib/state.js`                                                                        |           24 | `ctxRefRef`、`settingsStore` 单例、`loadSettings/saveSettings/readSecrets`                                                                                   |
+| 工具定义       | `lib/tools.js`                                                                        |          222 | `video_study` 的 `defineTool` schema、action 分发、`resolveIdFromUrl`                                                                                        |
+| 环境/账户/存储 | `lib/environment.js` `account.js` `storage.js` `version.js` `constants.js`            |        12–96 | 60s TTL 探测缓存、登录态缓存、存储统计、VERSION/API_PREFIX                                                                                                   |
+| HTTP 小件      | `lib/http.js` `validate.js` `format.js`                                               | 32 / 32 / 68 | JSON 响应与 2 MiB readBody；settings 校验；工具文本格式化                                                                                                    |
+| 设置与凭据     | `lib/settings.js`                                                                     |          379 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件                                        |
+| 取消           | `lib/abort.js`                                                                        |           15 | `abortError()` / `throwIfAborted()`：统一 `AbortError`，供 DSH 归类为 `ABORTED`                                                                              |
+| **素材流水线** | `lib/pipeline.js`                                                                     |          568 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` 子进程随 `signal` 中止；`asrTranscribe` `muxAudioVideo` `extractAudioWav` |
+| B 站源         | `lib/bili.js`                                                                         |          304 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo（均支持 `signal`）                                                   |
+| yt-dlp 源      | `lib/youtube.js`                                                                      |          304 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面（子进程可中止）                                                    |
+| 平台标签       | `lib/platforms.js`                                                                    |           19 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点）                                                                                                  |
+| **AI 分析**    | `lib/analyze.js`                                                                      |          416 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown`；取消归类为 AbortError            |
+| **存储**       | `lib/store.js`                                                                        |          148 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos`                                                                         |
+| 知识库         | `lib/knowledge.js`                                                                    |          207 | `normTag(s)`；`searchLibrary`；`buildKnowledgePack`                                                                                                          |
+| **客户端源码** | `src/client/*.js`                                                                     |         分片 | 加载器外壳、CSS、api、markdown、各 view、settings 组件、StudyApp 容器、PanelIcon/apply                                                                       |
+| **客户端产物** | `client.js`（构建）                                                                   |         构建 | `scripts/build-client.mjs` 拼接 src/client 分片 + Prettier；提交产物，不手改；由 `test/client/` 校验一致                                                     |
+| Python         | `py/transcribe.py` 82 / `py/ytdlp_helper.py` 145 / `py/qr_svg.py` 37                  |            — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL                                                                |
+| 测试           | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                     |            — | node:test：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单、取消/abort、真实 opDelete、客户端分片/加载器/slot 注册                             |
+| 构建与发布校验 | `scripts/build-client.mjs` `scripts/verify-pack.mjs`                                  |            — | 客户端构建；`npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale/peer）                                                                        |
 
 ## 3. 装配（`apply(ctx)`）
 
-- `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json。
-- `apply(ctx)`：
-  - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`ctxRefRef`），供 `analyze.currentRoute` 读取；
+- `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json（`lib/version.js`）。
+- `apply(ctx)`（根 `index.js`）：
+  - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`state.js` 的 `ctxRefRef`），供 `analyze.currentRoute` 读取；
   - `ctx.inject(['tools'])`：`toolsFor(ctxRefRef).map(t => toolCtx.tools.register(t))` → 只注册 **`video_study`**；
-  - `ctx.inject(['webServer'])`：`webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**；
+  - `ctx.inject(['webServer'])`：`createApiHandler(() => ctxRefRef.current)` → `webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**；
   - 凭据服务通过 `ctx.get('credentials')` 可选读取（不存在时降级，见 §8）；
   - `ctx.effect` / `ctx.inject` 返回 disposer，卸载时注销工具、路由与状态。
-- Client 侧：`ctx.slots.inject('sidebar.panellist')` 注册「观笺」；`ctx.slots.inject('main')` 注册 `StudyPage`；`ctx.effect` 注入 `<style data-dsh-vidglean>`；`window.__ModuleLoader__.load({id:'dsh-vidglean', factory})`。
-- 包清单：`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'`、exports `.` / `./client` / `./locale/*.json` / `./icon` / `./package.json`。
+- Client 侧（`src/client/18-panel-apply.js` → `client.js`）：`ctx.slots.inject('sidebar.panellist')` 注册「观笺」；`ctx.slots.inject('main')` 注册 `StudyApp`；`ctx.effect` 注入 `<style data-dsh-vidglean>`；`window.__ModuleLoader__.load({id:'dsh-vidglean', factory})`。
+- 包清单：`main` 与 `exports["."]` → 根 `index.js`；`exports["./client"]` → 根 `client.js`；`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'`、`peerDependencies["@deepseek-ai/dsh-tools"]="^0.3.0-rc.4"`。
+- 宿主测试从具体模块导入（`index.js` 的 `apply`、`lib/jobs.js`、`lib/environment.js`、`lib/state.js`、`lib/ops.js`、`lib/validate.js`），不再有 `__testOps` 测试门面。
 
 ## 4. 两条入口、一套 op
 
@@ -170,13 +183,15 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
   - `notes.md` **现场**用 `renderNotesMarkdown` 生成（不读旧磁盘文件）；默认不含逐字稿/聊天/媒体/Cookie，`includeTranscript` 才带 transcript.json 与「原文」段。
   - notes 只在存在时输出；`quiz.json` 从磁盘读取。
 
-## 10. 客户端（`client/client.js`）
+## 10. 客户端（`src/client/*` → `client.js`）
 
-- 单文件、无构建：`React.createElement`（别名 `h`）；CSS 为模板字符串，class 前缀 `vg-`；样式注入 `<style data-dsh-vidglean>`。
-- `StudyApp()` 各 state：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr…。
+- **源码分片**：`00-header.js`（loader 外壳与 `React`/`h` 常量）→ `01-css.js` → `02-api.js` → `03-format.js` → `04-markdown.js` → `05-state.js`（`useStudyState`：state/refs/loaders）→ `06-video-actions.js`、`07-settings-actions.js`（纯工厂返回 handlers）→ `08-views.js`、`09-views-ask.js`（独立内容视图）→ `10-settings-common.js` … `15-settings-view.js`（设置子组件）→ `16-app-shell.js`（顶栏/资料库）→ `17-study-app.js`（`StudyApp` 容器）→ `18-panel-apply.js`（`PanelIcon` + `apply(ctx)`）。仓库里不手改 `client.js`；改 `src/client/*.js` 后运行 `npm run build`（`scripts/build-client.mjs` 按文件名排序拼接并 Prettier 格式化，输出根 `client.js`）。
+- 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
+- `StudyApp()` 持有 state：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
 - 轮询：`pollJob` 1.2 s 一次；`aliveRef` 防卸载后 setState；2 小时超时；`status='cancelled'` 单独处理；失败时进度页显示错误；进度页运行中显示「取消任务」按钮（`POST /jobs/cancel`）。异步回写（ask/tags/favorite/生成）按 id 防护，避免串到另一个视频。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区。
+- 测试：`test/client/client-modules.test.mjs` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.mjs` 的 `buildClientSource()` 同时供构建与测试使用。
 
 ## 11. 失败策略与安全
 
@@ -185,11 +200,11 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 路径安全：safeId 拒空；opDelete 用 `path.relative` 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`。
 - 卸载：`apply(ctx)` 的 effect disposer 在 `ctxRefRef.current === ctxProxy` 时恢复 `prevRef`（0.1.0 的条件恒不成立，proxy 永不释放）。
 - 隐私：Cookie/SESSDATA 存 DSH 凭据库；settings.json 仅非敏感设置；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
-- 无云端服务、无统计、无运行期 npm 依赖。
+- 无云端服务、无统计、无运行期 npm `dependencies`；只有 peer 依赖 `@deepseek-ai/dsh-tools`（由 DSH 安装提供）。
 
 ## 12. 已知缺口 / 后续方向
 
-> 0.1.1 已修：POSIX 上 `opDelete` 必失败（路径前缀用 `\\`）、`ctxRefRef` 卸载不复位、`exec.signal` 未透传/子进程不可取消、`/status` 每次 5 个探针、`readBody` 无上限、jobs Map 无上限/无同视频互斥、`/settings` 只白名单键不校验值、CI 缺 Windows、文档漂移。更完整的 UI 合规与架构演进设计见 `vidglean-design/01-ui-compliance-design.md` 与 `02-architecture-roadmap.md`（设计稿，未实施）。
+> 0.1.1 已修：POSIX 上 `opDelete` 必失败（路径前缀用 `\\`）、`ctxRefRef` 卸载不复位、`exec.signal` 未透传/子进程不可取消、`/status` 每次 5 个探针、`readBody` 无上限、jobs Map 无上限/无同视频互斥、`/settings` 只白名单键不校验值、CI 缺 Windows、文档漂移。0.1.1 之后做了结构重构（见 §2）。设计稿（未实施）已移出插件仓库归档。
 
 1. **平台**：仍是三值 if 分发 + 两个执行器（bili.js / youtube.js），没有 PlatformAdapter 注册表；generic 共享 YouTube proxy/cookies；字幕仅 json3；id hash 含 query（utm 会生成新条目）。
 2. **存储**：仍是多 JSON 文件（无 knowledge.json 单真源）；notes.md 只由 export/pack 生成；无全文索引（searchLibrary 现场读文件）。
@@ -198,7 +213,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 5. **素材**：断点续传/下载完整性未校验；B 站 playurl 无 durl 回退；yt-dlp 视频 fallback `/best` 可能超 maxHeight；B 站 ASR 固定用所选 language。
 6. **AI**：RAG 只有简单关键词打分（无 IDF/停用词），零命中会退到最早片段；citations 是检索片段不是模型实际引用；无长视频分块摘要。
 7. **知识库**：无主题/合辑/复习状态/双向导入导出；`knowledge.json` 迁移未做。
-8. **客户端**（设计见 01 稿，未实施）：单文件 2195 行、可见文案仍硬编码中文（未接宿主 locale 服务）、字面色与 var fallback 仍在、5 处 window.confirm/alert、扫码 dialog 无 focus trap、进度页只有日志无 progressbar。
+8. **客户端**（设计稿未实施）：源码已拆为 `src/client/*` 分片并构建为 `client.js`；可见文案仍硬编码中文（未接宿主 locale 服务）、字面色与 var fallback 仍在、5 处 window.confirm/alert、扫码 dialog 无 focus trap、进度页只有日志无 progressbar。
 
 ## 13. 关键契约速查
 
@@ -209,4 +224,5 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 数据根：`~/.dsh/vidglean`（唯一）。
 - 版本：package.json 0.1.1；`/status.version` 读 package.json。
 - 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `npm publish --access public`；发布前 `npm run check`。
+- 构建：`npm run build`（src/client → client.js）；`npm run check` 会先 build 再 format/lint/test/verify:pack。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

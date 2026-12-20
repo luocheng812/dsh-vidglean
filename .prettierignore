@@ -1,5 +1,7 @@
 node_modules
 package-lock.json
-lib/define-tool.js
+# generated client bundle and its source fragments (formatted by scripts/build-client.mjs)
+client.js
+src/client
 # 设计稿是长文/表格，保留原排版与行号引用
 docs/design

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-tools-'));
-const { toolsFor } = await import('../lib/index.js');
+const { toolsFor } = await import('../../lib/tools.js');
 
 function harness(overrides = {}) {
   const calls = [];

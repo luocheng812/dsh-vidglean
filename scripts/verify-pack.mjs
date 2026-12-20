@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /** Verify the npm tarball contents for a release candidate without publishing it. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
@@ -22,14 +22,15 @@ const pack = Array.isArray(parsed) ? parsed[0] : parsed;
 const paths = pack.files.map((f) => f.path).sort();
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
+const hostFiles = readdirSync(join(ROOT, 'lib'))
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => 'lib/' + f);
+const routeFiles = readdirSync(join(ROOT, 'lib', 'routes')).map((f) => 'lib/routes/' + f);
 const required = [
-  'lib/index.js',
-  'lib/abort.js',
-  'lib/settings.js',
-  'lib/define-tool.js',
-  'lib/pipeline.js',
-  'lib/store.js',
-  'client/client.js',
+  'index.js',
+  'client.js',
+  ...hostFiles,
+  ...routeFiles,
   'py/transcribe.py',
   'py/ytdlp_helper.py',
   'py/qr_svg.py',
@@ -46,8 +47,9 @@ const required = [
   'package.json',
 ];
 for (const f of required) if (!paths.includes(f)) problems.push('missing from tarball: ' + f);
-const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots)\//;
+const forbidden = /^(test|scripts|src|node_modules|coverage|\.github|screenshots|docs\/design)\//;
 for (const f of paths) if (forbidden.test(f)) problems.push('dev file in tarball: ' + f);
+for (const gone of ['lib/index.js', 'lib/define-tool.js', 'client/client.js']) if (paths.includes(gone)) problems.push('monolithic or vendored file still packed: ' + gone);
 if (paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md was removed but is still packed');
 for (const f of [...paths, 'package.json']) {
   if (!/\.(js|mjs|json|md|yml|yaml|py)$/.test(f) && f !== 'package.json') continue;
@@ -64,6 +66,9 @@ if (pkg.engines?.node !== '>=20.11') problems.push('engines.node must be >=20.11
 if (!pkg.dsh?.bundle?.patch || !pkg.dsh?.client?.platform) problems.push('package.json is missing the dsh bundle/client manifest');
 if (pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files still lists docs/DETAIL.md');
 if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports['./icon'] || !pkg.exports['.']) problems.push('package.json exports are incomplete');
+if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
+  problems.push('package entry points must be root index.js/client.js');
+if (!pkg.peerDependencies?.['@deepseek-ai/dsh-tools']) problems.push('peerDependencies must declare @deepseek-ai/dsh-tools');
 console.log('tarball files (' + paths.length + ', ' + Math.round(pack.unpackedSize / 1024) + ' KiB unpacked, ' + Math.round(pack.size / 1024) + ' KiB packed):');
 console.log(paths.map((p) => '  ' + p).join('\n'));
 if (problems.length) {
