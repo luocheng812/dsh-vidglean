@@ -2,6 +2,14 @@
 
 > 代码位置：`D:\Projects\dsh-plugins\dsh-vidglean` · 2026-12-20 · 以 0.5.0 为准。
 
+## 0.0 命名：现在是 `dsh-vidglean`（观笺），不是 `bili-study`
+
+0.5.0 已改名：包名 / 面板标题 / 模块 id / API 前缀 / 工具名全部更新；平台逻辑也已从「只做 B 站」扩展为 **B 站 + YouTube + 任意 yt-dlp 站点（generic）**。仓库里还能看到 `bili-study` 的地方只有三类，都是兼容或历史，不是项目名：
+
+1. **旧数据目录** `~/.dsh/bili-study`：旧数据原地保留、不搬（本机即命中；新安装默认 `~/.dsh/vidglean`）。
+2. **兼容层**：工具别名 `bilibili_study`、旧 API 前缀 `/api/bili-study`、旧环境变量 `BILI_STUDY_*`、知识包 schema 串 `dsh-bili-study/knowledge-pack@1`。
+3. **历史文档/旧发布物**：CHANGELOG、README「曾用名」、docs/release/08-naming.md 等；`dist/dsh-bili-study-0.4.0.zip` 是 0.4.0 旧包。
+
 ## 0. 一句话
 
 **一个 DSH 原生「单包双端」插件**：Host（Node，`lib/index.js`）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`client/client.js`）是同一包的 React 无构建面板，调用该 API 渲染「观笺」；Python 子进程（`py/`）只做本机 ASR 与 yt-dlp 提取；所有数据落在本机 `~/.dsh/bili-study`。
