@@ -20,6 +20,7 @@ All notable changes to this plugin are documented here.
 ### Changed
 
 - CI 矩阵加 `windows-latest`：`os: [ubuntu-latest, windows-latest] × node [20.x, 22.x, 24.x]`（POSIX-only bug 漏检的根因）。
+- 修 `.gitattributes` 的 UTF-8 BOM 与 CRLF：此前文件首行带 BOM 使 `* text=auto eol=lf` 规则不生效，Windows CI 检出为 CRLF、Prettier 检查 32 个文件全报错；去掉 BOM/CRLF 后规则生效，Windows 6 个矩阵全部通过。
 - `npm run lint` 改为 `eslint . --max-warnings=0`（警告即失败）。
 - 测试：44 → **58** 个 node:test（新增 `test/abort.test.mjs` 5 个、API 校验/413/真实 delete/取消 5 个、工具 signal 2 个）；打包 26 文件（新增 `lib/abort.js`）。
 
