@@ -9,7 +9,7 @@ All notable changes to this plugin are documented here.
 ### Added
 - `lib/settings.js`：设置 schema 3；登录凭据改存 DSH 凭据库的 grant 记录 `dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies`；schema 2 → schema 3 自动迁移；DSH 凭据服务不可用时保留旧值不丢数据；`withTempYoutubeCookies` 临时文件（0600，用后即删）与陈旧临时文件清理。
 - 工程基线：ESLint flat config、Prettier、`.editorconfig`、`npm run lint / format:check / check / test:coverage / verify:pack / release`，GitHub Actions CI（Node 20/22/24 + Python 语法检查），`bumpp` 版本管理（`v<version>` tag，不自动 push）。
-- 测试：`test/settings.test.mjs`、`test/api.test.mjs`、`test/tools.test.mjs`，共 36 个 node:test；覆盖凭据迁移、HTTP API、`ingest` 不走模型、`learn` 走 opLearn、`ids` 参数、settings 拒绝 secret。
+- 测试：`test/settings.test.mjs`、`test/api.test.mjs`、`test/tools.test.mjs`、`test/knowledge.test.mjs`，共 44 个 node:test（含既有 15 个与 `test/release.test.mjs`）；覆盖凭据迁移、HTTP API、`ingest` 不走模型、`learn` 走 opLearn、`ids` 参数、settings 拒绝 secret、知识包隐私与发布元数据。
 - `scripts/verify-pack.mjs` 打包清单断言。
 - 中英 `meta.description` 重写：功能、入口、数据外发与限制；`docs/DETAIL.md` 内容并入 README 后删除，`meta.detail` 移除（回退 README）。
 
