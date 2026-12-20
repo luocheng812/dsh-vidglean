@@ -33,3 +33,6 @@ bin/
 
 # package tarballs
 *.tgz
+
+# local release artifacts (built zip/tgz, checksums)
+dist/
