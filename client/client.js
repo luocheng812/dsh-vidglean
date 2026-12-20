@@ -813,7 +813,7 @@ window.__ModuleLoader__.load({
         return h('div', { role: 'tabpanel', 'aria-label': '存储与依赖' },
           h('div', { className: 'bs-field' },
             h('label', null, '数据目录'),
-            h('div', { className: 'bs-kv' }, h('code', { className: 'bs-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/bili-study')),
+            h('div', { className: 'bs-kv' }, h('code', { className: 'bs-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/vidglean')),
             h('div', { className: 'bs-hint' }, '插件所有数据都在这个目录（可用环境变量 VIDGLEAN_HOME 覆盖；旧 BILI_STUDY_HOME 仍兼容）。')
           ),
           h('div', { className: 'bs-row' },
@@ -839,12 +839,13 @@ window.__ModuleLoader__.load({
           h('div', { className: 'bs-card' },
             h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '目录结构'),
             h('div', { className: 'bs-mono-lines' },
-              h('div', null, '~/.dsh/bili-study/settings.json  — 设置与登录 Cookie（仅本机，明文）'),
-              h('div', null, '~/.dsh/bili-study/library/<视频ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp'),
-              h('div', null, '~/.dsh/bili-study/youtube-cookies.txt — 导入的 YouTube cookies（仅本机）'),
-              h('div', null, '~/.dsh/bili-study/models/ — faster-whisper 模型（约 480 MB）'),
-              h('div', null, '~/.dsh/bili-study/venv/ — Python 依赖（faster-whisper / yt-dlp / qrcode）'),
-              h('div', null, '~/.dsh/bili-study/exports/ — 任务结果 JSON 快照')
+              h('div', null, '（当前数据根）settings.json — 设置与登录 Cookie（仅本机，明文）'),
+              h('div', null, 'library/<视频ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp'),
+              h('div', null, 'youtube-cookies.txt — 导入的 YouTube cookies（仅本机）'),
+              h('div', null, 'models/ — faster-whisper 模型（约 480 MB）'),
+              h('div', null, 'venv/ — Python 依赖（faster-whisper / yt-dlp / qrcode）'),
+              h('div', null, 'exports/ — 任务结果 JSON 快照'),
+              h('div', { className: 'bs-hint' }, '说明：旧版数据目录名 ~/.dsh/bili-study 沿用至今（含本机已有资料/模型/venv）；新安装默认 ~/.dsh/vidglean。上方「数据目录」显示真实路径。')
             )
           ),
           h('div', { className: 'bs-sep' }),
