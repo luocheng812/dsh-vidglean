@@ -1,0 +1,167 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, readFile, stat, mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createSettingsStore, withTempYoutubeCookies, CREDENTIAL_KEYS, TEMP_COOKIE_PREFIX } from '../lib/settings.js';
+
+function fakeCreds(records = {}) {
+  const map = new Map(Object.entries(records));
+  return {
+    map,
+    async readRecord(key) {
+      return map.get(key);
+    },
+    async modifyRecord(key, mutate) {
+      const cur = map.get(key);
+      const next = await mutate(cur);
+      if (next !== undefined) map.set(key, next);
+      return next ?? cur;
+    },
+    async deleteRecord(key) {
+      map.delete(key);
+    },
+  };
+}
+const LEGACY = {
+  schema: 2,
+  bili: { cookie: 'SESSDATA=legacy-secret', uid: '123', nickname: 'tester', lastVerifiedAt: null },
+  youtube: { proxy: 'http://127.0.0.1:7890', cookiesPath: '', maxHeight: 480 },
+  transcribe: { asrModel: 'base', language: 'en', keepMedia: false },
+  provider: 'p',
+  model: 'm',
+};
+
+test('schema 2 -> schema 3 migration moves secrets into credential records and strips them from settings.json', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  const cookies = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret-cookie-row\n';
+  await writeFile(join(dir, 'youtube-cookies.txt'), cookies);
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...LEGACY, youtube: { ...LEGACY.youtube, cookiesPath: join(dir, 'youtube-cookies.txt') } }));
+  const creds = fakeCreds();
+  let current = creds;
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => current });
+  const migrated = await store.ensureMigrated();
+  assert.equal(migrated.status, 'migrated');
+  assert.equal(migrated.migratedBili, true);
+  assert.equal(migrated.migratedYoutube, true);
+  const raw = await readFile(join(dir, 'settings.json'), 'utf8');
+  assert.equal(raw.includes('legacy-secret'), false, 'bilibili cookie must leave settings.json');
+  assert.equal(raw.includes('secret-cookie-row'), false, 'YouTube cookies must leave settings.json');
+  const doc = JSON.parse(raw);
+  assert.equal(doc.schema, 3);
+  assert.equal(doc.bili.cookie, undefined);
+  assert.equal(doc.youtube.cookiesPath, undefined);
+  assert.equal(doc.transcribe.asrModel, 'base');
+  assert.equal(doc.youtube.maxHeight, 480);
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili).kind, 'grant');
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili).payload.cookie, 'SESSDATA=legacy-secret');
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.youtubeCookies).payload.content, cookies);
+  await assert.rejects(stat(join(dir, 'youtube-cookies.txt')), 'own legacy cookie file is removed after migration');
+  const again = await store.ensureMigrated();
+  assert.equal(again.status, 'clean', 'migration is idempotent');
+});
+
+test('readSecrets exposes migrated credentials and reports clean migration state', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  await writeFile(join(dir, 'youtube-cookies.txt'), '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret-cookie-row\n');
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...LEGACY, youtube: { ...LEGACY.youtube, cookiesPath: join(dir, 'youtube-cookies.txt') } }));
+  const creds = fakeCreds();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => creds });
+  const secrets = await store.readSecrets();
+  assert.equal(secrets.credentialsAvailable, true);
+  assert.equal(secrets.bilibili.cookie, 'SESSDATA=legacy-secret');
+  assert.equal(secrets.bilibili.uid, '123');
+  assert.equal(secrets.bilibili.uname, 'tester');
+  assert.match(secrets.youtube.content, /secret-cookie-row/);
+  assert.equal(secrets.migration, 'clean');
+});
+
+test('without a credentials service legacy secrets are preserved (not deleted) and still readable', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  await writeFile(join(dir, 'youtube-cookies.txt'), '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tkeepme\n');
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...LEGACY, youtube: { ...LEGACY.youtube, cookiesPath: join(dir, 'youtube-cookies.txt') } }));
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => null });
+  const res = await store.ensureMigrated();
+  assert.equal(res.status, 'blocked');
+  const raw = await readFile(join(dir, 'settings.json'), 'utf8');
+  assert.equal(raw.includes('legacy-secret'), true, 'legacy cookie must not be dropped');
+  const secrets = await store.readSecrets();
+  assert.equal(secrets.credentialsAvailable, false);
+  assert.equal(secrets.bilibili.cookie, 'SESSDATA=legacy-secret');
+  assert.match(secrets.youtube.content, /keepme/);
+  assert.equal(secrets.migration, 'blocked');
+  const saved = await store.saveSettings({ language: 'en' });
+  assert.equal(saved.language, 'en');
+  const after = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  assert.equal(after.bili.cookie, 'SESSDATA=legacy-secret', 'settings save keeps legacy cookie when no credential service exists');
+});
+
+test('set / read / clear bilibili credential record and settings stay secret-free', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  const creds = fakeCreds();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => creds });
+  await store.setBilibiliCookie('SESSDATA=abc', { uid: '1', uname: 'u' });
+  assert.equal((await store.readSecrets()).bilibili.cookie, 'SESSDATA=abc');
+  await store.saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', language: 'en' });
+  const raw = await readFile(join(dir, 'settings.json'), 'utf8');
+  assert.equal(raw.includes('SESSDATA=abc'), false);
+  assert.equal(JSON.parse(raw).schema, 3);
+  const existed = await store.clearBilibiliCookie();
+  assert.equal(existed, true);
+  assert.equal((await store.readSecrets()).bilibili.cookie, '');
+  assert.equal(creds.map.has(CREDENTIAL_KEYS.bilibili), false);
+});
+
+test('YouTube cookies are stored as a grant record and cleared', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  const creds = fakeCreds();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => creds });
+  const content = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tvalue123\n';
+  await store.setYoutubeCookies(content);
+  assert.equal((await store.readSecrets()).youtube.content, content);
+  const cleared = await store.clearYoutubeCookies();
+  assert.equal(cleared.deleted, true);
+  assert.equal((await store.readSecrets()).youtube.content, '');
+  assert.equal(await readFile(join(dir, 'settings.json'), 'utf8').catch(() => ''), '', 'no settings file written by cookie ops');
+});
+
+test('withTempYoutubeCookies writes a private temp file and always removes it', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  const content = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tvalue\n';
+  let seen = '';
+  await withTempYoutubeCookies(dir, content, async (file) => {
+    assert.ok(file.startsWith(join(dir, TEMP_COOKIE_PREFIX)));
+    seen = file;
+    assert.equal(await readFile(file, 'utf8'), content);
+  });
+  await assert.rejects(stat(seen));
+  await assert.rejects(
+    withTempYoutubeCookies(dir, content, async () => {
+      throw new Error('boom');
+    }),
+    /boom/
+  );
+  const left = (await import('node:fs/promises')).readdir;
+  assert.deepEqual(
+    (await left(dir)).filter((n) => n.startsWith(TEMP_COOKIE_PREFIX)),
+    []
+  );
+  const empty = await withTempYoutubeCookies(dir, '', async (file) => file);
+  assert.equal(empty, '');
+});
+
+test('cleanupStaleTempCookies removes only old temporary cookie files', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
+  const oldFile = join(dir, TEMP_COOKIE_PREFIX + 'old.txt');
+  const newFile = join(dir, TEMP_COOKIE_PREFIX + 'new.txt');
+  await mkdir(dir, { recursive: true });
+  await writeFile(oldFile, 'x');
+  await writeFile(newFile, 'y');
+  const past = new Date(Date.now() - 48 * 3600 * 1000);
+  await (await import('node:fs/promises')).utimes(oldFile, past, past);
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => null });
+  const removed = await store.cleanupStaleTempCookies(24 * 3600 * 1000);
+  assert.equal(removed, 1);
+  await assert.rejects(stat(oldFile));
+  await stat(newFile);
+});

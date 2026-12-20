@@ -2,7 +2,32 @@
 
 All notable changes to this plugin are documented here.
 
-## [0.6.0] - 2026-12-20
+## [0.1.0] - 2026-12-20
+
+首个公开版本。此前 0.5.0 / 0.6.0 为未发布的内部迭代（记录保留在下方作为开发历史），0.1.0 统一按首个公开版本发布。
+
+### Added
+- `lib/settings.js`：设置 schema 3；登录凭据改存 DSH 凭据库的 grant 记录 `dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies`；schema 2 → schema 3 自动迁移；DSH 凭据服务不可用时保留旧值不丢数据；`withTempYoutubeCookies` 临时文件（0600，用后即删）与陈旧临时文件清理。
+- 工程基线：ESLint flat config、Prettier、`.editorconfig`、`npm run lint / format:check / check / test:coverage / verify:pack / release`，GitHub Actions CI（Node 20/22/24 + Python 语法检查），`bumpp` 版本管理（`v<version>` tag，不自动 push）。
+- 测试：`test/settings.test.mjs`、`test/api.test.mjs`、`test/tools.test.mjs`，共 36 个 node:test；覆盖凭据迁移、HTTP API、`ingest` 不走模型、`learn` 走 opLearn、`ids` 参数、settings 拒绝 secret。
+- `scripts/verify-pack.mjs` 打包清单断言。
+- 中英 `meta.description` 重写：功能、入口、数据外发与限制；`docs/DETAIL.md` 内容并入 README 后删除，`meta.detail` 移除（回退 README）。
+
+### Changed
+- 版本号：0.6.0 → **0.1.0**（首个公开版本）；`engines.dsh` 收紧为 `^0.3.0-rc.4`，`engines.node` 改为 `>=20.11`。
+- 登录 Cookie 不再写入 `settings.json` 或长期保存 `youtube-cookies.txt`；`POST /settings` 仅接受白名单字段，传 secret 键返回 400 `BAD_SETTING`。
+- `/status` 不再返回 `youtubeCookies` / cookie 路径；`/account` 的 cookies 信息只给 `configured` / `bytes` / `storage`；`/storage` 增 `credentials` 状态。
+- 工具参数补声明 `ids`（array of string，用于 `action=pack`）；`resolveIdFromUrl` 从凭据库读取 B 站 Cookie。
+- 新原创 36×36 单色 currentColor 图标（侧栏 PanelIcon 同步），替换 B 站粉底小电视；`docs/PROVENANCE.md` 与 `THIRD-PARTY-NOTICES.md` 更新（MIT 正文、pin `@deepseek-ai/dsh-tools@0.3.0-rc.4`）。
+- README 重写：npm 安装、Python venv 与 FFmpeg 准备、隐私/外部请求、版本管理与开发命令；移除本机绝对路径。
+
+### Removed
+- `docs/DETAIL.md`（改为 README 回退详情）。
+
+### Fixed
+- `lib/pipeline.js` 删除无意义自赋值；清理 ESLint 警告（未用变量/转义等）。
+
+## [0.6.0] - 2026-12-20（内部迭代，未发布）
 
 ### Changed（清理与去兼容）
 - **全量去旧名/去兼容**：删除工具别名 `bilibili_study`、旧 API 前缀 `/api/bili-study`、旧环境变量 `BILI_STUDY_*`、旧数据目录回退（`~/.dsh/bili-study`）、settings v1 迁移、旧知识包 schema、旧登录元数据字段；客户端 CSS 前缀 `bs-` → `vg-`。

@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('0.6.0: no legacy name in shipped runtime files', () => {
+test('no legacy name in shipped runtime files', () => {
   const files = [];
   for (const dir of ['lib', 'client', 'py', 'test', 'locale', 'docs']) {
     for (const rel of readdirSync(join(ROOT, dir))) {
@@ -27,7 +27,11 @@ test('0.6.0: no legacy name in shipped runtime files', () => {
 
 test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh/vidglean', () => {
   const script = "import('./lib/store.js').then(s=>console.log(s.DATA_ROOT))";
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: ROOT, env: { ...process.env, VIDGLEAN_HOME: '', BILI_STUDY_HOME: '' }, encoding: 'utf8' }).trim();
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: ROOT,
+    env: { ...process.env, VIDGLEAN_HOME: '', BILI_STUDY_HOME: '' },
+    encoding: 'utf8',
+  }).trim();
   assert.match(out, /[\\/]\.dsh[\\/]vidglean$/);
 });
 
@@ -62,18 +66,48 @@ test('normalizeNotes rejects arrays and empty objects', async () => {
   assert.ok(normalizeNotes({ title: 'T', overview: 'O', chapters: [{ start: 1, title: 'c', points: [] }] }));
 });
 
-test('knowledge pack records only written files and notes.md is fresh', async () => {
-  const { mkdtempSync, rmSync, existsSync } = await import('node:fs');
-  const { tmpdir } = await import('node:os');
-  const kb = await import('../lib/knowledge.js');
-  const out = mkdtempSync(join(tmpdir(), 'vg-pack-'));
-  try {
-    const r = await kb.buildKnowledgePack(null, { outDir: out });
-    assert.ok(r.manifest.count >= 1);
-    for (const item of r.manifest.items) {
-      assert.ok(item.files.includes('meta.json'));
-      assert.ok(!item.files.includes('transcript.json'));
-      for (const f of item.files) assert.ok(existsSync(join(out, 'videos', item.id, f)), f);
-    }
-  } finally { rmSync(out, { recursive: true, force: true }); }
+test('package metadata is release-ready for 0.1.0', () => {
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  assert.equal(pkg.version, '0.1.0');
+  assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
+  assert.equal(pkg.engines.node, '>=20.11');
+  assert.ok(!pkg.files.includes('docs/DETAIL.md'));
+  assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
+  assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime npm dependencies');
+  assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
+  assert.equal(pkg.scripts.release, 'bumpp');
+  assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v{version}'));
+  assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('0.1.0'));
+});
+
+test('locales omit meta.detail and describe data flows', () => {
+  for (const locale of ['en', 'zh']) {
+    const meta = JSON.parse(readFileSync(join(ROOT, 'locale', locale + '.json'), 'utf8')).meta;
+    assert.ok(meta.title && meta.description);
+    assert.equal('detail' in meta, false, locale + ' must fall back to README');
+    assert.match(meta.description, /credentials|凭据|hf-mirror/);
+  }
+  assert.equal(readFileSync(join(ROOT, 'README.md'), 'utf8').includes('D:\\Projects'), false, 'no local path in README');
+  assert.equal(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('D:\\Projects'), false, 'no local path in ARCHITECTURE');
+});
+
+test('icon is an original 36x36 transparent LineIcon with no brand fill', () => {
+  const svg = readFileSync(join(ROOT, 'icon.svg'), 'utf8');
+  assert.match(svg, /width="36"/);
+  assert.match(svg, /height="36"/);
+  assert.match(svg, /viewBox="0 0 36 36"/);
+  assert.equal(/<rect|<text|<style|<image|<script|foreignObject/i.test(svg), false);
+  assert.equal(/FB7299|bilibili/i.test(svg), false, 'no Bilibili brand tile');
+  assert.equal(Buffer.byteLength(svg) <= 256 * 1024, true);
+});
+
+test('release files: CI, license text, vendored pin', () => {
+  const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
+  assert.match(ci, /npm run check/);
+  assert.match(ci, /20\.x/);
+  const notices = readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8');
+  assert.match(notices, /Permission is hereby granted, free of charge/);
+  assert.match(notices, /@deepseek-ai\/dsh-tools@0\.3\.0-rc\.4/);
+  const toolHeader = readFileSync(join(ROOT, 'lib/define-tool.js'), 'utf8').slice(0, 1400);
+  assert.match(toolHeader, /0\.3\.0-rc\.4/);
 });

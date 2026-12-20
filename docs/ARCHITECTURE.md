@@ -1,10 +1,10 @@
-# 架构（VidGlean / 观笺 0.6.0）
+# 架构（VidGlean / 观笺 0.1.0）
 
-> 代码位置：`D:\Projects\dsh-plugins\dsh-vidglean` · 2026-12-20 · 以 0.6.0 为准。0.6.0 完成了全量去旧名：不再保留 0.5 的兼容层，数据目录迁到 `~/.dsh/vidglean`。
+> 以 0.1.0 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`。
 
 ## 1. 一句话
 
-**一个 DSH 原生「单包双端」插件**：Host（Node，`lib/index.js`）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`client/client.js`）是同一包里的无构建 React 面板；Python 子进程（`py/`）只做本机 ASR 与 yt-dlp 提取；数据全部落本机 `~/.dsh/vidglean`。
+**一个 DSH 原生「单包双端」插件**：Host（Node，`lib/index.js`）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`client/client.js`）是同一包里的无构建 React 面板；Python 子进程（`py/`）只做本机 ASR 与 yt-dlp 提取；非敏感设置落本机 `~/.dsh/vidglean/settings.json`，登录 Cookie 存 DSH 凭据库。
 
 ```
 Agent: video_study(action, …)
@@ -14,6 +14,7 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
   ├─ toolsFor() → defineTool → tools.register
   ├─ createApiHandler() → webServer.register({kind:'prefix'})
   ├─ jobs Map: startJob() + GET /job 轮询
+  ├─ lib/settings.js: settings schema 3 + credential records + migration
   └─ ops: opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
         │                    │                     │
         ▼                    ▼                     ▼
@@ -29,32 +30,36 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
   lib/store.js → ~/.dsh/vidglean/library/<id>/*.json + media
 ```
 
-## 2. 模块职责（0.6.0 实际行数）
+## 2. 模块职责（0.1.0 实际行数）
 
 | 层 | 文件 | 行数 | 职责 |
 |---|---|---:|---|
-| **Host 入口** | `lib/index.js` | 670 | `apply(ctx)` 注册工具 + HTTP；settings schema 2（只读写当前 schema）；jobs Map；所有 op*；环境/存储/账号信息 |
-| 工具定义 | `lib/define-tool.js` | 785 | vendored 的 `defineTool`（来自 @deepseek-ai/dsh-tools，MIT） |
-| **素材流水线** | `lib/pipeline.js` | 373 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` `asrTranscribe` `muxAudioVideo` `extractAudioWav` |
-| B 站源 | `lib/bili.js` | 220 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo |
-| yt-dlp 源 | `lib/youtube.js` | 180 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面 |
-| 平台标签 | `lib/platforms.js` | 18 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点） |
-| **AI 分析** | `lib/analyze.js` | 273 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown` |
-| **存储** | `lib/store.js` | 101 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos` |
-| 知识库 | `lib/knowledge.js` | 102 | `normTag(s)`；`searchLibrary`（标题/作者/标签/总结/笔记章节要点/概念/公式/闪卡/自测/转写）；`buildKnowledgePack` |
-| **客户端** | `client/client.js` | 1008 | 单文件 React（`h()` 无 JSX/无构建）；`vg-*` CSS 内联；`StudyApp` 资料库 + 8 内容 tab + 4 设置 tab + 轮询 |
-| Python | `py/transcribe.py` 78 / `py/ytdlp_helper.py` 135 / `py/qr_svg.py` 35 | — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL |
-| 测试 | `test/platforms.test.mjs` | 40 | node:test：平台识别、generic id、标签、YouTube host 锚定、数据根/旧名回归 |
+| **Host 入口** | `lib/index.js` | 1194 | `apply(ctx)` 注册工具 + HTTP；ops；jobs Map；环境/存储/账号信息 |
+| 设置与凭据 | `lib/settings.js` | 368 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件 |
+| 工具定义 | `lib/define-tool.js` | 812 | vendored 的 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT） |
+| **素材流水线** | `lib/pipeline.js` | 535 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` `asrTranscribe` `muxAudioVideo` `extractAudioWav` |
+| B 站源 | `lib/bili.js` | 294 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo |
+| yt-dlp 源 | `lib/youtube.js` | 283 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面 |
+| 平台标签 | `lib/platforms.js` | 19 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点） |
+| **AI 分析** | `lib/analyze.js` | 411 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown` |
+| **存储** | `lib/store.js` | 148 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos` |
+| 知识库 | `lib/knowledge.js` | 207 | `normTag(s)`；`searchLibrary`（标题/作者/标签/总结/笔记章节要点/概念/公式/闪卡/自测/转写）；`buildKnowledgePack` |
+| **客户端** | `client/client.js` | 2171 | 单文件 React（`h()` 无 JSX/无构建）；`vg-*` CSS 内联；`StudyApp` 资料库 + 8 内容 tab + 4 设置 tab + 轮询 |
+| Python | `py/transcribe.py` 82 / `py/ytdlp_helper.py` 145 / `py/qr_svg.py` 37 | — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL |
+| 测试 | `test/*.test.mjs` | 5 文件 660 | node:test：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单 |
+| 发布校验 | `scripts/verify-pack.mjs` | 74 | `npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale） |
 
 ## 3. 装配（`apply(ctx)`）
 
 - `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json。
 - `apply(ctx)`：
   - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`ctxRefRef`），供 `analyze.currentRoute` 读取；
-  - `ctx.inject(['tools'])`：`toolsFor().map(t => toolCtx.tools.register(t))` → 只注册 **`video_study`**（0.6.0 起不再有旧工具名别名）；
-  - `ctx.inject(['webServer'])`：`webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**（旧前缀已删）；
+  - `ctx.inject(['tools'])`：`toolsFor(ctxRefRef).map(t => toolCtx.tools.register(t))` → 只注册 **`video_study`**；
+  - `ctx.inject(['webServer'])`：`webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**；
+  - 凭据服务通过 `ctx.get('credentials')` 可选读取（不存在时降级，见 §8）；
   - `ctx.effect` / `ctx.inject` 返回 disposer，卸载时注销工具、路由与状态。
 - Client 侧：`ctx.slots.inject('sidebar.panellist')` 注册「观笺」；`ctx.slots.inject('main')` 注册 `StudyPage`；`ctx.effect` 注入 `<style data-dsh-vidglean>`；`window.__ModuleLoader__.load({id:'dsh-vidglean', factory})`。
+- 包清单：`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'`、exports `.` / `./client` / `./locale/*.json` / `./icon` / `./package.json`。
 
 ## 4. 两条入口、一套 op
 
@@ -67,15 +72,15 @@ lib/index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch�
 | 分步 | `summary / notes / cards / quiz` | 调对应 analyze 函数 → 写 JSON → 更新 meta 摘要字段 |
 | 追问 | `ask` | `rankSegments(transcript.segments, question, 10)` → 带 `[mm:ss]` 引用的回答 → 追加 `chat.json` |
 | 阅读 | `list / show / doctor` | 资料库列表 / 单条详情 / 依赖自检 |
-| 管理 | `search / tag / pack / export / delete` | 全库正文搜索；写 tags；知识包；`notes.md`；删目录+该 id 的 exports 快照 |
+| 管理 | `search / tag / pack / export / delete` | 全库正文搜索；写 tags；知识包（`ids` 数组可选）；`notes.md`；删目录+该 id 的 exports 快照 |
 
-`execute` 内用 `if (a === ...)` 串行分发；异常统一转成 `VidGlean（观笺）出错（CODE）：…` 文本 + 最近 8 条日志。超时 1 小时。
+`execute` 内用 `if (a === ...)` 串行分发；异常统一转成 `VidGlean（观笺）出错（CODE）：…` 文本 + 最近 8 条日志。超时 1 小时。`toolsFor(ctxRef, deps)` 支持注入 op 实现，用于回归测试。
 
 ### 4.2 Web API `/api/vidglean/*`（同源、无框架）
 
 - **读**：`GET /status`、`/library`、`/video?id=`、`/cover?id=`、`/account`、`/storage`、`/search?q=&platform=&tag=&limit=`（limit 1–100）、`/jobs`（最近 30）、`/job?id=`。
-- **写**：`POST /settings`、`/bili-qr`、`/bili-qr-poll`、`/bili-sessdata`、`/bili-logout`、`/youtube-cookies`（`clear:true` 会删本机导入副本）、`/yt-test`、`/video-tags`、`/knowledge-pack`、`/open-folder`、`/storage/clean`、`/jobs`、`/jobs/clear`。
-- 统一响应：`{ ok:true, value }` / `{ ok:false, error, code? }`；404/400/500 有对应 HTTP 状态。
+- **写**：`POST /settings`（仅 `asrModel/language/keepMedia/provider/model/youtubeProxy/youtubeMaxHeight`；其他键 400 `BAD_SETTING`）、`/bili-qr`、`/bili-qr-poll`、`/bili-sessdata`、`/bili-logout`、`/youtube-cookies`、`/yt-test`、`/video-tags`、`/knowledge-pack`、`/open-folder`、`/storage/clean`、`/jobs`、`/jobs/clear`。
+- 统一响应：`{ ok:true, value }` / `{ ok:false, error, code? }`；404/400/500 有对应 HTTP 状态。`/status` 与 `/account` 只返回 `hasCookie` / `hasYoutubeCookies` 等布尔与字节数，不返回 Cookie 值或路径。
 - **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后把结果快照写到 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）。
 - **共用 op**：面板「一键学习」走 `/jobs` → `opLearn`；Agent 走 `video_study learn` → 同一 `opLearn`。无第二套业务逻辑。
 
@@ -111,7 +116,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **长度预算**：`transcriptForPrompt` 严格 ≤ maxChars（头 88% + 尾 12%）；`parseJsonLoose` 容错解析（去 code fence、去尾逗号）。
 - **导出**：`renderNotesMarkdown(meta, transcript, summary, notes, quiz, cards)`；`transcript=null` 时不输出「五、原文」。`opExport` 写 `notes.md`。
 
-## 8. 存储（0.6.0）
+## 8. 设置、凭据与存储（0.1.0）
 
 ### 8.1 数据根
 
@@ -121,8 +126,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ```
 ~/.dsh/vidglean/
-├─ settings.json            # schema 2：{schema:2, bili:{cookie,uid,nickname}, youtube:{proxy,cookiesPath,maxHeight}, transcribe:{asrModel,language,keepMedia}, provider, model}
-├─ youtube-cookies.txt      # 可选，导入副本（chmod 600）
+├─ settings.json            # schema 3：{schema:3, bili:{uid,nickname,lastVerifiedAt}, youtube:{proxy,maxHeight}, transcribe:{asrModel,language,keepMedia}, provider, model}
 ├─ library/<id>/            # 一条视频一个目录
 │   ├─ meta.json            # id/platform/title/author/duration/cover/url/stats/tags/collections/favorite/studiedAt/status/transcriptSource/files...
 │   ├─ transcript.json      # {source, language, duration, segments:[{start,end,text}]}
@@ -130,10 +134,22 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 │   ├─ notes.md             # 由 opExport 生成
 │   └─ audio.m4a / video.m4s / video.mp4 / cover.webp / audio.wav(临时)
 ├─ exports/                 # 任务快照 <safeId>-<action>.json + knowledge-pack-<stamp>/
+├─ .yt-cookies-*.txt        # 仅 yt-dlp 调用期间存在（0600），结束即删
 ├─ models/                  # faster-whisper-small
 ├─ venv/                    # faster-whisper 1.2.1 / yt-dlp 2026.12.12 / qrcode 8.3.1
 └─ bin/                     # 可选 ffmpeg
 ```
+
+### 8.3 凭据（DSH credentials）
+
+- 两条 owner-defined grant 记录：`dsh-vidglean/bilibili` → `{version:1, cookie, uid, uname, savedAt}`；`dsh-vidglean/youtube-cookies` → `{version:1, content, savedAt}`。
+- 写入只走 `ctx.credentials.modifyRecord(key, mutate)`；清除走 `deleteRecord(key)`。服务通过 `ctx.get('credentials')` 可选读取，不强制 inject。
+- `settings.json` **不再含** `cookie`、`youtubeCookies`、`cookiesPath`。`POST /settings` 拒绝 secret 键。
+- **schema 2 自动迁移**：`ensureMigrated()` 把旧 `bili.cookie` / `youtube.cookiesPath`（读文件内容）写入凭据库，然后把 settings 重写为 schema 3 并删掉自有的 `youtube-cookies.txt`。幂等。若凭据服务不可用：返回 `blocked`，旧值保留在 settings 供读取，不删数据；`/status` 的 `credentials` 字段反映状态。
+- **临时 cookies**：`withTempYoutubeCookies(dataRoot, content, fn)` 用 `randomBytes` 名写 `0600` 临时文件，`finally` 删除；`cleanupStaleTempCookies` 启动时清 24h 以上残留；`/storage/clean` 也清 `.yt-cookies-*` / `.yt-tmp-*` 等临时项。
+- 现有凭据记录不会被覆盖式重置：迁移仅在当前记录不存在时写入（`current || {...}`）。
+
+### 8.4 原子写与 ID
 
 - `safeId`：`[^a-zA-Z0-9_-]→_，≤80`，空串抛错；`videoDir(id)` 拒绝空 id（避免等于 LIB_DIR）。
 - `atomicWrite`：临时文件 `<file>.<pid>.<Date.now()>.<rand>.tmp` + rename。`settings` 写串行化；chmod 600。
@@ -160,28 +176,29 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ## 11. 失败策略与安全
 
 - `opLearn` 部分成功：每步失败记录在 result 的 `*Error`，面板显示横幅并可重试失败项。
-- API 参数校验：`video-tags` 要求对象；favorite 只认 boolean；search limit clamp 1–100；`readBody` 非对象回落 `{}`。
+- API 参数校验：`video-tags` 要求对象；favorite 只认 boolean；search limit clamp 1–100；`readBody` 非对象回落 `{}`；`/settings` 白名单键。
 - 路径安全：safeId 拒空；opDelete 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`。
-- 隐私：Cookie/SESSDATA 仅存 settings.json（chmod 600）或 youtube-cookies.txt；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
-- 无云端服务、无统计、无 npm 依赖。
+- 隐私：Cookie/SESSDATA 存 DSH 凭据库；settings.json 仅非敏感设置；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
+- 无云端服务、无统计、无运行期 npm 依赖。
 
 ## 12. 已知缺口 / 后续方向
 
 1. **平台**：仍是三值 if 分发 + 两个执行器（bili.js / youtube.js），没有 PlatformAdapter 注册表；generic 共享 YouTube proxy/cookies；字幕仅 json3；id hash 含 query（utm 会生成新条目）。
 2. **存储**：仍是多 JSON 文件（无 knowledge.json 单真源）；notes.md 只由 export/pack 生成；无全文索引（searchLibrary 现场读文件）。
 3. **状态**：jobs 全在内存（重启丢日志/结果）；jobs Map 无容量上限。
-4. **测试**：node:test 单测（平台识别、generic id、host 锚定、数据根/旧名回归）；无 UI/管道集成测试；无 CI。
+4. **测试**：node:test（平台、工具分发、设置/凭据、HTTP API、知识包、打包清单）；无 UI/真实下载/LLM 集成测试；CI 仅语法/单测/打包检查。
 5. **素材**：断点续传/下载完整性未校验；B 站 playurl 无 durl 回退；yt-dlp 视频 fallback `/best` 可能超 maxHeight；B 站 ASR 固定用所选 language。
 6. **AI**：RAG 只有简单关键词打分（无 IDF/停用词），零命中会退到最早片段；citations 是检索片段不是模型实际引用；无长视频分块摘要。
 7. **知识库**：无主题/合辑/复习状态/双向导入导出；`knowledge.json` 迁移未做。
+8. **客户端**：1000+ 行单文件、可见文案仍硬编码中文（未接宿主 locale 服务）、brand 色仍有多处字面量、5 处 window.confirm/alert、扫码 dialog 无 focus trap。
 
 ## 13. 关键契约速查
 
 - 工具：`video_study`（唯一；无旧别名）。HTTP：`/api/vidglean/*`（唯一；无旧前缀）。
 - 环境变量：`VIDGLEAN_HOME` / `VIDGLEAN_PYTHON` / `VIDGLEAN_FFMPEG` / `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES`。
 - 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`。
-- settings schema 2；知识包 schema `dsh-vidglean/knowledge-pack@1`。
-- 数据根：`~/.dsh/vidglean`（唯一）。旧数据 2026-12-20 已迁移 + venv 重建。
-- 版本：package.json 0.6.0；`/status.version` 读 package.json。
-
-> 其他文档：`README.md`（使用）、`docs/DETAIL.md`（功能细节）、`docs/PROVENANCE.md`（来源与出处）。
+- settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。
+- 数据根：`~/.dsh/vidglean`（唯一）。
+- 版本：package.json 0.1.0；`/status.version` 读 package.json。
+- 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `npm publish --access public`；发布前 `npm run check`。
+- 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

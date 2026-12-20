@@ -1,7 +1,7 @@
 {
   "name": "dsh-vidglean",
-  "version": "0.6.0",
-  "description": "观笺（VidGlean）· 多平台视频学习与知识库：B 站 / YouTube 及任意 yt-dlp 站点视频 → 字幕或 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持标签、收藏、全库搜索、知识包导出。",
+  "version": "0.1.0",
+  "description": "观笺 VidGlean — 在 DeepSeek Harness 中把视频变成可学习、可复习的知识：B 站 / YouTube / 其他 yt-dlp 站点 → 字幕或本机 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持资料库、标签、收藏、全库搜索与知识包导出。",
   "type": "module",
   "main": "lib/index.js",
   "icon": "icon.svg",
@@ -17,7 +17,6 @@
     "client",
     "py",
     "docs/ARCHITECTURE.md",
-    "docs/DETAIL.md",
     "docs/PROVENANCE.md",
     "locale",
     "icon.svg",
@@ -51,20 +50,38 @@
     }
   },
   "engines": {
-    "node": ">=20",
-    "dsh": ">=0.3.0-rc.4"
+    "node": ">=20.11",
+    "dsh": "^0.3.0-rc.4"
   },
   "license": "MIT",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test test/",
+    "test:coverage": "node --test --experimental-test-coverage test/",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify:pack": "node scripts/verify-pack.mjs",
+    "check": "npm run format:check && npm run lint && npm test && npm run verify:pack",
+    "release": "bumpp",
+    "release:check": "npm run check"
   },
-  "author": "klausluo",
+  "author": {
+    "name": "klausluo",
+    "url": "https://github.com/luocheng812"
+  },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/klausluo/dsh-vidglean.git"
+    "url": "git+https://github.com/luocheng812/dsh-vidglean.git"
   },
-  "homepage": "https://github.com/klausluo/dsh-vidglean#readme",
+  "homepage": "https://github.com/luocheng812/dsh-vidglean#readme",
   "bugs": {
-    "url": "https://github.com/klausluo/dsh-vidglean/issues"
+    "url": "https://github.com/luocheng812/dsh-vidglean/issues"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "bumpp": "^10.4.1",
+    "eslint": "^9.39.5",
+    "globals": "^16.5.0",
+    "prettier": "^3.10.3"
   }
 }
