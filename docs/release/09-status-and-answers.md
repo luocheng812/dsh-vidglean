@@ -25,7 +25,7 @@
 
 ## 3. 项目状态 / 发布 / 版本管理
 
-- **git 仓库**：`dsh-vidglean/.git`，main，2 commits，annotated tag `v0.5.0`，无 remote（需要用户建 GitHub/Gitee 仓库后 add origin 并 push）。仓库文件 39 项；`.gitignore` 排除 settings/cookies/library/exports/models/venv/bin/*.tgz 等。
+- **仓库位置**：`D:\Projects\dsh-plugins\dsh-vidglean`（本轮从 `default-workspace\dsh-vidglean` 搬到 `D:\Projects\dsh-plugins\`，统一由该容器目录管理；profile 的 `link:` 与 `node_modules` 软链已由 `plugin_manager` 重装指向 D 盘，数据目录 `~/.dsh/bili-study` 不变）；仓库内 `.git`，main，annotated tag `v0.5.0`，无 remote（需要用户建 GitHub/Gitee 仓库后 add origin 并 push）。仓库文件 39 项；`.gitignore` 排除 settings/cookies/library/exports/models/venv/bin/*.tgz 等。
 - **版本 0.5.0**：package.json 唯一来源；README/DETAIL/CHANGELOG/locale 同步；8 个 node:test 测试通过（`npm test`）；9 个 JS + 3 个 Python 语法检查通过。
 - **发布物**（工作区根）：`dsh-vidglean-0.5.0.tgz`（npm pack，30 files，~156KB）、`dsh-vidglean-0.5.0.zip`（~392KB，不含 .git）、`SHA256SUMS.txt`；旧 `dsh-bili-study-0.4.0.zip` 留作历史。
 - 包元数据：name=dsh-vidglean、license=MIT、author=klausluo、repository/homepage/bugs 指向 github.com/klausluo/dsh-vidglean（**仓库尚未创建，待建后 push**）；files 仅公开文档（docs/DETAIL、PROVENANCE、release/05–09），内部 design/knowledge 只在 git，不进 npm 包。

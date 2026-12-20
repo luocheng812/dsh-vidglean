@@ -1,8 +1,10 @@
-﻿# VidGlean（观笺）· 多平台视频学习与知识库 · v0.5.0
+# VidGlean（观笺）· 多平台视频学习与知识库 · v0.5.0
 
 > `dsh-vidglean` — 把看过的视频，变成留得下的知识。曾用名 `dsh-bili-study`（0.1–0.4）。
 >
 > 一个 DSH 0.3 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
+>
+> 仓库：`D:\Projects\dsh-plugins\dsh-vidglean`（`D:\Projects\dsh-plugins\` 是多个自建插件的容器目录，每个插件一个独立 git 仓库）；DSH desktop profile 以 `link:` 指向这里，改代码即热重载。
 
 把一个视频变成可学习、可复习的资产：下载视频/音频 → 站方字幕或本机 faster-whisper 转写 → AI 总结 → 知识点笔记 / 思维导图 / 闪卡 / 自测题 → 带时间戳追问。
 
@@ -137,7 +139,7 @@ Whisper small 模型已下载到 `~/.dsh/bili-study/models/faster-whisper-small`
 ## 安装（当前 desktop profile 已安装 0.5.0 `dsh-vidglean`；link: 方式，改工作区文件即热更新）
 
 ```powershell
-dsh plugin --profile desktop add <插件目录>   # 本机为 ...\default-workspace\dsh-vidglean
+dsh plugin --profile desktop add D:\Projects\dsh-plugins\dsh-vidglean   # 或在 DSH 插件管理里安装本地包目录
 ```
 
 装完后侧边栏出现「观笺」面板 + `video_study`（旧名 `bilibili_study`）工具。若未立即出现，重启 DeepSeek Harness 或在插件管理里 toggle 一次。
