@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "VidGlean",
+    "description": "Multi-platform video learning & knowledge base — Bilibili, YouTube and other yt-dlp sites; captions or Whisper transcript, AI summary, notes, mind map, flashcards, quiz, timestamped Q&A, tags, favorites, full-library search and share-safe knowledge packs.",
+    "detail": "docs/DETAIL.md"
+  }
+}

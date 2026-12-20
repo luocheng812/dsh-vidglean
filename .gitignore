@@ -1,0 +1,35 @@
+# runtime data & secrets — never commit
+*.log
+.env
+.env.*
+cookies.txt
+youtube-cookies.txt
+settings.json
+settings.json.bak-*
+
+# build / temp artifacts
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+_*.tmp
+_*.log
+
+# local research / scratch (kept outside plugin package)
+_*/
+
+# release zips are built outside the repo
+*.zip
+# runtime data dirs if BILI_STUDY_HOME ever points inside the repo
+library/
+exports/
+models/
+venv/
+bin/
+.yt-test/
+.yt-tmp-*/
+.qr-render.json
+
+# package tarballs
+*.tgz
