@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 All notable changes to this plugin are documented here. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versions follow [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
@@ -11,7 +11,7 @@ versions follow [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`)
 - Platform adapter registry (`lib/platforms.js`): `platformOf()` now recognizes `bilibili`, `youtube`, and `generic` (any other yt-dlp-supported site).
 - Generic yt-dlp adapter: paste any supported URL (Vimeo, TED, archive.org, …). Local id: `web-<host>-<hash>`; `platform: "generic"`; subtitle/ASR chain identical to YouTube.
 - 资料库新增「其他站点」平台筛选（仅有 generic 条目时出现）。
-- Git repository initialized, LICENSE (MIT), THIRD-PARTY-NOTICES.md, CHANGELOG, .gitignore, `test/` (9 cases, `npm test`), package metadata (`repository`, `license`, `author`, `scripts`, `homepage`, `bugs`).
+- Git repository initialized, LICENSE (MIT), THIRD-PARTY-NOTICES.md, CHANGELOG, .gitignore, `test/` (8 cases, `npm test`), package metadata (`repository`, `license`, `author`, `scripts`, `homepage`, `bugs`).
 - `npm test` (node:test) smoke tests for platform detection and tag normalization.
 
 ### Changed

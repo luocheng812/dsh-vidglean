@@ -1,4 +1,4 @@
-# VidGlean（观笺）· 多平台视频学习与知识库 · v0.5.0
+﻿# VidGlean（观笺）· 多平台视频学习与知识库 · v0.5.0
 
 > `dsh-vidglean` — 把看过的视频，变成留得下的知识。曾用名 `dsh-bili-study`（0.1–0.4）。
 >
@@ -28,7 +28,7 @@
 
 **存储标准**：定稿 `docs/release/06-storage-standard.md` —— 单条 `knowledge.json`（schemaVersion 1）为 AI 知识唯一真源 + `user-notes.md` + 全库 `user-state.json` 为另外两个真源；**0.5.0 尚未实现 knowledge.json 迁移**，代码现状真源仍是旧 8 个文件。0.5.1+ 按 M0→M3 迁移。
 
-**发布工程**：新增 git 仓库（main）、`LICENSE`（MIT）、`CHANGELOG.md`、`.gitignore`、`THIRD-PARTY-NOTICES.md`、`test/`（`npm test` 9 用例）、包元数据（author/repository/homepage/bugs/license/scripts）；`npm pack` 只带运行时与公开文档（`docs/DETAIL.md`、`docs/PROVENANCE.md`、`docs/release/`）。发布清单见 `docs/release/07-release-checklist.md`。
+**发布工程**：新增 git 仓库（main）、`LICENSE`（MIT）、`CHANGELOG.md`、`.gitignore`、`THIRD-PARTY-NOTICES.md`、`test/`（`npm test` 8 用例）、包元数据（author/repository/homepage/bugs/license/scripts）；`npm pack` 只带运行时与公开文档（`docs/DETAIL.md`、`docs/PROVENANCE.md`、`docs/release/`）。发布清单见 `docs/release/07-release-checklist.md`。
 
 **修复**：`resolveIdFromUrl` 用 `platformOf` 同一判定（B 站页面 URL 在 show/tag/ask/export 不再被当 generic）；YouTube `?v=` 仅对 YouTube host 生效；/cover 对 generic 也走本地 `cover.webp`；ASR 空结果抛 `ASR_EMPTY`；yt-dlp `extractor` 字段补上；死代码清理。
 
