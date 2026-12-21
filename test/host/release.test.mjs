@@ -93,10 +93,14 @@ test('normalizeNotes rejects arrays and empty objects', async () => {
 
 test('package metadata is release-ready (version read dynamically)', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
   assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'package version should be semver');
-  assert.equal(lock.version, pkg.version, 'package-lock root version must match package.json');
-  assert.equal(lock.packages[''].version, pkg.version, 'package-lock packages[""] version must match package.json');
+  assert.match(String(pkg.packageManager || ''), /^pnpm@\d+\.\d+\.\d+$/, 'packageManager must pin pnpm');
+  assert.equal(existsSyncCompat(join(ROOT, 'package-lock.json')), false, 'npm lockfile must be gone after the pnpm migration');
+  const lock = readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8');
+  assert.match(lock, /^lockfileVersion: '9\.0'/m, 'pnpm lockfile must be lockfile v9');
+  assert.ok(lock.includes('importers:') && lock.includes('sherpa-onnx-node') && lock.includes('@deepseek-ai/dsh-tools'), 'pnpm lock should cover runtime + dev deps');
+  assert.ok(lock.includes('espree'), 'espree is an explicit devDependency (used by the client token test)');
+  assert.equal(/^version:/m.test(lock), false, 'pnpm-lock has no top-level root version field; package.json is the only version source');
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
   assert.equal(pkg.engines.node, '>=20.11');
   assert.ok(!pkg.files.includes('docs/DETAIL.md'));
@@ -143,7 +147,10 @@ test('icon is an original 36x36 transparent LineIcon with no brand fill', () => 
 
 test('release files: CI, license text, peer dependency pin', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
-  assert.match(ci, /npm run check/);
+  assert.match(ci, /pnpm run check/);
+  assert.match(ci, /pnpm\/action-setup@v4/);
+  assert.match(ci, /pnpm install --frozen-lockfile/);
+  assert.match(ci, /cache: pnpm/);
   assert.match(ci, /20\.x/);
   const notices = readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   assert.match(notices, /Permission is hereby granted, free of charge/);

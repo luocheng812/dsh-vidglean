@@ -2,6 +2,26 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.3.1] - 2026-12-22
+
+v0.3.0 之后的一次「工程化加固」：修 meta 并发写丢失更新、把包管理切到 pnpm（与 DSH 插件管理器同款）、补 ops 编排与并发测试、清除文档数字漂移。无新功能，无 schema 变更。
+
+### Fixed
+
+- **meta 并发写丢失更新（P1）**：AI 任务运行期间改标签 / 合辑 / 收藏 / 复习状态，任务结束用旧快照整写 meta.json 会把这些改动覆盖掉。现在 `store.js` 有 per-video 内存写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）；`setReview`、`POST /video-tags`、tool `tag`、`opSummary` / `opNotes` / `opCards` 改为锁内字段级 patch；`ingest-bili` / `ingest-ytdlp` 的初始与阶段写改为合并/补丁（重 ingest 不再把 review/tags/collections/summary 覆盖回旧值）。
+- **文档数字漂移**：ARCHITECTURE / README / PUBLISHING 的模块行数、23 个客户端分片、245 用例、26 条路由、3 个运行期依赖、VTT/SRT 字幕回退、当前版本 v0.3.1 等与代码对码；并新增 §2.4「包管理（pnpm）」与 §12 的 0.3.1 契约条目。
+
+### Changed
+
+- **包管理切到 pnpm**：新增 `pnpm-lock.yaml`（pnpm 12，lockfile v9）并删除 `package-lock.json`；`package.json` 增加 `packageManager: pnpm@12.18.0`，scripts 内的 `npm run` 改为 `pnpm run`；CI 改 `pnpm/action-setup@v4` + `cache: pnpm` + `pnpm install --frozen-lockfile`；`verify-pack.mjs` 改用 `pnpm pack`（临时目录真实打包取清单与体积）；`bump.config.mjs` 只 bump `package.json`（pnpm-lock 没有 root 版本字段）；文档命令同步为 pnpm。
+- **espree 成为显式 devDependency**：`test/client/client-modules.test.mjs` 直接 import `espree`；npm 扁平布局下靠 eslint 的传递依赖「碰巧可用」，pnpm 严格布局下不再能幻影解析，故显式声明 `espree@^10.4.0`。
+
+### Added
+
+- **`test/host/meta-lock.test.mjs`（9 例）**：并发 setReview 计数、并发字段 patch、旧快照不覆盖、锁队列故障隔离、`mergeIngestMeta` 保留用户状态、HTTP `/video-review` + `/video-tags` 并发、`opSummary` 调用期间改 review/tags 不丢。
+- **`test/host/ops.test.mjs`（14 例）**：`opSummary` / `opNotes` / `opCards` / `opQuiz` / `opAsk` / `opExport` / `opLearn` 的编排层测试（fake LLM，hermetic 临时库），ops.js 覆盖率 27% → 100% line。
+- 测试总数 222 → **245**；覆盖率 74.92% → 78.61% line（ops.js 27.17% → 100%）。
+
 ## [0.3.0] - 2026-12-21
 
 0.2.0 之后「已知缺口」里的可做项继续清账：长视频的 notes / cards / quiz 也分块（不再只分块 summary）、知识库闭环（复习状态 / 合辑 / 知识包导入）、字幕 VTT/SRT 回退、generic URL 去 utm 归一 + 旧 id 懒别名、缓存与 .part 清理、任务 30 天保留、`src/client` 纳入 tsc。schema / 凭据 key / 知识包 schema 不变，旧数据免迁移。

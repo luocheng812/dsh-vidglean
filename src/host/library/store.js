@@ -47,6 +47,118 @@ export async function writeJson(file, value) {
   await atomicWrite(file, JSON.stringify(value, null, 2));
 }
 
+/* ---------- per-video meta write serialization ---------- */
+
+/**
+ * In-process write queue per video id. AI jobs run for minutes (LLM / network), and
+ * HTTP routes (tags, review) can write meta.json while one is in flight; without a
+ * lock the later whole-object write silently drops the earlier field update.
+ * The queue is a promise chain: a failing task never poisons later tasks.
+ */
+const metaQueues = new Map();
+
+/**
+ * Run `fn` while holding the per-video meta lock (serialized per video id in this process).
+ * @template T
+ * @param {string} id
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+export function withMetaLock(id, fn) {
+  const key = safeId(id);
+  const prev = metaQueues.get(key) || Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.then(
+    () => {},
+    () => {}
+  );
+  metaQueues.set(key, tail);
+  tail.then(() => {
+    if (metaQueues.get(key) === tail) metaQueues.delete(key);
+  });
+  return run;
+}
+
+/** Write meta.json without taking the lock (callers must already hold it). */
+async function writeMetaUnlocked(id, meta) {
+  meta.updatedAt = new Date().toISOString();
+  await writeJson(join(videoDir(id), 'meta.json'), meta);
+  return meta;
+}
+
+/**
+ * Serialized read-modify-write of meta.json. `mutate` receives the fresh meta object and
+ * may edit it in place or return a replacement; returning null/undefined keeps the edit.
+ * Returns the written meta, or null when the video does not exist.
+ * @param {string} id
+ * @param {(meta: any) => any | Promise<any>} mutate
+ * @returns {Promise<any | null>}
+ */
+export async function updateMeta(id, mutate) {
+  return withMetaLock(id, async () => {
+    const file = join(videoDir(id), 'meta.json');
+    const meta = await readJson(file, null);
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
+    const replaced = await mutate(meta);
+    const next = replaced && typeof replaced === 'object' && !Array.isArray(replaced) ? replaced : meta;
+    return writeMetaUnlocked(id, next);
+  });
+}
+
+/**
+ * Field-level merge into meta.json under the per-video lock: only the given top-level
+ * fields are touched, so concurrent edits to other fields (review, tags, summary…)
+ * survive. Returns the written meta, or null when the video does not exist.
+ * @param {string} id
+ * @param {Record<string, any>} patch
+ * @returns {Promise<any | null>}
+ */
+export async function patchMeta(id, patch) {
+  return updateMeta(id, (meta) => {
+    for (const [k, v] of Object.entries(patch || {})) if (v !== undefined) meta[k] = v;
+  });
+}
+
+/**
+ * Ingest-owned keys are refreshed from the new snapshot on (re-)ingest, while these
+ * state keys always come from the CURRENT meta.json — so a slow ingest never reverts
+ * a review click, tag/collection edit, or an AI artifact generated while it was running.
+ * @type {string[]}
+ */
+const META_STATE_KEYS = [
+  'status',
+  'transcriptSource',
+  'transcriptChars',
+  'summary',
+  'notes',
+  'cardCount',
+  'files',
+  'tags',
+  'collections',
+  'favorite',
+  'studiedAt',
+  'review',
+  'error',
+  'createdAt',
+];
+
+/**
+ * Initial (re-)ingest write: upsert description fields from the snapshot, preserving all
+ * user state and derived-artifact fields that exist in the current meta.json.
+ * @param {string} id
+ * @param {Record<string, any>} snapshot
+ * @returns {Promise<any>}
+ */
+export async function mergeIngestMeta(id, snapshot) {
+  return withMetaLock(id, async () => {
+    const file = join(videoDir(id), 'meta.json');
+    const cur = await readJson(file, null);
+    const next = { ...(cur && typeof cur === 'object' ? cur : {}), ...snapshot };
+    if (cur && typeof cur === 'object') for (const k of META_STATE_KEYS) if (k in cur) next[k] = cur[k];
+    return writeMetaUnlocked(id, next);
+  });
+}
+
 export async function listVideos() {
   await ensureRoot();
   let names = [];
@@ -90,13 +202,14 @@ export function normalizeReview(raw) {
  */
 export async function setReview(id, state) {
   if (!REVIEW_STATES.includes(state)) throw new Error('无效的复习状态：' + String(state));
-  const dir = videoDir(id);
-  const meta = await readJson(join(dir, 'meta.json'), null);
-  if (!meta) return null;
-  const prev = normalizeReview(meta.review);
-  const next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
-  meta.review = next;
-  await writeMeta(id, meta);
+  /** @type {{ state: string, count: number, lastReviewedAt: string } | null} */
+  let next = null;
+  const meta = await updateMeta(id, (m) => {
+    const prev = normalizeReview(m.review);
+    next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
+    m.review = next;
+  });
+  if (!meta || !next) return null;
   return { id: String(meta.id ?? id), state: next.state, count: next.count, lastReviewedAt: next.lastReviewedAt };
 }
 
@@ -142,10 +255,15 @@ export async function getVideo(id) {
   return { meta, transcript, summary, notes, cards };
 }
 
+/**
+ * Whole-object meta write, kept for compatibility. Serialized with the per-video lock, but
+ * still replaces the entire document: prefer patchMeta/updateMeta for anything that runs
+ * after an await, so edits made in the meantime are not lost.
+ * @param {string} id
+ * @param {any} meta
+ */
 export async function writeMeta(id, meta) {
-  meta.updatedAt = new Date().toISOString();
-  await writeJson(join(videoDir(id), 'meta.json'), meta);
-  return meta;
+  return withMetaLock(id, () => writeMetaUnlocked(id, meta));
 }
 
 export async function saveTranscript(id, transcript) {

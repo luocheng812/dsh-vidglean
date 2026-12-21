@@ -40,7 +40,9 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
   await fs.mkdir(dir, { recursive: true });
   const prior = await store.getVideo(id);
   const now = new Date().toISOString();
-  const meta = {
+  // Merge the fresh description fields into whatever is on disk NOW: review/tags/collections
+  // and AI artifacts written while metadata was being fetched must not be reverted.
+  const meta = await store.mergeIngestMeta(id, {
     id,
     platform: 'bilibili',
     bvid: view.bvid,
@@ -71,8 +73,7 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
     collections: prior?.meta?.collections || [],
     favorite: Boolean(prior?.meta?.favorite),
     studiedAt: prior?.meta?.studiedAt || null,
-  };
-  await store.writeMeta(id, meta);
+  });
 
   const hasTranscript = prior?.transcript?.segments?.length && !force;
   if (!hasTranscript) {
@@ -137,20 +138,25 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
         }
       }
     }
-    meta.status = 'transcribed';
-    await store.writeMeta(id, meta);
+    // Patch only the fields this step owns; concurrent review/tags/AI writes stay intact.
+    await store.updateMeta(id, (m) => {
+      m.status = 'transcribed';
+      m.transcriptSource = meta.transcriptSource;
+      m.transcriptChars = meta.transcriptChars;
+      m.files = { ...(m.files || {}), ...(meta.files || {}) };
+    });
   }
 
   if (keepMedia) {
     try {
       const media = await ensureMedia(view, cid, id, { cookie, keepMedia: true, log, signal });
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
-      await store.writeMeta(id, meta);
+      await store.patchMeta(id, { files: meta.files });
     } catch (e) {
       log(`媒体下载跳过：${e.message}`);
     }
   }
-  return meta;
+  return (await store.getVideo(id))?.meta || meta;
 }
 
 function isAbortLike(e, signal) {

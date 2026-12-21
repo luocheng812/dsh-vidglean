@@ -106,11 +106,13 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
     log,
     onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块总结 ' + chunk + ' / ' + total, current: chunk, total }),
   });
+  const summary = { chars: text.length, createdAt: new Date().toISOString() };
   await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
-  data.meta.summary = { chars: text.length, createdAt: new Date().toISOString() };
-  await store.writeMeta(params.id, data.meta);
+  // Field-level patch under the per-video lock: do not write back the stale meta snapshot
+  // loaded before the LLM call (that would erase tags/review edits made while it ran).
+  await store.patchMeta(params.id, { summary });
   await syncNotesMarkdown(params.id);
-  return { id: params.id, text, summary: data.meta.summary };
+  return { id: params.id, text, summary };
 }
 
 export async function opNotes(params, { settings, log, ctx, signal, setProgress }) {
@@ -130,8 +132,7 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
   });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
-  data.meta.notes = { title: notes.title, chapters: notes.chapters.length };
-  await store.writeMeta(params.id, data.meta);
+  await store.patchMeta(params.id, { notes: { title: notes.title, chapters: notes.chapters.length } });
   await syncNotesMarkdown(params.id);
   return { id: params.id, notes };
 }
@@ -153,8 +154,7 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
     onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块生成闪卡 ' + chunk + ' / ' + total, current: chunk, total }),
   });
   await store.saveCards(params.id, cards);
-  data.meta.cardCount = cards.length;
-  await store.writeMeta(params.id, data.meta);
+  await store.patchMeta(params.id, { cardCount: cards.length });
   await syncNotesMarkdown(params.id);
   return { id: params.id, cards };
 }

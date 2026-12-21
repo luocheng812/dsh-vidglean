@@ -1,6 +1,7 @@
 {
   "name": "dsh-vidglean",
   "version": "0.3.0",
+  "packageManager": "pnpm@12.18.0",
   "description": "观笺 VidGlean — 在 DeepSeek Harness 中把视频变成可学习、可复习的知识：B 站 / YouTube / 其他 yt-dlp 站点 → 字幕或本机 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持资料库、标签、收藏、全库搜索与知识包导出。",
   "type": "module",
   "main": "index.js",
@@ -65,12 +66,12 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:pack": "node scripts/verify-pack.mjs",
-    "check": "npm run build:check && npm run format:check && npm run typecheck && npm run lint && npm test && npm run verify:pack",
+    "check": "pnpm run build:check && pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm test && pnpm run verify:pack",
     "release": "bumpp",
-    "release:check": "npm run check",
+    "release:check": "pnpm run check",
     "build:check": "node scripts/build-client.mjs --check",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
-    "prepublishOnly": "npm run check",
+    "prepublishOnly": "pnpm run check",
     "release:notes": "node scripts/release-notes.mjs"
   },
   "author": {
@@ -91,6 +92,7 @@
     "@types/node": "^20.19.43",
     "bumpp": "^10.4.1",
     "eslint": "^9.39.5",
+    "espree": "^10.4.0",
     "globals": "^16.5.0",
     "prettier": "^3.10.3",
     "typescript": "^7.1.2"

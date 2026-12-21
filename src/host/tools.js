@@ -138,9 +138,9 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const id = await idOf(args);
           const data = await store.getVideo(id);
           if (!data) return '找不到视频 ' + id;
-          data.meta.tags = kb.normTags(args.tags || '');
-          await store.writeMeta(id, data.meta);
-          return '已更新标签：' + id + ' → ' + (data.meta.tags.join(', ') || '（无）');
+          const tags = kb.normTags(args.tags || '');
+          await store.patchMeta(id, { tags });
+          return '已更新标签：' + id + ' → ' + (tags.join(', ') || '（无）');
         }
         if (a === 'pack') {
           const ids = Array.isArray(args.ids) && args.ids.length ? args.ids.map(String) : null;

@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.3.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.3.1 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -24,11 +24,11 @@ dsh plugin --profile desktop add dsh-vidglean
 winget install Gyan.FFmpeg
 ```
 
-| 首次使用时自动获取                                  | 位置                                                | 体积    | 说明                                                     |
-| --------------------------------------------------- | --------------------------------------------------- | ------- | -------------------------------------------------------- |
-| yt-dlp 独立二进制（官方 release 2026.12.12）        | `~/.dsh/vidglean/bin/yt-dlp(.exe)`                  | ~23 MB  | 不依赖 Python 解释器；元数据 / 字幕 / 音频 / 视频 / 封面 |
-| Whisper ONNX 模型（sherpa-onnx-whisper-small int8） | `~/.dsh/vidglean/models/sherpa-onnx-whisper-small/` | ~342 MB | 首次无字幕转写时下载，按大小 + SHA-256 校验              |
-| Silero VAD                                          | `~/.dsh/vidglean/models/silero-vad/silero_vad.onnx` | 1.7 MB  | 语音切块（Whisper 单次解码 ≤ 30 s）                      |
+| 首次使用时自动获取                                  | 位置                                                | 体积     | 说明                                                     |
+| --------------------------------------------------- | --------------------------------------------------- | -------- | -------------------------------------------------------- |
+| yt-dlp 独立二进制（官方 release 2026.12.12）        | `~/.dsh/vidglean/bin/yt-dlp(.exe)`                  | ~23 MB   | 不依赖 Python 解释器；元数据 / 字幕 / 音频 / 视频 / 封面 |
+| Whisper ONNX 模型（sherpa-onnx-whisper-small int8） | `~/.dsh/vidglean/models/sherpa-onnx-whisper-small/` | ~358 MiB | 首次无字幕转写时下载，按大小 + SHA-256 校验              |
+| Silero VAD                                          | `~/.dsh/vidglean/models/silero-vad/silero_vad.onnx` | 1.7 MB   | 语音切块（Whisper 单次解码 ≤ 30 s）                      |
 
 模型可选 `base` / `small` / `medium`（设置 → 转录）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
@@ -42,7 +42,7 @@ winget install Gyan.FFmpeg
 2. **YouTube / generic 站点解析下载** → `media/youtube.js` 直接 spawn 官方独立 `yt-dlp` 二进制（`-J`、`--write-subs`、`-f` 等），不再经 `ytdlp_helper.py`。
 3. **B 站登录二维码** → `media/qr.js`：`uqr`（纯 JS，零依赖）直接生成 SVG data URL。
 
-**边界**：第一次无字幕转写需要联网下载 ~358 MB 模型 + 1.7 MB VAD（或提前放好）；没有网络可用 `HF_ENDPOINT` 镜像。`/status` 的环境自检会显示 Whisper 模型是否已就绪、yt-dlp 是否已下载。
+**边界**：第一次无字幕转写需要联网下载 ~358 MiB 模型（encoder 107.2 + decoder 250.1 + tokens 0.8 MiB）+ 1.7 MiB VAD（或提前放好）；没有网络可用 `HF_ENDPOINT` 镜像。`/status` 的环境自检会显示 Whisper 模型是否已就绪、yt-dlp 是否已下载。
 
 ## 快速开始
 
@@ -52,11 +52,11 @@ winget install Gyan.FFmpeg
 
 ## 支持的数据源
 
-| 平台                    | 链接格式                                                                          | 元数据       | 字幕                                                                | 下载                                                   | AI 学习产物                         |
-| ----------------------- | --------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
-| **B 站**                | 视频链接 / BV 号 / b23.tv 短链，支持分 P                                          | 公开 web API | 站方 CC / AI 字幕（登录可提高命中）                                 | DASH → m4a + m4s → ffmpeg 封装 mp4                     | 全部                                |
-| **YouTube**             | watch?v=、youtu.be、shorts、live、11 位 ID                                        | yt-dlp       | 人工字幕 / 自动字幕（json3），无字幕走 ffmpeg + sherpa-onnx Whisper | yt-dlp（mp4 H.264 ≤ 360/480/720/1080p 可选；音频 m4a） | 全部                                |
-| **其他站点（generic）** | 任意 http(s) URL，经 yt-dlp 通用提取器（Vimeo/TED/archive.org/…；不保证全部站点） | yt-dlp       | 仅尝试 json3 字幕，多数会落到本机 Whisper                           | yt-dlp 最佳音视频（best fallback）                     | 全部（需登录/DRM/付费的站点不可用） |
+| 平台                    | 链接格式                                                                          | 元数据       | 字幕                                                                                        | 下载                                                   | AI 学习产物                         |
+| ----------------------- | --------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
+| **B 站**                | 视频链接 / BV 号 / b23.tv 短链，支持分 P                                          | 公开 web API | 站方 CC / AI 字幕（登录可提高命中）                                                         | DASH → m4a + m4s → ffmpeg 封装 mp4                     | 全部                                |
+| **YouTube**             | watch?v=、youtu.be、shorts、live、11 位 ID                                        | yt-dlp       | 人工字幕 / 自动字幕（json3 / vtt / srt，优先 json3），无字幕走 ffmpeg + sherpa-onnx Whisper | yt-dlp（mp4 H.264 ≤ 360/480/720/1080p 可选；音频 m4a） | 全部                                |
+| **其他站点（generic）** | 任意 http(s) URL，经 yt-dlp 通用提取器（Vimeo/TED/archive.org/…；不保证全部站点） | yt-dlp       | 尝试 json3 / vtt / srt 字幕（优先 json3），多数会落到本机 Whisper                           | yt-dlp 最佳音视频（best fallback）                     | 全部（需登录/DRM/付费的站点不可用） |
 
 ## 工具 action（`video_study`）
 
@@ -80,7 +80,7 @@ winget install Gyan.FFmpeg
   settings.json            # schema 3：非敏感设置（代理、画质、转写、provider/model）
   library/<视频ID>/        # meta.json / transcript.json / summary.json / notes.json / cards.json /
                            # quiz.json / chat.json / notes.md / audio.m4a / video.mp4 / cover.webp
-  models/                  # sherpa-onnx-whisper-<size>/ 与 silero-vad/（约 360 MB）
+  models/                  # sherpa-onnx-whisper-<size>/ 与 silero-vad/（small 约 360 MiB）
   bin/                     # 独立 yt-dlp 二进制（约 23 MB）
   exports/                 # 任务结果 JSON 快照 + knowledge-pack-<时间>/
   venv/                    # 旧版 Python 环境，已不再使用（可删）
@@ -98,9 +98,9 @@ winget install Gyan.FFmpeg
 ## 依赖
 
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots`，不依赖其他 DSH 插件。
-- **npm 运行期依赖（3 个）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^7.0.5`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
+- **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^7.0.5`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
-- **TypeScript 类型门禁**：`npm run typecheck`（`tsc -p tsconfig.json`，`allowJs + checkJs + noEmit`）覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不纳入 tsc。
+- **TypeScript 类型门禁**：`pnpm run typecheck` 跑 `tsc -p tsconfig.json`（`allowJs + checkJs + noEmit`，覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`）与 `tsc -p tsconfig.client.json`（把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查，strict:false）；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不直接纳入 tsc，由构建脚本产出 `client.js` 后整体检查。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 20.11（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -109,27 +109,27 @@ winget install Gyan.FFmpeg
 版本号以 `package.json` 为唯一来源，也用 `package.json#version` 显示在插件 UI 与 `/status.version`。发版用 [bumpp](https://github.com/antfu/bumpp)：
 
 ```bash
-npm run release        # bumpp：选择版本号 → 改 package.json / package-lock.json → 提交 → 打 v<version> tag（不 push）
+pnpm run release       # bumpp：选择版本号 → 改 package.json → 提交 → 打 v<version> tag（不 push）
 git push --follow-tags
 npm publish --access public
 ```
 
-`npm run release` 只改 `package.json` 与 `package-lock.json`，然后创建 `v<version>` tag；CHANGELOG 需要同步手写当次条目。发布前务必跑 `npm run check`（格式化检查 + ESLint + 全部测试 + 打包清单校验）。
+`pnpm run release` 只改 `package.json`（`pnpm-lock.yaml` 没有 root 版本字段、不参与 bump），然后创建 `v<version>` tag；CHANGELOG 需要同步手写当次条目。发布前务必跑 `pnpm run check`（格式化检查 + ESLint + 全部测试 + 打包清单校验）。
 
 ## 开发与测试
 
 ```bash
-npm ci                  # 安装 devDependencies（含 @deepseek-ai/dsh-tools，仅 peer + dev）
-npm run lint            # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
-npm run format:check    # Prettier
-npm run build           # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
-                        # 改 src/client/* 后先 build；npm run check 会先自动 build
-npm test                # node --test（无需网络）
-npm run test:coverage   # 覆盖率报告
-npm run verify:pack     # npm pack --dry-run 清单校验（不发布）
-npm run build:check     # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-npm run typecheck       # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查，覆盖 host / scripts / test）
-npm run check           # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
+pnpm install            # 安装依赖（lockfile：pnpm-lock.yaml；含 @deepseek-ai/dsh-tools，仅 peer + dev）
+pnpm run lint           # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
+pnpm run format:check   # Prettier
+pnpm run build          # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
+                        # 改 src/client/* 后先 build；pnpm run check 会先自动 build
+pnpm test               # node --test（无需网络）
+pnpm run test:coverage  # 覆盖率报告
+pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
+pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
+pnpm run typecheck      # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查，覆盖 host / scripts / test）
+pnpm run check          # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
 
 `test/host/` 覆盖平台识别与适配器注册表、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单、任务持久化/进度、搜索/RAG、分块摘要、媒体下载续传；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册、视图组件、进度条/ConfirmDialog/焦点管理/CSS token/i18n 字典。云端不跑真实下载 / LLM 调用。
@@ -143,29 +143,31 @@ index.js             宿主装配入口：export name/inject/VERSION/apply(ctx)�
 client.js            客户端构建产物（提交，勿手改）
 src/
   host/              宿主（Node）实现，按域分层（依赖只能向下）
-    shared/          abort.js · errors.js · clock.js · constants.js · version.js · types.js   零业务依赖
+    shared/          abort.js · errors.js · clock.js · constants.js · version.js · types.js · text.js   零业务依赖
     library/         store.js（磁盘布局唯一所有者）· knowledge.js（搜索 / 知识包）
     media/           exec.js · transcode.js · whisper.js · whisper-worker.js · ingest-bili.js ·
-                     ingest-ytdlp.js · bili.js · youtube.js · qr.js · platforms.js · ids.js
-    ai/              llm.js · prompts.js · json.js · timestamps.js ·
+                     ingest-ytdlp.js · bili.js · youtube.js · qr.js · platforms.js · ids.js · adapters.js
+    ai/              llm.js · prompts.js · json.js · timestamps.js · chunks.js ·
                      summarize.js · notes.js · cards.js · quiz.js · ask.js · markdown.js
     settings/        settings.js · validate.js · cookie-files.js
     runtime/         state.js · jobs.js · environment.js · account.js · storage.js
     http/            http.js · router.js · routes/{status,library,storage,account,settings,jobs}.js
-    pipeline.js      18 行的 ingest 分发器：platformOf → prepareBili / prepareYtdlp
+    pipeline.js      21 行的 ingest 分发器：PlatformAdapter 注册表（getAdapter → adapter.prepare）
     ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/learn/export/delete
     tools.js         video_study 工具定义（defineTool schema + action 分发）
     format.js        video_study 文本结果格式化
-  client/            客户端（React h()）源码，19 个分片，由 scripts/build-client.mjs 拼接
+  client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.mjs 拼接
     bundle-header.js / styles.js / state.js / video-actions.js / settings-actions.js /
     app-shell.js / study-app.js / panel-apply.js           # 入口、状态与动作
-    lib/                api.js / format.js / markdown.js    # 纯工具（HTTP、时间/字节格式化、Markdown 渲染）
+    components/         confirm-dialog.js                   # ConfirmDialog + 焦点陷阱工具
+    lib/                api.js / format.js / markdown.js / i18n.js / i18n-zh.js / i18n-en.js   # 纯工具（HTTP、时间/字节格式化、Markdown 渲染、i18n 字典）
     views/              views-study.js / views-session.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅）
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 tsconfig.json        TypeScript 类型门禁（allowJs + checkJs + noEmit；JS 运行时代码 + JSDoc 标注）
+tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
-  verify-pack.mjs    npm pack --dry-run 清单校验
+  verify-pack.mjs    pnpm pack 清单校验（临时目录打包）
 docs/
   ARCHITECTURE.md    架构与代码地图（含依赖方向、为什么不再需要 Python）
   PROVENANCE.md      来源与出处、依赖边界
@@ -183,9 +185,9 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、24 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、26 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
-- `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
+- `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**
 - `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
@@ -214,7 +216,7 @@ shared  → node:* only
 ## 边界（诚实说明）
 
 - 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、持久倒排索引、跨视频问答、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）。
-- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
+- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
 - 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。

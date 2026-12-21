@@ -1,8 +1,8 @@
-# 架构（VidGlean / 观笺 0.3.0）
+# 架构（VidGlean / 观笺 0.3.1）
 
-> 以 0.3.0 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc。
+> 以 0.3.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）。
 >
-> 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 18 行分发器）。版本号仍为 0.1.1。
+> 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 21 行分发器）。版本号仍为 0.1.1。
 
 ## 1. 一句话
 
@@ -36,7 +36,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，≈ 7,360 行（另有 23 个客户端分片 ≈ 3,710 行、20 个测试文件 222 用例）。
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，7,972 行（`src/host` 7,897 + `index.js` 75）；另有 23 个客户端分片 3,772 行、22 个测试文件 245 用例。
 
 ```
 src/host/
@@ -53,34 +53,36 @@ src/host/
 └─ pipeline.js   ingest 入口：PlatformAdapter 注册表分发（getAdapter → adapter.prepare）
 ```
 
-| 域           | 文件                                                                         |          行数 | 职责                                                                                                                                                                                                |
-| ------------ | ---------------------------------------------------------------------------- | ------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **shared**   | `shared/abort.js` · `errors.js` · `clock.js` · `constants.js` · `version.js` |          4–14 | 取消错误/AbortError 判定、`StudyError`、`[mm:ss]` 格式化、API 前缀/TTL、版本号。只 import `node:*`。                                                                                                |
-| **library**  | `library/store.js`                                                           |           216 | `DATA_ROOT`/`LIB_DIR`、`safeId`/`videoDir`、原子写、`loadVideo`、`readQuiz/writeQuiz`、`readChat/appendChat`、`writeVideoNotes`、`writeExportSnapshot/cleanExportSnapshots`。**磁盘布局只在这里。** |
-|              | `library/knowledge.js`                                                       |           207 | 标签规范化、全库正文搜索、只读知识包导出（只依赖 `store` + 纯函数 `ai/markdown.js`）。                                                                                                              |
-| **media**    | `media/exec.js`                                                              |            76 | `findFfmpeg`/`ffmpegLocation`/`run`（带 timeout/abort 的子进程封装）。                                                                                                                              |
-|              | `media/transcode.js`                                                         |           104 | `asrTranscribe`（spawn whisper-worker，可 kill）、`muxAudioVideo`、`extractAudioWav`。                                                                                                              |
-|              | `media/whisper.js` · `whisper-worker.js`                                     |      415 · 18 | sherpa-onnx Whisper + Silero VAD、WAV 解析、ONNX 模型清单/Range 下载/校验。                                                                                                                         |
-|              | `media/qr.js`                                                                |            18 | uqr 渲染 B 站登录二维码 → SVG data URL。                                                                                                                                                            |
-|              | `media/ingest-bili.js`                                                       |           188 | B 站 ingest：元数据 → 字幕或本机 ASR → 可选媒体。                                                                                                                                                   |
-|              | `media/ingest-ytdlp.js`                                                      |           244 | YouTube / generic ingest：yt-dlp → json3 字幕或 ASR → 可选媒体。                                                                                                                                    |
-|              | `media/bili.js` · `youtube.js`                                               |     304 · 304 | 上游适配器（API/WBI/字幕/DASH/扫码；yt-dlp 元数据/字幕/下载/封面）。                                                                                                                                |
-|              | `media/platforms.js` · `ids.js`                                              |       32 · 22 | `platformOf`/`labelOf`；`resolveIdFromUrl(url,{cookie})`。                                                                                                                                          |
-| **ai**       | `ai/llm.js`                                                                  |            49 | `currentRoute`、`streamCompletion`。                                                                                                                                                                |
-|              | `ai/prompts.js`                                                              |            53 | 元信息块、`transcriptForPrompt`（长度预算）、5 套系统提示词。                                                                                                                                       |
-|              | `ai/json.js` · `timestamps.js`                                               |       69 · 83 | 容错 JSON 解析 / normalizeNotes；时间戳吸附修复。                                                                                                                                                   |
-|              | `ai/summarize.js` · `notes.js` · `cards.js` · `quiz.js` · `ask.js`           |          9–40 | 五个生成任务（各自只 import llm/prompts/json/timestamps）。                                                                                                                                         |
-|              | `ai/markdown.js`                                                             |            72 | `renderNotesMarkdown`（纯函数，只依赖 `shared/clock.js`）。                                                                                                                                         |
-| **settings** | `settings/settings.js`                                                       |           361 | schema 3 读写、凭据 grant 记录、schema 2 迁移。                                                                                                                                                     |
-|              | `settings/validate.js` · `cookie-files.js`                                   |       32 · 24 | `POST /settings` 校验；临时 cookies 文件（0600，用后即删）。                                                                                                                                        |
-| **runtime**  | `runtime/state.js` · `jobs.js`                                               |       24 · 97 | `ctxRefRef` + `settingsStore` 单例；内存任务 Map、互斥、查询函数。                                                                                                                                  |
-|              | `runtime/environment.js` · `account.js` · `storage.js`                       |  96 · 42 · 82 | 环境探测缓存、B 站登录态、存储统计。                                                                                                                                                                |
-| **http**     | `http/http.js` · `router.js`                                                 |       32 · 61 | JSON/2 MiB body；24 条路由表 + 统一错误边界。                                                                                                                                                       |
-|              | `http/routes/*.js`                                                           |        60–136 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                 |
-| **编排**     | `ops.js`                                                                     |           177 | 9 个 `op*`：两条入口共用。                                                                                                                                                                          |
-|              | `tools.js` · `format.js` · `pipeline.js`                                     | 214 · 68 · 18 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                      |
-| **客户端**   | `src/client/**/*.js`（19 片，3 个子目录）                                    |        10–343 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                    |
-| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                            |       74 用例 | `node --test`。含 QR / yt-dlp / Whisper / 类型门禁测试。                                                                                                                                            |
+| 域           | 文件                                                                                                  |                        行数 | 职责                                                                                                                                                                                                                                                                                     |
+| ------------ | ----------------------------------------------------------------------------------------------------- | --------------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **shared**   | `shared/abort.js` · `errors.js` · `clock.js` · `constants.js` · `version.js` · `types.js` · `text.js` |                       4–373 | 取消错误/AbortError 判定、`StudyError`、`[mm:ss]` 格式化、API 前缀/TTL、版本号、CJK bigram 分词/停用词。只 import `node:*`。                                                                                                                                                             |
+| **library**  | `library/store.js`                                                                                    |                         382 | `DATA_ROOT`/`LIB_DIR`、`safeId`/`videoDir`、原子写、meta 写锁/字段级 patch（`withMetaLock`/`updateMeta`/`patchMeta`/`mergeIngestMeta`）、`loadVideo`、`readQuiz/writeQuiz`、`readChat/appendChat`、`writeVideoNotes`、`writeExportSnapshot/cleanExportSnapshots`。**磁盘布局只在这里。** |
+|              | `library/knowledge.js`                                                                                |                         560 | 标签规范化、全库正文搜索、只读知识包导出（只依赖 `store` + 纯函数 `ai/markdown.js`）。                                                                                                                                                                                                   |
+| **media**    | `media/exec.js`                                                                                       |                          82 | `findFfmpeg`/`ffmpegLocation`/`run`（带 timeout/abort 的子进程封装）。                                                                                                                                                                                                                   |
+|              | `media/transcode.js`                                                                                  |                          88 | `asrTranscribe`（spawn whisper-worker，可 kill）、`muxAudioVideo`、`extractAudioWav`。                                                                                                                                                                                                   |
+|              | `media/whisper.js` · `whisper-worker.js`                                                              |                    397 · 18 | sherpa-onnx Whisper + Silero VAD、WAV 解析、ONNX 模型清单/Range 下载/校验。                                                                                                                                                                                                              |
+|              | `media/qr.js`                                                                                         |                          14 | uqr 渲染 B 站登录二维码 → SVG data URL。                                                                                                                                                                                                                                                 |
+|              | `media/ingest-bili.js`                                                                                |                         305 | B 站 ingest：元数据 → 字幕或本机 ASR → 可选媒体。                                                                                                                                                                                                                                        |
+|              | `media/ingest-ytdlp.js`                                                                               |                         255 | YouTube / generic ingest：yt-dlp → json3/vtt/srt 字幕或 ASR → 可选媒体。                                                                                                                                                                                                                 |
+|              | `media/bili.js` · `youtube.js`                                                                        |                   619 · 777 | 上游适配器（API/WBI/字幕/DASH/扫码；yt-dlp 元数据/字幕/下载/封面）。                                                                                                                                                                                                                     |
+|              | `media/platforms.js` · `ids.js`                                                                       |                     26 · 19 | `platformOf`/`labelOf`；`resolveIdFromUrl(url,{cookie})`。                                                                                                                                                                                                                               |
+|              | `media/adapters.js`                                                                                   |                         195 | PlatformAdapter 注册表：平台识别、id 解析与 ingest 分发。                                                                                                                                                                                                                                |
+| **ai**       | `ai/llm.js`                                                                                           |                          54 | `currentRoute`、`streamCompletion`。                                                                                                                                                                                                                                                     |
+|              | `ai/prompts.js`                                                                                       |                          87 | 元信息块、`transcriptForPrompt`（长度预算）、10 套系统提示词（含分块 map/reduce）。                                                                                                                                                                                                      |
+|              | `ai/json.js` · `timestamps.js`                                                                        |                     69 · 85 | 容错 JSON 解析 / normalizeNotes；时间戳吸附修复。                                                                                                                                                                                                                                        |
+|              | `ai/summarize.js` · `notes.js` · `cards.js` · `quiz.js` · `ask.js`                                    | 119 · 237 · 136 · 156 · 171 | 五个生成任务（各自只 import `ai/*` 与 `shared/*`）。                                                                                                                                                                                                                                     |
+|              | `ai/markdown.js`                                                                                      |                          72 | `renderNotesMarkdown`（纯函数，只依赖 `shared/clock.js`）。                                                                                                                                                                                                                              |
+|              | `ai/chunks.js`                                                                                        |                         383 | 长视频分块：字符预算、transcript 签名、分块缓存与 `runChunkMap`。                                                                                                                                                                                                                        |
+| **settings** | `settings/settings.js`                                                                                |                         362 | schema 3 读写、凭据 grant 记录、schema 2 迁移。                                                                                                                                                                                                                                          |
+|              | `settings/validate.js` · `cookie-files.js`                                                            |                     32 · 24 | `POST /settings` 校验；临时 cookies 文件（0600，用后即删）。                                                                                                                                                                                                                             |
+| **runtime**  | `runtime/state.js` · `jobs.js`                                                                        |                    24 · 268 | `ctxRefRef` + `settingsStore` 单例；持久化任务 Map、互斥、进度、恢复与查询函数。                                                                                                                                                                                                         |
+|              | `runtime/environment.js` · `account.js` · `storage.js`                                                |                68 · 42 · 84 | 环境探测缓存、B 站登录态、存储统计。                                                                                                                                                                                                                                                     |
+| **http**     | `http/http.js` · `router.js`                                                                          |                     32 · 63 | JSON/2 MiB body；26 条路由表 + 统一错误边界。                                                                                                                                                                                                                                            |
+|              | `http/routes/*.js`                                                                                    |                      71–130 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                                                                                                      |
+| **编排**     | `ops.js`                                                                                              |                         265 | 9 个 `op*`：两条入口共用。                                                                                                                                                                                                                                                               |
+|              | `tools.js` · `format.js` · `pipeline.js`                                                              |               223 · 68 · 21 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                                                                                                           |
+| **客户端**   | `src/client/**/*.js`（23 片，4 个子目录）                                                             |                      10–408 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                                                                                         |
+| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                     |         245 用例（22 文件） | `node --test`。含 QR / yt-dlp / Whisper / 类型门禁测试。                                                                                                                                                                                                                                 |
 
 ### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
 
@@ -99,27 +101,35 @@ shared/   →  node:* only
 - **诊断不再依赖整条 pipeline**：`runtime/environment.js`、`http/routes/{settings,account}.js` 直接 import `media/exec.js`。
 - **单一所有者**：quiz/chat/notes.md/exports 快照只经 `library/store.js`；jobs Map 的查询经 `runtime/jobs.js` 的 `hasRunningJobs/findRunningJobFor/clearFinishedJobs`。
 - **工具不再遮蔽 ctx**：`toolsFor(ctxRefArg, deps)` 用传入的 `ctxRef`（修复旧版 `tools.js:68` 局部变量遮蔽形参、真实使用全局 `ctxRefRef.current` 的问题）；`resolveIdFromUrl` 迁到 `media/ids.js`，cookie 由 `tools.js` 显式传入。
-- `pipeline.js` 只保留 18 行的 `prepare` 分发；`analyze.js` 兼容 barrel 已删除（新代码直接 import `ai/*`）。
+- `pipeline.js` 只保留 21 行的 `prepare` 分发；`analyze.js` 兼容 barrel 已删除（新代码直接 import `ai/*`）。
 - **无环**：`shared` 是叶子；`library`/`ai` 不反向 import `media`/`runtime`；`runtime → media` 单向。
 
 ### 2.2 为什么不再需要 Python（Unreleased，去 Python 化）
 
 0.1.1 及以前，三件本机能力借 Python 子进程（faster-whisper / yt-dlp / qrcode）。本轮把三条全部改回 Node，`python/` 目录已删除：
 
-1. **无字幕语音转写** —— `media/whisper.js` + `media/whisper-worker.js`：`sherpa-onnx-node@1.13.8`（预编译 N-API，无 node-gyp）+ Whisper ONNX int8 + Silero VAD。这是 DSH 官方本地 STT 插件（`dsh-experimental-speech-to-text-sensevoice`）的同一套原生运行时；模型从 `csukuangfj/sherpa-onnx-whisper-<size>` 拉取（small int8：encoder 112 MB + decoder 262 MB + tokens 0.8 MB + VAD 1.7 MB ≈ 360 MB，SHA-256 校验）。一次 decode ≤ 30 s，所以先用 Silero VAD 切块（≤ 28 s）。
+1. **无字幕语音转写** —— `media/whisper.js` + `media/whisper-worker.js`：`sherpa-onnx-node@1.13.8`（预编译 N-API，无 node-gyp）+ Whisper ONNX int8 + Silero VAD。这是 DSH 官方本地 STT 插件（`dsh-experimental-speech-to-text-sensevoice`）的同一套原生运行时；模型从 `csukuangfj/sherpa-onnx-whisper-<size>` 拉取（small int8：encoder 107.2 MiB + decoder 250.1 MiB + tokens 0.8 MiB + VAD 1.7 MiB ≈ 360 MiB，SHA-256 校验）。一次 decode ≤ 30 s，所以先用 Silero VAD 切块（≤ 28 s）。
    同步原生解码放在独立子进程（`whisper-worker.js`）：父进程 `signal.abort` / 超时 → `child.kill()`；JSON 落盘契约仍是 `{language,duration,segments:[{start,end,text}]}`。
-2. **YouTube / generic 解析下载** —— `media/youtube.js` 直接 spawn 官方独立 `yt-dlp` 二进制（版本 pin 2026.12.12，按平台选 asset，首次使用下载到 `~/.dsh/vidglean/bin/`，校验 `SHA2-256SUMS`）。`-J` 元数据、`--write-subs --sub-format json3` 字幕、`-f ... -o` 媒体、`--write-thumbnail` 封面。**只是去掉了 Python 解释器，yt-dlp 本身仍保留**（1000+ 站点）。
+2. **YouTube / generic 解析下载** —— `media/youtube.js` 直接 spawn 官方独立 `yt-dlp` 二进制（版本 pin 2026.12.12，按平台选 asset，首次使用下载到 `~/.dsh/vidglean/bin/`，校验 `SHA2-256SUMS`）。`-J` 元数据、`--write-subs --sub-format json3/vtt/srt/best` 字幕、`-f ... -o` 媒体、`--write-thumbnail` 封面。**只是去掉了 Python 解释器，yt-dlp 本身仍保留**（1000+ 站点）。
 3. **B 站登录二维码 → SVG** —— `media/qr.js`：`uqr`（MIT，纯 JS，零依赖）生成 SVG data URL 与 Unicode 回退。
 
-Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选依赖，Windows x64 约 22 MB）、`https-proxy-agent`（模型 Range 下载走系统代理）。其余是运行时自动下载的外部二进制/模型（`bin/yt-dlp.exe` ~23 MB、`models/` ~360 MB）。
+Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选依赖，Windows x64 约 22 MB）、`https-proxy-agent`（模型 Range 下载走系统代理）。其余是运行时自动下载的外部二进制/模型（`bin/yt-dlp.exe` ~23 MB、`models/` ~360 MiB）。
 **已知取舍**：sherpa-onnx Whisper 的识别结果与旧 faster-whisper 不完全一致（同段 296 s 音频：段数 98 vs 84，归一化 bigram Dice 0.69，OpenCC 简繁归一后 0.79；`@huggingface/transformers` q8 可到 0.87/0.94，但 node_modules 463 MB + 模型 240 MB）。选 sherpa 是因为它与 DSH 官方同栈、依赖小、无编译；模型可从设置里换 `medium` 提升质量。
 
 ### 2.3 类型检查（不迁 TS，用 JSDoc + `tsc --noEmit`）
 
 - **官方不要求插件用 TypeScript**：dsh-doc 的 Host 插件模板是普通 ESM JS（`index.js`/`client.js`），交付校验口径是「JavaScript 语法 + manifest」。官方自家包用 TS 源码 + `lib/*.js` + `lib/types/*.d.ts` 是 monorepo 内部选择。
-- 本项目保留 JS 运行时 + JSDoc 类型：`tsconfig.json`（`allowJs` + `checkJs` + `noEmit`，`strict:false`）覆盖 `index.js`、`src/host/**`、`scripts/**`、`test/**`；`npm run typecheck` 已进入 `npm run check`。
-- `src/client/**` 是同一闭包的分片（独立解析会失败），不纳入 tsc；`client.js` 由构建脚本产出。
+- 本项目保留 JS 运行时 + JSDoc 类型：`tsconfig.json`（`allowJs` + `checkJs` + `noEmit`，`strict:false`）覆盖 `index.js`、`src/host/**`、`scripts/**`、`test/**`；`tsconfig.client.json` 另外把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查；`pnpm run typecheck` 依次跑两个 tsconfig（`tsc -p tsconfig.json && tsc -p tsconfig.client.json`），已进入 `pnpm run check`。
+- `src/client/**` 是同一闭包的分片（独立解析会失败），不直接纳入 tsc；由构建脚本产出 `client.js` 后再整体检查（strict:false，已纳入 `pnpm run typecheck`）。
 - 首轮清掉 154 → 0 条错误（含修掉真问题：`tools.js` 里 schema 没有的 `args.q`、`transcode.js` 传了不存在的 `run({log})` 选项）。
+
+### 2.4 包管理（pnpm，0.3.1 起）
+
+- `packageManager: pnpm@12.18.0`；lockfile 是 `pnpm-lock.yaml`（lockfileVersion 9；pnpm 12 写多文档 YAML：第 1 份是 packageManagerDependencies，第 2 份是 importers/packages）。`package-lock.json` 已删。
+- CI：`pnpm/action-setup@v4`（版本取自 packageManager）+ `actions/setup-node@v4` 的 `cache: pnpm` + `pnpm install --frozen-lockfile` + `pnpm run check`。
+- 严格布局暴露了一个**幻影依赖**：`test/client/client-modules.test.mjs` 直接 import `espree`，此前靠 eslint 的传递依赖「碰巧」解析；pnpm 下已显式声明为 `devDependencies`（`espree@^10.4.0`）。
+- `verify-pack.mjs` 改用 `pnpm pack --pack-destination <临时目录>` 取真实 tarball 清单与体积（`pnpm pack` 的 JSON 无 unpackedSize）。`bump.config.mjs` 只 bump `package.json`：pnpm-lock 没有 root 版本字段，文本替换会把 `0.3.0-rc.4` 这类依赖 pin 也改掉。
+- 原生依赖 `sherpa-onnx-node` 在 pnpm 布局下加载正常（已实测 `import('sherpa-onnx-node')`）；无需 build-script 审批。
 
 ## 3. 装配（`apply(ctx)`）
 
@@ -168,7 +178,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - **cookie 隔离**：`capabilities.acceptsYoutubeCookies` 仅 youtube 为 true；`needsYoutubeCookies(input)` 供 `opIngest` 决定是否创建 YouTube cookies 临时文件；bilibili / generic 的 prepare wrapper 也会防御性剥离 `cookies`，generic 不再拿到 YouTube cookies。
 - **字幕回退（0.3.0）**：`getCaptions` 用 `--sub-format json3/vtt/srt/best`，`parseVtt` / `parseSrt` / `parseCueTime` 解析非 json3 字幕（优先 json3）。
 - **generic id 归一（0.3.0）**：`normalizeGenericUrl` / `extractUrlId` 去掉 `utm_*` / fbclid / gclid 等跟踪参数并排序其余 query；`extractUrlIdLegacy` / `genericIdCandidates`；generic `resolveId` 先查旧 id 目录（懒别名），`meta.url` 存归一 URL。
-- **诚实边界**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；字幕只认 json3；无 per-site 配置 / per-site 凭据；需登录 / DRM / 付费站点不可用。
+- **诚实边界**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；字幕支持 json3 / vtt / srt（优先 json3）；无 per-site 配置 / per-site 凭据；需登录 / DRM / 付费站点不可用。
 
 ## 6. Ingest 流水线
 
@@ -177,7 +187,7 @@ resolve input → 元数据
    ├─ B 站：getView + pickPage → 写 meta.json（保留 prior 的 tags/collections/favorite/studiedAt）
    └─ YouTube/generic：tmpDir 里 yt.getMeta（失败则删 tmp，不留空条目）→ 移入 library 目录 → meta
 转写（已有 transcript 且非 force 则跳过）
-   ├─ 字幕：B站 CC/AI 或 YouTube/yt-dlp json3 → transcript.json
+   ├─ 字幕：B站 CC/AI 或 YouTube/yt-dlp json3 / vtt / srt → transcript.json
    └─ 无字幕：下载音频 → ffmpeg 抽 16k wav（失败直接 ASR_FAILED）→ whisper-worker（sherpa-onnx）→ transcript.json
         └─ 0 段 → StudyError('ASR_EMPTY')（B 站与 YouTube 两条路一致）
 meta.status='transcribed'
@@ -227,7 +237,6 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ├─ cache/<id>/{notes,cards,quiz}-chunks.json  # 0.3.0 长视频分块产物缓存
 ├─ .yt-cookies-*.txt        # 仅 yt-dlp 调用期间存在（0600），结束即删
 ├─ models/                  # sherpa-onnx-whisper-<size>/ + silero-vad/
-├─ bin/                     # yt-dlp 独立二进制（首次自动下载）
 └─ bin/                     # yt-dlp 独立二进制（首次自动下载）
 ```
 
@@ -263,13 +272,13 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 10. 客户端（`src/client/*` → `client.js`）
 
-- **源码分片**（20 片，按领域分子目录；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.js` 防漏登记）：
+- **源码分片**（23 片，按领域分子目录；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.js` 防漏登记）：
   - 根：`bundle-header.js`（loader 外壳与 `React`/`h` 常量）→ `styles.js` → `state.js`（`useStudyState`：state/refs/loaders）→ `video-actions.js`、`settings-actions.js`（注入式 handler 工厂）→ `app-shell.js`（顶栏/资料库）→ `study-app.js`（`StudyApp` 容器）→ `panel-apply.js`（`PanelIcon` + `apply(ctx)`）。
   - `components/`：`confirm-dialog.js`（ConfirmDialog + 焦点陷阱工具 dialogFocusables / trapDialogTab）。
-  - `lib/`：`api.js`（apiGet/apiPost）· `format.js`（时间/字节/平台标签/SETTINGS_TABS）· `markdown.js`（renderInline/Markdown）· i18n 字典/翻译助手。
+  - `lib/`：`api.js`（apiGet/apiPost）· `format.js`（时间/字节/平台标签/SETTINGS_TABS）· `markdown.js`（renderInline/Markdown）· `i18n.js` / `i18n-zh.js` / `i18n-en.js`（字典/翻译助手）。
   - `views/`：`views-study.js`（概览/总结/笔记/导图/闪卡/自测）· `views-session.js`（原文/追问/进度/横幅；原 `views-ask.js`，4 个组件只有 1 个是 ask，改名）。
   - `settings/`：`common.js`（settingsHead/settingsTabBar/accountCard）· `bili.js` · `youtube.js` · `transcribe.js` · `storage.js` · `router.js`（`viewSettings` dispatcher；原 `settings-view.js`）。
-  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `npm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `5509F874…54E310`）。
+  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `pnpm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `356D4338…D34C17`）。
 - 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
 - `StudyApp()` 持有 state（46 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
@@ -278,7 +287,8 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **主题**：`styles.js` 只用 `--dsw-alias-*` 语义 token（无 var fallback 字面）；alpha 用 `color-mix`；焦点用宿主 focus ring；仅平台徽标 3 色 + 二维码白底保留字面。
 - **i18n**：`panel-apply.js` 的 `inject` 含 `'locale'`；`ctx.locale.register('dsh-vidglean', { zh, en })`（393 key）+ `ctx.locale.bind('dsh-vidglean')`；可见文案走 `t()`；slot 注册带 `locale`。宿主语言切换即时生效。
 - **知识库 UI（0.3.0）**：概览的复习状态四态按钮 + 复习次数/日期、合辑 chips/编辑、资料库的复习状态/合辑筛选与 badge；设置 → 存储与依赖 的知识包导入卡片（目录、overwrite、计数/错误提示）。
-- **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `npm run typecheck`（strict:false）。
+- **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `pnpm run typecheck`（strict:false）。
+- **契约（0.3.1）**：`store.js` 新增 per-video 写锁原语 `withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`（内存队列，process 内串行）；`setReview`、`video-tags`、tool `tag`、`opSummary` / `opNotes` / `opCards` 改为锁内字段级 patch；ingest 用 merge/patch 保留并发期间的用户状态；`writeMeta` 保留但仅作兼容整写（不再被内部调用）。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区；进度条 role=progressbar；ConfirmDialog/扫码 dialog 有焦点管理。
 - 测试：`test/client/client-modules.test.mjs` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.mjs` 的 `buildClientSource()` 同时供构建与测试使用。
 
@@ -289,7 +299,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 路径安全：safeId 拒空；opDelete 用 `path.relative` 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`。
 - 卸载：`apply(ctx)` 的 effect disposer 在 `ctxRefRef.current === ctxProxy` 时恢复 `prevRef`（0.1.0 的条件恒不成立，proxy 永不释放）。
 - 隐私：Cookie/SESSDATA 存 DSH 凭据库；settings.json 仅非敏感设置；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
-- 无云端服务、无统计、无运行期 npm `dependencies`；只有 peer 依赖 `@deepseek-ai/dsh-tools`（由 DSH 安装提供）。
+- 无云端服务、无统计；运行期 npm `dependencies` 3 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`；peer 依赖只有 `@deepseek-ai/dsh-tools`（由 DSH 安装提供）。
 
 ## 12. 已知缺口 / 后续方向
 
@@ -298,11 +308,11 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 1. **平台**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；无 per-site 凭据 / 配置；B 站 durl 多段（durl.length>1）只取第一段，未拼接。
 2. **存储**：刻意保留多 JSON 文件真源（不做 knowledge.json）；搜索缓存**仅进程内**（不落盘，重启后首次重建）；无持久倒排索引（>500 条或 p95>200ms 才考虑）；无 `Config` 落地（settings.json 仍是唯一非敏感配置）。
 3. **状态**：任务重启后只标 `interrupted` 不续跑；job 终态 50 条 + 30 天龄期双上限；长视频分块缓存随 opDelete 清理，但失败/取消留下的 `.part` 需手动 `storage/clean` 才清。
-4. **测试**：node:test 共 222 用例；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 20/22/24。
+4. **测试**：node:test 共 245 用例（22 个测试文件）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 20/22/24。
 5. **AI**：BM25-lite 无向量 embedding / 无跨视频问答；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：合辑 / 复习状态只是元数据 + 筛选，无间隔重复算法 / 复习队列 / 统计页面；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
 7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证。
-8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位（v0.3.0）；`prepublishOnly` 已加 `npm run check`。
+8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位至 v0.3.0（v0.3.1 的 tag/Release 随本次发版创建）；`prepublishOnly` 已加 `pnpm run check`。
 
 ## 13. 关键契约速查
 
@@ -316,7 +326,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 类型检查：`tsc -p tsconfig.json`（host/test） + `tsc -p tsconfig.client.json`（client.js，strict:false）。
 - 任务：`progress: {mode, phase, current?, total?}`；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
-- 版本：package.json 0.3.0；`/status.version` 读 package.json。
-- 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs`）→ `npm publish --access public`；发布前 `npm run check`；完整清单见 `docs/PUBLISHING.md`。
-- 构建：`npm run build`（src/client → client.js）；`npm run check` 会先 build 再 format/lint/test/verify:pack；`npm run typecheck` 同时查 host 与 client。
+- 版本：package.json 0.3.1；`/status.version` 读 package.json。
+- 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs`）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
+- 构建：`pnpm run build`（src/client → client.js）；`pnpm run check` 会先 build 再 format/lint/test/verify:pack；`pnpm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

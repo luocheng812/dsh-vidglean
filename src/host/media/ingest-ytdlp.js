@@ -89,7 +89,9 @@ export async function prepareYtdlp(
       ? Date.UTC(Number(info.upload_date.slice(0, 4)), Number(info.upload_date.slice(4, 6)) - 1, Number(info.upload_date.slice(6, 8))) / 1000
       : 0;
 
-  const meta = {
+  // Merge description fields onto the latest on-disk meta, preserving user state
+  // (review/tags/collections) and AI artifacts written while metadata was fetched.
+  const meta = await store.mergeIngestMeta(id, {
     id,
     platform,
     bvid: null,
@@ -126,8 +128,7 @@ export async function prepareYtdlp(
     collections: prior?.meta?.collections || [],
     favorite: Boolean(prior?.meta?.favorite),
     studiedAt: prior?.meta?.studiedAt || null,
-  };
-  await store.writeMeta(id, meta);
+  });
 
   const hasTranscript = prior?.transcript?.segments?.length && !force;
   if (!hasTranscript) {
@@ -186,21 +187,25 @@ export async function prepareYtdlp(
         }
       }
     }
-    meta.status = 'transcribed';
-    await store.writeMeta(id, meta);
+    await store.updateMeta(id, (m) => {
+      m.status = 'transcribed';
+      m.transcriptSource = meta.transcriptSource;
+      m.transcriptChars = meta.transcriptChars;
+      m.files = { ...(m.files || {}), ...(meta.files || {}) };
+    });
   }
 
   if (keepMedia) {
     try {
       const media = await ensureYouTubeMedia(url, id, libOpts, { mode: 'video', maxHeight, log, siteLabel, signal });
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
-      await store.writeMeta(id, meta);
+      await store.patchMeta(id, { files: meta.files });
     } catch (e) {
       if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
       log(`媒体下载跳过：${e.message}`);
     }
   }
-  return meta;
+  return (await store.getVideo(id))?.meta || meta;
 }
 
 async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteLabel = 'YouTube', signal }) {

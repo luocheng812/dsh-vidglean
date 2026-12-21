@@ -1,25 +1,57 @@
 #!/usr/bin/env node
-/** Verify the npm tarball contents for a release candidate without publishing it. */
+/** Verify the pnpm package tarball contents for a release candidate without publishing it. */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+// Resolve «pnpm» through the shell on Windows: winget installs pnpm.exe, npm installs pnpm.cmd.
+const pnpm = 'pnpm';
 const useShell = process.platform === 'win32';
+// `pnpm pack --dry-run` prints the file list but no size/unpackedSize; packing to a
+// throwaway dir gives us the real tarball (size on disk) and the same JSON shape as npm.
+const packDir = mkdtempSync(join(tmpdir(), 'vg-verify-pack-'));
 let raw;
 try {
   raw = useShell
-    ? execFileSync([npm, 'pack', '--dry-run', '--json', '--ignore-scripts'].join(' '), { cwd: ROOT, encoding: 'utf8', shell: true, stdio: ['ignore', 'pipe', 'pipe'] })
-    : execFileSync(npm, ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    ? execFileSync([pnpm, 'pack', '--pack-destination', packDir, '--ignore-scripts', '--json'].join(' '), {
+        cwd: ROOT,
+        encoding: 'utf8',
+        shell: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    : execFileSync(pnpm, ['pack', '--pack-destination', packDir, '--ignore-scripts', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 } catch (e) {
-  console.error('npm pack --dry-run failed:', e.stderr?.toString?.() || e.message);
+  console.error('pnpm pack failed:', e.stderr?.toString?.() || e.message);
+  rmSync(packDir, { recursive: true, force: true });
   process.exit(1);
 }
-const parsed = JSON.parse(raw.trim().slice(raw.indexOf('[')));
+let parsed;
+try {
+  parsed = JSON.parse(raw.trim().replace(/^\uFEFF/, ''));
+} catch {
+  parsed = null;
+}
 const pack = Array.isArray(parsed) ? parsed[0] : parsed;
+if (!pack || !Array.isArray(pack.files)) {
+  console.error('pnpm pack --json produced no usable file list');
+  rmSync(packDir, { recursive: true, force: true });
+  process.exit(1);
+}
 const paths = pack.files.map((f) => f.path).sort();
+const tarball = readdirSync(packDir).find((n) => n.endsWith('.tgz'));
+const packedBytes = tarball ? statSync(join(packDir, tarball)).size : Number(pack.size) || 0;
+rmSync(packDir, { recursive: true, force: true });
+const unpackedBytes = paths.reduce((n, f) => {
+  try {
+    return n + statSync(join(ROOT, f)).size;
+  } catch {
+    return n;
+  }
+}, 0);
+
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
 function walkJs(dir) {
@@ -80,7 +112,7 @@ if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports[
 if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
   problems.push('package entry points must be root index.js/client.js');
 if (!pkg.peerDependencies?.['@deepseek-ai/dsh-tools']) problems.push('peerDependencies must declare @deepseek-ai/dsh-tools');
-console.log('tarball files (' + paths.length + ', ' + Math.round(pack.unpackedSize / 1024) + ' KiB unpacked, ' + Math.round(pack.size / 1024) + ' KiB packed):');
+console.log('tarball files (' + paths.length + ', ' + Math.round(unpackedBytes / 1024) + ' KiB unpacked, ' + Math.round(packedBytes / 1024) + ' KiB packed):');
 console.log(paths.map((p) => '  ' + p).join('\n'));
 if (problems.length) {
   console.error('\nPACK VERIFY FAILED:\n- ' + problems.join('\n- '));

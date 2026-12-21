@@ -13,16 +13,17 @@ export async function videoTags({ req, res, url, settings, ctx }) {
     return;
   }
   const id = String(body.id || '');
-  const data = await store.getVideo(id);
-  if (!data) {
+  // Read-modify-write under the per-video meta lock: never overwrite review/summary/tags
+  // that another request or a running AI job just wrote from its own snapshot.
+  const meta = await store.updateMeta(id, (m) => {
+    if ('tags' in body) m.tags = kb.normTags(body.tags);
+    if ('collections' in body) m.collections = kb.normTags(body.collections);
+    if ('favorite' in body) m.favorite = body.favorite === true;
+  });
+  if (!meta) {
     json(res, 404, { ok: false, error: 'not found' });
     return;
   }
-  const meta = data.meta;
-  if ('tags' in body) meta.tags = kb.normTags(body.tags);
-  if ('collections' in body) meta.collections = kb.normTags(body.collections);
-  if ('favorite' in body) meta.favorite = body.favorite === true;
-  await store.writeMeta(id, meta);
   json(res, 200, { ok: true, value: { id, tags: meta.tags || [], collections: meta.collections || [], favorite: Boolean(meta.favorite) } });
   return;
 }
