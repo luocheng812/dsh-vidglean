@@ -9,5 +9,5 @@ export default defineConfig({
   push: false,
   confirm: true,
   install: false,
-  execute: 'npm run verify:pack',
+  execute: 'npm run check',
 });

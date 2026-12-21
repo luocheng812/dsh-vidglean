@@ -123,7 +123,8 @@ npm run build           # src/client/**/*.js → client.js（按 CLIENT_ORDER �
 npm test                # node --test（无需网络）
 npm run test:coverage   # 覆盖率报告
 npm run verify:pack     # npm pack --dry-run 清单校验（不发布）
-npm run check           # build + format:check + lint + test + verify:pack（以上全部）
+npm run build:check     # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
+npm run check           # build:check + format:check + lint + test + verify:pack（以上全部）
 ```
 
 `test/host/` 覆盖平台识别、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册与视图组件可独立渲染。云端不跑真实下载 / LLM 调用。

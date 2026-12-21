@@ -15,6 +15,7 @@ All notable changes to this plugin are documented here.
 - **测试**：新增「host 分域 + 依赖方向」断言；`release.test.mjs` 旧名扫描改为递归（之前只扫一层，子目录会漏）；回归基线 **66 用例**（新增 1 个结构测试 + 1 个 state 槽位派生测试；原 64）。
 - **客户端按领域分子目录**：`src/client/{lib,views,settings}/` —— `lib/{api,format,markdown}.js`；`views/{views-study,views-session}.js`（原 `views-ask.js` 改名，4 个组件只有 1 个是 ask）；`settings/{common,bili,youtube,transcribe,storage,router}.js`（原 `settings-common|settings-*|settings-view`）。只移动/改名、不动内容，构建产物 `client.js` 字节不变（SHA-256 `5509F874…54E310`）；`build-client.mjs` 递归枚举分片；客户端测试的 37 个 hook 槽位改为从 `state.js` 源码派生（不再硬编码下标），并成为独立第 7 个客户端测试（总 66）。
 - **文档**：README 新增「为什么需要 Python？」「依赖方向」与分域目录树；`docs/ARCHITECTURE.md` §2 重写为分域模块表 + 依赖规则；修 README lint 范围（仍写 lib）、`/status` 路径说明、环境变量清单（补 HF_ENDPOINT/代理/DSH_HOME）等文档漂移。
+- **发布门禁**：`check` 改为先跑只读 `build:check`（`node scripts/build-client.mjs --check`，不重写 `client.js`），所以「改了 src/client 忘提交构建产物」现在会被 CI 抓到；`bump.config.mjs` 的 `execute` 由只跑 `verify:pack` 改为 `npm run check`；`release.test.mjs` 的版本断言不再写死 `0.1.1`，改读 `package.json` 并校验 `package-lock.json` 一致（下个版本 bump 后不会再红）。
 - **打包校验**：`verify-pack.mjs` 改为递归扫描 `src/host`，并对 `src/host/**`、`python/**` 做严格白名单集合断言（多余文件即失败）；本机绝对路径正则覆盖任意盘符与 POSIX 家目录。
 
 ### Changed

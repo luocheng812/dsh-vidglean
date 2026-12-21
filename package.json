@@ -63,9 +63,10 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:pack": "node scripts/verify-pack.mjs",
-    "check": "npm run build && npm run format:check && npm run lint && npm test && npm run verify:pack",
+    "check": "npm run build:check && npm run format:check && npm run lint && npm test && npm run verify:pack",
     "release": "bumpp",
-    "release:check": "npm run check"
+    "release:check": "npm run check",
+    "build:check": "node scripts/build-client.mjs --check"
   },
   "author": {
     "name": "klausluo",

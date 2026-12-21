@@ -91,9 +91,12 @@ test('normalizeNotes rejects arrays and empty objects', async () => {
   assert.ok(normalizeNotes({ title: 'T', overview: 'O', chapters: [{ start: 1, title: 'c', points: [] }] }));
 });
 
-test('package metadata is release-ready for 0.1.1', () => {
+test('package metadata is release-ready (version read dynamically)', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.1.1');
+  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
+  assert.match(pkg.version, /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/, 'package version should be semver');
+  assert.equal(lock.version, pkg.version, 'package-lock root version must match package.json');
+  assert.equal(lock.packages[''].version, pkg.version, 'package-lock packages[""] version must match package.json');
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
   assert.equal(pkg.engines.node, '>=20.11');
   assert.ok(!pkg.files.includes('docs/DETAIL.md'));
@@ -103,7 +106,7 @@ test('package metadata is release-ready for 0.1.1', () => {
   assert.equal(pkg.scripts.release, 'bumpp');
   assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
   assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp 10 uses %s, not {version}');
-  assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('0.1.1'));
+  assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes(pkg.version), 'ARCHITECTURE should name the current version');
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
   assert.ok(arch.includes('shared/abort.js'), 'ARCHITECTURE should document the shared host layer');
   assert.ok(arch.includes('### 2.1 依赖方向'), 'ARCHITECTURE should document dependency direction');

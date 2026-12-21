@@ -64,6 +64,15 @@ export async function buildClientSource() {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const source = await buildClientSource();
-  fs.writeFileSync(TARGET, source, 'utf8');
-  console.log('built client.js from', listClientFragments().length, 'fragments:', Buffer.byteLength(source, 'utf8'), 'bytes');
+  if (process.argv.includes('--check')) {
+    const current = fs.existsSync(TARGET) ? fs.readFileSync(TARGET, 'utf8') : '';
+    if (current !== source) {
+      console.error('client.js is stale: run `npm run build` and commit the result.');
+      process.exit(1);
+    }
+    console.log('client.js is up to date (' + Buffer.byteLength(source, 'utf8') + ' bytes, ' + listClientFragments().length + ' fragments)');
+  } else {
+    fs.writeFileSync(TARGET, source, 'utf8');
+    console.log('built client.js from', listClientFragments().length, 'fragments:', Buffer.byteLength(source, 'utf8'), 'bytes');
+  }
 }
