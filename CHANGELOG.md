@@ -2,6 +2,28 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.4.0] - 2026-12-22
+
+以「命名与工程标准」为主题的一轮：Agent 工具改名、依赖安装强制 pnpm、lint / TS / 测试 / 文档 / 性能全部加严。**Breaking：工具名从 `video_study` 改为 `vidglean`。**
+
+### Breaking
+
+- **Agent 工具名改为 `vidglean`**（原 `video_study` 不再注册）。调用方请改 `vidglean(action=…, url=…)`；动作、参数、返回格式与 HTTP API 均不变。
+
+### Added
+
+- **pnpm 强制**：`pnpm-workspace.yaml` 设 `verifyDepsBeforeRun: error`、`engineStrict: true`、`strictPeerDependencies: true`、`autoInstallPeers: false`、`strictDepBuilds: true`；`package.json` 加 `preinstall: node scripts/check-pnpm.mjs`（npm/yarn install 直接失败）；lockfile `settings.autoInstallPeers: false`。
+- **ESLint 正确性规则加严**：`eqeqeq`、`no-var`、`prefer-const`、`no-throw-literal`、`no-return-await`、`no-unneeded-ternary`、`no-useless-return`、`no-loop-func`、`no-useless-concat`、`object-shorthand`、`prefer-template`（host/test/scripts）+ `no-shadow`、`no-param-reassign`、`consistent-return`；`--max-warnings=0`。全仓 `eslint --fix` 并人工修完残余。
+- **TS strict 子项**：两个 tsconfig 启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`（0 error；`strict:false` 保留）。
+- **性能优化**：新增 `src/host/shared/map-limit.js` 有界并发；`listVideos` 并发读 meta（200 条库 55ms→17ms，×50 2533→704ms）；`searchSignature` 并行 stat + `searchLibrary` 分块并发早停（cold 40→24ms，warm 4→1ms，warm ×20 91→25ms）；`pnpm run bench` 基准脚本 + `test/host/perf.test.mjs` 防回退；`docs/PERFORMANCE.md`。
+- **文档**：新增 `docs/CONTRIBUTING.md`、`docs/SECURITY.md`、`docs/TROUBLESHOOTING.md`、`docs/GLOSSARY.md`、`docs/PERFORMANCE.md`；README 增加「文档地图」与工程约束说明；`test/host/docs.test.mjs` 守相对链接、版本串、工具名、模块数、文档存在。
+- **测试**：新增 ingest 注入式测试（`test/host/ingest-ytdlp.test.mjs`、`test/host/ingest-bili.test.mjs`）、HTTP routes 覆盖测试（`test/host/routes-coverage.test.mjs`）、`test/host/perf.test.mjs`、`test/host/docs.test.mjs`、`test/host/release.test.mjs` 的 pnpm 强制断言。
+
+### Fixed
+
+- 审计 P3：运行 job 期间「复习状态」按钮也被禁用（`disabled: reviewBusy || busy`），避免与 AI 任务并发写 meta 的同时用户还能点。
+- 客户端 i18n 文案中工具名同步为 `vidglean`；`locale/*.json`、README、ARCHITECTURE、PUBLISHING、PROVENANCE、THIRD-PARTY-NOTICES 同步。
+
 ## [0.3.3] - 2026-12-22
 
 0.3.2 的 job 剪枝修复仍不够：ubuntu-latest / Node 24 的 CI 依旧 `pruned files=56`。找到真根因并修掉。

@@ -1,7 +1,7 @@
 # 发布流程（PUBLISHING）
 
 > 适用于 dsh-vidglean / 观笺。维护者按本清单发版：**先绿门禁 → 再 bump → 再验证 tag → 建 Release → 最后才是 npm publish**。
-> 当前最新：**v0.3.3**（2026-12-22；npm 尚未发布）。
+> 当前最新：**v0.4.0**（2026-12-22；npm 尚未发布）。
 
 ## 0. 一句话
 
@@ -18,7 +18,7 @@ npm publish --access public                    # 需已 npm login；prepublishOn
 
 ## 1. 版本号与 CHANGELOG 约定
 
-- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.3.x；破坏性变更会升 minor。
+- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.4.x；破坏性变更会升 minor。
 - `CHANGELOG.md` 用 Keep a Changelog 风格：顶部先写 `## [Unreleased]`，发版时改为 `## [X.Y.Z] - YYYY-MM-DD` 并补一段导语；下面按 `### Added/Changed/Fixed/Removed` 分组。
 - **必须同步的版本串**（`release.test.mjs` 与文档一致性靠人工+断言）：
   1. `package.json` → 由 bumpp 改；

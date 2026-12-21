@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.3.3 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.4.0 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -123,7 +123,7 @@ pnpm install            # 安装依赖（lockfile：pnpm-lock.yaml；含 @deepse
 pnpm run lint           # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
 pnpm run format:check   # Prettier
 pnpm run build          # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
-                        # 改 src/client/* 后先 build；pnpm run check 会先自动 build
+                        # 改 src/client/* 后先 build；pnpm run check 的第一步是只读的 build:check（不会重写 client.js）
 pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
@@ -132,7 +132,14 @@ pnpm run typecheck      # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查�
 pnpm run check          # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
 
-`test/host/` 覆盖平台识别与适配器注册表、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单、任务持久化/进度、搜索/RAG、分块摘要、媒体下载续传；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册、视图组件、进度条/ConfirmDialog/焦点管理/CSS token/i18n 字典。云端不跑真实下载 / LLM 调用。
+`test/host/` 覆盖平台识别与适配器注册表、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单、任务持久化/进度、搜索/RAG、分块摘要、媒体下载续传、ingest 注入式测试、性能预算与文档一致性；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册、视图组件、进度条/ConfirmDialog/焦点管理/CSS token/i18n 字典。云端不跑真实下载 / LLM 调用。
+
+**工程约束（0.4.0 起）**
+
+- **只能用 pnpm**：`packageManager: pnpm@12.18.0` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ `preinstall` 守卫 `scripts/check-pnpm.mjs`（用 npm/yarn install 会直接失败）。`pnpm install --frozen-lockfile` 是唯一安装方式。
+- **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
+- **TS 子项**：`strict:false` 保留，但已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`（host + client 两个 tsconfig）。
+- **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.mjs` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
 
@@ -221,6 +228,22 @@ shared  → node:* only
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
 - 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
 - 0.3.0 已知未验证项：真实浏览器里的 locale 切换 / 对话框 / 复习按钮点击（client 为 React stub 测试）；真实 notes/cards/quiz 分块 LLM 全链路（mock 测试）与真实 VTT/SRT 下载；`src/client` 纳入 tsc 但为 strict:false。已做真实联网冒烟：B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask。
+
+## 文档地图
+
+| 文档                                               | 看什么                                                            |
+| -------------------------------------------------- | ----------------------------------------------------------------- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | 架构、模块职责、数据流、安全边界、已知缺口                        |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)       | 开发环境、pnpm 强制、ESLint/TS 规范、测试分层、提交规范           |
+| [docs/SECURITY.md](docs/SECURITY.md)               | 威胁模型、凭据处理、路径与外部输入安全、漏洞报告                  |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 常见问题：FFmpeg / yt-dlp / Whisper / 代理 / cookies / LLM / 任务 |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md)               | 术语表：action、job、meta、review、知识包、DASH、WBI…             |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md)         | 性能基准（`pnpm run bench`）、优化前后数字、已知上限              |
+| [docs/PUBLISHING.md](docs/PUBLISHING.md)           | 发版清单（bump → tag → CI → Release → npm）                       |
+| [docs/PROVENANCE.md](docs/PROVENANCE.md)           | 来源、第三方依赖与许可                                            |
+| [CHANGELOG.md](CHANGELOG.md)                       | 各版本变更                                                        |
+
+**0.4.0 变更要点**：Agent 工具名改为 **`vidglean`**（Breaking，旧名不再注册）；pnpm 强制（`pnpm-workspace.yaml` + preinstall 守卫）；ESLint 正确性规则加严（`--max-warnings=0`）；tsconfig 启用 5 个 strict 子项；补 ingest / routes 覆盖率与性能基准；新增 CONTRIBUTING / SECURITY / TROUBLESHOOTING / GLOSSARY / PERFORMANCE 文档与文档一致性测试。
 
 ## 许可
 
