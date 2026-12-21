@@ -27,7 +27,8 @@ All notable changes to this plugin are documented here.
 
 - 新增 `test/host/qr.test.mjs`、`test/host/youtube.test.mjs`、`test/host/whisper.test.mjs`；用例 66 → 74。
 - 实测：`npm run check` 全绿（build:check、format:check、typecheck、lint、74 tests、verify:pack）；yt-dlp 独立二进制真实 `-J` / 字幕 / 音频下载 / 封面；sherpa whisper worker 对 296 s 音频出 98 段（53 s）。
-- 未验证：Linux/macOS 的原生 sherpa-onnx-node 加载与整链路；CI Node 20/22/24 矩阵（本轮本地 Node 26.13.1 实测；Workflow 未改矩阵）；旧 faster-whisper 模型（CTranslate2）与旧 `venv/` 不再被读取，可删。
+- Linux 原生转写实测（Node 22.24，Debian bookworm 容器）：`sherpa-onnx-linux-x64` 加载成功；`ensureWhisperModel` 下载 tiny 模型 → `transcribeWav` 15 s 音频 3 段（约 1.4 s，Worker 子进程路径）→ 整包 `npm run check` 通过。macOS 未实测（无环境）。
+- CI 6 矩阵（ubuntu + windows × Node 20/22/24）在 `6ae8679` 上通过。升级后旧 faster-whisper 模型（CTranslate2）与旧 `venv/` 不再被读取，可删。
 
 ### 结构重构：按域分层（不改行为）
 

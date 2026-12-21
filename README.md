@@ -32,6 +32,8 @@ winget install Gyan.FFmpeg
 
 模型可选 `base` / `small` / `medium`（设置 → 转录）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
+已实测平台：Windows x64（Node 20/22/24/26）与 Linux x64（Node 22，Docker Debian）。macOS 尚未实测。
+
 ### 为什么不再需要 Python？
 
 本轮起三条本机能力全部改为 Node 原生，`python/` 目录已删除：
