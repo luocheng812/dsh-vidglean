@@ -2,7 +2,9 @@
 
 All notable changes to this plugin are documented here.
 
-## [Unreleased] — 去 Python 化（Node 原生三件套）+ TypeScript 类型门禁
+## [0.1.2] - 2026-12-21
+
+0.1.1 之后：先做**结构重构**（行为不变），再**去 Python 化** + **TypeScript 类型门禁**。数据格式不变（settings schema 3 / library 布局）；**不再需要 Python**；新增 3 个运行期 npm 依赖。
 
 ### 去 Python 化
 
@@ -27,11 +29,11 @@ All notable changes to this plugin are documented here.
 - 实测：`npm run check` 全绿（build:check、format:check、typecheck、lint、74 tests、verify:pack）；yt-dlp 独立二进制真实 `-J` / 字幕 / 音频下载 / 封面；sherpa whisper worker 对 296 s 音频出 98 段（53 s）。
 - 未验证：Linux/macOS 的原生 sherpa-onnx-node 加载与整链路；CI Node 20/22/24 矩阵（本轮本地 Node 26.13.1 实测；Workflow 未改矩阵）；旧 faster-whisper 模型（CTranslate2）与旧 `venv/` 不再被读取，可删。
 
-## [Unreleased] — 结构重构（不改行为）
+### 结构重构：按域分层（不改行为）
 
-0.1.1 之后的仓库结构清理：功能、HTTP API、错误文案与数据格式均不变，版本号仍为 0.1.1。
+结构清理：功能、HTTP API、错误文案与数据格式均不变。
 
-### 第三轮：按域分层（高内聚低耦合）
+#### 按域分层（高内聚低耦合）
 
 - **宿主按域拆目录**（`src/host/` 下 7 个域 + 3 个入口薄壳）：`shared/`（abort、errors、clock、constants、version）、`library/`（store、knowledge）、`media/`（exec、transcode、ingest-bili、ingest-ytdlp、bili、youtube、platforms、ids）、`ai/`（llm、prompts、json、timestamps、summarize、notes、cards、quiz、ask、markdown）、`settings/`（settings、validate、cookie-files）、`runtime/`（state、jobs、environment、account、storage）、`http/`（http、router、routes/*）。根保留 `ops.js` / `tools.js` / `format.js` / `pipeline.js`（18 行分发器）。
 - **拆掉 `analyze.js`**（416 行 → `ai/*` 10 个模块）与 **`pipeline.js`**（568 行 → `media/exec.js`、`transcode.js`、`ingest-bili.js`、`ingest-ytdlp.js`、`platforms.js` + 18 行 `pipeline.js`）；删除兼容 barrel，调用方直接 import 新模块。
@@ -43,7 +45,7 @@ All notable changes to this plugin are documented here.
 - **发布门禁**：`check` 改为先跑只读 `build:check`（`node scripts/build-client.mjs --check`，不重写 `client.js`），所以「改了 src/client 忘提交构建产物」现在会被 CI 抓到；`bump.config.mjs` 的 `execute` 由只跑 `verify:pack` 改为 `npm run check`；`release.test.mjs` 的版本断言不再写死 `0.1.1`，改读 `package.json` 并校验 `package-lock.json` 一致（下个版本 bump 后不会再红）。
 - **打包校验**：`verify-pack.mjs` 改为递归扫描 `src/host`，并对 `src/host/**`、`python/**` 做严格白名单集合断言（多余文件即失败）；本机绝对路径正则覆盖任意盘符与 POSIX 家目录。
 
-### Changed
+#### 结构重构 · Changed
 
 - **宿主拆分**：删除 1389 行的原 `lib/index.js`（拆分后宿主模块放在 `src/host/`）；根 `index.js` 只做装配（`apply(ctx)` / `name` / `inject` / `VERSION`）。其余拆为 `src/host/router.js`、`src/host/routes/*`（status / library / storage / account / settings / jobs）、`src/host/tools.js`、`src/host/ops.js`、`src/host/jobs.js`、`src/host/state.js`、`src/host/environment.js`、`src/host/account.js`、`src/host/storage.js`、`src/host/http.js`、`src/host/validate.js`、`src/host/format.js`、`src/host/version.js`、`src/host/constants.js`。测试不再依赖 `__testOps` 门面。
 - **客户端拆分**：`client/client.js`（2195 行）拆为 `src/client/*.js` 19 个分片（无数字前缀）（loader 外壳 / CSS / api / format / markdown / state hook / actions 工厂 / 独立 view 组件 / 独立 settings 组件 / app-shell / StudyApp 容器（1874 → 186 行） / apply），新增 `scripts/build-client.mjs`（拼接 + Prettier）生成根 `client.js`；`npm run build` 与 `npm run check` 均会先构建。

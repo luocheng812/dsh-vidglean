@@ -1,6 +1,6 @@
-# 架构（VidGlean / 观笺 0.1.1）
+# 架构（VidGlean / 观笺 0.1.2）
 
-> 以 0.1.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI。
+> 以 0.1.2 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构。
 >
 > 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 18 行分发器）。版本号仍为 0.1.1。
 
@@ -192,7 +192,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **长度预算**：`transcriptForPrompt` 严格 ≤ maxChars（头 88% + 尾 12%）；`parseJsonLoose` 容错解析（去 code fence、去尾逗号）。
 - **导出**：`renderNotesMarkdown(meta, transcript, summary, notes, quiz, cards)`；`transcript=null` 时不输出「五、原文」。`opExport` 写 `notes.md`。
 
-## 8. 设置、凭据与存储（0.1.1）
+## 8. 设置、凭据与存储
 
 ### 8.1 数据根
 
@@ -287,7 +287,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`。
 - settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。
 - 数据根：`~/.dsh/vidglean`（唯一）。
-- 版本：package.json 0.1.1；`/status.version` 读 package.json。
+- 版本：package.json 0.1.2；`/status.version` 读 package.json。
 - 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `npm publish --access public`；发布前 `npm run check`。
 - 构建：`npm run build`（src/client → client.js）；`npm run check` 会先 build 再 format/lint/test/verify:pack。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。
