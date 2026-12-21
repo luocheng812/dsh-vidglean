@@ -4,23 +4,23 @@ import { clock } from '../shared/clock.js';
 /* ------------------------------ markdown export ------------------------------ */
 export function renderNotesMarkdown(meta, transcript, summaryText, notes, quiz, cards) {
   const lines = [];
-  lines.push('# ' + meta.title, '');
+  lines.push(`# ${meta.title}`, '');
   lines.push(
-    '- 作者：' + (meta.author || '未知'),
-    '- 时长：' + clock(meta.duration),
-    '- 原片：' + meta.url,
-    '- 转写来源：' + (meta.transcriptSource || '—') + '（' + (meta.transcriptChars || 0) + ' 字）',
+    `- 作者：${meta.author || '未知'}`,
+    `- 时长：${clock(meta.duration)}`,
+    `- 原片：${meta.url}`,
+    `- 转写来源：${meta.transcriptSource || '—'}（${meta.transcriptChars || 0} 字）`,
     ''
   );
   if (summaryText) {
     lines.push('## 一、AI 总结', '', summaryText, '');
   }
   if (notes) {
-    lines.push('## 二、知识点笔记', '', '**主题**：' + notes.title, '', notes.overview, '');
+    lines.push('## 二、知识点笔记', '', `**主题**：${notes.title}`, '', notes.overview, '');
     for (const c of notes.chapters || []) {
-      lines.push('### [' + clock(c.start) + '] ' + c.title, '', c.summary, '');
+      lines.push(`### [${clock(c.start)}] ${c.title}`, '', c.summary, '');
       for (const p of c.points || []) {
-        lines.push('- **' + p.title + '**：' + p.detail + (p.evidence?.length ? ' ' + p.evidence.map((e) => '[' + clock(e.t) + ']').join(' ') : ''));
+        lines.push(`- **${p.title}**：${p.detail}${p.evidence?.length ? ` ${p.evidence.map((e) => `[${clock(e.t)}]`).join(' ')}` : ''}`);
       }
       lines.push('');
     }
@@ -30,43 +30,38 @@ export function renderNotesMarkdown(meta, transcript, summaryText, notes, quiz, 
         '',
         '| 概念 | 解释 | 时间 |',
         '| --- | --- | --- |',
-        ...notes.concepts.map((c) => '| ' + c.term + ' | ' + String(c.meaning).replace(/\|/g, '/') + ' | ' + clock(c.t) + ' |'),
+        ...notes.concepts.map((c) => `| ${c.term} | ${String(c.meaning).replace(/\|/g, '/')} | ${clock(c.t)} |`),
         ''
       );
     }
     if (notes.formulas?.length) {
-      lines.push(
-        '### 关键数字 / 公式 / 参数',
-        '',
-        ...notes.formulas.map((f) => '- **' + f.name + '**：' + f.value + (f.note ? '（' + f.note + '）' : '') + ' [' + clock(f.t) + ']'),
-        ''
-      );
+      lines.push('### 关键数字 / 公式 / 参数', '', ...notes.formulas.map((f) => `- **${f.name}**：${f.value}${f.note ? `（${f.note}）` : ''} [${clock(f.t)}]`), '');
     }
     if (notes.tips?.length) {
-      lines.push('### 易错点与提醒', '', ...notes.tips.map((t) => '- ' + t), '');
+      lines.push('### 易错点与提醒', '', ...notes.tips.map((t) => `- ${t}`), '');
     }
     if (notes.takeaways?.length) {
-      lines.push('### 核心收获', '', ...notes.takeaways.map((t) => '- ' + t), '');
+      lines.push('### 核心收获', '', ...notes.takeaways.map((t) => `- ${t}`), '');
     }
   }
   if (cards?.length) {
-    lines.push('## 三、复习闪卡（主动回忆）', '', ...cards.flatMap((c, i) => [i + 1 + '. **' + c.q + '**', '   - 答案：' + c.a + (c.t ? ' [' + clock(c.t) + ']' : '')]), '');
+    lines.push('## 三、复习闪卡（主动回忆）', '', ...cards.flatMap((c, i) => [`${i + 1}. **${c.q}**`, `   - 答案：${c.a}${c.t ? ` [${clock(c.t)}]` : ''}`]), '');
   }
   if (quiz?.length) {
     lines.push(
       '## 四、自测题',
       '',
       ...quiz.flatMap((q, i) => [
-        '**' + (i + 1) + '. ' + q.q + '**',
-        ...(q.options || []).map((o, j) => '   ' + String.fromCharCode(65 + j) + '. ' + o),
-        '   - 答案：' + q.answer,
-        '   - 解析：' + q.explain + (q.t ? ' [' + clock(q.t) + ']' : ''),
+        `**${i + 1}. ${q.q}**`,
+        ...(q.options || []).map((o, j) => `   ${String.fromCharCode(65 + j)}. ${o}`),
+        `   - 答案：${q.answer}`,
+        `   - 解析：${q.explain}${q.t ? ` [${clock(q.t)}]` : ''}`,
         '',
       ]),
       ''
     );
   }
   const segs = transcript?.segments || [];
-  if (segs.length) lines.push('## 五、原文（带时间戳）', '', ...segs.map((s) => '- [' + clock(s.start) + '] ' + s.text), '');
+  if (segs.length) lines.push('## 五、原文（带时间戳）', '', ...segs.map((s) => `- [${clock(s.start)}] ${s.text}`), '');
   return lines.join('\n');
 }

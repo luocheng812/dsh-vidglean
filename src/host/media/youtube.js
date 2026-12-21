@@ -56,7 +56,7 @@ export function normalizeGenericUrl(input) {
   try {
     const u = new URL(s);
     const keep = [...u.searchParams].filter(([k]) => !TRACKING_PARAMS.test(k));
-    keep.sort((a, b) => (a[0] + '\u0000' + a[1]).localeCompare(b[0] + '\u0000' + b[1]));
+    keep.sort((a, b) => `${a[0]}\u0000${a[1]}`.localeCompare(`${b[0]}\u0000${b[1]}`));
     u.search = '';
     for (const [k, v] of keep) u.searchParams.append(k, v);
     u.hash = '';
@@ -87,8 +87,8 @@ export function extractUrlId(input) {
     h ^= path.charCodeAt(i);
     h = Math.imul(h, 16777619);
   }
-  const slug = host.replace(/[^a-z0-9]+/g, '-').slice(0, 28) + '-' + (h >>> 0).toString(36).slice(0, 8);
-  return 'web-' + slug;
+  const slug = `${host.replace(/[^a-z0-9]+/g, '-').slice(0, 28)}-${(h >>> 0).toString(36).slice(0, 8)}`;
+  return `web-${slug}`;
 }
 
 /** Ordered candidate ids for a generic URL: normalized first, then legacy (pre-0.3.0, tracking query included). */
@@ -111,7 +111,7 @@ export function extractUrlIdLegacy(input) {
       h ^= path.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
-    return 'web-' + host.replace(/[^a-z0-9]+/g, '-').slice(0, 28) + '-' + (h >>> 0).toString(36).slice(0, 8);
+    return `web-${host.replace(/[^a-z0-9]+/g, '-').slice(0, 28)}-${(h >>> 0).toString(36).slice(0, 8)}`;
   } catch {
     return null;
   }
@@ -224,8 +224,8 @@ function downloadTo(url, dest, { timeoutMs = 120000, proxy = '', signal } = {}) 
       const u = new URL(target);
       const mod = u.protocol === 'http:' ? http : https;
       /** @type {any} */
-      const res = await new Promise((resolve, reject2) => {
-        const req = mod.get(u, { headers: { 'user-agent': 'dsh-vidglean' }, agent, signal: ac.signal }, resolve);
+      const res = await new Promise((resolveRes, reject2) => {
+        const req = mod.get(u, { headers: { 'user-agent': 'dsh-vidglean' }, agent, signal: ac.signal }, resolveRes);
         req.on('error', reject2);
       });
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -236,7 +236,7 @@ function downloadTo(url, dest, { timeoutMs = 120000, proxy = '', signal } = {}) 
       }
       if (res.statusCode !== 200) {
         res.resume();
-        throw new Error('HTTP ' + res.statusCode);
+        throw new Error(`HTTP ${res.statusCode}`);
       }
       const fh = await fs.open(dest, 'w');
       try {
@@ -273,7 +273,7 @@ async function fetchText(url, { proxy = '', timeoutMs = 30000 } = {}) {
         let body = '';
         res.setEncoding('utf8');
         res.on('data', (c) => (body += c));
-        res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error('HTTP ' + res.statusCode))));
+        res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error(`HTTP ${res.statusCode}`))));
       });
       req.on('error', reject);
       req.setTimeout(Math.max(1000, deadline - Date.now()), () => req.destroy(new Error('timeout')));
@@ -293,17 +293,17 @@ export async function ensureYtdlp({ log = () => {}, proxy = '' } = {}) {
     await fs.mkdir(BIN_DIR, { recursive: true });
     const asset = ytdlpAssetName();
     if (!asset) throw new YouTubeError('YTDLP_UNSUPPORTED', '当前平台没有可用的 yt-dlp 构建');
-    log('首次使用：下载 yt-dlp ' + YTDLP_VERSION + '（' + asset + '）...');
-    const tmp = exe + '.part';
+    log(`首次使用：下载 yt-dlp ${YTDLP_VERSION}（${asset}）...`);
+    const tmp = `${exe}.part`;
     await downloadTo(RELEASE_BASE + asset, tmp, { proxy });
     try {
       // Verify against the pinned release checksum list when the network allows it.
-      const sums = await fetchText(RELEASE_BASE + 'SHA2-256SUMS', { proxy });
-      const line = sums.split('\n').find((l) => l.endsWith('  ' + asset));
-      if (!line) throw new YouTubeError('YTDLP_CHECKSUM', 'yt-dlp 校验清单里找不到 ' + asset);
+      const sums = await fetchText(`${RELEASE_BASE}SHA2-256SUMS`, { proxy });
+      const line = sums.split('\n').find((l) => l.endsWith(`  ${asset}`));
+      if (!line) throw new YouTubeError('YTDLP_CHECKSUM', `yt-dlp 校验清单里找不到 ${asset}`);
       const want = line.split(/\s+/)[0];
       const got = await sha256(tmp);
-      if (want !== got) throw new YouTubeError('YTDLP_CHECKSUM', 'yt-dlp 下载校验失败：' + asset);
+      if (want !== got) throw new YouTubeError('YTDLP_CHECKSUM', `yt-dlp 下载校验失败：${asset}`);
       log('  yt-dlp SHA-256 校验通过');
     } catch (e) {
       try {
@@ -311,7 +311,7 @@ export async function ensureYtdlp({ log = () => {}, proxy = '' } = {}) {
       } catch {}
       throw e;
     }
-    if (asset.endsWith('.zip')) throw new YouTubeError('YTDLP_UNSUPPORTED', '该平台需要解压 yt-dlp zip（未实现）: ' + asset);
+    if (asset.endsWith('.zip')) throw new YouTubeError('YTDLP_UNSUPPORTED', `该平台需要解压 yt-dlp zip（未实现）: ${asset}`);
     await fs.rename(tmp, exe);
     if (process.platform !== 'win32') await fs.chmod(exe, 0o755).catch(() => {});
     return exe;
@@ -414,9 +414,9 @@ function fail(raw, maxHeight) {
 }
 
 /** Extract yt-dlp -J JSON into the shape the ingest pipeline consumes. */
-/** @param {Record<string, any>} info */
-export function normalizeMeta(info) {
-  if (info.entries) info = info.entries[0] || {};
+/** @param {Record<string, any>} rawInfo */
+export function normalizeMeta(rawInfo) {
+  const info = rawInfo.entries ? rawInfo.entries[0] || {} : rawInfo;
   return {
     id: info.id,
     extractor: info.extractor || info.extractor_key || '',
@@ -512,7 +512,7 @@ export function parseVtt(text) {
       .map((l) => l.trim())
       .filter(Boolean);
     if (!lines.length) continue;
-    let ti = lines.findIndex((l) => l.includes('-->'));
+    const ti = lines.findIndex((l) => l.includes('-->'));
     if (ti < 0) continue;
     const [a, b] = lines[ti].split('-->');
     const start = parseCueTime(a);
@@ -611,7 +611,7 @@ export async function getCaptions(url, { proxy, cookies, outDir, langs = [], sig
       const eb = b.split('.').pop().toLowerCase();
       return pref.indexOf(ea) - pref.indexOf(eb);
     });
-    const exact = files.find((f) => f === 'cap.' + lang + '.json3') || files.find((f) => f === 'cap.' + lang + '.vtt') || null;
+    const exact = files.find((f) => f === `cap.${lang}.json3`) || files.find((f) => f === `cap.${lang}.vtt`) || null;
     const file = exact ? join(outDir, exact) : join(outDir, files[0]);
     let segments = [];
     try {

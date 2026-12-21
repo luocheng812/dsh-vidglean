@@ -62,7 +62,7 @@ test('rankSegments: BM25-lite prefers rare-term hit and normalises length; retur
   );
   for (const s of top) assert.ok(s.score > 0);
   // BM25 length normalisation: equal term frequency, shorter segment wins
-  const byLen = ask.rankSegments([seg(0, 10, '矩阵 ' + '填充 '.repeat(12) + '矩阵'), seg(10, 20, '矩阵 矩阵')], '矩阵', 2);
+  const byLen = ask.rankSegments([seg(0, 10, `矩阵 ${'填充 '.repeat(12)}矩阵`), seg(10, 20, '矩阵 矩阵')], '矩阵', 2);
   assert.deepEqual(
     byLen.map((s) => s.start),
     [0, 10],
@@ -188,7 +188,7 @@ test('answerQuestion: abort before retrieval throws AbortError without calling t
 
 function longTranscript(n = 60, textLen = 1000) {
   const segments = [];
-  for (let i = 0; i < n; i++) segments.push(seg(i * 10, i * 10 + 9, '第' + i + '段 ' + '知'.repeat(textLen)));
+  for (let i = 0; i < n; i++) segments.push(seg(i * 10, i * 10 + 9, `第${i}段 ${'知'.repeat(textLen)}`));
   return { language: 'zh', duration: n * 10, segments };
 }
 
@@ -197,7 +197,7 @@ test('chunkTranscript: every chunk <= maxChars, keeps timestamps and time ranges
   const cs = chunks.chunkTranscript(tr, { maxChars: 40000 });
   assert.ok(cs.length >= 2);
   for (const c of cs) {
-    assert.ok(c.chars <= 40000, 'chunk chars=' + c.chars);
+    assert.ok(c.chars <= 40000, `chunk chars=${c.chars}`);
     assert.ok(c.text.startsWith('['));
     assert.ok(c.end >= c.start);
   }
@@ -232,12 +232,12 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   const id = 'long1';
   const meta = { ...META, id };
   const ctx = fakeCtx((options, i) => {
-    if (options.system === prompts.SUMMARY_CHUNK_SYSTEM) return '- [00:00] 分块摘要 ' + i;
+    if (options.system === prompts.SUMMARY_CHUNK_SYSTEM) return `- [00:00] 分块摘要 ${i}`;
     return '## 一句话总结\n最终总结';
   });
   const progress = [];
   const logs = [];
-  const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: 'vidglean-' + id, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
+  const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}`, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
   assert.equal(out, '## 一句话总结\n最终总结');
   const total = chunks.chunkTranscript(tr, { maxChars: CHUNK_MAX_CHARS_FOR_TEST() }).length;
   assert.ok(total >= 2);
@@ -250,8 +250,8 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   assert.equal(ctx.calls[total].system, prompts.SUMMARY_REDUCE_SYSTEM);
   const reducePrompt = ctx.calls[total].messages[0].content[0].text;
   assert.ok(reducePrompt.includes('分块摘要 0'));
-  assert.ok(reducePrompt.includes('共 ' + tr.segments.length + ' 段'));
-  assert.ok(reducePrompt.includes('1 / ' + total) || reducePrompt.includes('第 1 / ' + total));
+  assert.ok(reducePrompt.includes(`共 ${tr.segments.length} 段`));
+  assert.ok(reducePrompt.includes(`1 / ${total}`) || reducePrompt.includes(`第 1 / ${total}`));
   assert.deepEqual(
     progress,
     Array.from({ length: total }, (_, i) => ({ chunk: i + 1, total }))
@@ -268,7 +268,7 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
 
   // Second run: every chunk summary comes from cache; only the reduce call hits the LLM.
   const ctx2 = fakeCtx('## 一句话总结\n第二次总结');
-  const out2 = await sum.summarize(ctx2, ROUTE, { meta, transcript: tr, sessionId: 'vidglean-' + id });
+  const out2 = await sum.summarize(ctx2, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}` });
   assert.equal(ctx2.calls.length, 1);
   assert.equal(ctx2.calls[0].system, prompts.SUMMARY_REDUCE_SYSTEM);
   assert.equal(out2, '## 一句话总结\n第二次总结');
@@ -309,7 +309,7 @@ test('summarize: changed transcript signature invalidates chunk cache; partial c
   const firstCalls = ctx.calls.length;
   assert.ok(firstCalls >= 3);
   // change a segment: signature differs -> every chunk is regenerated
-  const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: s.text + ' 改' } : s)) };
+  const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: `${s.text} 改` } : s)) };
   const ctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 改后摘要' : '最终改'));
   await sum.summarize(ctx2, ROUTE, { meta, transcript: tr2, sessionId: 's' });
   assert.equal(ctx2.calls.length, firstCalls);

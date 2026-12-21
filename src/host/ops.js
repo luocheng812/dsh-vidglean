@@ -1,4 +1,4 @@
-/** Host operations behind video_study: ingest, summarize, notes, cards, quiz, ask, learn, export, delete. */
+/** Host operations behind vidglean: ingest, summarize, notes, cards, quiz, ask, learn, export, delete. */
 import { promises as fs } from 'node:fs';
 import { relative, isAbsolute, join } from 'node:path';
 import { throwIfAborted } from './shared/abort.js';
@@ -94,17 +94,17 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
 export async function opSummary(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成 AI 总结...');
   setProgress?.({ mode: 'indeterminate', phase: '生成 AI 总结' });
   const text = await summarize(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
-    sessionId: 'vidglean-' + params.id,
+    sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块总结 ' + chunk + ' / ' + total, current: chunk, total }),
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块总结 ${chunk} / ${total}`, current: chunk, total }),
   });
   const summary = { chars: text.length, createdAt: new Date().toISOString() };
   await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
@@ -118,17 +118,17 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
 export async function opNotes(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
   setProgress?.({ mode: 'indeterminate', phase: '提取知识点' });
   const notes = await buildNotes(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
-    sessionId: 'vidglean-' + params.id,
+    sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块提取知识点 ' + chunk + ' / ' + total, current: chunk, total }),
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块提取知识点 ${chunk} / ${total}`, current: chunk, total }),
   });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
@@ -140,7 +140,7 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
 export async function opCards(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
   setProgress?.({ mode: 'indeterminate', phase: '生成闪卡' });
@@ -148,10 +148,10 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
     meta: data.meta,
     notes: data.notes,
     transcript: data.transcript,
-    sessionId: 'vidglean-' + params.id,
+    sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块生成闪卡 ' + chunk + ' / ' + total, current: chunk, total }),
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块生成闪卡 ${chunk} / ${total}`, current: chunk, total }),
   });
   await store.saveCards(params.id, cards);
   await store.patchMeta(params.id, { cardCount: cards.length });
@@ -162,7 +162,7 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
 export async function opQuiz(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成自测题...');
   setProgress?.({ mode: 'indeterminate', phase: '生成自测题' });
@@ -170,10 +170,10 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
     meta: data.meta,
     notes: data.notes,
     transcript: data.transcript,
-    sessionId: 'vidglean-' + params.id,
+    sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块生成自测题 ' + chunk + ' / ' + total, current: chunk, total }),
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块生成自测题 ${chunk} / ${total}`, current: chunk, total }),
   });
   await store.writeQuiz(params.id, quiz);
   await syncNotesMarkdown(params.id);
@@ -183,7 +183,7 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
 export async function opAsk(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('检索转写稿并回答...');
   const res = await answerQuestion(ctx, route, {
@@ -191,7 +191,7 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
     transcript: data.transcript,
     notes: data.notes,
     question: params.question,
-    sessionId: 'vidglean-' + params.id,
+    sessionId: `vidglean-${params.id}`,
     signal,
   });
   await store.appendChat(params.id, { q: params.question, a: res.text, citations: res.citations, at: new Date().toISOString() }, 100);
@@ -210,28 +210,28 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
     out.summary = await opSummary({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log('总结失败：' + e.message);
+    log(`总结失败：${e.message}`);
     out.summaryError = e.message;
   }
   try {
     out.notes = await opNotes({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log('知识点提取失败：' + e.message);
+    log(`知识点提取失败：${e.message}`);
     out.notesError = e.message;
   }
   try {
     out.cards = await opCards({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log('闪卡失败：' + e.message);
+    log(`闪卡失败：${e.message}`);
     out.cardsError = e.message;
   }
   try {
     out.quiz = await opQuiz({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log('出题失败：' + e.message);
+    log(`出题失败：${e.message}`);
     out.quizError = e.message;
   }
   return out;
@@ -239,7 +239,7 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
 
 export async function opExport(params, { settings, log }) {
   const data = await loadVideo(params.id);
-  if (!data) throw new Error('找不到视频：' + params.id);
+  if (!data) throw new Error(`找不到视频：${params.id}`);
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
   const file = await store.writeVideoNotes(params.id, md);
   return { id: params.id, path: file, chars: md.length };
@@ -249,7 +249,7 @@ export async function opDelete(params) {
   if (!params?.id) throw new Error('缺少 id');
   // Never pull a video out from under a running job (ingest / summary / ask / export).
   const busy = findRunningJobFor(params.id, { excludeActions: ['delete'] });
-  if (busy) throw new Error('该视频还有任务正在运行（' + busy.action + '），请等它结束或取消后再删除');
+  if (busy) throw new Error(`该视频还有任务正在运行（${busy.action}），请等它结束或取消后再删除`);
   const dir = store.videoDir(params.id);
   // Containment must hold on every platform: compare with path.relative (a trailing
   // backslash prefix fails on POSIX, where LIB_DIR uses '/').

@@ -30,14 +30,14 @@ async function writePack(ids = ['vid-a'], opts = {}) {
   for (const id of ids) {
     const sub = join(dir, 'videos', id);
     await mkdir(sub, { recursive: true });
-    const title = 'Pack ' + id;
+    const title = `Pack ${id}`;
     const meta = {
       id,
       platform: 'youtube',
       title,
       author: 'Packer',
       duration: 90,
-      url: 'https://example.com/watch?v=' + id,
+      url: `https://example.com/watch?v=${id}`,
       cover: 'C:/secret/local.webp',
       files: { mp4: 'C:/secret/v.mp4' },
       tags: ['imported'],
@@ -53,11 +53,11 @@ async function writePack(ids = ['vid-a'], opts = {}) {
       ...(opts.meta || {}),
     };
     await writeFile(join(sub, 'meta.json'), JSON.stringify(meta, null, 2));
-    await writeFile(join(sub, 'summary.md'), '# ' + title + '\n\n总结正文第一条\n第二条关键词 zebraimport\n', 'utf8');
+    await writeFile(join(sub, 'summary.md'), `# ${title}\n\n总结正文第一条\n第二条关键词 zebraimport\n`, 'utf8');
     await writeFile(
       join(sub, 'notes.json'),
       JSON.stringify({
-        title: '笔记 ' + id,
+        title: `笔记 ${id}`,
         overview: 'overview',
         chapters: [{ start: 0, title: '第一章', summary: '', points: [{ title: '要点', detail: '', evidence: [] }] }],
         concepts: [],
@@ -221,7 +221,7 @@ test('importKnowledgePack overwrite replaces knowledge while preserving tags/col
   assert.deepEqual(r.imported, [id]);
   assert.deepEqual(r.skipped, []);
   const got = await store.loadVideo(id);
-  assert.equal(got.meta.title, 'Pack ' + id, 'title comes from the pack');
+  assert.equal(got.meta.title, `Pack ${id}`, 'title comes from the pack');
   assert.deepEqual(got.meta.tags.sort(), ['local-tag', 'pack-tag'], 'tags merged');
   assert.deepEqual(got.meta.collections.sort(), ['Pack 主题', '本地合辑'].sort(), 'collections merged');
   assert.equal(got.meta.favorite, true, 'local favorite kept');
@@ -345,7 +345,7 @@ test('searchLibrary supports a backward-compatible collection filter', async () 
   await cleanLibrary();
   const mk = async (id, collections) => {
     await mkdir(join(store.LIB_DIR, id), { recursive: true });
-    await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'T ' + id, tags: ['shared'], collections }));
+    await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: `T ${id}`, tags: ['shared'], collections }));
   };
   await mk('c1', ['主题甲', '其他']);
   await mk('c2', ['主题乙']);
@@ -417,7 +417,7 @@ async function startServer() {
   const server = http.createServer((req, res) => state.handler(req, res));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
-  const base = 'http://127.0.0.1:' + (typeof addr === 'object' && addr ? addr.port : 0) + '/api/vidglean';
+  const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
   const post = async (path, body) => {
     const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
     return { status: r.status, json: await r.json() };
@@ -491,7 +491,7 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
   await store.setReview('s-a', 'learning');
   const { server, base, post } = await startServer();
   try {
-    const lib = await (await fetch(base + '/library')).json();
+    const lib = await (await fetch(`${base}/library`)).json();
     assert.equal(lib.ok, true);
     const a = lib.value.find((v) => v.id === 's-a');
     assert.equal(a.state, 'learning');
@@ -501,16 +501,16 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
     assert.equal(b.state, 'new');
     assert.equal(b.reviewCount, 0);
     assert.equal(b.lastReviewedAt, null);
-    const col = await (await fetch(base + '/search?collection=' + encodeURIComponent('主题乙'))).json();
+    const col = await (await fetch(`${base}/search?collection=${encodeURIComponent('主题乙')}`)).json();
     assert.equal(col.ok, true);
     assert.deepEqual(
       col.value.map((h) => h.id),
       ['s-b']
     );
-    const all = await (await fetch(base + '/search?collection=')).json();
+    const all = await (await fetch(`${base}/search?collection=`)).json();
     assert.equal(all.value.length, 2);
     await post('/video-review', { id: 's-b', state: 'mastered' });
-    const lib2 = await (await fetch(base + '/library')).json();
+    const lib2 = await (await fetch(`${base}/library`)).json();
     assert.equal(lib2.value.find((v) => v.id === 's-b').state, 'mastered');
     assert.equal(lib2.value.find((v) => v.id === 's-b').reviewCount, 1);
   } finally {

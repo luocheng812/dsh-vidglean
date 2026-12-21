@@ -9,7 +9,7 @@ export const TEMP_COOKIE_PREFIX = '.yt-cookies-';
 export async function withTempYoutubeCookies(dataRoot, content, fn) {
   if (!content) return fn('');
   await fs.mkdir(dataRoot, { recursive: true });
-  const file = join(dataRoot, TEMP_COOKIE_PREFIX + process.pid + '-' + randomBytes(8).toString('hex') + '.txt');
+  const file = join(dataRoot, `${TEMP_COOKIE_PREFIX + process.pid}-${randomBytes(8).toString('hex')}.txt`);
   await fs.writeFile(file, content, { encoding: 'utf8', mode: 0o600 });
   try {
     await fs.chmod(file, 0o600);

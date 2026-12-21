@@ -38,7 +38,7 @@
               name: 'sidebar.panellist',
               id: PANEL_ID,
               order: 30,
-              label: function () {
+              label() {
                 return t('app.title');
               },
               locale: I18N_NS,

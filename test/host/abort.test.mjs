@@ -44,7 +44,7 @@ test('streamCompletion classifies an aborted signal as AbortError rather than LL
   ac.abort();
   const ctx = {
     llm: {
-      stream: async function* () {
+      async *stream() {
         yield { type: 'text-delta', text: 'partial' };
       },
     },

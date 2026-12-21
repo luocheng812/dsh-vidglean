@@ -40,20 +40,18 @@ export async function start({ req, res, url, settings, ctx }) {
       try {
         const snapId = params.id || result?.id || 'latest';
         await store.writeExportSnapshot(snapId, body.action, result);
-        if (jobRef) jobRef.resultRef = 'exports/' + store.safeId(snapId) + '-' + body.action + '.json';
+        if (jobRef) jobRef.resultRef = `exports/${store.safeId(snapId)}-${body.action}.json`;
       } catch {}
     }
     return result;
   });
   jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });
-  return;
 }
 
 export async function list({ req, res, url, settings, ctx }) {
   const sorted = [...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
   json(res, 200, { ok: true, value: sorted.slice(0, 30).map(compactJob) });
-  return;
 }
 
 export async function get({ req, res, url, settings, ctx }) {
@@ -69,13 +67,12 @@ export async function get({ req, res, url, settings, ctx }) {
     try {
       const dir = join(store.DATA_ROOT, 'exports');
       const file = join(store.DATA_ROOT, String(job.resultRef));
-      if (file.startsWith(dir + (process.platform === 'win32' ? '\\' : '/')) || file.startsWith(dir + '/')) {
+      if (file.startsWith(dir + (process.platform === 'win32' ? '\\' : '/')) || file.startsWith(`${dir}/`)) {
         result = JSON.parse(await fs.readFile(file, 'utf8'));
       }
     } catch {}
   }
   json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result, resultRef: job.resultRef || null } });
-  return;
 }
 
 export async function cancel({ req, res, url, settings, ctx }) {
@@ -94,11 +91,9 @@ export async function cancel({ req, res, url, settings, ctx }) {
   } catch {}
   // Cooperative: the running operation observes the signal and settles shortly; poll /job.
   json(res, 200, { ok: true, value: { ...compactJob(job), cancelling: true } });
-  return;
 }
 
 export async function clear({ req, res, url, settings, ctx }) {
   const removed = clearFinishedJobs();
   json(res, 200, { ok: true, value: { removed } });
-  return;
 }

@@ -57,7 +57,7 @@ export function transcriptNeedsChunking(transcript, maxChars = SUMMARY_INPUT_BUD
   let used = 0;
   let len = 0;
   for (const s of segs) {
-    const line = '[' + clock(s?.start) + '] ' + String(s?.text || '').trim();
+    const line = `[${clock(s?.start)}] ${String(s?.text || '').trim()}`;
     if (len + line.length + 1 > headBudget) break;
     len += line.length + 1;
     used++;
@@ -111,7 +111,7 @@ export function chunkTranscript(transcript, { maxChars = CHUNK_MAX_CHARS } = {})
     const e = Number.isFinite(rawEnd) && rawEnd >= s ? rawEnd : s;
     let body = String(seg?.text ?? '').trim();
     if (!body) continue;
-    const prefix = '[' + clock(s) + '] ';
+    const prefix = `[${clock(s)}] `;
     // 单段文本超过块上限时按字符切开，沿用原时间段（同一时间戳可出现多行）。
     const room = Math.max(1, limit - prefix.length);
     while (body.length > room) {
@@ -321,10 +321,10 @@ export async function runChunkMap({
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
   const schema = CHUNK_CACHE_SCHEMAS[kind];
-  if (!schema) throw new Error('未知的分块缓存类型：' + kind);
+  if (!schema) throw new Error(`未知的分块缓存类型：${kind}`);
   const id = cacheId || meta?.id || sessionId || 'unknown';
   const cacheFile = chunkCachePath(id, kind);
-  const signature = transcriptSignature(transcript) + (signatureExtra ? '+' + chunkHash(signatureExtra) : '');
+  const signature = transcriptSignature(transcript) + (signatureExtra ? `+${chunkHash(signatureExtra)}` : '');
   const cached = await readChunkCache(cacheFile, { schema, promptVersion: pv, signature, chunkChars, field: cacheField });
   /** @type {Map<string, any>} */
   const values = new Map();
@@ -352,13 +352,13 @@ export async function runChunkMap({
     throwIfAborted(signal);
     const hash = chunkHash(chunk.text);
     if (values.has(hash)) {
-      emitLog(label + ' ' + (chunk.index + 1) + '/' + total + ' 复用缓存');
+      emitLog(`${label} ${chunk.index + 1}/${total} 复用缓存`);
     } else {
-      emitLog(label + ' ' + (chunk.index + 1) + '/' + total + ' 生成中...');
+      emitLog(`${label} ${chunk.index + 1}/${total} 生成中...`);
       const raw = await streamCompletion(ctx, route, { system, prompt: promptForChunk(chunk, total), maxTokens, signal, sessionId });
       throwIfAborted(signal);
       const parsedValue = parse(raw, chunk);
-      if (parsedValue == null) throw new StudyError('BAD_JSON', '模型返回的第 ' + (chunk.index + 1) + ' 块' + label + '不是合法内容：' + String(raw).slice(0, 200));
+      if (parsedValue == null) throw new StudyError('BAD_JSON', `模型返回的第 ${chunk.index + 1} 块${label}不是合法内容：${String(raw).slice(0, 200)}`);
       values.set(hash, parsedValue);
       rawTexts.set(hash, raw);
     }

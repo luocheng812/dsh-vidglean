@@ -11,13 +11,13 @@ import { invalidateBiliLoginCache } from '../../runtime/account.js';
 import { validateSettingsPatch } from '../../settings/validate.js';
 import { json, readBody } from '../http.js';
 
-export async function ytTest({ req, res, url, settings, ctx }) {
+export async function ytTest({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
-  const proxy = String(body.proxy ?? '').trim() || settings.youtubeProxy || (await yt.resolveProxy(settings));
+  const proxy = String(body.proxy ?? '').trim() || currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings));
   try {
     const v = await yt.ytdlpVersion(proxy);
     if (!v.ok) {
-      json(res, 200, { ok: true, value: { ok: false, proxy, message: 'yt-dlp 不可用：' + (v.error || '未安装') } });
+      json(res, 200, { ok: true, value: { ok: false, proxy, message: `yt-dlp 不可用：${v.error || '未安装'}` } });
       return;
     }
     const outDir = join(store.DATA_ROOT, '.yt-test');
@@ -32,14 +32,13 @@ export async function ytTest({ req, res, url, settings, ctx }) {
   } catch (e) {
     json(res, 200, { ok: true, value: { ok: false, proxy, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
   }
-  return;
 }
 
-export async function settings({ req, res, url, settings, ctx }) {
+export async function settings({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
   const rejected = Object.keys(body).filter((k) => !HTTP_WRITABLE_SETTINGS.includes(k));
   if (rejected.length) {
-    json(res, 400, { ok: false, error: '不支持的设置项（登录 Cookie 请用扫码或专用导入接口）：' + rejected.join(', '), code: 'BAD_SETTING' });
+    json(res, 400, { ok: false, error: `不支持的设置项（登录 Cookie 请用扫码或专用导入接口）：${rejected.join(', ')}`, code: 'BAD_SETTING' });
     return;
   }
   const invalid = validateSettingsPatch(body);
@@ -67,5 +66,4 @@ export async function settings({ req, res, url, settings, ctx }) {
       model: next.model,
     },
   });
-  return;
 }

@@ -46,7 +46,7 @@ export async function asrTranscribe(audioPath, outJson, { model = 'small', langu
       stderr = (stderr + d.toString()).slice(-8000);
     });
     child.on('error', (e) => {
-      stderr += '\n' + String(e?.message || e);
+      stderr += `\n${String(e?.message || e)}`;
     });
     child.on('close', (c) => {
       clearTimeout(timer);

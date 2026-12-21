@@ -25,7 +25,7 @@ test('no legacy name in shipped runtime files', () => {
   for (const f of files) {
     if (f === fileURLToPath(import.meta.url)) continue; // the test itself must name the forbidden pattern
     const text = readFileSync(f, 'utf8');
-    if (/bili-study|bili_study|BILI_STUDY|bilibili_study|dsh-bili/i.test(text)) hits.push(f.replace(ROOT + '\\', ''));
+    if (/bili-study|bili_study|BILI_STUDY|bilibili_study|dsh-bili/i.test(text)) hits.push(f.replace(`${ROOT}\\`, ''));
   }
   assert.deepEqual(hits, []);
 });
@@ -33,13 +33,13 @@ test('no legacy name in shipped runtime files', () => {
 test('host is organized by domain and obeys the dependency direction', () => {
   // Top-level domain directories (see docs/ARCHITECTURE.md §2).
   for (const dir of ['shared', 'library', 'media', 'ai', 'settings', 'runtime', 'http']) {
-    assert.ok(statSync(join(ROOT, 'src/host', dir)).isDirectory(), 'missing host domain directory: ' + dir);
+    assert.ok(statSync(join(ROOT, 'src/host', dir)).isDirectory(), `missing host domain directory: ${dir}`);
   }
   // The pure AI layer must not depend on the media layer or the pipeline dispatcher.
   for (const f of statSync(join(ROOT, 'src/host', 'ai')).isDirectory() ? readdirSync(join(ROOT, 'src/host', 'ai')) : []) {
     const src = readFileSync(join(ROOT, 'src/host', 'ai', f), 'utf8');
-    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, 'ai/' + f + ' must not import pipeline.js');
-    assert.equal(/from ['"][^'"]*\/media\//.test(src), false, 'ai/' + f + ' must not import media/');
+    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, `ai/${f} must not import pipeline.js`);
+    assert.equal(/from ['"][^'"]*\/media\//.test(src), false, `ai/${f} must not import media/`);
   }
   // Library/knowledge must not pull in the whole AI surface: only the pure markdown renderer is allowed.
   const kb = readFileSync(join(ROOT, 'src/host', 'library', 'knowledge.js'), 'utf8');
@@ -47,7 +47,7 @@ test('host is organized by domain and obeys the dependency direction', () => {
   // Runtime diagnostics use media/exec.js directly instead of the pipeline dispatcher.
   for (const rel of ['runtime/environment.js', 'http/routes/settings.js', 'http/routes/account.js']) {
     const src = readFileSync(join(ROOT, 'src/host', rel), 'utf8');
-    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, rel + ' should import media/exec.js, not pipeline.js');
+    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, `${rel} should import media/exec.js, not pipeline.js`);
   }
 });
 test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh/vidglean', () => {
@@ -80,7 +80,7 @@ test('transcriptForPrompt respects the maxChars budget', async () => {
   const { transcriptForPrompt } = await import('../../src/host/ai/prompts.js');
   const segs = Array.from({ length: 100 }, (_, i) => ({ start: i * 10, end: i * 10 + 9, text: '长'.repeat(500) }));
   const out = transcriptForPrompt({ segments: segs }, 1000);
-  assert.ok(out.length <= 1000, 'length=' + out.length);
+  assert.ok(out.length <= 1000, `length=${out.length}`);
 });
 
 test('normalizeNotes rejects arrays and empty objects', async () => {
@@ -126,9 +126,9 @@ test('package metadata is release-ready (version read dynamically)', () => {
 
 test('locales omit meta.detail and describe data flows', () => {
   for (const locale of ['en', 'zh']) {
-    const meta = JSON.parse(readFileSync(join(ROOT, 'locale', locale + '.json'), 'utf8')).meta;
+    const meta = JSON.parse(readFileSync(join(ROOT, 'locale', `${locale}.json`), 'utf8')).meta;
     assert.ok(meta.title && meta.description);
-    assert.equal('detail' in meta, false, locale + ' must fall back to README');
+    assert.equal('detail' in meta, false, `${locale} must fall back to README`);
     assert.match(meta.description, /credentials|凭据|hf-mirror/);
   }
   assert.equal(readFileSync(join(ROOT, 'README.md'), 'utf8').includes('D:\\Projects'), false, 'no local path in README');

@@ -132,7 +132,7 @@ test('resolveIdFromUrl: Bilibili resolves async via API and keeps the <BV>-p<pag
     assert.equal(await resolveIdFromUrl(BILI_URL, { cookie: 'SESSDATA=abc' }), 'BV1JHJD6fEU8-p1');
     assert.match(calls[0].url, /x\/web-interface\/view\?bvid=BV1JHJD6fEU8/);
     assert.match(calls[0].init.headers.cookie || '', /SESSDATA=abc/);
-    assert.equal(await resolveIdFromUrl(BILI_URL + '?p=3', { cookie: 'SESSDATA=abc' }), 'BV1JHJD6fEU8-p3');
+    assert.equal(await resolveIdFromUrl(`${BILI_URL}?p=3`, { cookie: 'SESSDATA=abc' }), 'BV1JHJD6fEU8-p3');
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -223,11 +223,11 @@ test('pipeline.prepare dispatches through the registry (explicit platform or det
     label: 'Demo 站',
     matches: (input) => String(input ?? '').startsWith('demo://'),
     async resolveId(input) {
-      return 'demo-' + String(input).replace('demo://', '');
+      return `demo-${String(input).replace('demo://', '')}`;
     },
     async prepare(input, opts) {
       calls.push({ input, opts });
-      return { id: 'demo-' + input.replace('demo://', ''), platform: 'demo', passed: opts };
+      return { id: `demo-${input.replace('demo://', '')}`, platform: 'demo', passed: opts };
     },
     capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),
   };

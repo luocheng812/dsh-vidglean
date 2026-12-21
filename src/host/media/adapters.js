@@ -161,7 +161,7 @@ export function registerAdapter(adapter, { before = 'generic' } = {}) {
   for (const fn of ['matches', 'resolveId', 'prepare']) {
     if (typeof adapter[fn] !== 'function') throw new TypeError(`platform adapter ${adapter.id} 缺少 ${fn}() 函数`);
   }
-  if (getAdapterById(adapter.id)) throw new Error('platform adapter 已存在：' + adapter.id);
+  if (getAdapterById(adapter.id)) throw new Error(`platform adapter 已存在：${adapter.id}`);
   const idx = before ? PLATFORM_ADAPTERS.findIndex((a) => a.id === before) : -1;
   if (idx >= 0) PLATFORM_ADAPTERS.splice(idx, 0, adapter);
   else PLATFORM_ADAPTERS.push(adapter);

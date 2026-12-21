@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "观笺",
-    "description": "在 DeepSeek Harness 里把视频链接变成学习笔记。打开侧边栏「观笺」面板，粘贴 B 站、YouTube 或其他 yt-dlp 支持的链接，点「一键学习」生成全套内容，或「仅转写」只准备素材；也可以让 Agent 调用 video_study 工具（action=learn 加 url）。插件通过 B 站非官方 web API 或 yt-dlp 读取公开元数据、字幕、音频和视频；没有字幕时用本机 sherpa-onnx Whisper 转写。转写稿会发送给你选择的 DSH 模型，用来生成 AI 总结、知识点、思维导图、闪卡、自测题和带时间戳追问；追问内容也会发给该模型。可选登录：B 站扫码/SESSDATA 与 YouTube cookies 保存在 DSH 凭据库中，只用于对应请求，不会进入导出。首次使用时自动下载约 360 MB 的 Whisper ONNX 模型、约 23 MB 的 yt-dlp 独立二进制（校验 SHA-256）；无需 Python，仅需系统 FFmpeg。资料库数据都留在本机。关闭插件后工具、面板和本地 API 消失，已下载的媒体与笔记仍保留在磁盘上。"
+    "description": "在 DeepSeek Harness 里把视频链接变成学习笔记。打开侧边栏「观笺」面板，粘贴 B 站、YouTube 或其他 yt-dlp 支持的链接，点「一键学习」生成全套内容，或「仅转写」只准备素材；也可以让 Agent 调用 vidglean 工具（action=learn 加 url）。插件通过 B 站非官方 web API 或 yt-dlp 读取公开元数据、字幕、音频和视频；没有字幕时用本机 sherpa-onnx Whisper 转写。转写稿会发送给你选择的 DSH 模型，用来生成 AI 总结、知识点、思维导图、闪卡、自测题和带时间戳追问；追问内容也会发给该模型。可选登录：B 站扫码/SESSDATA 与 YouTube cookies 保存在 DSH 凭据库中，只用于对应请求，不会进入导出。首次使用时自动下载约 360 MB 的 Whisper ONNX 模型、约 23 MB 的 yt-dlp 独立二进制（校验 SHA-256）；无需 Python，仅需系统 FFmpeg。资料库数据都留在本机。关闭插件后工具、面板和本地 API 消失，已下载的媒体与笔记仍保留在磁盘上。"
   }
 }

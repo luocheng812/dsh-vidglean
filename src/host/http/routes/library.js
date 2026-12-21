@@ -25,7 +25,6 @@ export async function videoTags({ req, res, url, settings, ctx }) {
     return;
   }
   json(res, 200, { ok: true, value: { id, tags: meta.tags || [], collections: meta.collections || [], favorite: Boolean(meta.favorite) } });
-  return;
 }
 
 /**
@@ -56,7 +55,6 @@ export async function videoReview({ req, res, url, settings, ctx }) {
     return;
   }
   json(res, 200, { ok: true, value });
-  return;
 }
 
 /** POST /knowledge-pack-import { dir, overwrite? } — import a portable knowledge pack directory. */
@@ -73,7 +71,6 @@ export async function knowledgePackImport({ req, res, url, settings, ctx }) {
   } catch (e) {
     json(res, 400, { ok: false, error: String(e?.message || e) });
   }
-  return;
 }
 
 export async function knowledgePack({ req, res, url, settings, ctx }) {
@@ -84,10 +81,8 @@ export async function knowledgePack({ req, res, url, settings, ctx }) {
       includeChat: body.includeChat === true,
     });
     json(res, 200, { ok: true, value: r });
-    return;
   } catch (e) {
     json(res, 500, { ok: false, error: String(e?.message || e) });
-    return;
   }
 }
 
@@ -99,7 +94,6 @@ export async function video({ req, res, url, settings, ctx }) {
     return;
   }
   json(res, 200, { ok: true, value: data });
-  return;
 }
 
 export async function cover({ req, res, url, settings, ctx }) {
@@ -126,5 +120,4 @@ export async function cover({ req, res, url, settings, ctx }) {
   const buf = Buffer.from(await r.arrayBuffer());
   res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'image/jpeg', 'cache-control': 'public, max-age=3600' });
   res.end(buf);
-  return;
 }

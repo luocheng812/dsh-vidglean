@@ -77,7 +77,7 @@ async function startServer(creds) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
-  const base = 'http://127.0.0.1:' + port + '/api/vidglean';
+  const base = `http://127.0.0.1:${port}/api/vidglean`;
   return { state, server, base };
 }
 const post = async (base, path, body) => {
@@ -89,12 +89,12 @@ const get = async (base, path) => {
   return { status: r.status, json: await r.json() };
 };
 
-test('apply registers video_study and the HTTP handler in a temp VIDGLEAN_HOME', async () => {
+test('apply registers vidglean and the HTTP handler in a temp VIDGLEAN_HOME', async () => {
   const creds = fakeCreds();
   const { state, server } = await startServer(creds);
   try {
     assert.equal(state.tools.length, 1);
-    assert.equal(state.tools[0].name, 'video_study');
+    assert.equal(state.tools[0].name, 'vidglean');
     assert.ok(state.tools[0].parameters.properties.ids, 'ids is declared in the tool schema');
     assert.equal(state.tools[0].parameters.properties.ids.type, 'array');
     assert.equal(typeof state.handler, 'function');
@@ -258,7 +258,7 @@ test('oversized JSON request bodies are rejected with 413', async () => {
   const { server, base } = await startServer(creds);
   try {
     const huge = JSON.stringify({ youtubeProxy: 'x'.repeat(2 * 1024 * 1024 + 100) });
-    const r = await fetch(base + '/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: huge });
+    const r = await fetch(`${base}/settings`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: huge });
     assert.equal(r.status, 413);
     const j = await r.json();
     assert.equal(j.code, 'BODY_TOO_LARGE');
@@ -269,12 +269,12 @@ test('oversized JSON request bodies are rejected with 413', async () => {
 
 async function waitJob(base, id) {
   for (let i = 0; i < 100; i++) {
-    const j = await get(base, '/job?id=' + encodeURIComponent(id));
+    const j = await get(base, `/job?id=${encodeURIComponent(id)}`);
     if (j.status === 404) return j;
     if (j.json?.value && j.json.value.status !== 'running') return j;
     await new Promise((r) => setTimeout(r, 20));
   }
-  throw new Error('job did not finish: ' + id);
+  throw new Error(`job did not finish: ${id}`);
 }
 
 test('POST /jobs delete works on this platform and removes the video directory', async () => {
@@ -283,8 +283,8 @@ test('POST /jobs delete works on this platform and removes the video directory',
   await mkdir(join(dir, 'library', vid), { recursive: true });
   await writeFile(join(dir, 'library', vid, 'meta.json'), JSON.stringify({ id: vid, title: 'x' }));
   await mkdir(join(dir, 'exports'), { recursive: true });
-  await writeFile(join(dir, 'exports', vid + '-learn.json'), '{}');
-  await writeFile(join(dir, 'exports', vid + '-keep.json'), '{}');
+  await writeFile(join(dir, 'exports', `${vid}-learn.json`), '{}');
+  await writeFile(join(dir, 'exports', `${vid}-keep.json`), '{}');
   const { server, base } = await startServer(creds);
   try {
     const r = await post(base, '/jobs', { action: 'delete', id: vid });
@@ -294,8 +294,8 @@ test('POST /jobs delete works on this platform and removes the video directory',
     const names = await readdir(join(dir, 'library'));
     assert.equal(names.includes(vid), false, 'video dir removed with path.relative containment on every OS');
     const exports = await readdir(join(dir, 'exports'));
-    assert.equal(exports.includes(vid + '-learn.json'), false);
-    assert.equal(exports.includes(vid + '-keep.json'), true, 'only known export snapshots are removed');
+    assert.equal(exports.includes(`${vid}-learn.json`), false);
+    assert.equal(exports.includes(`${vid}-keep.json`), true, 'only known export snapshots are removed');
   } finally {
     server.close();
   }
@@ -388,7 +388,7 @@ test('GET /job exposes job progress and reads a persisted resultRef after restar
   const creds = fakeCreds();
   const { server, base } = await startServer(creds);
   try {
-    const r = await get(base, '/job?id=' + encodeURIComponent(job.id));
+    const r = await get(base, `/job?id=${encodeURIComponent(job.id)}`);
     assert.equal(r.status, 200);
     assert.equal(r.json.value.status, 'done');
     assert.equal(r.json.value.progress.mode, 'measured');
@@ -397,7 +397,7 @@ test('GET /job exposes job progress and reads a persisted resultRef after restar
     jobs.get(job.id).result = null;
     jobs.get(job.id).resultRef = 'exports/vid-ref-summary.json';
     await writeFile(join(dir, 'exports', 'vid-ref-summary.json'), JSON.stringify({ id: 'vid-ref', text: 'persisted' }));
-    const r2 = await get(base, '/job?id=' + encodeURIComponent(job.id));
+    const r2 = await get(base, `/job?id=${encodeURIComponent(job.id)}`);
     assert.equal(r2.json.value.resultRef, 'exports/vid-ref-summary.json');
     assert.equal(r2.json.value.result.text, 'persisted');
   } finally {

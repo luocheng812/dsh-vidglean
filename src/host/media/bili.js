@@ -47,7 +47,7 @@ async function api(url, { cookie = '', method = 'GET', timeoutMs = 20000, signal
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onAbort);
   }
-  if (!res.ok) throw new BiliError('HTTP_' + res.status, `B 站接口 HTTP ${res.status}`);
+  if (!res.ok) throw new BiliError(`HTTP_${res.status}`, `B 站接口 HTTP ${res.status}`);
   let json;
   try {
     json = await res.json();
@@ -99,7 +99,7 @@ export async function getView(ref, { cookie = '', signal } = {}) {
     if (j.code === -404) throw new BiliError('NOT_FOUND', '视频不存在或已删除');
     if (j.code === -403) throw new BiliError('FORBIDDEN', '视频不可见（可能是私有、地区限制或需登录）');
     if (j.code === -352) throw new BiliError('RISK', 'B 站风控拦截（-352），稍后再试或配置 SESSDATA');
-    throw new BiliError('API_' + j.code, `B 站返回 ${j.code}：${j.message || '未知错误'}`);
+    throw new BiliError(`API_${j.code}`, `B 站返回 ${j.code}：${j.message || '未知错误'}`);
   }
   return j.data;
 }
@@ -177,7 +177,7 @@ export async function getSubtitleList(view, cid, { cookie = '', signal } = {}) {
     return score;
   };
   usable.sort((a, b) => rank(b) - rank(a));
-  return usable.map((s) => ({ lan: s.lan, lanDoc: s.lan_doc || s.lan, url: s.subtitle_url.startsWith('//') ? 'https:' + s.subtitle_url : s.subtitle_url }));
+  return usable.map((s) => ({ lan: s.lan, lanDoc: s.lan_doc || s.lan, url: s.subtitle_url.startsWith('//') ? `https:${s.subtitle_url}` : s.subtitle_url }));
 }
 
 /** @param {{ url: string, lan?: string, lanDoc?: string }} item @param {{ signal?: AbortSignal }} [opts] */
@@ -272,7 +272,7 @@ const LOGIN_COOKIE_KEEP = ['SESSDATA', 'bili_jct', 'DedeUserID', 'DedeUserID__ck
 export async function getLoginInfo(cookie = '') {
   if (!String(cookie || '').trim()) return { loggedIn: false };
   try {
-    const j = await api(API + '/x/web-interface/nav', { cookie });
+    const j = await api(`${API}/x/web-interface/nav`, { cookie });
     const d = j?.data || {};
     return { loggedIn: Boolean(d.isLogin), uname: d.uname || '', mid: d.mid || 0, face: d.face || '', level: d.level_info?.current_level ?? null };
   } catch (e) {
@@ -375,7 +375,7 @@ export function planDownload({ partBytes = 0, status = 0, contentRange = '', con
     return { mode: 'append', total: total || partBytes + chunk };
   }
   if (status === 200) return { mode: 'restart', total: contentLength > 0 && !encoded ? contentLength : 0 };
-  return { mode: 'reject', retryable: RETRYABLE_STATUS.has(status), reason: 'http-' + status };
+  return { mode: 'reject', retryable: RETRYABLE_STATUS.has(status), reason: `http-${status}` };
 }
 
 /** 纯函数：判断下载错误是否值得重试（abort 永不重试；磁盘错误/4xx 不重试）。 */
@@ -409,18 +409,23 @@ export function isRetryableDownloadError(e) {
 /** @param {number} ms @param {AbortSignal} [signal] @returns {Promise<void>} */
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(abortError());
-    if (!ms) return resolve(undefined);
-    /** @type {NodeJS.Timeout} */
-    let timer;
-    const onAbort = () => {
-      clearTimeout(timer);
+    if (signal?.aborted) {
       reject(abortError());
-    };
-    timer = setTimeout(() => {
+      return;
+    }
+    if (!ms) {
+      resolve(undefined);
+      return;
+    }
+    /** @type {NodeJS.Timeout} */
+    const timer = setTimeout(() => {
       signal?.removeEventListener('abort', onAbort);
       resolve(undefined);
     }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      reject(abortError());
+    }
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
@@ -616,4 +621,4 @@ export async function downloadTo(url, dest, { onProgress, signal, retries = 2, r
   throw lastErr;
 }
 
-export const PLAYER_URL = (view, page) => `https://www.bilibili.com/video/${view.bvid}${page && page > 1 ? '?p=' + page : ''}`;
+export const PLAYER_URL = (view, page) => `https://www.bilibili.com/video/${view.bvid}${page && page > 1 ? `?p=${page}` : ''}`;

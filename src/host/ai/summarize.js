@@ -17,19 +17,7 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
     metaBlock(meta),
     '',
-    '【分块信息】第 ' +
-      (chunk.index + 1) +
-      ' / ' +
-      total +
-      ' 块，覆盖时间 [' +
-      clock(chunk.start) +
-      ']–[' +
-      clock(chunk.end) +
-      ']（本块 ' +
-      chunk.segments +
-      ' 段 / 原转写稿共 ' +
-      segmentCount +
-      ' 段）',
+    `【分块信息】第 ${chunk.index + 1} / ${total} 块，覆盖时间 [${clock(chunk.start)}]–[${clock(chunk.end)}]（本块 ${chunk.segments} 段 / 原转写稿共 ${segmentCount} 段）`,
     '',
     '【本块转写稿（带时间戳）】',
     chunk.text,
@@ -44,21 +32,11 @@ function reducePrompt(meta, chunks, summaries, transcript) {
   const firstStart = Number(segs[0]?.start) || 0;
   const last = segs[segs.length - 1];
   const lastEnd = Math.max(Number(last?.start) || 0, Number(last?.end) || 0);
-  const parts = chunks.map(
-    (c) => '### 第 ' + (c.index + 1) + ' / ' + chunks.length + ' 块（' + clock(c.start) + '–' + clock(c.end) + '）\n' + (summaries.get(chunkHash(c.text)) || '').trim()
-  );
+  const parts = chunks.map((c) => `### 第 ${c.index + 1} / ${chunks.length} 块（${clock(c.start)}–${clock(c.end)}）\n${(summaries.get(chunkHash(c.text)) || '').trim()}`);
   return [
     metaBlock(meta),
     '',
-    '【转写稿概况】共 ' +
-      segs.length +
-      ' 段，时间范围 [' +
-      clock(firstStart) +
-      ']–[' +
-      clock(lastEnd) +
-      ']。转写稿较长，已按时间顺序分成 ' +
-      chunks.length +
-      ' 块分别摘要，以下为全部分块摘要。',
+    `【转写稿概况】共 ${segs.length} 段，时间范围 [${clock(firstStart)}]–[${clock(lastEnd)}]。转写稿较长，已按时间顺序分成 ${chunks.length} 块分别摘要，以下为全部分块摘要。`,
     '',
     '【分块摘要】',
     ...parts,
@@ -90,7 +68,7 @@ export async function summarize(ctx, route, { meta, transcript, signal, sessionI
   }
   const id = meta?.id || sessionId || 'unknown';
   const total = chunks.length;
-  emitLog('转写稿较长，分 ' + total + ' 块总结（每块 ≤ ' + CHUNK_MAX_CHARS + ' 字符）');
+  emitLog(`转写稿较长，分 ${total} 块总结（每块 ≤ ${CHUNK_MAX_CHARS} 字符）`);
   const { values: summaries } = await runChunkMap({
     ctx,
     route,
@@ -113,7 +91,7 @@ export async function summarize(ctx, route, { meta, transcript, signal, sessionI
     onProgress,
   });
   throwIfAborted(signal);
-  emitLog('合并 ' + total + ' 块摘要生成最终总结...');
+  emitLog(`合并 ${total} 块摘要生成最终总结...`);
   const prompt = reducePrompt(meta, chunks, summaries, transcript);
   return streamCompletion(ctx, route, { system: SUMMARY_REDUCE_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
 }

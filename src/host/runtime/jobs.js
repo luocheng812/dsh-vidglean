@@ -24,7 +24,7 @@ function safeFilePart(id) {
 
 /** Path of the persisted record for a job id. */
 export function jobFile(id) {
-  return join(JOBS_DIR, safeFilePart(id) + '.json');
+  return join(JOBS_DIR, `${safeFilePart(id)}.json`);
 }
 
 /** Serialize a job for disk: omit the controller and the (possibly large) result. */
@@ -109,8 +109,8 @@ function pruneJobs() {
 function newJobId() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
-  const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
-  return 'job-' + stamp + '-' + Math.random().toString(16).slice(2, 8);
+  const stamp = `${d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  return `job-${stamp}-${Math.random().toString(16).slice(2, 8)}`;
 }
 
 /**
@@ -142,7 +142,7 @@ export function startJob(action, params, fn) {
   persistJob(job);
   let logDirty = false;
   const log = (m) => {
-    job.logs.push('[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + m);
+    job.logs.push(`[${new Date().toLocaleTimeString('zh-CN', { hour12: false })}] ${m}`);
     if (job.logs.length > 200) job.logs.shift();
     logDirty = true;
   };
@@ -238,7 +238,7 @@ export function jobConflict(action, params = {}) {
   const targetId = typeof params.id === 'string' && params.id ? params.id : null;
   if (action === 'delete' && targetId) {
     const busy = running.find((j) => j.params?.id === targetId);
-    if (busy) return '该视频还有任务正在运行（' + busy.action + '），请等它结束或取消后再删除';
+    if (busy) return `该视频还有任务正在运行（${busy.action}），请等它结束或取消后再删除`;
   }
   if (WRITE_ACTIONS.has(action)) {
     const busy = running.find(
@@ -248,7 +248,7 @@ export function jobConflict(action, params = {}) {
           (typeof params.input === 'string' && params.input && j.params?.input === params.input) ||
           (typeof params.url === 'string' && params.url && j.params?.url === params.url))
     );
-    if (busy) return '该视频已有任务在运行（' + busy.action + '），请等待其完成或先取消';
+    if (busy) return `该视频已有任务在运行（${busy.action}），请等待其完成或先取消`;
   }
   return null;
 }

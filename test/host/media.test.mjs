@@ -40,7 +40,7 @@ async function withServer(handler) {
 const err = (e) => /** @type {any} */ (e);
 
 const tmpDir = async (name) => {
-  const d = join(HOME, 'tmp', name + '-' + Math.random().toString(36).slice(2, 8));
+  const d = join(HOME, 'tmp', `${name}-${Math.random().toString(36).slice(2, 8)}`);
   await mkdir(d, { recursive: true });
   return d;
 };
@@ -110,7 +110,7 @@ test('downloadTo writes via .part and renames only after a complete 200 body', a
     assert.equal(r.bytes, body.length);
     assert.equal(r.resumed, false);
     assert.deepEqual(await readFile(dest), body);
-    assert.equal(existsSync(dest + '.part'), false);
+    assert.equal(existsSync(`${dest}.part`), false);
     assert.ok(progress.length > 0 && progress.at(-1).got === body.length && progress.at(-1).total === body.length);
     assert.equal(srv.seen[0].headers.range, undefined);
   } finally {
@@ -142,13 +142,13 @@ test('downloadTo resumes a .part with Range after an interrupted transfer, then 
       /DOWNLOAD_INTERRUPTED|DOWNLOAD_INCOMPLETE|DOWNLOAD_NETWORK/.test(String(err(e).code))
     );
     assert.equal(existsSync(dest), false, 'dest must not appear on a failed download');
-    assert.equal(existsSync(dest + '.part'), true, '.part is kept for the next attempt');
-    assert.equal((await stat(dest + '.part')).size, 400);
+    assert.equal(existsSync(`${dest}.part`), true, '.part is kept for the next attempt');
+    assert.equal((await stat(`${dest}.part`)).size, 400);
     const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 });
     assert.equal(r.bytes, body.length);
     assert.equal(r.resumed, true);
     assert.deepEqual(await readFile(dest), body);
-    assert.equal(existsSync(dest + '.part'), false);
+    assert.equal(existsSync(`${dest}.part`), false);
     assert.equal(rangeRequests, 1);
   } finally {
     await srv.close();
@@ -165,12 +165,12 @@ test('downloadTo restarts when the server ignores Range and answers 200', async 
   try {
     const dir = await tmpDir('range-ignored');
     const dest = join(dir, 'audio.m4a');
-    await writeFile(dest + '.part', Buffer.from('stale'));
+    await writeFile(`${dest}.part`, Buffer.from('stale'));
     const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 });
     assert.equal(r.bytes, body.length);
     assert.equal(r.resumed, false);
     assert.deepEqual(await readFile(dest), body, 'stale .part bytes must not be prefixed to a 200 response');
-    assert.equal(existsSync(dest + '.part'), false);
+    assert.equal(existsSync(`${dest}.part`), false);
   } finally {
     await srv.close();
   }
@@ -184,10 +184,10 @@ test('downloadTo rejects a 206 whose Content-Range does not match the .part and 
   try {
     const dir = await tmpDir('range-bad');
     const dest = join(dir, 'audio.m4a');
-    await writeFile(dest + '.part', Buffer.alloc(100));
+    await writeFile(`${dest}.part`, Buffer.alloc(100));
     await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD_RANGE');
     assert.equal(existsSync(dest), false);
-    assert.equal(existsSync(dest + '.part'), false, 'mismatched partial data must be discarded');
+    assert.equal(existsSync(`${dest}.part`), false, 'mismatched partial data must be discarded');
   } finally {
     await srv.close();
   }
@@ -201,7 +201,7 @@ test('downloadTo rejects a mismatched content-length (content-range slice differ
   try {
     const dir = await tmpDir('len-bad');
     const dest = join(dir, 'audio.m4a');
-    await writeFile(dest + '.part', Buffer.alloc(50));
+    await writeFile(`${dest}.part`, Buffer.alloc(50));
     await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD_RANGE');
     assert.equal(existsSync(dest), false);
   } finally {
@@ -305,7 +305,7 @@ test('downloadTo abort keeps .part and does not retry', async () => {
     await assert.rejects(p, (e) => err(e).name === 'AbortError' || err(e).code === 'ABORTED');
     assert.equal(hits, 1, 'abort must not be retried');
     assert.equal(existsSync(dest), false);
-    assert.equal(existsSync(dest + '.part'), true, 'partial bytes are kept for a later resume');
+    assert.equal(existsSync(`${dest}.part`), true, 'partial bytes are kept for a later resume');
   } finally {
     await srv.close();
   }
@@ -335,7 +335,7 @@ test('downloadTo rejects a truncated Content-Length body as DOWNLOAD_INCOMPLETE 
       (e) => err(e).code === 'DOWNLOAD_INCOMPLETE' || err(e).code === 'DOWNLOAD_INTERRUPTED' || err(e).code === 'DOWNLOAD_NETWORK'
     );
     assert.equal(existsSync(dest), false);
-    assert.equal((await stat(dest + '.part')).size, 50, 'the 50 received bytes survive the truncation');
+    assert.equal((await stat(`${dest}.part`)).size, 50, 'the 50 received bytes survive the truncation');
     const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 });
     assert.equal(r.bytes, 100);
     assert.equal(r.resumed, true);
@@ -356,11 +356,11 @@ test('downloadTo treats 416 with matching .part size as already-complete', async
   try {
     const dir = await tmpDir('complete-416');
     const dest = join(dir, 'audio.m4a');
-    await writeFile(dest + '.part', body);
+    await writeFile(`${dest}.part`, body);
     const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 });
     assert.equal(r.bytes, 64);
     assert.deepEqual(await readFile(dest), body);
-    assert.equal(existsSync(dest + '.part'), false);
+    assert.equal(existsSync(`${dest}.part`), false);
   } finally {
     await srv.close();
   }
@@ -591,7 +591,7 @@ test('ensureMedia falls back to durl when the DASH audio download fails, and pre
       return { audio: { url: 'https://cdn/a', backupUrls: [] }, video: null, duration: 1 };
     },
     async downloadTo(url, dest) {
-      calls.push('download:' + url);
+      calls.push(`download:${url}`);
       if (url === 'https://cdn/a') throw new bili.BiliError('DOWNLOAD', '下载失败 HTTP 403');
       await writeFile(dest, 'DURL');
       return { path: dest, bytes: 4 };
@@ -688,7 +688,7 @@ test('ensureMedia removes a stale DASH .part before downloading the durl fallbac
       return { url: 'https://cdn/durl', backupUrls: [] };
     },
     async downloadTo(url, dest) {
-      assert.equal(existsSync(dest + '.part'), false, 'DASH .part must be discarded before durl download');
+      assert.equal(existsSync(`${dest}.part`), false, 'DASH .part must be discarded before durl download');
       await writeFile(dest, 'DURL-OK');
       return { path: dest, bytes: 7 };
     },

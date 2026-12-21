@@ -201,7 +201,7 @@ export function normalizeReview(raw) {
  * @param {string} state one of REVIEW_STATES
  */
 export async function setReview(id, state) {
-  if (!REVIEW_STATES.includes(state)) throw new Error('无效的复习状态：' + String(state));
+  if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${  String(state)}`);
   /** @type {{ state: string, count: number, lastReviewedAt: string } | null} */
   let next = null;
   const meta = await updateMeta(id, (m) => {
@@ -363,7 +363,7 @@ export async function readVideoNotes(id) {
 export async function writeExportSnapshot(id, action, result) {
   const dir = join(DATA_ROOT, 'exports');
   await fs.mkdir(dir, { recursive: true });
-  await writeJson(join(dir, safeId(id || 'latest') + '-' + action + '.json'), result);
+  await writeJson(join(dir, `${safeId(id || 'latest')  }-${  action  }.json`), result);
 }
 
 /** Remove only the export snapshots owned by one video id (exact safeId + known action names). */
@@ -371,7 +371,7 @@ export async function cleanExportSnapshots(id) {
   try {
     const ex = join(DATA_ROOT, 'exports');
     const own = safeId(id);
-    const re = new RegExp('^' + own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-(ingest|summary|notes|cards|quiz|learn|export|ask)\\.json$');
+    const re = new RegExp(`^${  own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')  }-(ingest|summary|notes|cards|quiz|learn|export|ask)\\.json$`);
     for (const name of await fs.readdir(ex)) {
       if (!re.test(name)) continue;
       try {

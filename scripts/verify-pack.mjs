@@ -83,39 +83,39 @@ const required = [
   'THIRD-PARTY-NOTICES.md',
   'package.json',
 ];
-for (const f of required) if (!paths.includes(f)) problems.push('missing from tarball: ' + f);
+for (const f of required) if (!paths.includes(f)) problems.push(`missing from tarball: ${f}`);
 // No extra files inside directory entries that are shipped wholesale.
 for (const f of paths) {
-  if (f.startsWith('src/host/') && !hostFiles.includes(f)) problems.push('unexpected extra file under src/host: ' + f);
+  if (f.startsWith('src/host/') && !hostFiles.includes(f)) problems.push(`unexpected extra file under src/host: ${f}`);
 }
 const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots|docs\/design)\//;
-for (const f of paths) if (forbidden.test(f)) problems.push('dev file in tarball: ' + f);
-for (const f of paths) if (f.startsWith('src/client/')) problems.push('client source fragment in tarball: ' + f);
+for (const f of paths) if (forbidden.test(f)) problems.push(`dev file in tarball: ${f}`);
+for (const f of paths) if (f.startsWith('src/client/')) problems.push(`client source fragment in tarball: ${f}`);
 for (const gone of ['src/host/index.js', 'src/host/define-tool.js', 'client/client.js'])
-  if (paths.includes(gone)) problems.push('monolithic or vendored file still packed: ' + gone);
+  if (paths.includes(gone)) problems.push(`monolithic or vendored file still packed: ${gone}`);
 if (paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md was removed but is still packed');
 for (const f of [...paths, 'package.json']) {
   if (!/\.(js|mjs|json|md|yml|yaml|py)$/.test(f) && f !== 'package.json') continue;
   const text = f === 'package.json' ? JSON.stringify(pkg) : readFileSync(join(ROOT, f), 'utf8');
-  if (/(?:^|[^A-Za-z])[A-Za-z]:[\\/](?![\\/])|\/(?:Users|home)\/[^\s/]+\//i.test(text)) problems.push('local absolute path in shipped file: ' + f);
+  if (/(?:^|[^A-Za-z])[A-Za-z]:[\\/](?![\\/])|\/(?:Users|home)\/[^\s/]+\//i.test(text)) problems.push(`local absolute path in shipped file: ${f}`);
 }
 for (const locale of ['en', 'zh']) {
-  const meta = JSON.parse(readFileSync(join(ROOT, 'locale', locale + '.json'), 'utf8')).meta;
-  if (!meta.title || !meta.description) problems.push(locale + ' locale is missing meta.title or meta.description');
-  if ('detail' in meta) problems.push(locale + ' locale still declares meta.detail');
+  const meta = JSON.parse(readFileSync(join(ROOT, 'locale', `${locale}.json`), 'utf8')).meta;
+  if (!meta.title || !meta.description) problems.push(`${locale} locale is missing meta.title or meta.description`);
+  if ('detail' in meta) problems.push(`${locale} locale still declares meta.detail`);
 }
-if (!/^\^0\.3\.0-rc\.4$/.test(pkg.engines?.dsh || '')) problems.push('engines.dsh must be ^0.3.0-rc.4, got ' + pkg.engines?.dsh);
-if (pkg.engines?.node !== '>=20.11') problems.push('engines.node must be >=20.11, got ' + pkg.engines?.node);
+if (!/^\^0\.3\.0-rc\.4$/.test(pkg.engines?.dsh || '')) problems.push(`engines.dsh must be ^0.3.0-rc.4, got ${pkg.engines?.dsh}`);
+if (pkg.engines?.node !== '>=20.11') problems.push(`engines.node must be >=20.11, got ${pkg.engines?.node}`);
 if (!pkg.dsh?.bundle?.patch || !pkg.dsh?.client?.platform) problems.push('package.json is missing the dsh bundle/client manifest');
 if (pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files still lists docs/DETAIL.md');
 if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports['./icon'] || !pkg.exports['.']) problems.push('package.json exports are incomplete');
 if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
   problems.push('package entry points must be root index.js/client.js');
 if (!pkg.peerDependencies?.['@deepseek-ai/dsh-tools']) problems.push('peerDependencies must declare @deepseek-ai/dsh-tools');
-console.log('tarball files (' + paths.length + ', ' + Math.round(unpackedBytes / 1024) + ' KiB unpacked, ' + Math.round(packedBytes / 1024) + ' KiB packed):');
-console.log(paths.map((p) => '  ' + p).join('\n'));
+console.log(`tarball files (${paths.length}, ${Math.round(unpackedBytes / 1024)} KiB unpacked, ${Math.round(packedBytes / 1024)} KiB packed):`);
+console.log(paths.map((p) => `  ${p}`).join('\n'));
 if (problems.length) {
-  console.error('\nPACK VERIFY FAILED:\n- ' + problems.join('\n- '));
+  console.error(`\nPACK VERIFY FAILED:\n- ${problems.join('\n- ')}`);
   process.exit(1);
 }
-console.log('\npack verify OK: ' + pkg.name + '@' + pkg.version);
+console.log(`\npack verify OK: ${pkg.name}@${pkg.version}`);

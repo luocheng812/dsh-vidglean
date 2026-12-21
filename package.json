@@ -59,6 +59,7 @@
   },
   "license": "MIT",
   "scripts": {
+    "preinstall": "node scripts/check-pnpm.mjs",
     "build": "node scripts/build-client.mjs",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage",

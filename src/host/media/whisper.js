@@ -64,7 +64,7 @@ const VAD = {
 
 /** Directory holding the ONNX Whisper model files for one model size. */
 export function whisperModelDir(model = 'small') {
-  return join(store.DATA_ROOT, 'models', 'sherpa-onnx-whisper-' + model);
+  return join(store.DATA_ROOT, 'models', `sherpa-onnx-whisper-${model}`);
 }
 
 /** Directory holding the Silero VAD model. */
@@ -143,13 +143,13 @@ async function fetchRange(url, start, end, agent, signal) {
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const r = await httpGet(url, { Range: `bytes=${start}-${end}` }, agent, signal);
-      if (r.status !== 206 && r.status !== 200) throw new Error('HTTP ' + r.status);
+      if (r.status !== 206 && r.status !== 200) throw new Error(`HTTP ${r.status}`);
       const want = end - start + 1;
       if (r.status === 200) {
         if (start === 0 && r.body.length === want) return r.body;
-        throw new Error('server ignored Range (' + r.body.length + ' bytes)');
+        throw new Error(`server ignored Range (${r.body.length} bytes)`);
       }
-      if (r.body.length !== want) throw new Error('short range ' + r.body.length + '/' + want);
+      if (r.body.length !== want) throw new Error(`short range ${r.body.length}/${want}`);
       return r.body;
     } catch (e) {
       if (signal?.aborted) throw abortError();
@@ -190,7 +190,7 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
     await fs.mkdir(join(dest, '..'), { recursive: true });
-    const part = dest + '.part';
+    const part = `${dest}.part`;
     /** @type {any} */
     let agent;
     if (proxy) {
@@ -250,7 +250,7 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
  */
 export async function ensureWhisperModel(model = 'small', { log = () => {}, proxy = '', signal } = {}) {
   const m = MODELS[model];
-  if (!m) throw new Error('不支持的转写模型：' + model);
+  if (!m) throw new Error(`不支持的转写模型：${model}`);
   const dir = whisperModelDir(model);
   const vadPath = whisperVadPath();
   for (const key of ['encoder', 'decoder', 'tokens']) {
@@ -304,7 +304,7 @@ export function readWav16k(file) {
  * @returns {{ language: string, duration: number, segments: Array<{ start: number, end: number, text: string }> }}
  */
 export function transcribeWav(wavPath, { model = 'small', language = 'zh', numThreads = 4 } = {}) {
-  if (!MODELS[model]) throw new Error('不支持的转写模型：' + model);
+  if (!MODELS[model]) throw new Error(`不支持的转写模型：${model}`);
   const sherpa = require('sherpa-onnx-node');
   const dir = whisperModelDir(model);
   const lang = language && language !== 'auto' ? language : '';
@@ -312,13 +312,13 @@ export function transcribeWav(wavPath, { model = 'small', language = 'zh', numTh
     featConfig: { sampleRate: SAMPLE_RATE, featureDim: 80 },
     modelConfig: {
       whisper: {
-        encoder: join(dir, model + '-encoder.int8.onnx'),
-        decoder: join(dir, model + '-decoder.int8.onnx'),
+        encoder: join(dir, `${model}-encoder.int8.onnx`),
+        decoder: join(dir, `${model}-decoder.int8.onnx`),
         language: lang,
         task: 'transcribe',
         enableSegmentTimestamps: 1, // required for segment_timestamps/durations/texts
       },
-      tokens: join(dir, model + '-tokens.txt'),
+      tokens: join(dir, `${model}-tokens.txt`),
       numThreads,
       provider: 'cpu',
       debug: 0,

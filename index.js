@@ -12,7 +12,7 @@ export const inject = ['tools'];
 export { VERSION };
 
 /**
- * Register the video_study tool, the /api/vidglean HTTP API and the initial data-root setup
+ * Register the vidglean tool, the /api/vidglean HTTP API and the initial data-root setup
  * against a DSH plugin context. Every registration is effect-scoped and unwinds on unload.
  */
 export function apply(ctx) {

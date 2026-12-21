@@ -56,11 +56,11 @@ export async function prepareYtdlp(
   const now = new Date().toISOString();
   // Keep a temporary metadata dir until extraction succeeds so a failed
   // (bot check / network) attempt leaves no empty library entry behind.
-  const tmpDir = join(store.DATA_ROOT, '.yt-tmp-' + vid);
+  const tmpDir = join(store.DATA_ROOT, `.yt-tmp-${vid}`);
   await fs.mkdir(tmpDir, { recursive: true });
   const ytOpts = { proxy, cookies, outDir: tmpDir, signal };
 
-  log('获取 ' + siteLabel + ' 视频信息（yt-dlp）...');
+  log(`获取 ${siteLabel} 视频信息（yt-dlp）...`);
   let info;
   try {
     info = await yt.getMeta(url, ytOpts);
@@ -82,7 +82,7 @@ export async function prepareYtdlp(
   try {
     coverFile = await yt.getThumbnail(url, libOpts);
   } catch {}
-  let cover = coverFile || info.thumbnail || '';
+  const cover = coverFile || info.thumbnail || '';
 
   const uploadMs =
     info.upload_date && /^\d{8}$/.test(info.upload_date)
@@ -132,7 +132,7 @@ export async function prepareYtdlp(
 
   const hasTranscript = prior?.transcript?.segments?.length && !force;
   if (!hasTranscript) {
-    log('尝试获取 ' + siteLabel + ' 字幕...');
+    log(`尝试获取 ${siteLabel} 字幕...`);
     let captionOk = false;
     const candidates = ytCaptionCandidates(info, lang);
     // Try a few most relevant languages; don't iterate all 160 auto languages.
@@ -142,7 +142,7 @@ export async function prepareYtdlp(
         const cap = await yt.getCaptions(url, { ...libOpts, langs: tries });
         if (cap.segments.length) {
           const isAuto = !(info.subtitles || []).includes(cap.lang);
-          meta.transcriptSource = (isYt ? 'youtube' : info.extractor || platform) + `-${isAuto ? 'auto' : 'sub'}:${cap.lang}`;
+          meta.transcriptSource = `${isYt ? 'youtube' : info.extractor || platform}-${isAuto ? 'auto' : 'sub'}:${cap.lang}`;
           meta.transcriptChars = cap.segments.reduce((n, x) => n + x.text.length, 0);
           await store.saveTranscript(id, { source: meta.transcriptSource, language: cap.lang, duration: meta.duration, segments: cap.segments });
           captionOk = true;
@@ -235,7 +235,7 @@ async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteL
   }
 
   if (!out.audioPath) {
-    log('下载 ' + siteLabel + ' 音频（yt-dlp）...');
+    log(`下载 ${siteLabel} 音频（yt-dlp）...`);
     const p = await yt.download(url, { ...ytOpts, mode: 'audio', maxHeight, ffmpeg: ffmpegLocation() });
     if (existsSync(p)) {
       out.audioPath = p;

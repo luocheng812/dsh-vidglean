@@ -79,20 +79,8 @@ function notesDigest(notes, budget = 6000) {
 function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
   return [
     metaBlock(meta),
-    notesText ? '【全片笔记提要（仅作参考，题目必须依据本块转写稿）】\n' + notesText + '\n' : '',
-    '【分块信息】第 ' +
-      (chunk.index + 1) +
-      ' / ' +
-      total +
-      ' 块，覆盖时间 [' +
-      clock(chunk.start) +
-      ']–[' +
-      clock(chunk.end) +
-      ']（本块 ' +
-      chunk.segments +
-      ' 段 / 原转写稿共 ' +
-      segmentCount +
-      ' 段）',
+    notesText ? `【全片笔记提要（仅作参考，题目必须依据本块转写稿）】\n${notesText}\n` : '',
+    `【分块信息】第 ${chunk.index + 1} / ${total} 块，覆盖时间 [${clock(chunk.start)}]–[${clock(chunk.end)}]（本块 ${chunk.segments} 段 / 原转写稿共 ${segmentCount} 段）`,
     '',
     '【本块转写稿（带时间戳）】',
     chunk.text,
@@ -109,24 +97,24 @@ export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, s
   // 不超预算：保持历史路径（单次调用 + 笔记节选）。
   if (!transcriptNeedsChunking(transcript, QUIZ_INPUT_BUDGET)) {
     const full = transcriptForPrompt(transcript, QUIZ_INPUT_BUDGET);
-    const prompt = [metaBlock(meta), noteText ? '【学习笔记】\n' + noteText : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
+    const prompt = [metaBlock(meta), noteText ? `【学习笔记】\n${noteText}` : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: QUIZ_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
     const quiz = parseQuizList(text);
     if (!quiz) throw new StudyError('BAD_JSON', '模型返回的试题不是合法 JSON 数组');
-    return repairListTimestamps(quiz, transcript, (q) => q.q + ' ' + (q.explain || ''));
+    return repairListTimestamps(quiz, transcript, (q) => `${q.q} ${q.explain || ''}`);
   }
   const chunks = chunkTranscript(transcript, { maxChars: QUIZ_CHUNK_MAX_CHARS });
   if (chunks.length <= 1) {
     const full = transcriptForPrompt(transcript, QUIZ_INPUT_BUDGET);
-    const prompt = [metaBlock(meta), noteText ? '【学习笔记】\n' + noteText : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
+    const prompt = [metaBlock(meta), noteText ? `【学习笔记】\n${noteText}` : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: QUIZ_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
     const quiz = parseQuizList(text);
     if (!quiz) throw new StudyError('BAD_JSON', '模型返回的试题不是合法 JSON 数组');
-    return repairListTimestamps(quiz, transcript, (q) => q.q + ' ' + (q.explain || ''));
+    return repairListTimestamps(quiz, transcript, (q) => `${q.q} ${q.explain || ''}`);
   }
   const total = chunks.length;
   const digest = notesDigest(notes);
-  emitLog('转写稿较长，分 ' + total + ' 块出题（每块 ≤ ' + QUIZ_CHUNK_MAX_CHARS + ' 字符）');
+  emitLog(`转写稿较长，分 ${total} 块出题（每块 ≤ ${QUIZ_CHUNK_MAX_CHARS} 字符）`);
   const { values } = await runChunkMap({
     ctx,
     route,
@@ -150,7 +138,7 @@ export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, s
   });
   throwIfAborted(signal);
   const parts = chunks.map((c) => values.get(chunkHash(c.text)) || []);
-  emitLog('合并 ' + total + ' 块试题...');
+  emitLog(`合并 ${total} 块试题...`);
   const merged = mergeChunkQuiz(parts).slice(0, MAX_QUIZ_ITEMS);
-  return repairListTimestamps(merged, transcript, (q) => q.q + ' ' + (q.explain || ''));
+  return repairListTimestamps(merged, transcript, (q) => `${q.q} ${q.explain || ''}`);
 }

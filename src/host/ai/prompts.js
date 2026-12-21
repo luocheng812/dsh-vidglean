@@ -2,12 +2,7 @@
 import { clock } from '../shared/clock.js';
 
 export function metaBlock(meta) {
-  return [
-    '标题：' + (meta.title || ''),
-    '作者：' + (meta.author || '未知'),
-    '时长：' + clock(meta.duration) + '（' + (meta.duration || 0) + ' 秒）',
-    meta.desc ? '简介：' + meta.desc : '',
-  ]
+  return [`标题：${meta.title || ''}`, `作者：${meta.author || '未知'}`, `时长：${clock(meta.duration)}（${meta.duration || 0} 秒）`, meta.desc ? `简介：${meta.desc}` : '']
     .filter(Boolean)
     .join('\n');
 }
@@ -19,16 +14,16 @@ export function transcriptForPrompt(transcript, maxChars = 52000) {
   let out = '';
   let used = 0;
   for (const s of segs) {
-    const line = '[' + clock(s.start) + '] ' + String(s.text || '').trim();
+    const line = `[${clock(s.start)}] ${String(s.text || '').trim()}`;
     if (out.length + line.length + 1 > headBudget) break;
-    out += line + '\n';
+    out += `${line}\n`;
     used++;
   }
   if (used < segs.length) {
-    let marker = '\n...[后面 ' + (segs.length - used) + ' 段因上下文限制被省略；以下是最后时间段]\n';
+    const marker = `\n...[后面 ${segs.length - used} 段因上下文限制被省略；以下是最后时间段]\n`;
     let tail = '';
     for (let i = segs.length - 1; i >= used; i--) {
-      const line = '[' + clock(segs[i].start) + '] ' + String(segs[i].text || '').trim() + '\n';
+      const line = `[${clock(segs[i].start)}] ${String(segs[i].text || '').trim()}\n`;
       if (marker.length + tail.length + line.length > tailBudget) break;
       tail = line + tail;
     }
@@ -52,9 +47,9 @@ export const SUMMARY_CHUNK_SYSTEM =
   '5. 只输出 Markdown 列表，不要一级标题，不要代码块，不要客套话。';
 
 /** System prompt for the reduce step: merge per-chunk digests into the same 7-section summary. */
-export const SUMMARY_REDUCE_SYSTEM =
-  SUMMARY_SYSTEM +
-  '\n\n补充说明：这是一个长视频，你看到的是按时间分段生成的分块摘要（每块标明了起止时间和要点），而不是完整转写稿。请把它们合并成对整期视频的同样 7 段总结；只依据这些分块摘要，不要编造；引用时间戳必须来自分块摘要里已有的 [mm:ss]；注意去重与前后呼应，覆盖视频开头到结尾。';
+export const SUMMARY_REDUCE_SYSTEM = `${
+  SUMMARY_SYSTEM
+}\n\n补充说明：这是一个长视频，你看到的是按时间分段生成的分块摘要（每块标明了起止时间和要点），而不是完整转写稿。请把它们合并成对整期视频的同样 7 段总结；只依据这些分块摘要，不要编造；引用时间戳必须来自分块摘要里已有的 [mm:ss]；注意去重与前后呼应，覆盖视频开头到结尾。`;
 export const NOTES_SYSTEM =
   '你是一位擅长把课程/演讲视频整理成学习笔记的知识工程师。输入是一个视频的元信息和带 [mm:ss] 时间戳的转写稿。\n请输出一份严格 JSON（不要 markdown 代码块、不要注释），结构如下：\n{\n  "title": "一句话主题（≤ 30 字）",\n  "overview": "这段视频在解决什么问题/主要讲了什么（2-3 句）",\n  "chapters": [\n    { "start": 秒数(数字), "title": "章节标题（≤ 20 字）", "summary": "这一章讲了什么（1-2 句）",\n      "points": [ { "title": "知识点标题", "detail": "解释（1-3 句，保留关键条件、数字和因果）", "evidence": [{ "t": 秒数, "quote": "转写稿里对应的原话片段（≤ 50 字）" }] } ] }\n  ],\n  "concepts": [ { "term": "术语/概念", "meaning": "用一两句话解释", "t": 秒数 } ],\n  "formulas": [ { "name": "公式/规则/参数名", "value": "内容", "note": "适用条件（可选）", "t": 秒数 } ],\n  "tips": [ "注意事项/易错点" ],\n  "takeaways": [ "最重要的 3-5 条结论" ]\n}\n要求：\n- 章节按时间顺序，4-8 个；每个章节 2-5 个知识点；总知识点 8-20 个。\n- 所有 start/t 必须是转写稿中出现过的时间（秒），evidence.quote 尽量逐字来自转写稿。\n- 只依据转写稿，不要编造；转写稿没讲到的字段用空数组。\n- JSON 必须合法：字符串里的双引号要转义，不能有尾逗号。';
 

@@ -47,7 +47,7 @@ function longTranscript(count = 120, fill = 900, middleAt = 60) {
   const segments = [];
   for (let i = 0; i < count; i++) {
     const marker = i === middleAt ? ' 中部关键标记MID ' : ' ';
-    segments.push(seg(i * 20, i * 20 + 19, '第' + i + '段' + marker + '知'.repeat(fill) + ' 结尾术语T' + i + '。'));
+    segments.push(seg(i * 20, i * 20 + 19, `第${i}段${marker}${'知'.repeat(fill)} 结尾术语T${i}。`));
   }
   return { language: 'zh', duration: count * 20, segments };
 }
@@ -69,7 +69,7 @@ function toSec(text) {
 function chunkInfo(options) {
   const text = options.messages[0].content[0].text;
   const m = /第 (\d+) \/ (\d+) 块，覆盖时间 \[([^\]]+)\]–\[([^\]]+)\]/.exec(text);
-  if (!m) throw new Error('no chunk info in prompt: ' + text.slice(0, 200));
+  if (!m) throw new Error(`no chunk info in prompt: ${text.slice(0, 200)}`);
   return { index: Number(m[1]), total: Number(m[2]), start: toSec(m[3]), end: toSec(m[4]), text };
 }
 
@@ -81,20 +81,20 @@ function firstQuote(promptText) {
 
 function chunkNotes(info) {
   return {
-    title: '第' + info.index + '块主题',
-    overview: '第' + info.index + '块概述',
+    title: `第${info.index}块主题`,
+    overview: `第${info.index}块概述`,
     chapters: [
       {
         start: info.start,
-        title: '第' + info.index + '章',
-        summary: '第' + info.index + '章摘要',
-        points: [{ title: '知识点' + info.index, detail: '第' + info.index + '块要点', evidence: [{ t: info.start, quote: firstQuote(info.text) }] }],
+        title: `第${info.index}章`,
+        summary: `第${info.index}章摘要`,
+        points: [{ title: `知识点${info.index}`, detail: `第${info.index}块要点`, evidence: [{ t: info.start, quote: firstQuote(info.text) }] }],
       },
     ],
-    concepts: [{ term: '术语' + info.index, meaning: '含义' + info.index, t: info.start }],
-    formulas: [{ name: '公式' + info.index, value: 'v' + info.index, note: '', t: info.start }],
-    tips: ['第' + info.index + '块易错点'],
-    takeaways: ['第' + info.index + '块结论'],
+    concepts: [{ term: `术语${info.index}`, meaning: `含义${info.index}`, t: info.start }],
+    formulas: [{ name: `公式${info.index}`, value: `v${info.index}`, note: '', t: info.start }],
+    tips: [`第${info.index}块易错点`],
+    takeaways: [`第${info.index}块结论`],
   };
 }
 
@@ -115,10 +115,10 @@ function finalNotes(transcript) {
 function chunkCards(info) {
   const out = [];
   for (let i = 0; i < 5; i++) {
-    out.push({ q: '第' + info.index + '块问题' + i, a: '答案' + i, t: info.start + i, tag: 't' + info.index });
+    out.push({ q: `第${info.index}块问题${i}`, a: `答案${i}`, t: info.start + i, tag: `t${info.index}` });
   }
   // one duplicate inside the same chunk is dropped by the merge
-  out.push({ q: '第' + info.index + '块问题0', a: '重复', t: info.start, tag: 'dup' });
+  out.push({ q: `第${info.index}块问题0`, a: '重复', t: info.start, tag: 'dup' });
   // one invalid item is dropped
   out.push({ q: '缺答案', a: '', t: info.start });
   return out;
@@ -129,11 +129,11 @@ function chunkQuiz(info) {
   for (let i = 0; i < 5; i++) {
     out.push(
       i === 0
-        ? { q: '第' + info.index + '块选择题' + i, type: 'choice', options: ['A.1', 'B.2'], answer: 'A', explain: '解析' + i, t: info.start + i }
-        : { q: '第' + info.index + '块简答题' + i, type: 'weird', options: [], answer: '参考答案' + i, explain: '解析' + i, t: info.start + i }
+        ? { q: `第${info.index}块选择题${i}`, type: 'choice', options: ['A.1', 'B.2'], answer: 'A', explain: `解析${i}`, t: info.start + i }
+        : { q: `第${info.index}块简答题${i}`, type: 'weird', options: [], answer: `参考答案${i}`, explain: `解析${i}`, t: info.start + i }
     );
   }
-  out.push({ q: '第' + info.index + '块选择题0', type: 'choice', options: ['A.1'], answer: 'A', explain: '重复题', t: info.start });
+  out.push({ q: `第${info.index}块选择题0`, type: 'choice', options: ['A.1'], answer: 'A', explain: '重复题', t: info.start });
   out.push({ q: '无答案', type: 'short', answer: '' });
   return out;
 }
@@ -156,15 +156,15 @@ test('long-video budgets: chunk limits split above each single-shot budget and s
   ]) {
     assert.equal(chunks.transcriptNeedsChunking(tr, budget), true);
     const cs = chunks.chunkTranscript(tr, { maxChars });
-    assert.ok(cs.length >= 2, 'must split: ' + maxChars);
-    for (const c of cs) assert.ok(c.chars <= maxChars, 'chars=' + c.chars + ' > ' + maxChars);
+    assert.ok(cs.length >= 2, `must split: ${maxChars}`);
+    for (const c of cs) assert.ok(c.chars <= maxChars, `chars=${c.chars} > ${maxChars}`);
     assert.equal(
       cs.reduce((a, c) => a + c.segments, 0),
       tr.segments.length
     );
     assert.ok(cs[0].text.includes('第0段'));
     assert.ok(cs.some((c) => c.text.includes('中部关键标记MID')));
-    assert.ok(cs[cs.length - 1].text.includes('第' + (tr.segments.length - 1) + '段'));
+    assert.ok(cs[cs.length - 1].text.includes(`第${tr.segments.length - 1}段`));
   }
 });
 
@@ -217,7 +217,7 @@ test('notes: short transcript keeps single-call legacy path, uses NOTES_SYSTEM, 
 
 test('cards: short transcript keeps single call with CARDS_SYSTEM + outline, normalises the 40 cap', async () => {
   const tr = shortTranscript();
-  const list = Array.from({ length: 45 }, (_, i) => ({ q: '问题' + i, a: '答案' + i, t: 10, tag: 't' }));
+  const list = Array.from({ length: 45 }, (_, i) => ({ q: `问题${i}`, a: `答案${i}`, t: 10, tag: 't' }));
   const ctx = fakeCtx(() => JSON.stringify(list));
   const cards = await cardsMod.buildCards(ctx, ROUTE, {
     meta: { ...META, id: 'short-cards' },
@@ -270,14 +270,14 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   const ctx = fakeCtx(notesResponder(tr));
   const progress = [];
   const logs = [];
-  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr, sessionId: 'vg-' + id, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
+  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr, sessionId: `vg-${id}`, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
   assert.equal(ctx.calls.length, total + 1, 'one map call per chunk + one reduce call');
   for (let i = 0; i < total; i++) {
     assert.equal(ctx.calls[i].system, prompts.NOTES_CHUNK_SYSTEM);
     assert.equal(ctx.calls[i].maxTokens, 4096);
     const promptsText = ctx.calls[i].messages[0].content[0].text;
-    assert.ok(promptsText.includes('第 ' + (i + 1) + ' / ' + total + ' 块'));
-    assert.ok(promptsText.length < 44000, 'map prompt stays bounded: ' + promptsText.length);
+    assert.ok(promptsText.includes(`第 ${i + 1} / ${total} 块`));
+    assert.ok(promptsText.length < 44000, `map prompt stays bounded: ${promptsText.length}`);
   }
   assert.equal(ctx.calls[total].system, prompts.NOTES_SYSTEM);
   const allMapPrompts = ctx.calls
@@ -288,7 +288,7 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   const reducePrompt = ctx.calls[total].messages[0].content[0].text;
   assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET);
   assert.ok(reducePrompt.includes('【分块笔记】'));
-  for (let i = 1; i <= total; i++) assert.ok(reducePrompt.includes('第' + i + '块主题'), 'reduce prompt includes digest of chunk ' + i);
+  for (let i = 1; i <= total; i++) assert.ok(reducePrompt.includes(`第${i}块主题`), `reduce prompt includes digest of chunk ${i}`);
   assert.deepEqual(
     progress,
     Array.from({ length: total }, (_, i) => ({ chunk: i + 1, total }))
@@ -307,7 +307,7 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   assert.equal(cache.signature, chunks.transcriptSignature(tr));
   assert.equal(cache.transcriptSignature, chunks.transcriptSignature(tr));
   assert.equal(cache.chunks.length, total);
-  assert.ok(cache.chunks.every((c) => typeof c.value === 'string' && c.value.includes('第' + c.hash + '块') === false && c.value.includes('chapters')));
+  assert.ok(cache.chunks.every((c) => typeof c.value === 'string' && c.value.includes(`第${c.hash}块`) === false && c.value.includes('chapters')));
 });
 
 test('notes: second run reuses the chunk cache and only calls the reduce LLM', async () => {
@@ -354,7 +354,7 @@ test('notes: reduce failure/illegal JSON falls back to deterministic merge (chap
   );
   assert.deepEqual(
     notes.takeaways,
-    Array.from({ length: total }, (_, i) => '第' + (i + 1) + '块结论')
+    Array.from({ length: total }, (_, i) => `第${i + 1}块结论`)
   );
   assert.ok(logs.some((m) => m.includes('改用分块合并结果')));
   // illegal JSON reduce -> same fallback
@@ -440,7 +440,7 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
     times,
     [...times].sort((a, b) => a - b)
   );
-  assert.ok(cards.some((c) => c.q.startsWith('第' + total + '块')));
+  assert.ok(cards.some((c) => c.q.startsWith(`第${total}块`)));
   const cache = JSON.parse(await readFile(cardsMod.cardsChunksPath(id), 'utf8'));
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.cards);
   assert.equal(cache.promptVersion, chunks.CARDS_CHUNK_PROMPT_VERSION);
@@ -448,7 +448,7 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
 });
 
 test('cards: merge caps at 40 by even sampling so head/middle/tail stay covered', () => {
-  const parts = [0, 1, 2].map((k) => Array.from({ length: 30 }, (_, i) => ({ q: 'k' + k + '-q' + i, a: 'a', t: k * 1000 + i, tag: '' })));
+  const parts = [0, 1, 2].map((k) => Array.from({ length: 30 }, (_, i) => ({ q: `k${k}-q${i}`, a: 'a', t: k * 1000 + i, tag: '' })));
   // add cross-chunk duplicates
   parts[1].push({ q: 'k0-q0', a: 'dup', t: 1000, tag: '' });
   const merged = cardsMod.mergeChunkCards(parts);
@@ -480,7 +480,7 @@ test('cards: warm cache skips all chunk LLM calls and rotates with transcript si
   assert.equal(ctx2.calls.length, 0, 'all chunks served from cache');
   assert.deepEqual(second, first);
   // changed transcript -> signature mismatch -> every chunk regenerated
-  const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: s.text + ' 改' } : s)) };
+  const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: `${s.text} 改` } : s)) };
   const ctx3 = fakeCtx(cardsResponder);
   await cardsMod.buildCards(ctx3, ROUTE, { meta, transcript: tr2 });
   assert.equal(ctx3.calls.length, total);
@@ -533,7 +533,7 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
     [...times].sort((a, b) => a - b)
   );
   assert.ok(quiz[0].q.includes('第1块'));
-  assert.ok(quiz[quiz.length - 1].q.includes('第' + total + '块'));
+  assert.ok(quiz[quiz.length - 1].q.includes(`第${total}块`));
   const cache = JSON.parse(await readFile(quizMod.quizChunksPath(id), 'utf8'));
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.quiz);
   assert.equal(cache.promptVersion, chunks.QUIZ_CHUNK_PROMPT_VERSION);
@@ -541,7 +541,7 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
 });
 
 test('quiz: merge caps at 20 by even sampling and keeps chronological order', () => {
-  const parts = [0, 1, 2, 3].map((k) => Array.from({ length: 8 }, (_, i) => ({ q: 'k' + k + '-q' + i, type: 'short', options: [], answer: 'a', explain: '', t: k * 100 + i })));
+  const parts = [0, 1, 2, 3].map((k) => Array.from({ length: 8 }, (_, i) => ({ q: `k${k}-q${i}`, type: 'short', options: [], answer: 'a', explain: '', t: k * 100 + i })));
   const merged = quizMod.mergeChunkQuiz(parts);
   assert.equal(merged.length, 20);
   assert.equal(new Set(merged.map((q) => q.q)).size, 20);
@@ -590,7 +590,7 @@ test('corrupt / mismatched chunk caches are treated as a miss and rebuilt', asyn
     await writeFile(cacheFile, JSON.stringify({ ...rebuilt, ...patch }));
     const ctx2 = fakeCtx(notesResponder(tr));
     await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr });
-    assert.equal(ctx2.calls.length, total + 1, 'cache patch ' + JSON.stringify(patch) + ' must miss');
+    assert.equal(ctx2.calls.length, total + 1, `cache patch ${JSON.stringify(patch)} must miss`);
   }
   // a chunk whose cached value cannot be parsed is a miss for that chunk only
   const broken = JSON.parse(JSON.stringify(rebuilt));
@@ -633,7 +633,7 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
   const resumed = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p) => progress2.push(p) });
   assert.equal(ctx2.calls.length, total - 1 + 1, 'remaining chunks + reduce only');
   assert.equal(ctx2.calls[0].system, prompts.NOTES_CHUNK_SYSTEM);
-  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes('第 2 / ' + total + ' 块'));
+  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes(`第 2 / ${total} 块`));
   assert.equal(resumed.title, '全片总主题');
   const full = JSON.parse(await readFile(notesMod.notesChunksPath(id), 'utf8'));
   assert.equal(full.chunks.length, total);
@@ -669,7 +669,7 @@ test('a failed chunk keeps the already-finished chunks cached and a retry only r
   const ctx2 = fakeCtx((options) => JSON.stringify(chunkCards(chunkInfo(options))));
   const cards = await cardsMod.buildCards(ctx2, ROUTE, { meta, transcript: tr });
   assert.equal(ctx2.calls.length, total - 1);
-  assert.ok(!ctx2.calls[0].messages[0].content[0].text.includes('第 1 / ' + total + ' 块'));
+  assert.ok(!ctx2.calls[0].messages[0].content[0].text.includes(`第 1 / ${total} 块`));
   assert.ok(cards.length > 0);
 });
 
@@ -708,11 +708,11 @@ test('pre-aborted signals make no LLM call for notes, cards and quiz', async () 
     ac.abort();
     const ctx = fakeCtx('x');
     await assert.rejects(
-      () => fn(ctx, ROUTE, { meta: { ...META, id: 'pre-abort-' + name }, transcript: tr, signal: ac.signal }),
+      () => fn(ctx, ROUTE, { meta: { ...META, id: `pre-abort-${name}` }, transcript: tr, signal: ac.signal }),
       (/** @type {any} */ e) => e.name === 'AbortError',
-      name + ' should reject with AbortError'
+      `${name} should reject with AbortError`
     );
-    assert.equal(ctx.calls.length, 0, name + ' must not call the LLM');
+    assert.equal(ctx.calls.length, 0, `${name} must not call the LLM`);
   }
 });
 
@@ -827,7 +827,7 @@ test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empt
   assert.equal(notes2.chapters[0].points[0].evidence[0].t, 3);
   // repairListTimestamps: score >= 0.5 snaps
   const cards = [{ q: '学习率太大会怎样', a: '学习率太大就会震荡', t: 1, tag: '' }];
-  repairListTimestamps(cards, { duration: 120, segments }, (c) => c.q + ' ' + c.a);
+  repairListTimestamps(cards, { duration: 120, segments }, (c) => `${c.q} ${c.a}`);
   assert.equal(cards[0].t, 10);
 });
 
@@ -877,7 +877,7 @@ test('quiz: changing the notes digest invalidates the quiz chunk cache (notes te
   await quizMod.buildQuiz(ctx3, ROUTE, { meta, transcript: tr, notes: { overview: '第二版笔记，内容变了' } });
   assert.equal(ctx3.calls.length, total, 'changed notes digest -> cache miss for map chunks');
   const cache = JSON.parse(await readFile(quizMod.quizChunksPath(id), 'utf8'));
-  assert.equal(cache.signature, chunks.transcriptSignature(tr) + '+' + chunks.chunkHash(JSON.stringify({ overview: '第二版笔记，内容变了' })));
+  assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(JSON.stringify({ overview: '第二版笔记，内容变了' }))}`);
 });
 
 test('done-marker cache: re-running notes/cards/quiz with default options does not mutate previously saved artifacts', async () => {
@@ -907,7 +907,7 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
   const hugeNotes = (info) => {
     const n = chunkNotes(info);
     n.chapters[0].summary = '很长的本章摘要'.repeat(120);
-    n.takeaways = ['结论' + info.index + ' ' + '延伸'.repeat(200)];
+    n.takeaways = [`结论${info.index} ${'延伸'.repeat(200)}`];
     return n;
   };
   const ctx = fakeCtx((options) => {
@@ -917,9 +917,9 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
   const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr });
   assert.equal(ctx.calls.length, total + 1);
   const reducePrompt = ctx.calls[total].messages[0].content[0].text;
-  assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET, 'reduce prompt length=' + reducePrompt.length);
-  assert.ok(reducePrompt.includes('第 1 / ' + total + ' 块'), 'reduce prompt still covers the first chunk');
-  assert.ok(reducePrompt.includes('第 ' + total + ' / ' + total + ' 块'), 'reduce prompt still covers the last chunk');
+  assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET, `reduce prompt length=${reducePrompt.length}`);
+  assert.ok(reducePrompt.includes(`第 1 / ${total} 块`), 'reduce prompt still covers the first chunk');
+  assert.ok(reducePrompt.includes(`第 ${total} / ${total} 块`), 'reduce prompt still covers the last chunk');
   assert.equal(notes.title, '全片总主题');
 });
 
@@ -944,7 +944,7 @@ test('transcript just under each single-shot budget stays single-call; above it 
     if (sys === prompts.NOTES_SYSTEM) await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id: 'edge-notes' }, transcript: tr });
     else if (sys === prompts.CARDS_SYSTEM) await cardsMod.buildCards(ctx, ROUTE, { meta: { ...META, id: 'edge-cards' }, transcript: tr });
     else await quizMod.buildQuiz(ctx, ROUTE, { meta: { ...META, id: 'edge-quiz' }, transcript: tr });
-    assert.equal(ctx.calls.length, 1, 'below budget must stay single-call; system=' + sys);
+    assert.equal(ctx.calls.length, 1, `below budget must stay single-call; system=${sys}`);
     // add a second segment -> above budget -> map path
     const tr2 = { duration: 100, segments: [...tr.segments, seg(10, 20, '乙'.repeat(200))] };
     assert.equal(chunks.transcriptNeedsChunking(tr2, budget), true);

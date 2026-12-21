@@ -20,9 +20,8 @@ export async function openFolder({ req, res, url, settings, ctx }) {
     else spawn('xdg-open', [target], { detached: true, stdio: 'ignore' }).unref();
     json(res, 200, { ok: true, value: { opened: target } });
   } catch (e) {
-    json(res, 200, { ok: false, error: '无法打开文件夹：' + String(e?.message || e) });
+    json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });
   }
-  return;
 }
 
 export async function storageClean({ req, res, url, settings, ctx }) {
@@ -66,16 +65,14 @@ export async function storageClean({ req, res, url, settings, ctx }) {
         freed += st.size;
         removed += 1;
         partRemoved += 1;
-        names.push('library/' + id + '/' + f);
+        names.push(`library/${id}/${f}`);
         await fs.rm(p, { force: true });
       } catch {}
     }
   }
   json(res, 200, { ok: true, value: { removed, freed, names, partRemoved } });
-  return;
 }
 
 export async function storage({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await storageInfo(settings) });
-  return;
 }

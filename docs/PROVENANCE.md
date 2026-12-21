@@ -1,7 +1,7 @@
 # 观笺 VidGlean 的来源与出处
 
 - **原创**：dsh-vidglean 是为 DeepSeek Harness 从零编写的原生插件，不基于任何现成插件 fork。UI、prompt、流水线、资料库均为原创。
-- **第三方代码**：`video_study` 的工具定义直接 import 官方 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT，peerDependency，由 DSH 安装提供）。此前 vendored 在 `src/host/define-tool.js` 的副本已删除，不再随包分发。
+- **第三方代码**：`vidglean` 的工具定义直接 import 官方 `defineTool`（`@deepseek-ai/dsh-tools@0.3.0-rc.4`，MIT，peerDependency，由 DSH 安装提供）。此前 vendored 在 `src/host/define-tool.js` 的副本已删除，不再随包分发。
 - **npm 运行期依赖**：`uqr` 0.1.3（MIT，二维码 SVG）、`sherpa-onnx-node` 1.13.8（Apache-2.0，本地 Whisper 的 ONNX Runtime 绑定，平台二进制经 optionalDependencies 安装）、`https-proxy-agent` 7.0.5（MIT，模型下载代理）。
 - **首次使用时下载（不随 npm 包分发）**：yt-dlp 独立二进制 2026.12.12（Unlicense）；`csukuangfj/sherpa-onnx-whisper-<size>` ONNX int8 模型（Whisper 权重，MIT）与 `silero_vad.onnx`（MIT）。本地转写方案与 DSH 官方 `dsh-experimental-speech-to-text-sensevoice` 插件同栈（sherpa-onnx-node）。
 - **已移除的 Python 依赖**（0.1.1 及以前）：faster-whisper 1.2.1、yt-dlp Python 包、qrcode 8.3.1；`python/` 目录已删除。

@@ -139,7 +139,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   }
   async function persist(doc) {
     await fs.mkdir(dataRoot, { recursive: true });
-    const tmp = file + '.' + process.pid + '.' + Date.now() + '.' + randomBytes(4).toString('hex') + '.tmp';
+    const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(doc, null, 2), 'utf8');
     await fs.rename(tmp, file);
     try {

@@ -1,6 +1,28 @@
 import js from '@eslint/js';
 import globals from 'globals';
 
+/** Shared correctness rules applied to every hand-written file (host, tests, scripts, generated client). */
+const strictRules = {
+  eqeqeq: ['error', 'smart'],
+  'no-var': 'error',
+  'prefer-const': ['error', { destructuring: 'all' }],
+  'no-throw-literal': 'error',
+  'no-return-await': 'error',
+  'no-unneeded-ternary': 'error',
+  'no-useless-return': 'error',
+  'no-loop-func': 'error',
+  'no-useless-concat': 'error',
+  'object-shorthand': ['error', 'always'],
+  'prefer-template': 'error',
+};
+
+/** Host/test/script-only rules (src/client fragments are concatenated and linted only as client.js). */
+const hostOnlyRules = {
+  'no-shadow': ['error', { builtinGlobals: false, hoist: 'functions', allow: ['h', 't'] }],
+  'no-param-reassign': ['error', { props: false }],
+  'consistent-return': 'error',
+};
+
 /** Lint the hand-written host, built client bundle, test and script code. src/client fragments are assembled by scripts/build-client.mjs and linted via the generated client.js. */
 export default [
   { ignores: ['node_modules/**', 'coverage/**', 'dist/**', 'src/client/**'] },
@@ -9,6 +31,8 @@ export default [
     files: ['index.js', 'src/host/**/*.js', 'test/**/*.mjs', 'scripts/**/*.mjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
     rules: {
+      ...strictRules,
+      ...hostOnlyRules,
       'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }],
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-useless-escape': 'warn',
@@ -19,6 +43,10 @@ export default [
     files: ['client.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser, window: 'readonly', document: 'readonly', navigator: 'readonly' } },
     rules: {
+      ...strictRules,
+      // client.js is a generated concatenation of src/client fragments that predate the
+      // template-literal style; keep the correctness rules but not this stylistic one.
+      'prefer-template': 'off',
       'no-unused-vars': ['warn', { args: 'after-used', argsIgnorePattern: '^_', caughtErrors: 'none', varsIgnorePattern: '^_' }],
       'no-empty': ['warn', { allowEmptyCatch: true }],
     },

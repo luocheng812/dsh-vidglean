@@ -17,7 +17,7 @@ const readMeta = async (id) => JSON.parse(await readFile(join(store.LIB_DIR, id,
 
 async function seed(id, extra = {}) {
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
-  const meta = { id, platform: 'bilibili', title: 'Lock test ' + id, tags: ['base'], createdAt: '2026-01-01T00:00:00.000Z', ...extra };
+  const meta = { id, platform: 'bilibili', title: `Lock test ${id}`, tags: ['base'], createdAt: '2026-01-01T00:00:00.000Z', ...extra };
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify(meta, null, 2));
   return meta;
 }
@@ -35,9 +35,9 @@ test('concurrent setReview calls are serialized: every accepted call increments 
 test('concurrent field-level patches never lose each other', async () => {
   const id = 'ml-patch';
   await seed(id);
-  await Promise.all([...Array.from({ length: 10 }, (_, i) => store.patchMeta(id, { ['f' + i]: i })), store.setReview(id, 'mastered'), store.patchMeta(id, { tags: ['a', 'b'] })]);
+  await Promise.all([...Array.from({ length: 10 }, (_, i) => store.patchMeta(id, { [`f${i}`]: i })), store.setReview(id, 'mastered'), store.patchMeta(id, { tags: ['a', 'b'] })]);
   const meta = await readMeta(id);
-  for (let i = 0; i < 10; i++) assert.equal(meta['f' + i], i);
+  for (let i = 0; i < 10; i++) assert.equal(meta[`f${i}`], i);
   assert.equal(meta.tags.join(','), 'a,b');
   assert.equal(meta.review.count, 1);
   assert.equal(meta.review.state, 'mastered');
@@ -183,7 +183,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
   const server = http.createServer((req, res) => fake.state.handler(req, res));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
-  const base = 'http://127.0.0.1:' + (typeof addr === 'object' && addr ? addr.port : 0) + '/api/vidglean';
+  const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
   try {
     const posts = [];
     for (let i = 0; i < 5; i++) posts.push(post(base, '/video-review', { id, state: 'learning' }));

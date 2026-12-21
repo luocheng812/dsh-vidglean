@@ -1,0 +1,14 @@
+# pnpm 12 settings (pnpm-workspace.yaml is the settings file since pnpm 10).
+packages:
+  - '.'
+
+# Refuse to run any pnpm script while node_modules is stale vs. the lockfile/manifest.
+verifyDepsBeforeRun: error
+# Fail install when a dependency declares an incompatible Node engine.
+engineStrict: true
+# Fail install on missing/invalid peer dependencies (react and @deepseek-ai/dsh-tools are peer/dev).
+strictPeerDependencies: true
+# Make missing peers an explicit install error instead of silently auto-installing them.
+autoInstallPeers: false
+# Do not silently run unapproved dependency lifecycle scripts.
+strictDepBuilds: true

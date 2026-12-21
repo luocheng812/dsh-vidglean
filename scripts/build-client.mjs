@@ -55,15 +55,15 @@ export function listClientFragments() {
 /** Concatenate src/client fragments (CLIENT_ORDER) and format the bundle with Prettier. */
 export async function buildClientSource() {
   const files = listClientFragments();
-  if (!files.length) throw new Error('No source fragments found in ' + SRC_DIR);
-  for (const f of files) if (!fs.existsSync(path.join(SRC_DIR, f))) throw new Error('missing client fragment: ' + f);
+  if (!files.length) throw new Error(`No source fragments found in ${SRC_DIR}`);
+  for (const f of files) if (!fs.existsSync(path.join(SRC_DIR, f))) throw new Error(`missing client fragment: ${f}`);
   const all = walkFragments(SRC_DIR);
-  for (const f of all) if (!files.includes(f)) throw new Error('client fragment not listed in CLIENT_ORDER: ' + f);
-  for (const f of files) if (!all.includes(f)) throw new Error('listed client fragment missing on disk: ' + f);
+  for (const f of all) if (!files.includes(f)) throw new Error(`client fragment not listed in CLIENT_ORDER: ${f}`);
+  for (const f of files) if (!all.includes(f)) throw new Error(`listed client fragment missing on disk: ${f}`);
   const raw = files.map((name) => fs.readFileSync(path.join(SRC_DIR, name), 'utf8')).join('\n');
   const prettierConfig = await prettier.resolveConfig(TARGET);
   const formatted = await prettier.format(raw, { ...prettierConfig, parser: 'babel' });
-  return formatted.endsWith('\n') ? formatted : formatted + '\n';
+  return formatted.endsWith('\n') ? formatted : `${formatted}\n`;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -74,7 +74,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       console.error('client.js is stale: run `npm run build` and commit the result.');
       process.exit(1);
     }
-    console.log('client.js is up to date (' + Buffer.byteLength(source, 'utf8') + ' bytes, ' + listClientFragments().length + ' fragments)');
+    console.log(`client.js is up to date (${Buffer.byteLength(source, 'utf8')} bytes, ${listClientFragments().length} fragments)`);
   } else {
     fs.writeFileSync(TARGET, source, 'utf8');
     console.log('built client.js from', listClientFragments().length, 'fragments:', Buffer.byteLength(source, 'utf8'), 'bytes');

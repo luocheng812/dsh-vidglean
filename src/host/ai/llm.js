@@ -42,11 +42,11 @@ export async function streamCompletion(ctx, route, { system, prompt, maxTokens =
     }
   } catch (e) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e?.name === 'AbortError' ? e : abortError();
-    throw new StudyError('LLM_FAILED', '模型调用失败：' + (e?.message || e));
+    throw new StudyError('LLM_FAILED', `模型调用失败：${e?.message || e}`);
   }
   if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
     if (signal?.aborted) throw abortError();
-    throw new StudyError('LLM_FAILED', '模型调用失败：' + (finish.failure?.message || finish.kind));
+    throw new StudyError('LLM_FAILED', `模型调用失败：${finish.failure?.message || finish.kind}`);
   }
   throwIfAborted(signal);
   if (!text.trim()) throw new StudyError('LLM_EMPTY', '模型没有返回任何内容');

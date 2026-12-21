@@ -46,7 +46,7 @@ export function createApiHandler(getCtx) {
     const settings = await loadSettings();
     const ctx = getCtx();
     try {
-      const handler = ROUTES[req.method + ' ' + route];
+      const handler = ROUTES[`${req.method} ${route}`];
       if (handler) {
         await handler({ req, res, url, settings, ctx });
         return;

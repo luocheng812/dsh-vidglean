@@ -19,7 +19,7 @@ beforeEach(async () => {
 });
 
 async function seedVideo(over = {}) {
-  const id = over.id || 'v' + ++seq;
+  const id = over.id || `v${++seq}`;
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
   const meta = {
@@ -28,7 +28,7 @@ async function seedVideo(over = {}) {
     title: over.title ?? '默认标题',
     author: over.author ?? '作者',
     duration: 600,
-    url: 'https://example.com/' + id,
+    url: `https://example.com/${id}`,
     tags: over.tags || [],
     collections: [],
     favorite: false,
@@ -37,7 +37,7 @@ async function seedVideo(over = {}) {
   };
   await writeFile(join(dir, 'meta.json'), JSON.stringify(meta));
   for (const name of ['notes', 'cards', 'quiz', 'summary', 'transcript']) {
-    if (over[name] !== undefined) await writeFile(join(dir, name + '.json'), JSON.stringify(over[name]));
+    if (over[name] !== undefined) await writeFile(join(dir, `${name}.json`), JSON.stringify(over[name]));
   }
   return { id, dir };
 }
@@ -123,8 +123,8 @@ test('searchLibrary: stopword-only query returns nothing, empty query still list
 
 test('searchLibrary: no silent truncation - summary tail and transcript tail are searchable', async () => {
   const tailWord = 'zebraendword';
-  const summaryText = 'a'.repeat(9000) + ' ' + tailWord;
-  const segs = [{ start: 0, end: 5, text: 'begin ' + 'b'.repeat(21000) + ' ' + tailWord }];
+  const summaryText = `${'a'.repeat(9000)} ${tailWord}`;
+  const segs = [{ start: 0, end: 5, text: `begin ${'b'.repeat(21000)} ${tailWord}` }];
   const { id } = await seedVideo({ title: '长内容', summary: { text: summaryText }, transcript: { segments: segs } });
   const s = await kb.searchLibrary(tailWord);
   assert.equal(s.length, 1);

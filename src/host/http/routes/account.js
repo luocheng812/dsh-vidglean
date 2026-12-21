@@ -7,7 +7,6 @@ import { json, readBody } from '../http.js';
 
 export async function account({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await accountInfo(settings) });
-  return;
 }
 
 export async function youtubeCookies({ req, res, url, settings, ctx }) {
@@ -38,7 +37,6 @@ export async function youtubeCookies({ req, res, url, settings, ctx }) {
   }
   await settingsStore.setYoutubeCookies(content);
   json(res, 200, { ok: true, value: { configured: true, storage: 'dsh-credentials', bytes: Buffer.byteLength(content, 'utf8') } });
-  return;
 }
 
 export async function biliLogout({ req, res, url, settings, ctx }) {
@@ -46,7 +44,6 @@ export async function biliLogout({ req, res, url, settings, ctx }) {
   await saveSettings({ biliUid: '', biliUname: '' });
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: false } });
-  return;
 }
 
 export async function biliSessdata({ req, res, url, settings, ctx }) {
@@ -60,7 +57,7 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
     json(res, 400, { ok: false, error: '只粘贴 SESSDATA 一个值，不要粘贴整段 Cookie' });
     return;
   }
-  const cookie = raw.includes('=') ? raw : 'SESSDATA=' + raw;
+  const cookie = raw.includes('=') ? raw : `SESSDATA=${raw}`;
   if (!/^SESSDATA=[^;\s]+$/.test(cookie)) {
     json(res, 400, { ok: false, error: '看起来不是 SESSDATA' });
     return;
@@ -77,7 +74,6 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
   await saveSettings({ biliUid: info?.mid ? String(info.mid) : '', biliUname: info?.uname || '' });
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: true, verified: Boolean(info && info.loggedIn), uname: info?.uname || '' } });
-  return;
 }
 
 export async function biliQr({ req, res, url, settings, ctx }) {
@@ -89,7 +85,6 @@ export async function biliQr({ req, res, url, settings, ctx }) {
   } catch (e) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
-  return;
 }
 
 export async function biliQrPoll({ req, res, url, settings, ctx }) {
@@ -116,5 +111,4 @@ export async function biliQrPoll({ req, res, url, settings, ctx }) {
   } catch (e) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
-  return;
 }

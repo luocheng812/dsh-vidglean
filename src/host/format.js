@@ -1,4 +1,4 @@
-/** Human-readable text formatters for the video_study tool results (shared by tools.js). */
+/** Human-readable text formatters for the vidglean tool results (shared by tools.js). */
 import * as store from './library/store.js';
 
 export function formatNotes(id, notes, meta) {
@@ -6,14 +6,14 @@ export function formatNotes(id, notes, meta) {
   for (const c of notes.chapters || []) {
     lines.push(`## [${store.clock(c.start)}] ${c.title}`, '');
     if (c.summary) lines.push(c.summary, '');
-    for (const p of c.points || []) lines.push(`- **${p.title}**：${p.detail}${p.evidence?.length ? ' ' + p.evidence.map((e) => `[${store.clock(e.t)}]`).join(' ') : ''}`);
+    for (const p of c.points || []) lines.push(`- **${p.title}**：${p.detail}${p.evidence?.length ? ` ${p.evidence.map((e) => `[${store.clock(e.t)}]`).join(' ')}` : ''}`);
     lines.push('');
   }
   if (notes.concepts?.length) {
     lines.push('## 关键概念', '', ...notes.concepts.map((c) => `- **${c.term}**：${c.meaning} [${store.clock(c.t)}]`), '');
   }
   if (notes.formulas?.length) {
-    lines.push('## 关键数字 / 公式 / 参数', '', ...notes.formulas.map((f) => `- **${f.name}**：${f.value}${f.note ? '（' + f.note + '）' : ''} [${store.clock(f.t)}]`), '');
+    lines.push('## 关键数字 / 公式 / 参数', '', ...notes.formulas.map((f) => `- **${f.name}**：${f.value}${f.note ? `（${f.note}）` : ''} [${store.clock(f.t)}]`), '');
   }
   if (notes.tips?.length) {
     lines.push('## 易错点与提醒', '', ...notes.tips.map((t) => `- ${t}`), '');
@@ -43,9 +43,9 @@ export function formatLearnResult(r, logs) {
   if (m.files?.mp4 || m.files?.audio) lines.push(`本地文件：${m.files.mp4 || ''} ${m.files.audio || ''}`.trim());
   lines.push('', `视频 ID：${m.id}（后续可 action=notes/cards/quiz/ask/export）`, '');
   if (r.summary?.text) lines.push('## AI 总结', '', r.summary.text, '');
-  else lines.push('（AI 总结未生成：' + (r.summaryError || '未知') + '）', '');
+  else lines.push(`（AI 总结未生成：${r.summaryError || '未知'}）`, '');
   if (r.notes?.notes) lines.push(formatNotes(m.id, r.notes.notes, m), '');
-  else lines.push('（知识点笔记未生成：' + (r.notesError || '未知') + '）', '');
+  else lines.push(`（知识点笔记未生成：${r.notesError || '未知'}）`, '');
   if (r.cards?.cards?.length) lines.push('## 复习闪卡', '', ...r.cards.cards.slice(0, 20).map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}`), '');
   if (r.quiz?.quiz?.length)
     lines.push(
@@ -57,7 +57,7 @@ export function formatLearnResult(r, logs) {
             .map((o, j) => {
               const L = String.fromCharCode(65 + j);
               const s = String(o);
-              return '   ' + (/^[A-D][.、)．]\s*/.test(s) ? s : L + '. ' + s);
+              return `   ${/^[A-D][.、)．]\s*/.test(s) ? s : `${L}. ${s}`}`;
             })
             .join('\n')}\n   答案：${q.answer}\n   解析：${q.explain}`
       ),

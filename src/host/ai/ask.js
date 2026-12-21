@@ -32,7 +32,7 @@ function timeRefs(question) {
 /** Does `num` occur as a standalone number in `text` (e.g. 2024 does not match 12024 or 2024.5)? */
 function numericHit(text, num) {
   const esc = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp('(?<![0-9.])' + esc + '(?![0-9.])').test(text);
+  return new RegExp(`(?<![0-9.])${esc}(?![0-9.])`).test(text);
 }
 /**
  * BM25-lite ranking over transcript segments: IDF + length normalisation + numeric/time bonuses.
@@ -151,8 +151,8 @@ export async function answerQuestion(ctx, route, { meta, transcript, notes, ques
     // 零命中：不调用 LLM，也不把最早的片段硬塞给模型；如实告知并留空 citations/retrieved。
     return { text: NO_MATCH_ANSWER, citations: [], retrieved: [] };
   }
-  const context = ranked.map((s) => '[' + clock(s.start) + '] ' + s.text).join('\n');
-  const noteText = notes ? '\n【视频学习笔记（摘要）】\n' + notes.overview + '\n' + (notes.takeaways || []).join('\n') : '';
+  const context = ranked.map((s) => `[${clock(s.start)}] ${s.text}`).join('\n');
+  const noteText = notes ? `\n【视频学习笔记（摘要）】\n${notes.overview}\n${(notes.takeaways || []).join('\n')}` : '';
   const prompt = [
     metaBlock(meta),
     noteText,
@@ -160,7 +160,7 @@ export async function answerQuestion(ctx, route, { meta, transcript, notes, ques
     '【相关转写稿片段（按相关度检索，按时间排序）】',
     context || '（没有可用的转写稿）',
     '',
-    '【用户问题】' + question,
+    `【用户问题】${question}`,
     '',
     '请回答。引用片段时务必在句末标出转写稿里真实出现过的 [mm:ss] 或 [mm:ss]-[mm:ss] 时间戳。',
   ].join('\n');

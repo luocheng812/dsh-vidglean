@@ -39,7 +39,7 @@ test('schema 2 -> schema 3 migration moves secrets into credential records and s
   await writeFile(join(dir, 'youtube-cookies.txt'), cookies);
   await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...LEGACY, youtube: { ...LEGACY.youtube, cookiesPath: join(dir, 'youtube-cookies.txt') } }));
   const creds = fakeCreds();
-  let current = creds;
+  const current = creds;
   const store = createSettingsStore({ dataRoot: dir, getCredentials: () => current });
   const migrated = await store.ensureMigrated();
   assert.equal(migrated.status, 'migrated');
@@ -153,8 +153,8 @@ test('withTempYoutubeCookies writes a private temp file and always removes it', 
 
 test('cleanupStaleTempCookies removes only old temporary cookie files', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'vg-settings-'));
-  const oldFile = join(dir, TEMP_COOKIE_PREFIX + 'old.txt');
-  const newFile = join(dir, TEMP_COOKIE_PREFIX + 'new.txt');
+  const oldFile = join(dir, `${TEMP_COOKIE_PREFIX}old.txt`);
+  const newFile = join(dir, `${TEMP_COOKIE_PREFIX}new.txt`);
   await mkdir(dir, { recursive: true });
   await writeFile(oldFile, 'x');
   await writeFile(newFile, 'y');

@@ -27,7 +27,7 @@ export async function status({ req, res, url, settings, ctx }) {
   const hasYoutubeCookies = Boolean(secrets.youtube.content);
   const biliLoggedIn = Boolean(accNow?.bilibili?.loggedIn);
   const biliTitle = biliLoggedIn
-    ? '已登录' + (accNow.bilibili.uname ? ' ' + accNow.bilibili.uname : accNow.bilibili.mid ? ' UID ' + accNow.bilibili.mid : '')
+    ? `已登录${accNow.bilibili.uname ? ` ${accNow.bilibili.uname}` : accNow.bilibili.mid ? ` UID ${accNow.bilibili.mid}` : ''}`
     : hasCookie
       ? '登录已失效'
       : '未登录';
@@ -61,12 +61,10 @@ export async function status({ req, res, url, settings, ctx }) {
       count: (await store.listVideos()).length,
     },
   });
-  return;
 }
 
 export async function library({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await store.listVideos() });
-  return;
 }
 
 export async function search({ req, res, url, settings, ctx }) {
@@ -77,5 +75,4 @@ export async function search({ req, res, url, settings, ctx }) {
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 100) : 20;
   json(res, 200, { ok: true, value: await kb.searchLibrary(q, { platform, tag, collection, limit }) });
-  return;
 }

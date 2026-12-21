@@ -133,7 +133,7 @@ function answer(options) {
   if (options.system === prompts.CARDS_SYSTEM) return JSON.stringify(CARDS_RESPONSE);
   if (options.system === prompts.QUIZ_SYSTEM) return JSON.stringify(QUIZ_RESPONSE);
   if (options.system === prompts.ASK_SYSTEM) return ASK_ANSWER;
-  throw new Error('unexpected system prompt: ' + String(options.system).slice(0, 60));
+  throw new Error(`unexpected system prompt: ${String(options.system).slice(0, 60)}`);
 }
 
 function runOpts(ctx, overrides = {}) {
@@ -160,7 +160,7 @@ function metaFor(id, extra = {}) {
     title: '梯度下降入门',
     author: '测试作者',
     duration: 120,
-    url: 'https://example.test/watch/' + id,
+    url: `https://example.test/watch/${id}`,
     transcriptSource: 'ops-test:zh',
     transcriptChars: TRANSCRIPT_CHARS,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -219,7 +219,7 @@ test('opSummary writes summary.json, updates meta.summary and returns the markdo
   assert.equal(ctx.calls[0].system, prompts.SUMMARY_SYSTEM);
   assert.equal(ctx.calls[0].provider, 'p');
   assert.equal(ctx.calls[0].model, 'm');
-  assert.equal(ctx.calls[0].sessionId, 'vidglean-' + id);
+  assert.equal(ctx.calls[0].sessionId, `vidglean-${id}`);
   assert.match(ctx.calls[0].messages[0].content[0].text, /\[00:10\] 学习率太大就会震荡/);
 
   const saved = await readJson(join(store.LIB_DIR, id, 'summary.json'));
@@ -253,7 +253,7 @@ test('opNotes writes normalized notes.json, updates meta.notes and refreshes not
   assert.equal(res.id, id);
   assert.equal(ctx.calls.length, 1);
   assert.equal(ctx.calls[0].system, prompts.NOTES_SYSTEM);
-  assert.equal(ctx.calls[0].sessionId, 'vidglean-' + id);
+  assert.equal(ctx.calls[0].sessionId, `vidglean-${id}`);
 
   const saved = await readJson(join(store.LIB_DIR, id, 'notes.json'));
   assert.equal(saved.title, NOTES_RESPONSE.title);
@@ -283,7 +283,7 @@ test('opNotes writes normalized notes.json, updates meta.notes and refreshes not
 
   const md = await readFile(join(store.LIB_DIR, id, 'notes.md'), 'utf8');
   assert.ok(md.includes('## 二、知识点笔记'));
-  assert.ok(md.includes('**主题**：' + saved.title));
+  assert.ok(md.includes(`**主题**：${saved.title}`));
   assert.ok(md.includes('### [00:10] 学习率太大的问题'));
   assert.ok(md.includes('### [00:30] 学习率的设置'));
   assert.ok(md.includes('学习率太大就会震荡'));
@@ -335,7 +335,7 @@ test('opCards writes cards.json, sets meta.cardCount and refreshes notes.md', as
   const md = await readFile(join(store.LIB_DIR, id, 'notes.md'), 'utf8');
   assert.ok(md.includes('## 三、复习闪卡（主动回忆）'));
   assert.ok(md.includes(CARDS_RESPONSE[0].q));
-  assert.ok(md.includes('答案：' + CARDS_RESPONSE[0].a));
+  assert.ok(md.includes(`答案：${CARDS_RESPONSE[0].a}`));
   assert.deepEqual(
     opts.progress.map((p) => p.phase),
     ['生成闪卡']
@@ -383,8 +383,8 @@ test('opQuiz writes quiz.json with normalized items and refreshes notes.md', asy
 
   const md = await readFile(join(store.LIB_DIR, id, 'notes.md'), 'utf8');
   assert.ok(md.includes('## 四、自测题'));
-  assert.ok(md.includes('**1. ' + QUIZ_RESPONSE[0].q));
-  assert.ok(md.includes('解析：' + QUIZ_RESPONSE[0].explain));
+  assert.ok(md.includes(`**1. ${QUIZ_RESPONSE[0].q}`));
+  assert.ok(md.includes(`解析：${QUIZ_RESPONSE[0].explain}`));
   assert.deepEqual(
     opts.progress.map((p) => p.phase),
     ['生成自测题']
@@ -404,7 +404,7 @@ test('opAsk answers from retrieved transcript lines and persists the answer with
   assert.equal(res.text, ASK_ANSWER);
   assert.equal(ctx.calls.length, 1);
   assert.equal(ctx.calls[0].system, prompts.ASK_SYSTEM);
-  assert.equal(ctx.calls[0].sessionId, 'vidglean-' + id);
+  assert.equal(ctx.calls[0].sessionId, `vidglean-${id}`);
   const prompt = ctx.calls[0].messages[0].content[0].text;
   assert.match(prompt, /【相关转写稿片段/);
   assert.match(prompt, /\[00:10\] 学习率太大就会震荡/);
@@ -468,7 +468,7 @@ test('opExport writes notes.md containing summary, notes, cards, quiz and transc
     assert.ok(md.includes(heading), heading);
   }
   assert.ok(md.includes(SUMMARY_TEXT));
-  assert.ok(md.includes('**主题**：' + NOTES_RESPONSE.title));
+  assert.ok(md.includes(`**主题**：${NOTES_RESPONSE.title}`));
   assert.ok(md.includes(CARDS_RESPONSE[0].q));
   assert.ok(md.includes(QUIZ_RESPONSE[0].q));
   assert.ok(md.includes('- [00:10] 学习率太大就会震荡'));
@@ -486,7 +486,7 @@ function learnAdapter(id, prepared) {
     resolveId: async () => id,
     async prepare(input, opts) {
       prepared.push({ input, opts });
-      opts.log('解析链接：' + input);
+      opts.log(`解析链接：${input}`);
       opts.log('获取字幕：内置测试字幕');
       await store.saveTranscript(id, TRANSCRIPT);
       return store.writeMeta(id, metaFor(id, { platform: 'ops-test-site', url: input }));
@@ -545,7 +545,7 @@ test('opLearn ingests through the adapter then runs summary, notes, cards and qu
     for (const call of ctx.calls) {
       assert.equal(call.provider, 'p');
       assert.equal(call.model, 'm');
-      assert.equal(call.sessionId, 'vidglean-' + id);
+      assert.equal(call.sessionId, `vidglean-${id}`);
     }
 
     const dir = join(store.LIB_DIR, id);
@@ -572,7 +572,7 @@ test('opLearn ingests through the adapter then runs summary, notes, cards and qu
     );
     assert.ok(opts.progress.every((p) => p.mode === 'indeterminate'));
     for (const line of ['生成 AI 总结...', '提取知识点结构...', '生成复习闪卡...', '生成自测题...']) {
-      assert.ok(opts.logs.includes(line), 'missing log: ' + line);
+      assert.ok(opts.logs.includes(line), `missing log: ${line}`);
     }
   });
 });
@@ -597,7 +597,7 @@ test('opLearn records one error per failed AI step and persists no artifacts whe
 
     const dir = join(store.LIB_DIR, id);
     for (const name of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'notes.md']) {
-      assert.equal(await fileExists(join(dir, name)), false, name + ' must not exist');
+      assert.equal(await fileExists(join(dir, name)), false, `${name} must not exist`);
     }
     const meta = await readJson(join(dir, 'meta.json'));
     assert.equal(meta.summary, undefined);
@@ -607,7 +607,7 @@ test('opLearn records one error per failed AI step and persists no artifacts whe
     for (const prefix of ['总结失败：', '知识点提取失败：', '闪卡失败：', '出题失败：']) {
       assert.ok(
         opts.logs.some((line) => line.startsWith(prefix)),
-        'missing log: ' + prefix
+        `missing log: ${prefix}`
       );
     }
   });

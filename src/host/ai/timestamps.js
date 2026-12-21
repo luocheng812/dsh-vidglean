@@ -68,7 +68,7 @@ export function repairNotesTimestamps(notes, transcript) {
   }
   notes.chapters = (notes.chapters || []).sort((a, b) => a.start - b.start);
   for (const c of notes.concepts || []) {
-    const snap = segs.length ? snapToTranscript(c.term + ' ' + c.meaning, segs) : null;
+    const snap = segs.length ? snapToTranscript(`${c.term} ${c.meaning}`, segs) : null;
     c.t = snap && snap.score >= 0.5 ? Math.round(snap.t) : _fixTime(c.t, d);
   }
   for (const f of notes.formulas || []) f.t = _fixTime(f.t, d);

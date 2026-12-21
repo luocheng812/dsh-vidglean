@@ -11,8 +11,8 @@ test('whisper model manifest pins every model size with sizes and sha256', () =>
   assert.deepEqual(Object.keys(w.WHISPER_MODELS).sort(), ['base', 'large-v3', 'medium', 'small', 'tiny']);
   for (const [name, m] of Object.entries(w.WHISPER_MODELS)) {
     for (const part of [m.encoder, m.decoder, m.tokens]) {
-      assert.ok(part.size > 0, name + ' size');
-      assert.match(part.sha256, /^[0-9a-f]{64}$/, name + ' sha256');
+      assert.ok(part.size > 0, `${name} size`);
+      assert.match(part.sha256, /^[0-9a-f]{64}$/, `${name} sha256`);
       assert.ok(part.name.endsWith('.onnx') || part.name.endsWith('.txt'));
     }
   }

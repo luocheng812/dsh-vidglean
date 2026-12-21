@@ -1,4 +1,4 @@
-/** The video_study tool definition: schema, action dispatch and text rendering. */
+/** The vidglean tool definition: schema, action dispatch and text rendering. */
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import * as store from './library/store.js';
 import { labelOf } from './media/platforms.js';
@@ -34,7 +34,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
     delete: deps.opDelete || ops.opDelete,
   };
   const main = defineTool({
-    name: 'video_study',
+    name: 'vidglean',
     description: [
       'VidGlean（观笺）视频学习助手（B 站 / YouTube / 其他 yt-dlp 站点）：把一个视频变成可学习、可复习的笔记。支持：下载视频/音频（B 站 DASH；YouTube 用 yt-dlp）、优先取站方字幕、无字幕时用本机 sherpa-onnx Whisper 语音转写，并生成 AI 总结、知识点笔记（章节+要点+概念+公式）、思维导图、复习闪卡、自测题，以及基于转写稿的带时间戳追问。',
       '何时用：用户发来 B 站视频链接/BV 号/b23.tv 短链、YouTube 链接（watch、youtu.be、shorts、live），或任意 yt-dlp 支持的站点 URL（Vimeo、TED、archive.org 等）并想总结、学习、整理笔记、提取知识点、做思维导图/闪卡/测验、或针对视频提问。',
@@ -84,7 +84,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
         if (a === 'doctor') return JSON.stringify(await environment(settings), null, 2);
         if (a === 'list') {
           const list = await store.listVideos();
-          if (!list.length) return '资料库还是空的。发一个 B 站或 YouTube 链接并调用 video_study action=learn 开始第一个视频。';
+          if (!list.length) return '资料库还是空的。发一个 B 站或 YouTube 链接并调用 vidglean action=learn 开始第一个视频。';
           return list
             .map(
               (v) =>
@@ -95,7 +95,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
         if (a === 'show') {
           const id = await idOf(args);
           const data = await ops.loadVideo(id);
-          if (!data) return '找不到视频 ' + id + '。先 action=learn 或 action=list。';
+          if (!data) return `找不到视频 ${id}。先 action=learn 或 action=list。`;
           return JSON.stringify(
             {
               meta: data.meta,
@@ -114,49 +114,39 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'search') {
           const hits = await kb.searchLibrary(args.query || '', { platform: args.platform || '', tag: args.tag || '', collection: args.collection || '', limit: 20 });
-          if (!hits.length) return '资料库里没有匹配「' + (args.query || '') + '」的视频。';
+          if (!hits.length) return `资料库里没有匹配「${args.query || ''}」的视频。`;
           return hits
             .map(
               (h) =>
-                '- ' +
-                h.id +
-                ' [' +
-                labelOf(h.platform) +
-                '] ' +
-                h.title +
-                '（' +
-                (h.author || '') +
-                '，' +
-                store.clock(h.duration) +
-                '）' +
-                (h.tags?.length ? ' 标签:' + h.tags.join('/') : '') +
-                (h.snippet ? '\n   …' + h.snippet : '')
+                `- ${h.id} [${labelOf(h.platform)}] ${h.title}（${h.author || ''}，${store.clock(h.duration)}）${
+                  h.tags?.length ? ` 标签:${h.tags.join('/')}` : ''
+                }${h.snippet ? `\n   …${h.snippet}` : ''}`
             )
             .join('\n');
         }
         if (a === 'tag') {
           const id = await idOf(args);
           const data = await store.getVideo(id);
-          if (!data) return '找不到视频 ' + id;
+          if (!data) return `找不到视频 ${id}`;
           const tags = kb.normTags(args.tags || '');
           await store.patchMeta(id, { tags });
-          return '已更新标签：' + id + ' → ' + (tags.join(', ') || '（无）');
+          return `已更新标签：${id} → ${tags.join(', ') || '（无）'}`;
         }
         if (a === 'pack') {
           const ids = Array.isArray(args.ids) && args.ids.length ? args.ids.map(String) : null;
           const r = await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, { includeTranscript: args.includeTranscript === true, includeChat: args.includeChat === true });
-          return '已生成只读知识包：' + r.dir + '（' + r.manifest.count + ' 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）';
+          return `已生成只读知识包：${r.dir}（${r.manifest.count} 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）`;
         }
         if (a === 'import-pack') {
           if (!args.dir) return '缺少 dir：请提供知识包目录（含 manifest.json 与 videos/）';
           const r = await (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), { overwrite: args.overwrite === true });
-          const errs = r.errors.length ? '；失败 ' + r.errors.length + ' 项：' + r.errors.map((e) => e.id + '「' + e.message + '」').join('；') : '';
-          return '已导入知识包：' + r.dir + '（共 ' + r.total + ' 个，导入 ' + r.imported.length + ' 个，跳过已存在 ' + r.skipped.length + ' 个' + (errs ? errs : '') + '）';
+          const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e) => `${e.id}「${e.message}」`).join('；')}` : '';
+          return `已导入知识包：${r.dir}（共 ${r.total} 个，导入 ${r.imported.length} 个，跳过已存在 ${r.skipped.length} 个${errs ? errs : ''}）`;
         }
         if (a === 'delete') {
           const id = await idOf(args);
           await op.delete({ id });
-          return '已删除 ' + id;
+          return `已删除 ${id}`;
         }
         if (a === 'ask') {
           const id = await idOf(args);
@@ -181,7 +171,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
         if (a === 'summary' || a === 'notes' || a === 'cards' || a === 'quiz') {
           const id = await idOf(args);
           const data = await ops.loadVideo(id);
-          if (!data) return '找不到视频 ' + id + '。先 action=ingest 准备素材。';
+          if (!data) return `找不到视频 ${id}。先 action=ingest 准备素材。`;
           if (a === 'summary') {
             const r = await op.summary({ id }, { settings, log, ctx: ctxRef, signal });
             return `【${data.meta.title}】\n${data.meta.url}\n\n${r.text}`;
@@ -192,7 +182,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           }
           if (a === 'cards') {
             const r = await op.cards({ id }, { settings, log, ctx: ctxRef, signal });
-            return r.cards.map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ' [' + store.clock(c.t) + ']' : ''}`).join('\n');
+            return r.cards.map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ` [${store.clock(c.t)}]` : ''}`).join('\n');
           }
           if (a === 'quiz') {
             const r = await op.quiz({ id }, { settings, log, ctx: ctxRef, signal });
@@ -203,18 +193,18 @@ export function toolsFor(ctxRefArg, deps = {}) {
                     .map((o, j) => {
                       const L = String.fromCharCode(65 + j);
                       const s = String(o);
-                      return '   ' + (/^[A-D][.、)．]\s*/.test(s) ? s : L + '. ' + s);
+                      return `   ${/^[A-D][.、)．]\s*/.test(s) ? s : `${L}. ${s}`}`;
                     })
                     .join('\n')}\n   答案: ${q.answer}\n   解析: ${q.explain}`
               )
               .join('\n\n');
           }
         }
-        return '未知 action：' + a + '。可用：learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack';
+        return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack`;
       } catch (e) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
         if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-        const tail = logs.length ? '\n过程日志：\n' + logs.slice(-8).join('\n') : '';
+        const tail = logs.length ? `\n过程日志：\n${logs.slice(-8).join('\n')}` : '';
         return `VidGlean（观笺）出错（${e?.code || 'ERROR'}）：${e?.message || e}${tail}`;
       }
     },

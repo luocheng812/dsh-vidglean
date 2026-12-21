@@ -15,7 +15,7 @@ async function waitSettled(id, ms = 2000) {
     if (!j || j.status !== 'running') return j;
     await tick(5);
   }
-  throw new Error('job did not settle: ' + id);
+  throw new Error(`job did not settle: ${id}`);
 }
 
 test('startJob records progress and settles to done; job file is persisted', async () => {
@@ -121,7 +121,7 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
   });
   const ids = [];
   for (let i = 0; i < 55; i++) {
-    const j = jm.startJob('summary', { id: 'v-prune-' + i }, async () => ({ n: i }));
+    const j = jm.startJob('summary', { id: `v-prune-${i}` }, async () => ({ n: i }));
     ids.push(j.id);
   }
   for (const id of ids) await waitSettled(id);
@@ -129,10 +129,10 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
   // resurrecting a pruned file). Wait for the chain to drain instead of a fixed sleep.
   await jm.flushJobWrites();
   const settled = [...jm.jobs.values()].filter((j) => j.status !== 'running').length;
-  assert.ok(settled <= 50, 'settled=' + settled);
+  assert.ok(settled <= 50, `settled=${settled}`);
   assert.ok(jm.jobs.has(blocker.id), 'running job must never be evicted');
   const files = (await readdir(jm.JOBS_DIR)).filter((f) => f.startsWith('job-')).length;
-  assert.ok(files <= 55, 'pruned files=' + files);
+  assert.ok(files <= 55, `pruned files=${files}`);
   blocker.controller.abort();
   await waitSettled(blocker.id);
 });
@@ -167,12 +167,12 @@ test('recoverJobs drops settled jobs older than 30 days (age retention) but keep
   };
   const fresh = { ...old, id: freshId, finishedAt: new Date().toISOString() };
   await mkdir(jm.JOBS_DIR, { recursive: true });
-  await writeFile(join(jm.JOBS_DIR, oldId + '.json'), JSON.stringify(old));
-  await writeFile(join(jm.JOBS_DIR, freshId + '.json'), JSON.stringify(fresh));
+  await writeFile(join(jm.JOBS_DIR, `${oldId}.json`), JSON.stringify(old));
+  await writeFile(join(jm.JOBS_DIR, `${freshId}.json`), JSON.stringify(fresh));
   await jm.recoverJobs();
   assert.equal(jm.jobs.has(oldId), false, 'old settled job must be dropped');
   assert.equal(jm.jobs.has(freshId), true, 'fresh job is kept');
   // keep JOBS_DIR clean for later assertions about file counts
   jm.jobs.delete(freshId);
-  await rm(join(jm.JOBS_DIR, freshId + '.json'), { force: true });
+  await rm(join(jm.JOBS_DIR, `${freshId}.json`), { force: true });
 });

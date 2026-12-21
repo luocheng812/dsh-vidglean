@@ -37,19 +37,7 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
     metaBlock(meta),
     '',
-    '【分块信息】第 ' +
-      (chunk.index + 1) +
-      ' / ' +
-      total +
-      ' 块，覆盖时间 [' +
-      clock(chunk.start) +
-      ']–[' +
-      clock(chunk.end) +
-      ']（本块 ' +
-      chunk.segments +
-      ' 段 / 原转写稿共 ' +
-      segmentCount +
-      ' 段）',
+    `【分块信息】第 ${chunk.index + 1} / ${total} 块，覆盖时间 [${clock(chunk.start)}]–[${clock(chunk.end)}]（本块 ${chunk.segments} 段 / 原转写稿共 ${segmentCount} 段）`,
     '',
     '【本块转写稿（带时间戳）】',
     chunk.text,
@@ -76,7 +64,7 @@ export function mergeChunkNotes(parts, transcript) {
   );
   const formulas = dedupeBy(
     list.flatMap((p) => p.formulas || []),
-    (f) => dedupeKey(f.name) + '|' + dedupeKey(f.value)
+    (f) => `${dedupeKey(f.name)}|${dedupeKey(f.value)}`
   );
   const tips = dedupeBy(
     list.flatMap((p) => p.tips || []),
@@ -118,21 +106,13 @@ function reducePrompt(meta, chunks, parts, transcript) {
   const header = [
     metaBlock(meta),
     '',
-    '【转写稿概况】共 ' +
-      segs.length +
-      ' 段，时间范围 [' +
-      clock(firstStart) +
-      ']–[' +
-      clock(lastEnd) +
-      ']。转写稿较长，已按时间顺序分成 ' +
-      chunks.length +
-      ' 块分别整理，以下为各块的笔记 JSON。',
+    `【转写稿概况】共 ${segs.length} 段，时间范围 [${clock(firstStart)}]–[${clock(lastEnd)}]。转写稿较长，已按时间顺序分成 ${chunks.length} 块分别整理，以下为各块的笔记 JSON。`,
     '',
     '【分块笔记】',
   ].join('\n');
   const footer =
     '\n\n请基于以上分块笔记，输出整期视频的完整学习笔记 JSON（结构与系统要求一致：title/overview 需综合全片，chapters 按时间顺序合并、不得重复，concepts/formulas/tips/takeaways 去重，覆盖视频开头到结尾；引用时间戳只能来自上述分块笔记）。';
-  const blockOf = (i) => '### 第 ' + (i + 1) + ' / ' + chunks.length + ' 块（' + clock(chunks[i].start) + '–' + clock(chunks[i].end) + '）\n' + JSON.stringify(parts[i]);
+  const blockOf = (i) => `### 第 ${i + 1} / ${chunks.length} 块（${clock(chunks[i].start)}–${clock(chunks[i].end)}）\n${JSON.stringify(parts[i])}`;
   const blocks = chunks.map((_, i) => blockOf(i));
   const budget = NOTES_REDUCE_INPUT_BUDGET - header.length - footer.length - 1;
   let body = blocks.join('\n');
@@ -156,13 +136,13 @@ function reducePrompt(meta, chunks, parts, transcript) {
         if (b.length <= per) return b;
         const cut = Math.max(80, Math.floor(per * 0.8));
         const tailLen = Math.max(20, per - cut - 24);
-        return b.slice(0, cut) + ' …[本块笔记节选]… ' + b.slice(-tailLen);
+        return `${b.slice(0, cut)} …[本块笔记节选]… ${b.slice(-tailLen)}`;
       })
       .join('\n');
-    if (picks.length < blocks.length) body += '\n（为控制长度，以上按时间顺序节选部分分块笔记；共 ' + blocks.length + ' 块。）';
+    if (picks.length < blocks.length) body += `\n（为控制长度，以上按时间顺序节选部分分块笔记；共 ${blocks.length} 块。）`;
     if (body.length > budget) body = body.slice(0, budget);
   }
-  return header + '\n' + body + footer;
+  return `${header}\n${body}${footer}`;
 }
 
 /** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
@@ -175,7 +155,7 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     const prompt = [metaBlock(meta), '', '【转写稿（带时间戳）】', full, '', '请输出学习笔记 JSON。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: NOTES_SYSTEM, prompt, maxTokens: 6144, signal, sessionId });
     const notes = normalizeNotes(parseJsonLoose(text));
-    if (!notes) throw new StudyError('BAD_JSON', '模型返回的笔记不是合法 JSON：' + text.slice(0, 200));
+    if (!notes) throw new StudyError('BAD_JSON', `模型返回的笔记不是合法 JSON：${text.slice(0, 200)}`);
     repairNotesTimestamps(notes, transcript);
     return notes;
   }
@@ -186,12 +166,12 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     const prompt = [metaBlock(meta), '', '【转写稿（带时间戳）】', full, '', '请输出学习笔记 JSON。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: NOTES_SYSTEM, prompt, maxTokens: 6144, signal, sessionId });
     const notes = normalizeNotes(parseJsonLoose(text));
-    if (!notes) throw new StudyError('BAD_JSON', '模型返回的笔记不是合法 JSON：' + text.slice(0, 200));
+    if (!notes) throw new StudyError('BAD_JSON', `模型返回的笔记不是合法 JSON：${text.slice(0, 200)}`);
     repairNotesTimestamps(notes, transcript);
     return notes;
   }
   const total = chunks.length;
-  emitLog('转写稿较长，分 ' + total + ' 块提取学习笔记（每块 ≤ ' + NOTES_CHUNK_MAX_CHARS + ' 字符）');
+  emitLog(`转写稿较长，分 ${total} 块提取学习笔记（每块 ≤ ${NOTES_CHUNK_MAX_CHARS} 字符）`);
   const { values } = await runChunkMap({
     ctx,
     route,
@@ -215,7 +195,7 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
   throwIfAborted(signal);
   const parts = chunks.map((c) => values.get(chunkHash(c.text)) || null);
   const fallback = mergeChunkNotes(parts, transcript);
-  emitLog('合并 ' + total + ' 块笔记生成最终笔记...');
+  emitLog(`合并 ${total} 块笔记生成最终笔记...`);
   let reduced = null;
   try {
     const text = await streamCompletion(ctx, route, {
@@ -229,7 +209,7 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     if (reduced) repairNotesTimestamps(reduced, transcript);
   } catch (e) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-    emitLog('最终笔记成稿失败，改用分块合并结果：' + (e?.message || e));
+    emitLog(`最终笔记成稿失败，改用分块合并结果：${e?.message || e}`);
     reduced = null;
   }
   if (!reduced && !fallback) throw new StudyError('BAD_JSON', '模型返回的学习笔记无法解析，分块合并也未得到有效笔记');

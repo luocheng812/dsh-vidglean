@@ -62,19 +62,7 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
     metaBlock(meta),
     '',
-    '【分块信息】第 ' +
-      (chunk.index + 1) +
-      ' / ' +
-      total +
-      ' 块，覆盖时间 [' +
-      clock(chunk.start) +
-      ']–[' +
-      clock(chunk.end) +
-      ']（本块 ' +
-      chunk.segments +
-      ' 段 / 原转写稿共 ' +
-      segmentCount +
-      ' 段）',
+    `【分块信息】第 ${chunk.index + 1} / ${total} 块，覆盖时间 [${clock(chunk.start)}]–[${clock(chunk.end)}]（本块 ${chunk.segments} 段 / 原转写稿共 ${segmentCount} 段）`,
     '',
     '【本块转写稿（带时间戳）】',
     chunk.text,
@@ -87,27 +75,27 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
 export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
-  const outline = notes?.chapters?.map((c) => '- [' + clock(c.start) + '] ' + c.title).join('\n') || '';
+  const outline = notes?.chapters?.map((c) => `- [${clock(c.start)}] ${c.title}`).join('\n') || '';
   // 不超预算：保持历史路径（单次调用 + 章节大纲）。
   if (!transcriptNeedsChunking(transcript, CARDS_INPUT_BUDGET)) {
     const full = transcriptForPrompt(transcript, CARDS_INPUT_BUDGET);
-    const prompt = [metaBlock(meta), outline ? '【章节大纲】\n' + outline : '', '', '【转写稿（带时间戳）】', full, '', '请输出 flashcards JSON 数组。'].join('\n');
+    const prompt = [metaBlock(meta), outline ? `【章节大纲】\n${outline}` : '', '', '【转写稿（带时间戳）】', full, '', '请输出 flashcards JSON 数组。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: CARDS_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
     const list = parseCardList(text);
     if (!list) throw new StudyError('BAD_JSON', '模型返回的卡片不是合法 JSON 数组');
-    return repairListTimestamps(list.slice(0, MAX_CARDS), transcript, (c) => c.q + ' ' + c.a);
+    return repairListTimestamps(list.slice(0, MAX_CARDS), transcript, (c) => `${c.q} ${c.a}`);
   }
   const chunks = chunkTranscript(transcript, { maxChars: CARDS_CHUNK_MAX_CHARS });
   if (chunks.length <= 1) {
     const full = transcriptForPrompt(transcript, CARDS_INPUT_BUDGET);
-    const prompt = [metaBlock(meta), outline ? '【章节大纲】\n' + outline : '', '', '【转写稿（带时间戳）】', full, '', '请输出 flashcards JSON 数组。'].join('\n');
+    const prompt = [metaBlock(meta), outline ? `【章节大纲】\n${outline}` : '', '', '【转写稿（带时间戳）】', full, '', '请输出 flashcards JSON 数组。'].join('\n');
     const text = await streamCompletion(ctx, route, { system: CARDS_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
     const list = parseCardList(text);
     if (!list) throw new StudyError('BAD_JSON', '模型返回的卡片不是合法 JSON 数组');
-    return repairListTimestamps(list.slice(0, MAX_CARDS), transcript, (c) => c.q + ' ' + c.a);
+    return repairListTimestamps(list.slice(0, MAX_CARDS), transcript, (c) => `${c.q} ${c.a}`);
   }
   const total = chunks.length;
-  emitLog('转写稿较长，分 ' + total + ' 块提取闪卡（每块 ≤ ' + CARDS_CHUNK_MAX_CHARS + ' 字符）');
+  emitLog(`转写稿较长，分 ${total} 块提取闪卡（每块 ≤ ${CARDS_CHUNK_MAX_CHARS} 字符）`);
   const { values } = await runChunkMap({
     ctx,
     route,
@@ -130,7 +118,7 @@ export async function buildCards(ctx, route, { meta, notes, transcript, signal, 
   });
   throwIfAborted(signal);
   const parts = chunks.map((c) => values.get(chunkHash(c.text)) || []);
-  emitLog('合并 ' + total + ' 块闪卡...');
+  emitLog(`合并 ${total} 块闪卡...`);
   const merged = mergeChunkCards(parts).slice(0, MAX_CARDS);
-  return repairListTimestamps(merged, transcript, (c) => c.q + ' ' + c.a);
+  return repairListTimestamps(merged, transcript, (c) => `${c.q} ${c.a}`);
 }

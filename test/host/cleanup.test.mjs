@@ -91,10 +91,10 @@ test('storageClean also removes stale .part downloads but never completed media 
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
   try {
-    const r = await fetch('http://127.0.0.1:' + port + '/api/vidglean/storage/clean', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const r = await fetch(`http://127.0.0.1:${port}/api/vidglean/storage/clean`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
     const out = await r.json();
     assert.equal(out.ok, true);
-    assert.ok(out.value.partRemoved >= 1, 'partRemoved=' + out.value.partRemoved);
+    assert.ok(out.value.partRemoved >= 1, `partRemoved=${out.value.partRemoved}`);
     const left = await readdir(vdir);
     assert.equal(left.includes('audio.m4a.part'), false);
     assert.equal(left.includes('video.mp4'), true);

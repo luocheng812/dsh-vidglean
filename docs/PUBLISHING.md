@@ -52,7 +52,7 @@ pnpm run check
 8. **GitHub Release**：`node scripts/release-notes.mjs > <file>` 生成 notes（从 CHANGELOG 该版本段 + compare 链接），再 `gh release create vX.Y.Z --title "vX.Y.Z — <一句话>" --notes-file <file>`；核对 `gh release view vX.Y.Z --json tagName,isDraft,isPrerelease`。**不是 draft、不是 prerelease** 才是正式发布。
 9. **npm publish**（可选 / 需要凭据）：`npm login` → `npm publish --access public`。`prepublishOnly` 自动跑 `pnpm run check`。发布后 `npm view dsh-vidglean version` 应为 X.Y.Z；再在 DSH 里用 `dsh plugin --profile desktop add dsh-vidglean` 验证可安装（发布后）。
    - **当前未发布**：本机 `npm whoami` 未登录（ENEEDAUTH）、无 `~/.npmrc` / `NPM_TOKEN`；npm registry 对 `dsh-vidglean` 返回 404。要发布得先有 npm 账号登录态（或让维护者配 token）。
-10. **发布后验证**：`npm view dsh-vidglean`；`gh release view`；DSH 插件页重新加载版本；`video_study(action=doctor)` 版本一致。
+10. **发布后验证**：`npm view dsh-vidglean`；`gh release view`；DSH 插件页重新加载版本；`vidglean(action=doctor)` 版本一致。
 
 ## 4. 发布产物与回滚
 
@@ -75,5 +75,5 @@ pnpm run check
 ## 6. 与 DSH 运行态的关系
 
 - 本机 DSH 用 **profile 链接安装**（profile 的 `package.json` 中 `dsh-vidglean` 指向本仓库目录的 link 安装）。
-- 改仓库文件后，**无需重启**：`plugin_manager set_plugin(target:'include:dsh-vidglean', enabled:true)` 触发 HMR recompose，新版 host/client 生效（0.1.2 实测：`application:'applied'`，`doctor` 立刻显示新引擎）。然后 `video_study(action=doctor)` / `list_bundles` 验证。
+- 改仓库文件后，**无需重启**：`plugin_manager set_plugin(target:'include:dsh-vidglean', enabled:true)` 触发 HMR recompose，新版 host/client 生效（0.1.2 实测：`application:'applied'`，`doctor` 立刻显示新引擎）。然后 `vidglean(action=doctor)` / `list_bundles` 验证。
 - 重启 DSH 也可以（会更彻底）；但 HMR 足够。

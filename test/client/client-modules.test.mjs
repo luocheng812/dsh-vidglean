@@ -33,14 +33,14 @@ test('client.js parses as a classic browser script', () => {
 });
 
 test('src/client holds focused non-trivial fragments and StudyApp stays a small container', () => {
-  assert.ok(FRAGMENTS.length >= 12, 'expected many fragments, got ' + FRAGMENTS.length);
+  assert.ok(FRAGMENTS.length >= 12, `expected many fragments, got ${FRAGMENTS.length}`);
   for (const name of ['bundle-header.js', 'styles.js', 'lib/api.js', 'lib/markdown.js']) {
-    assert.ok(FRAGMENTS.includes(name), 'missing fragment ' + name);
+    assert.ok(FRAGMENTS.includes(name), `missing fragment ${name}`);
   }
   for (const name of FRAGMENTS) {
     const src = fragmentSource(name);
-    assert.ok(lineCount(src) >= 8, name + ' is trivial (' + lineCount(src) + ' lines)');
-    assert.ok(lineCount(src) <= 450, name + ' exceeds the 450-line budget (' + lineCount(src) + ')');
+    assert.ok(lineCount(src) >= 8, `${name} is trivial (${lineCount(src)} lines)`);
+    assert.ok(lineCount(src) <= 450, `${name} exceeds the 450-line budget (${lineCount(src)})`);
     // Fragments are factory-body slices (bundle-header opens the loader/factory and
     // panel-apply closes it), so they only parse when concatenated; the
     // whole-bundle parse test above is the syntax guard.
@@ -48,8 +48,8 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
   // Grouped subdirectories: lib/ (pure helpers), views/ (content views), settings/ (settings panes + router).
   for (const sub of ['lib', 'views', 'settings'])
     assert.ok(
-      FRAGMENTS.some((n) => n.startsWith(sub + '/')),
-      'no fragment under src/client/' + sub + '/'
+      FRAGMENTS.some((n) => n.startsWith(`${sub}/`)),
+      `no fragment under src/client/${sub}/`
     );
   // The CSS, API helpers and markdown helpers live in their own fragments.
   const css = fragmentSource('styles.js');
@@ -63,13 +63,13 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
   assert.equal(existsSync(path.join(ROOT, 'client', 'client.js')), false, 'legacy client/client.js must be removed');
   // StudyApp is a stateful container, not the place where views are declared.
   const appFragment = fragmentSource('study-app.js');
-  assert.ok(lineCount(appFragment) <= 500, 'StudyApp fragment too large: ' + lineCount(appFragment));
+  assert.ok(lineCount(appFragment) <= 500, `StudyApp fragment too large: ${lineCount(appFragment)}`);
   const start = clientSource.indexOf('function StudyApp()');
   const end = clientSource.indexOf('function PanelIcon', start);
   assert.ok(start > 0 && end > start, 'StudyApp and PanelIcon exist in the bundle');
   assert.ok(lineCount(clientSource.slice(start, end)) <= 500, 'StudyApp spans more than 500 lines');
   for (const view of ['viewOverview', 'viewSummary', 'viewNotes', 'viewMindmap', 'viewCards', 'viewQuiz', 'viewTranscript', 'viewAsk', 'viewProgress', 'viewSettings']) {
-    assert.equal(appFragment.includes('function ' + view + '('), false, 'StudyApp fragment still declares ' + view);
+    assert.equal(appFragment.includes(`function ${view}(`), false, `StudyApp fragment still declares ${view}`);
   }
 });
 
@@ -89,7 +89,7 @@ function createReactStub(hooks) {
   };
   for (const name of ['useState', 'useEffect', 'useRef', 'useCallback']) {
     React[name] = (...args) => {
-      if (!hooks) throw new Error('hook ' + name + ' called outside the hooks harness');
+      if (!hooks) throw new Error(`hook ${name} called outside the hooks harness`);
       return hooks[name](...args);
     };
   }
@@ -192,7 +192,7 @@ function createLocaleStub(initial) {
         const reg = registrations.find((r) => r.ns === ns);
         const dict = reg && (reg.dicts[active] || reg.dicts.en || reg.dicts.zh);
         let text = dict && typeof dict[key] === 'string' ? dict[key] : key;
-        if (params) for (const [name, value] of Object.entries(params)) text = text.split('{' + name + '}').join(String(value));
+        if (params) for (const [name, value] of Object.entries(params)) text = text.split(`{${name}}`).join(String(value));
         return text;
       };
     },
@@ -480,7 +480,7 @@ test('state slot map is derived from state.js (46 useState slots, no hard-coded 
     'importOverwrite',
     'importBusy',
   ]) {
-    assert.equal(typeof ST[name], 'number', 'missing state slot ' + name);
+    assert.equal(typeof ST[name], 'number', `missing state slot ${name}`);
   }
   assert.ok(ST.status < ST.library && ST.library < ST.current && ST.current < ST.tab);
 });
@@ -704,7 +704,7 @@ test('StudyApp renders every study view and settings pane without runtime errors
   app.set('tab', 'notes');
   text = await app.render();
   for (const expected of ['第一章', '关键概念', '关键数字 / 公式 / 参数', '易错点与提醒', '核心收获']) {
-    assert.ok(text.includes(expected), 'notes view should render ' + expected);
+    assert.ok(text.includes(expected), `notes view should render ${expected}`);
   }
 
   app.set('tab', 'mindmap');
@@ -883,7 +883,7 @@ test('progress view: measured progress exposes aria-valuemin/max/now, percent an
   app.set('activeJobId', 'job-2');
   app.set('jobProgress', { mode: 'measured', phase: '分块总结 2 / 4', current: 2, total: 4, updatedAt: '2026-01-01T00:00:00Z' });
   let text = await app.render();
-  let bars = collectNodes(app.tree, (n) => n.props.role === 'progressbar');
+  const bars = collectNodes(app.tree, (n) => n.props.role === 'progressbar');
   assert.equal(bars.length, 1);
   let bar = bars[0];
   assert.equal(bar.props['aria-valuemin'], 0);
@@ -968,12 +968,12 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
   assert.equal(/(?<![\w.])alert\s*\(/.test(clientSource), false, 'alert() must be gone');
   for (const name of ['state.js', 'video-actions.js', 'settings-actions.js', 'settings/bili.js', 'views/views-session.js', 'study-app.js']) {
     const s = fragmentSource(name);
-    assert.equal(/window\.confirm\s*\(/.test(s), false, name + ' still calls window.confirm');
-    assert.equal(/(?<![\w.])alert\s*\(/.test(s), false, name + ' still calls alert()');
+    assert.equal(/window\.confirm\s*\(/.test(s), false, `${name} still calls window.confirm`);
+    assert.equal(/(?<![\w.])alert\s*\(/.test(s), false, `${name} still calls alert()`);
   }
   const dialogSrc = fragmentSource('components/confirm-dialog.js');
   for (const marker of ["role: 'dialog'", "'aria-modal': 'true'", "'aria-labelledby'", 'vg-dialog-backdrop', 'vg-dialog-actions', 'vg-btn-danger', 'Escape', 'trapDialogTab']) {
-    assert.ok(dialogSrc.includes(marker), 'ConfirmDialog is missing ' + marker);
+    assert.ok(dialogSrc.includes(marker), `ConfirmDialog is missing ${marker}`);
   }
   const appSrc = fragmentSource('study-app.js');
   assert.ok(appSrc.includes('h(ConfirmDialog, { dialog, onClose: closeDialog })'), 'StudyApp renders ConfirmDialog at the root');
@@ -984,12 +984,12 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
     'function confirmDialog(opts)',
     'function closeDialog(ok)',
   ]) {
-    assert.ok(stateSrc.includes(marker), 'state.js is missing ' + marker);
+    assert.ok(stateSrc.includes(marker), `state.js is missing ${marker}`);
   }
   for (const name of ['video-actions.js', 'settings-actions.js']) {
     const s = fragmentSource(name);
-    assert.ok(s.includes('await confirmDialog({'), name + ' should await confirmDialog before mutating');
-    assert.ok(s.includes('if (!ok) return;'), name + ' must stop when the user cancels');
+    assert.ok(s.includes('await confirmDialog({'), `${name} should await confirmDialog before mutating`);
+    assert.ok(s.includes('if (!ok) return;'), `${name} must stop when the user cancels`);
   }
   assert.equal((fragmentSource('settings-actions.js').match(/await confirmDialog\(\{/g) || []).length, 3, 'three settings confirmations (logout, cookies, storage)');
   assert.equal((fragmentSource('video-actions.js').match(/await confirmDialog\(\{/g) || []).length, 1, 'delete confirmation');
@@ -1034,10 +1034,10 @@ function loadConfirmDialog(hooks) {
     useRef: hooks.api.useRef,
     useCallback: hooks.api.useCallback,
     // Translate default labels to a recognisable marker (the real bundle's t comes from lib/i18n.js).
-    t: (key) => 'T:' + key,
+    t: (key) => `T:${key}`,
     document: doc,
   };
-  vm.runInNewContext(clientSource.slice(start, end) + '; globalThis.__ConfirmDialog = ConfirmDialog;', sandbox, { filename: 'confirm-dialog.test.js' });
+  vm.runInNewContext(`${clientSource.slice(start, end)}; globalThis.__ConfirmDialog = ConfirmDialog;`, sandbox, { filename: 'confirm-dialog.test.js' });
   return { ConfirmDialog: sandbox.__ConfirmDialog, document: doc };
 }
 
@@ -1189,7 +1189,7 @@ test('qr focus trap: Tab/Shift+Tab wrap inside the QR dialog and Esc cancels (he
   const end = clientSource.indexOf('    function ConfirmDialog', start);
   assert.ok(start > 0 && end > start, 'dialog focus helpers are in the bundle');
   const sandbox = { document: { activeElement: null } };
-  vm.runInNewContext(clientSource.slice(start, end) + '; globalThis.__trap = trapDialogTab;', sandbox);
+  vm.runInNewContext(`${clientSource.slice(start, end)}; globalThis.__trap = trapDialogTab;`, sandbox);
   const trap = sandbox.__trap;
   const first = {
     focused: 0,
@@ -1325,11 +1325,11 @@ test('static contract: styles.js removes dsw-alias fallbacks and confines brand 
   assert.equal(/var\(--dsw-alias-[^)]*,\s*(?:#|rgba?\()/.test(css), false, 'no color literal fallbacks remain');
   const allHex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
   const allRgba = css.match(/rgba?\([^)]*\)/g) || [];
-  assert.ok(allHex.length <= 4, 'literal hex colors limited to the three badges and the QR white, got ' + allHex);
-  assert.ok(allRgba.length <= 3, 'literal rgba colors limited to the three platform badge backgrounds, got ' + allRgba);
+  assert.ok(allHex.length <= 4, `literal hex colors limited to the three badges and the QR white, got ${allHex}`);
+  assert.ok(allRgba.length <= 3, `literal rgba colors limited to the three platform badge backgrounds, got ${allRgba}`);
   const brandLines = css.split('\n').filter((l) => l.includes('#FB7299') || l.includes('#ff5a5a') || l.includes('#9db7ff'));
   assert.equal(brandLines.length, 3, 'brand colors appear only on the three .vg-platform badge lines');
-  for (const line of brandLines) assert.ok(/\.vg-platform\.(bili|yt|gen)\{/.test(line), 'brand literal only allowed in a platform badge rule: ' + line.trim());
+  for (const line of brandLines) assert.ok(/\.vg-platform\.(bili|yt|gen)\{/.test(line), `brand literal only allowed in a platform badge rule: ${line.trim()}`);
   const whiteLines = css.split('\n').filter((l) => l.includes('#fff'));
   assert.equal(whiteLines.length, 1, 'only the QR image background keeps #fff');
   assert.ok(whiteLines[0].includes('.vg-qr-img{'));
@@ -1347,7 +1347,7 @@ test('static contract: styles.js removes dsw-alias fallbacks and confines brand 
     '--dsw-alias-bg-mask-1',
     '--dsw-focus-ring-color',
   ]) {
-    assert.ok(css.includes(token), 'styles.js should consume design token ' + token);
+    assert.ok(css.includes(token), `styles.js should consume design token ${token}`);
   }
   assert.equal(/#e08a8a|#e08aa8|#b81d5a|#d02668/i.test(css), false, 'old hard-coded brand colors are gone');
   assert.equal(/rgba?\(/.test(fragmentSource('lib/markdown.js') + fragmentSource('views/views-study.js')), false, 'inline view/markdown colors use tokens');
@@ -1360,9 +1360,9 @@ test('i18n: ConfirmDialog fallback labels come from the translator, not hard-cod
   const text = collectNodes(tree, (n) => n.type === 'button' || n.type === 'h2')
     .map((n) => n.props.children)
     .join(' | ');
-  assert.ok(text.includes('T:dialog.defaultTitle'), 'default title uses t(key): ' + text);
-  assert.ok(text.includes('T:dialog.defaultCancel'), 'default cancel label uses t(key): ' + text);
-  assert.ok(text.includes('T:dialog.defaultConfirm'), 'default confirm label uses t(key): ' + text);
+  assert.ok(text.includes('T:dialog.defaultTitle'), `default title uses t(key): ${text}`);
+  assert.ok(text.includes('T:dialog.defaultCancel'), `default cancel label uses t(key): ${text}`);
+  assert.ok(text.includes('T:dialog.defaultConfirm'), `default confirm label uses t(key): ${text}`);
   hooks.dispose();
 });
 
@@ -1384,7 +1384,7 @@ function loadDictionaries() {
   assert.ok(zhEnd > zhStart && enEnd > enStart, 'dictionary literals are terminated');
   const sandbox = {};
   vm.runInNewContext(
-    clientSource.slice(zhStart, zhEnd + endMarker.length) + clientSource.slice(enStart, enEnd + endMarker.length) + '; globalThis.__dicts = { zh: ZH, en: EN };',
+    `${clientSource.slice(zhStart, zhEnd + endMarker.length) + clientSource.slice(enStart, enEnd + endMarker.length)}; globalThis.__dicts = { zh: ZH, en: EN };`,
     sandbox,
     { filename: 'i18n-dicts.test.js' }
   );
@@ -1395,17 +1395,17 @@ test('i18n dictionaries: zh and en have identical keys, non-empty strings and ma
   const { zh, en } = loadDictionaries();
   const zhKeys = Object.keys(zh).sort();
   const enKeys = Object.keys(en).sort();
-  assert.ok(zhKeys.length >= 300, 'expected a complete dictionary, got ' + zhKeys.length + ' keys');
-  assert.equal(zhKeys.length, enKeys.length, 'zh/en key counts differ: ' + zhKeys.length + ' vs ' + enKeys.length);
+  assert.ok(zhKeys.length >= 300, `expected a complete dictionary, got ${zhKeys.length} keys`);
+  assert.equal(zhKeys.length, enKeys.length, `zh/en key counts differ: ${zhKeys.length} vs ${enKeys.length}`);
   assert.deepEqual(zhKeys, enKeys, 'zh/en key sets differ');
   for (const key of zhKeys) {
-    assert.match(key, /^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/, 'key should be dotted semantic name: ' + key);
-    assert.equal(typeof zh[key], 'string', 'zh[' + key + '] must be a string');
-    assert.equal(typeof en[key], 'string', 'en[' + key + '] must be a string');
-    assert.ok(zh[key].trim().length > 0, 'zh[' + key + '] is empty');
-    assert.ok(en[key].trim().length > 0, 'en[' + key + '] is empty');
+    assert.match(key, /^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/, `key should be dotted semantic name: ${key}`);
+    assert.equal(typeof zh[key], 'string', `zh[${key}] must be a string`);
+    assert.equal(typeof en[key], 'string', `en[${key}] must be a string`);
+    assert.ok(zh[key].trim().length > 0, `zh[${key}] is empty`);
+    assert.ok(en[key].trim().length > 0, `en[${key}] is empty`);
     const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
-    assert.deepEqual(placeholders(zh[key]), placeholders(en[key]), 'placeholder mismatch for key ' + key);
+    assert.deepEqual(placeholders(zh[key]), placeholders(en[key]), `placeholder mismatch for key ${key}`);
   }
   // English must actually be English (apart from brand/product tokens).
   const englishKeys = zhKeys.filter((k) => !/^(platform\.|settings\.tab\.(youtube|bili)|tr\.lang\.en|library\.filter\.youtube)/.test(k));
@@ -1413,8 +1413,8 @@ test('i18n dictionaries: zh and en have identical keys, non-empty strings and ma
   assert.deepEqual(untranslated, [], 'en values still contain CJK characters');
   // The dictionaries are shipped as fragments (one per locale) so neither file is a monolith.
   for (const file of [I18N_ZH_FILE, I18N_EN_FILE]) {
-    assert.ok(existsSync(file), 'missing ' + path.basename(file));
-    assert.ok(lineCount(readFileSync(file, 'utf8')) <= 450, path.basename(file) + ' exceeds the 450-line fragment budget');
+    assert.ok(existsSync(file), `missing ${path.basename(file)}`);
+    assert.ok(lineCount(readFileSync(file, 'utf8')) <= 450, `${path.basename(file)} exceeds the 450-line fragment budget`);
   }
 });
 
@@ -1429,7 +1429,7 @@ test('i18n: switching the locale stub to en renders English tabs/buttons, then b
   locale.setLanguage('en');
   // Slot components re-render when the locale revision changes; calling render here mimics that.
   text = await app.render();
-  assert.ok(text.includes('Overview') && text.includes('AI Summary') && text.includes('Flashcards'), 'en tabs render: ' + text.slice(0, 200));
+  assert.ok(text.includes('Overview') && text.includes('AI Summary') && text.includes('Flashcards'), `en tabs render: ${text.slice(0, 200)}`);
   assert.ok(text.includes('Start learning') && text.includes('Regenerate summary'), 'en overview copy');
   assert.ok(text.includes('My library (3)'), 'en library heading');
   assert.ok(!text.includes('开始学习'), 'no zh overview copy while en is active');
@@ -1459,7 +1459,7 @@ test('i18n: settings panes render in en, then return to zh', async () => {
   let text = await app.render();
   assert.ok(text.includes('Storage & dependencies'), 'en storage pane aria label');
   for (const expected of ['Data directory', 'Local dependency check', 'Disk usage', 'Clean temporary files', 'About this plugin']) {
-    assert.ok(text.includes(expected), 'en storage pane should render: ' + expected);
+    assert.ok(text.includes(expected), `en storage pane should render: ${expected}`);
   }
   app.set('settingsTab', 'youtube');
   text = await app.render();
@@ -1481,10 +1481,10 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
     const src = fragmentSource(name);
     for (const token of espreeTokenize(src, { ecmaVersion: 'latest', loc: true, comment: false })) {
       if (token.type !== 'String' && token.type !== 'Template') continue;
-      if (/[\u4e00-\u9fff]/.test(token.value)) offenders.push(name + ':' + token.loc.start.line + ' ' + JSON.stringify(token.value.slice(0, 60)));
+      if (/[\u4e00-\u9fff]/.test(token.value)) offenders.push(`${name}:${token.loc.start.line} ${JSON.stringify(token.value.slice(0, 60))}`);
     }
   }
-  assert.deepEqual(offenders, [], 'hard-coded Chinese copy outside i18n dictionaries: ' + offenders.join(' | '));
+  assert.deepEqual(offenders, [], `hard-coded Chinese copy outside i18n dictionaries: ${offenders.join(' | ')}`);
   // The remaining JSX-adjacent Chinese in the shipped bundle must all live in the dictionaries.
   const zhStart = clientSource.indexOf('const ZH = {');
   const zhEnd = clientSource.indexOf('\n    };\n', zhStart);
@@ -1496,7 +1496,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
     .split('\n')
     .filter((line) => !/^\s*(\/\*|\*|\/\/)/.test(line))
     .filter((line) => /[\u4e00-\u9fff]/.test(line));
-  assert.deepEqual(leftover, [], 'bundle has Chinese outside the i18n dictionaries: ' + leftover.slice(0, 5).join(' | '));
+  assert.deepEqual(leftover, [], `bundle has Chinese outside the i18n dictionaries: ${leftover.slice(0, 5).join(' | ')}`);
 });
 
 test('i18n: action closures use t with placeholders for en status/error messages', async () => {
@@ -1527,8 +1527,8 @@ test('i18n: action closures use t with placeholders for en status/error messages
   await packBtn.props.onClick();
   await app.render();
   const packMsg = app.hooks.state('packMsg');
-  assert.ok(packMsg.includes('/tmp/kp') && packMsg.includes('2'), 'en knowledge pack success message keeps placeholders: ' + packMsg);
-  assert.ok(/Read-only knowledge pack created|knowledge pack/i.test(packMsg), 'en pack message: ' + packMsg);
+  assert.ok(packMsg.includes('/tmp/kp') && packMsg.includes('2'), `en knowledge pack success message keeps placeholders: ${packMsg}`);
+  assert.ok(/Read-only knowledge pack created|knowledge pack/i.test(packMsg), `en pack message: ${packMsg}`);
   // A failing tags save goes through the translated error template.
   await app.hooks.setters[ST.tagEdit]('x');
   await app.render();
@@ -1537,7 +1537,7 @@ test('i18n: action closures use t with placeholders for en status/error messages
   await saveTagBtn.props.onClick();
   await app.render();
   const err = app.hooks.state('error');
-  assert.ok(err.includes('boom') && /Failed to save tags/i.test(err), 'en error template: ' + err);
+  assert.ok(err.includes('boom') && /Failed to save tags/i.test(err), `en error template: ${err}`);
   app.hooks.dispose();
 });
 
@@ -1582,7 +1582,7 @@ test('overview: review state control renders all four states, shows count, and c
   assert.ok(text.includes('复习状态'), 'review title shown');
   assert.ok(text.includes('已复习 2 次'), 'review count shown');
   assert.ok(text.includes('上次复习：2026-12-20'), 'lastReviewedAt shown');
-  for (const label of ['未学', '学习中', '已复习', '已掌握']) assert.ok(text.includes(label), 'state button ' + label);
+  for (const label of ['未学', '学习中', '已复习', '已掌握']) assert.ok(text.includes(label), `state button ${label}`);
   const seg = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '已掌握')[0];
   assert.ok(seg, 'mastered button exists');
   assert.equal(seg.props['aria-pressed'], false);
@@ -1613,7 +1613,7 @@ test('overview: collections chips render and the edit input saves through POST /
   app.set('current', video);
   app.set('collectionEdit', '论文精读');
   app.set('tab', 'overview');
-  let text = await app.render();
+  const text = await app.render();
   assert.ok(text.includes('合辑'), 'collections label rendered');
   assert.ok(text.includes('论文精读'), 'existing collection chip rendered');
   const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '编辑合辑')[0];
@@ -1682,7 +1682,7 @@ test('settings → storage: import knowledge pack UI renders, calls POST /knowle
   await app.render();
   app.set('tab', 'settings');
   app.set('settingsTab', 'storage');
-  let text = await app.render();
+  const text = await app.render();
   assert.ok(text.includes('导入知识包'), 'import section title rendered');
   assert.ok(text.includes('知识包目录'), 'hint mentions the directory');
   const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '知识包目录')[0];
@@ -1697,7 +1697,7 @@ test('settings → storage: import knowledge pack UI renders, calls POST /knowle
   assert.ok(call, 'POST knowledge-pack-import issued');
   assert.deepEqual(call.body, { dir: 'C:/packs/kp-1', overwrite: false });
   const msg = app.hooks.state('storageMsg');
-  assert.ok(msg.includes('导入 2 个') && msg.includes('跳过 1 个') && msg.includes('失败 0 个'), 'success message includes counts: ' + msg);
+  assert.ok(msg.includes('导入 2 个') && msg.includes('跳过 1 个') && msg.includes('失败 0 个'), `success message includes counts: ${msg}`);
   // The overwrite checkbox is reflected in the request body.
   const cb = collectNodes(app.tree, (n) => n.type === 'input' && n.props.type === 'checkbox')[0];
   assert.ok(cb, 'overwrite checkbox exists');
@@ -1735,9 +1735,9 @@ test('i18n: new knowledge-base loop copy is present in en and zh and stays place
     'library.reviewFilterAria',
     'library.collectionFilterAria',
   ]) {
-    assert.ok(zh[key], 'zh has ' + key);
-    assert.ok(en[key], 'en has ' + key);
-    assert.equal(/[\u4e00-\u9fff]/.test(en[key]), false, 'en is not Chinese for ' + key);
+    assert.ok(zh[key], `zh has ${key}`);
+    assert.ok(en[key], `en has ${key}`);
+    assert.equal(/[\u4e00-\u9fff]/.test(en[key]), false, `en is not Chinese for ${key}`);
   }
   const app = createAppHarness();
   await app.render();
@@ -1747,7 +1747,7 @@ test('i18n: new knowledge-base loop copy is present in en and zh and stays place
   let text = await app.render();
   assert.ok(
     text.includes('Review status') && text.includes('Not started') && text.includes('Mastered') && text.includes('Collections:'),
-    'en overview review/collection copy: ' + text.slice(0, 300)
+    `en overview review/collection copy: ${text.slice(0, 300)}`
   );
   app.set('tab', 'settings');
   app.set('settingsTab', 'storage');

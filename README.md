@@ -47,7 +47,7 @@ winget install Gyan.FFmpeg
 ## 快速开始
 
 1. 侧边栏点「**观笺**」→ 粘贴 B 站 / YouTube / 其他站点链接 → 「一键学习」。
-2. 或对 Agent 说：「帮我总结这个视频 <链接>」，Agent 会调用 `video_study(action=learn, url=...)`。
+2. 或对 Agent 说：「帮我总结这个视频 <链接>」，Agent 会调用 `vidglean(action=learn, url=...)`。
 3. 结果在 `~/.dsh/vidglean/library/<id>/`；面板可按平台筛选、搜索、查看、导出 `notes.md` / 知识包。
 
 ## 支持的数据源
@@ -58,7 +58,7 @@ winget install Gyan.FFmpeg
 | **YouTube**             | watch?v=、youtu.be、shorts、live、11 位 ID                                        | yt-dlp       | 人工字幕 / 自动字幕（json3 / vtt / srt，优先 json3），无字幕走 ffmpeg + sherpa-onnx Whisper | yt-dlp（mp4 H.264 ≤ 360/480/720/1080p 可选；音频 m4a） | 全部                                |
 | **其他站点（generic）** | 任意 http(s) URL，经 yt-dlp 通用提取器（Vimeo/TED/archive.org/…；不保证全部站点） | yt-dlp       | 尝试 json3 / vtt / srt 字幕（优先 json3），多数会落到本机 Whisper                           | yt-dlp 最佳音视频（best fallback）                     | 全部（需登录/DRM/付费的站点不可用） |
 
-## 工具 action（`video_study`）
+## 工具 action（`vidglean`）
 
 | 类别   | action                                  | 作用                                                            |
 | ------ | --------------------------------------- | --------------------------------------------------------------- |
@@ -91,7 +91,7 @@ winget install Gyan.FFmpeg
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写会从 hf-mirror.com 下载 Whisper 模型。除此之外插件没有自己的云端服务、遥测或统计。
-- 关闭插件后，`video_study` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
+- 关闭插件后，`vidglean` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
 - 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
@@ -154,8 +154,8 @@ src/
     http/            http.js · router.js · routes/{status,library,storage,account,settings,jobs}.js
     pipeline.js      21 行的 ingest 分发器：PlatformAdapter 注册表（getAdapter → adapter.prepare）
     ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/learn/export/delete
-    tools.js         video_study 工具定义（defineTool schema + action 分发）
-    format.js        video_study 文本结果格式化
+    tools.js         vidglean 工具定义（defineTool schema + action 分发）
+    format.js        vidglean 文本结果格式化
   client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.mjs 拼接
     bundle-header.js / styles.js / state.js / video-actions.js / settings-actions.js /
     app-shell.js / study-app.js / panel-apply.js           # 入口、状态与动作
@@ -207,8 +207,8 @@ shared  → node:* only
 
 ## 架构速览
 
-- 单包双端：Host（Node）注册工具 `video_study` + HTTP `/api/vidglean/*`；Client 是同一包内的 React 面板，源码在 `src/client/`，构建成 `client.js`。
-- 两条入口共享 `src/host/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`src/host/runtime/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `src/host/tools.js` 的 `video_study`。
+- 单包双端：Host（Node）注册工具 `vidglean` + HTTP `/api/vidglean/*`；Client 是同一包内的 React 面板，源码在 `src/client/`，构建成 `client.js`。
+- 两条入口共享 `src/host/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`src/host/runtime/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `src/host/tools.js` 的 `vidglean`。
 - 平台三路分发：`bilibili`（专用 web API）→ `youtube` / `generic`（yt-dlp 通用适配器）。
 - 数据根唯一：`~/.dsh/vidglean`；条目一个目录一套 JSON；知识包导出到 `exports/knowledge-pack-<时间>/`。
 - 详细分层、数据流、已知缺口见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

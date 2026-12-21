@@ -6,10 +6,10 @@
 
 ## 1. 一句话
 
-**一个 DSH 原生「单包双端」插件**：Host（Node，根 `index.js` 装配 + `src/host/*` 模块）向 Agent 注册工具 `video_study` + 向 Web 注册同源 HTTP API；Client（浏览器，`src/client/*` → 构建为根 `client.js`）是同一包里的原生 React `h()` 面板；本机能力全部在 Node：sherpa-onnx Whisper、独立 yt-dlp 二进制、uqr 二维码；非敏感设置落本机 `~/.dsh/vidglean/settings.json`，登录 Cookie 存 DSH 凭据库。
+**一个 DSH 原生「单包双端」插件**：Host（Node，根 `index.js` 装配 + `src/host/*` 模块）向 Agent 注册工具 `vidglean` + 向 Web 注册同源 HTTP API；Client（浏览器，`src/client/*` → 构建为根 `client.js`）是同一包里的原生 React `h()` 面板；本机能力全部在 Node：sherpa-onnx Whisper、独立 yt-dlp 二进制、uqr 二维码；非敏感设置落本机 `~/.dsh/vidglean/settings.json`，登录 Cookie 存 DSH 凭据库。
 
 ```
-Agent: video_study(action, …)
+Agent: vidglean(action, …)
         │
         ▼
 index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch── client.js (src/client/*, React h())
@@ -48,8 +48,8 @@ src/host/
 ├─ runtime/      进程级状态与诊断：state · jobs（持久化 + progress + 恢复） · environment · account · storage
 ├─ http/         传输层：http · router · routes/{status,library,storage,account,settings,jobs}
 ├─ ops.js        编排：opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
-├─ tools.js      video_study 工具 schema + action 分发（薄壳）
-├─ format.js     video_study 文本结果格式化
+├─ tools.js      vidglean 工具 schema + action 分发（薄壳）
+├─ format.js     vidglean 文本结果格式化
 └─ pipeline.js   ingest 入口：PlatformAdapter 注册表分发（getAdapter → adapter.prepare）
 ```
 
@@ -136,7 +136,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json（`src/host/shared/version.js`）。
 - `apply(ctx)`（根 `index.js`）：
   - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`runtime/state.js` 的 `ctxRefRef`），供 `ai/llm.currentRoute` 读取；
-  - `ctx.inject(['tools'])`：`toolsFor(ctxRefRef).map(t => toolCtx.tools.register(t))` → 只注册 **`video_study`**；
+  - `ctx.inject(['tools'])`：`toolsFor(ctxRefRef).map(t => toolCtx.tools.register(t))` → 只注册 **`vidglean`**；
   - `ctx.inject(['webServer'])`：`createApiHandler(() => ctxRefRef.current)` → `webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**；
   - 凭据服务通过 `ctx.get('credentials')` 可选读取（不存在时降级，见 §8）；
   - `ctx.effect` / `ctx.inject` 返回 disposer，卸载时注销工具、路由与状态。
@@ -146,7 +146,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 ## 4. 两条入口、一套 op
 
-### 4.1 Agent 工具 `video_study(action, …)`
+### 4.1 Agent 工具 `vidglean(action, …)`
 
 | 类别   | action                                  | 行为                                                                                           |
 | ------ | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -167,7 +167,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - **性能**：`environment()` 要顺序 spawn FFmpeg、探测模型文件与 yt-dlp（3 个探针），`/status` 用 60s TTL 缓存 + in-flight Promise 去重；`?fresh=1` 强制重探（客户端「重新检测依赖」按钮）；`accountInfo` 的 B 站登录态同样缓存 60s。`/doctor` 仍直接探测。
 - **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status: running|done|error|cancelled, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后把结果快照写到 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）。
 - **并发与容量**：`Map` 上限 100（`pruneJobs` 只淘汰已完成的最老条目）；同一视频的写任务互斥、删除前检查运行中 job（409 `JOB_CONFLICT`）；`POST /jobs/cancel {id}` → `AbortController.abort()` → 正在跑的 op 收到 signal → `status='cancelled'`；客户端进度页有「取消任务」按钮。
-- **共用 op**：面板「一键学习」走 `/jobs` → `opLearn`；Agent 走 `video_study learn` → 同一 `opLearn`。无第二套业务逻辑。
+- **共用 op**：面板「一键学习」走 `/jobs` → `opLearn`；Agent 走 `vidglean learn` → 同一 `opLearn`。无第二套业务逻辑。
 
 ## 5. 平台层（PlatformAdapter 注册表）
 
@@ -199,7 +199,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **ASR 语言**：B 站 `lang==='zh'` 且无 `^zh` 字幕 → 自动 `'auto'`；`pickAsrLang(lang, subs)`。
 - **yt-dlp maxHeight**：`formatArgs` 的回退链全部 `height<=h`（无裸 `/best`）；失败提示 `NO_FORMATS`；`--retries 3 --fragment-retries 3`。
 - **下载完整性**：`downloadTo` 写 `<dest>.part` 再 rename；`Range` 续传（仅 206 且 Content-Range 对齐才 append）；核对长度（`DOWNLOAD_INCOMPLETE`）；可重试错误退避 2 次；`.part` 保留供下次续传；不覆盖已有完整文件。
-- **取消**：`signal` 从 `video_study` 的 `exec.signal` / job 的 `AbortController` 一路传到 `op*` → `analyze.streamCompletion` → `prepare` → `bili.*` 的 fetch `signal` 与 `run` / `runYtDlp` / whisper-worker 子进程 `kill()`；`opLearn` 取消时立刻停止后续步骤而不是把取消记成 `*Error`。
+- **取消**：`signal` 从 `vidglean` 的 `exec.signal` / job 的 `AbortController` 一路传到 `op*` → `analyze.streamCompletion` → `prepare` → `bili.*` 的 fetch `signal` 与 `run` / `runYtDlp` / whisper-worker 子进程 `kill()`；`opLearn` 取消时立刻停止后续步骤而不是把取消记成 `*Error`。
 - 重入：已有转写复用（`force` 才重做）；`opDelete` 删目录与该 id 的 exports 快照。
 - 错误码：`BAD_INPUT`、`ASR_EMPTY`、`ASR_FAILED`、`NO_AUDIO`、`NO_FORMATS`、`UNSUPPORTED_URL`、`YOUTUBE_*`、`BiliError` 等。
 
@@ -316,7 +316,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 13. 关键契约速查
 
-- 工具：`video_study`（唯一；无旧别名）。HTTP：`/api/vidglean/*`（唯一；无旧前缀）。
+- 工具：`vidglean`（唯一；无旧别名）。HTTP：`/api/vidglean/*`（唯一；无旧前缀）。
 - 环境变量：`VIDGLEAN_HOME` / `VIDGLEAN_FFMPEG` / `VIDGLEAN_YTDLP_BIN` / `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES` / `HF_ENDPOINT`。
 - 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`（0.3.0 起 hash 去 utm 等跟踪参数；旧 id 懒别名）。
 - settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。

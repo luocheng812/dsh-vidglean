@@ -78,9 +78,9 @@ async function searchSignature(dir) {
   for (const f of SEARCH_FILES) {
     try {
       const st = await fs.stat(join(dir, f));
-      parts.push(f + ':' + st.size + ':' + st.mtimeMs);
+      parts.push(`${f  }:${  st.size  }:${  st.mtimeMs}`);
     } catch {
-      parts.push(f + ':-');
+      parts.push(`${f  }:-`);
     }
   }
   return parts.join('|');
@@ -101,8 +101,8 @@ async function buildSearchDoc(dir) {
         notes.overview || '',
         ...(notes.takeaways || []),
         ...(notes.tips || []),
-        ...(notes.concepts || []).map((c) => c.term + ' ' + c.meaning),
-        ...(notes.formulas || []).map((f) => f.name + ' ' + f.value + ' ' + (f.note || '')),
+        ...(notes.concepts || []).map((c) => `${c.term  } ${  c.meaning}`),
+        ...(notes.formulas || []).map((f) => `${f.name  } ${  f.value  } ${  f.note || ''}`),
         ...(notes.chapters || []).flatMap((c) => [
           c.title || '',
           c.summary || '',
@@ -194,7 +194,7 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
   const all = await store.listVideos();
   const chosen = ids && ids.length ? all.filter((v) => ids.includes(v.id)) : all;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const dir = outDir || join(store.DATA_ROOT, 'exports', 'knowledge-pack-' + stamp);
+  const dir = outDir || join(store.DATA_ROOT, 'exports', `knowledge-pack-${  stamp}`);
   await fs.mkdir(dir, { recursive: true });
   let generatorVersion = '0.0.0';
   try {
@@ -228,7 +228,7 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
       files.push('transcript.json');
     }
     if (data.summary?.text) {
-      await fs.writeFile(join(sub, 'summary.md'), '# ' + m.title + '\n\n' + data.summary.text + '\n', 'utf8');
+      await fs.writeFile(join(sub, 'summary.md'), `# ${  m.title  }\n\n${  data.summary.text  }\n`, 'utf8');
       files.push('summary.md');
     }
     if (data.notes) {
@@ -298,7 +298,7 @@ function isSafePackId(id) {
 function packItemDir(videosRoot, id) {
   const dir = resolve(videosRoot, id);
   const rel = relative(videosRoot, dir);
-  if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('非法的视频 ID（路径穿越已拒绝）：' + id);
+  if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`非法的视频 ID（路径穿越已拒绝）：${  id}`);
   return dir;
 }
 
@@ -330,7 +330,7 @@ function validateNotesShape(n) {
   if (n.title !== undefined && typeof n.title !== 'string') return 'notes.json.title 应为字符串';
   if (n.overview !== undefined && typeof n.overview !== 'string') return 'notes.json.overview 应为字符串';
   for (const k of ['chapters', 'concepts', 'formulas', 'tips', 'takeaways']) {
-    if (n[k] !== undefined && !Array.isArray(n[k])) return 'notes.json.' + k + ' 应为数组';
+    if (n[k] !== undefined && !Array.isArray(n[k])) return `notes.json.${  k  } 应为数组`;
   }
   if (!n.title && !n.overview && !(Array.isArray(n.chapters) && n.chapters.length)) return 'notes.json 缺少 title/overview/chapters';
   for (const c of n.chapters || []) {
@@ -345,7 +345,7 @@ function validateCardsShape(cards) {
   if (!Array.isArray(cards)) return 'cards.json 应为数组';
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || !c.q.trim() || typeof c.a !== 'string' || !c.a.trim()) return 'cards.json 第 ' + (i + 1) + ' 项缺少 q/a';
+    if (!isPackObject(c) || typeof c.q !== 'string' || !c.q.trim() || typeof c.a !== 'string' || !c.a.trim()) return `cards.json 第 ${  i + 1  } 项缺少 q/a`;
   }
   return '';
 }
@@ -355,8 +355,8 @@ function validateQuizShape(quiz) {
   if (!Array.isArray(quiz)) return 'quiz.json 应为数组';
   for (let i = 0; i < quiz.length; i++) {
     const q = quiz[i];
-    if (!isPackObject(q) || typeof q.q !== 'string' || !q.q.trim() || typeof q.answer !== 'string' || !q.answer.trim()) return 'quiz.json 第 ' + (i + 1) + ' 项缺少 q/answer';
-    if (q.options !== undefined && (!Array.isArray(q.options) || q.options.some((o) => typeof o !== 'string'))) return 'quiz.json 第 ' + (i + 1) + ' 项 options 应为字符串数组';
+    if (!isPackObject(q) || typeof q.q !== 'string' || !q.q.trim() || typeof q.answer !== 'string' || !q.answer.trim()) return `quiz.json 第 ${  i + 1  } 项缺少 q/answer`;
+    if (q.options !== undefined && (!Array.isArray(q.options) || q.options.some((o) => typeof o !== 'string'))) return `quiz.json 第 ${  i + 1  } 项 options 应为字符串数组`;
   }
   return '';
 }
@@ -366,7 +366,7 @@ function validateChatShape(chat) {
   if (!Array.isArray(chat)) return 'chat.json 应为数组';
   for (let i = 0; i < chat.length; i++) {
     const c = chat[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || typeof c.a !== 'string') return 'chat.json 第 ' + (i + 1) + ' 项缺少 q/a';
+    if (!isPackObject(c) || typeof c.q !== 'string' || typeof c.a !== 'string') return `chat.json 第 ${  i + 1  } 项缺少 q/a`;
   }
   return '';
 }
@@ -378,7 +378,7 @@ async function readPackJsonOptional(file, label) {
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(label + ' 不是合法 JSON');
+    throw new Error(`${label  } 不是合法 JSON`);
   }
 }
 
@@ -405,10 +405,10 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
   try {
     manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
   } catch (e) {
-    throw new Error('无法读取知识包 manifest.json：' + String(e?.message || e));
+    throw new Error(`无法读取知识包 manifest.json：${  String(e?.message || e)}`);
   }
   if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
-  if (manifest.schema !== PACK_SCHEMA) throw new Error('不支持的知识包 schema：' + String(manifest.schema) + '（需要 ' + PACK_SCHEMA + '）');
+  if (manifest.schema !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${  String(manifest.schema)  }（需要 ${  PACK_SCHEMA  }）`);
   if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
   const videosRoot = resolve(root, 'videos');
   /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
@@ -419,14 +419,14 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
     let cleanupDir = '';
     try {
       if (!isPackObject(item)) throw new Error('manifest item 应为对象');
-      if (!isSafePackId(id)) throw new Error('非法的视频 ID（含不安全字符或路径穿越）：' + String(rawId));
+      if (!isSafePackId(id)) throw new Error(`非法的视频 ID（含不安全字符或路径穿越）：${  String(rawId)}`);
       const itemDir = packItemDir(videosRoot, id);
       // Symlink guard: when videos/ resolves elsewhere or <id> is a link, both real paths must agree.
       try {
         const realRoot = await fs.realpath(videosRoot);
         const realItem = await fs.realpath(itemDir);
         const rr = relative(realRoot, realItem);
-        if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error('视频目录越界：' + id);
+        if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error(`视频目录越界：${  id}`);
       } catch (e) {
         if (e?.message?.startsWith('视频目录越界')) throw e;
       }
