@@ -36,7 +36,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **46 个宿主模块**（含 `index.js` 47 个文件）≈ 3,470 行。
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **45 个宿主模块** + 根 `index.js` = 46 个文件，≈ 3,970 行（另有 19 个客户端分片 2,388 行、3 个 Python 脚本、8 个测试文件）。
 
 ```
 src/host/
@@ -79,7 +79,7 @@ src/host/
 |              | `tools.js` · `format.js` · `pipeline.js`                                     | 214 · 68 · 18 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                      |
 | **客户端**   | `src/client/**/*.js`（19 片，3 个子目录）                                    |        10–343 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                    |
 | **Python**   | `python/*.py`                                                                |        37–145 | 3 个单次子进程脚本（见 §2.1）。                                                                                                                                                                     |
-| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                            |       65 用例 | `node --test`。                                                                                                                                                                                     |
+| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                            |       66 用例 | `node --test`（host 59 + client 7）。                                                                                                                                                               |
 
 ### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
 
