@@ -70,7 +70,10 @@ function settleState(job) {
 
 function dropJob(j) {
   jobs.delete(j.id);
-  fs.rm(jobFile(j.id), { force: true }).catch(() => {});
+  // Serialize the delete on the same write chain as persistJob: a settle-time write that
+  // was queued just before pruning must not land AFTER the rm and resurrect the file
+  // (CI flake: "pruned files=58" on ubuntu Node 24; 55 jobs + 1 blocker = 56 at most).
+  writeChain = writeChain.then(() => fs.rm(jobFile(j.id), { force: true })).catch(() => {});
 }
 
 function pruneJobs() {
@@ -262,7 +265,8 @@ export function clearFinishedJobs() {
     if (j.status === 'running') continue;
     jobs.delete(k);
     removed++;
-    fs.rm(jobFile(k), { force: true }).catch(() => {});
+    // Same write-chain ordering as dropJob: never let a queued persistence write follow the rm.
+    writeChain = writeChain.then(() => fs.rm(jobFile(k), { force: true })).catch(() => {});
   }
   return removed;
 }

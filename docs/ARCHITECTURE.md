@@ -1,6 +1,6 @@
-# 架构（VidGlean / 观笺 0.3.1）
+# 架构（VidGlean / 观笺 0.3.2）
 
-> 以 0.3.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）。
+> 以 0.3.2 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）；0.3.2：修 job 清理删文件与排队写入的竞态（`dropJob`/`clearFinishedJobs` 的删除也排到同一 `writeChain`）。
 >
 > 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 21 行分发器）。版本号仍为 0.1.1。
 
@@ -312,7 +312,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 5. **AI**：BM25-lite 无向量 embedding / 无跨视频问答；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：合辑 / 复习状态只是元数据 + 筛选，无间隔重复算法 / 复习队列 / 统计页面；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
 7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证。
-8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位至 v0.3.0（v0.3.1 的 tag/Release 随本次发版创建）；`prepublishOnly` 已加 `pnpm run check`。
+8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位至 v0.3.1（v0.3.2 的 tag/Release 随本次发版创建）；`prepublishOnly` 已加 `pnpm run check`。
 
 ## 13. 关键契约速查
 
@@ -326,7 +326,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 类型检查：`tsc -p tsconfig.json`（host/test） + `tsc -p tsconfig.client.json`（client.js，strict:false）。
 - 任务：`progress: {mode, phase, current?, total?}`；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
-- 版本：package.json 0.3.1；`/status.version` 读 package.json。
+- 版本：package.json 0.3.2；`/status.version` 读 package.json。
 - 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs`）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
 - 构建：`pnpm run build`（src/client → client.js）；`pnpm run check` 会先 build 再 format/lint/test/verify:pack；`pnpm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

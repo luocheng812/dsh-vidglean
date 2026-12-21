@@ -2,6 +2,15 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.3.2] - 2026-12-22
+
+0.3.1 的 CI 热修：ubuntu-latest / Node 24 上 `jobs.test.mjs` 的剪枝测试偶发失败（`pruned files=58`）。
+
+### Fixed
+
+- **job 文件删除与排队写入的竞态**：`startJob` 的 `settleState → persistJob` 把「写 job 文件」排进 `writeChain`，而 `pruneJobs → dropJob`（以及 `clearFinishedJobs`）直接 `fs.rm` 且不排队；当一次 settle 写入排在 rm 之后落盘，被剪掉的 job 文件会被「复活」，超出 50 条终态上限。现在 `dropJob` / `clearFinishedJobs` 的删除也排到同一 `writeChain` 上，写入与删除严格按顺序执行。
+- 测试：`test/host/jobs.test.mjs` 8 次连跑全绿（CI 修复验证，245 用例总数不变）。
+
 ## [0.3.1] - 2026-12-22
 
 v0.3.0 之后的一次「工程化加固」：修 meta 并发写丢失更新、把包管理切到 pnpm（与 DSH 插件管理器同款）、补 ops 编排与并发测试、清除文档数字漂移。无新功能，无 schema 变更。
