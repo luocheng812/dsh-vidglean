@@ -1,6 +1,6 @@
 {
   "name": "dsh-vidglean",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "观笺 VidGlean — 在 DeepSeek Harness 中把视频变成可学习、可复习的知识：B 站 / YouTube / 其他 yt-dlp 站点 → 字幕或本机 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持资料库、标签、收藏、全库搜索与知识包导出。",
   "type": "module",
   "main": "index.js",
