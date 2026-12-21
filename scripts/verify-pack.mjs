@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
@@ -32,7 +32,7 @@ function walkJs(dir) {
   return out;
 }
 const hostFiles = walkJs(join(ROOT, 'src', 'host'))
-  .map((p) => p.replace(ROOT + '\\', '').replace(/\\/g, '/'))
+  .map((p) => relative(ROOT, p).replace(/\\/g, '/'))
   .sort();
 const required = [
   'index.js',
