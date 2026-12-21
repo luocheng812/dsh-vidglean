@@ -1,14 +1,23 @@
 /** Host operations behind video_study: ingest, summarize, notes, cards, quiz, ask, learn, export, delete. */
 import { promises as fs } from 'node:fs';
-import { join, relative, isAbsolute } from 'node:path';
-import { throwIfAborted } from './abort.js';
-import * as store from './store.js';
+import { relative, isAbsolute } from 'node:path';
+import { throwIfAborted } from './shared/abort.js';
+import * as store from './library/store.js';
 import * as pipeline from './pipeline.js';
-import * as analyze from './analyze.js';
-import * as yt from './youtube.js';
-import { withTempYoutubeCookies } from './settings.js';
-import { readSecrets } from './state.js';
-import { jobs } from './jobs.js';
+import { currentRoute } from './ai/llm.js';
+import { summarize } from './ai/summarize.js';
+import { buildNotes } from './ai/notes.js';
+import { buildCards } from './ai/cards.js';
+import { buildQuiz } from './ai/quiz.js';
+import { answerQuestion } from './ai/ask.js';
+import { renderNotesMarkdown } from './ai/markdown.js';
+import * as yt from './media/youtube.js';
+import { withTempYoutubeCookies } from './settings/cookie-files.js';
+import { readSecrets } from './runtime/state.js';
+import { findRunningJobFor } from './runtime/jobs.js';
+
+import { loadVideo } from './library/store.js';
+export { loadVideo };
 
 export async function opIngest(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
@@ -40,9 +49,9 @@ export async function opSummary(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const route = analyze.currentRoute(ctx, settings);
+  const route = currentRoute(ctx, settings);
   log('生成 AI 总结...');
-  const text = await analyze.summarize(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const text = await summarize(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
   data.meta.summary = { chars: text.length, createdAt: new Date().toISOString() };
   await store.writeMeta(params.id, data.meta);
@@ -53,9 +62,9 @@ export async function opNotes(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const route = analyze.currentRoute(ctx, settings);
+  const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
-  const notes = await analyze.buildNotes(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const notes = await buildNotes(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
   data.meta.notes = { title: notes.title, chapters: notes.chapters.length };
@@ -67,9 +76,9 @@ export async function opCards(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const route = analyze.currentRoute(ctx, settings);
+  const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
-  const cards = await analyze.buildCards(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const cards = await buildCards(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   await store.saveCards(params.id, cards);
   data.meta.cardCount = cards.length;
   await store.writeMeta(params.id, data.meta);
@@ -80,10 +89,10 @@ export async function opQuiz(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const route = analyze.currentRoute(ctx, settings);
+  const route = currentRoute(ctx, settings);
   log('生成自测题...');
-  const quiz = await analyze.buildQuiz(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
-  await store.writeJson(join(store.videoDir(params.id), 'quiz.json'), quiz);
+  const quiz = await buildQuiz(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  await store.writeQuiz(params.id, quiz);
   return { id: params.id, quiz };
 }
 
@@ -91,9 +100,9 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const route = analyze.currentRoute(ctx, settings);
+  const route = currentRoute(ctx, settings);
   log('检索转写稿并回答...');
-  const res = await analyze.answerQuestion(ctx, route, {
+  const res = await answerQuestion(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
     notes: data.notes,
@@ -101,32 +110,8 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
     sessionId: 'vidglean-' + params.id,
     signal,
   });
-  const dir = store.videoDir(params.id);
-  const chatFile = join(dir, 'chat.json');
-  let chat = [];
-  try {
-    chat = JSON.parse(await fs.readFile(chatFile, 'utf8'));
-  } catch {}
-  chat.push({ q: params.question, a: res.text, citations: res.citations, at: new Date().toISOString() });
-  await store.writeJson(chatFile, chat.slice(-100));
+  await store.appendChat(params.id, { q: params.question, a: res.text, citations: res.citations, at: new Date().toISOString() }, 100);
   return { id: params.id, ...res };
-}
-
-export async function loadVideo(id) {
-  const data = await store.getVideo(id);
-  if (!data) return null;
-  const dir = store.videoDir(id);
-  try {
-    data.quiz = JSON.parse(await fs.readFile(join(dir, 'quiz.json'), 'utf8'));
-  } catch {
-    data.quiz = [];
-  }
-  try {
-    data.chat = JSON.parse(await fs.readFile(join(dir, 'chat.json'), 'utf8'));
-  } catch {
-    data.chat = [];
-  }
-  return data;
 }
 
 export async function opLearn(params, { settings, log, ctx, signal }) {
@@ -171,17 +156,15 @@ export async function opLearn(params, { settings, log, ctx, signal }) {
 export async function opExport(params, { settings, log }) {
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
-  const md = analyze.renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
-  const dir = store.videoDir(params.id);
-  const file = join(dir, 'notes.md');
-  await fs.writeFile(file, md, 'utf8');
+  const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
+  const file = await store.writeVideoNotes(params.id, md);
   return { id: params.id, path: file, chars: md.length };
 }
 
 export async function opDelete(params) {
   if (!params?.id) throw new Error('缺少 id');
   // Never pull a video out from under a running job (ingest / summary / ask / export).
-  const busy = [...jobs.values()].find((j) => j.status === 'running' && j.action !== 'delete' && j.params?.id === params.id);
+  const busy = findRunningJobFor(params.id, { excludeActions: ['delete'] });
   if (busy) throw new Error('该视频还有任务正在运行（' + busy.action + '），请等它结束或取消后再删除');
   const dir = store.videoDir(params.id);
   // Containment must hold on every platform: compare with path.relative (a trailing
@@ -189,18 +172,6 @@ export async function opDelete(params) {
   const rel = relative(store.LIB_DIR, dir);
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('bad path');
   await fs.rm(dir, { recursive: true, force: true });
-  // Also remove this video's task snapshots from exports/ (exact id + known action only).
-  try {
-    const ex = join(store.DATA_ROOT, 'exports');
-    const own = store.safeId(params.id);
-    const re = new RegExp('^' + own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '-(ingest|summary|notes|cards|quiz|learn|export|ask)\\.json$');
-    for (const name of await fs.readdir(ex)) {
-      if (re.test(name)) {
-        try {
-          await fs.rm(join(ex, name), { force: true });
-        } catch {}
-      }
-    }
-  } catch {}
+  await store.cleanExportSnapshots(params.id);
   return { id: params.id, deleted: true };
 }

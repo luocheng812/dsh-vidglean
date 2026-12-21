@@ -32,6 +32,18 @@ macOS / Linux 下 venv 的 Python 在 `~/.dsh/vidglean/venv/bin/python`。可用
 
 Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 MB）；缺模型时 `python/transcribe.py` 会从 hf-mirror.com 下载。
 
+### 为什么需要 Python？
+
+宿主逻辑（工具、HTTP API、AI 调用、数据读写）全在 **Node** 里；只有三件本机能力借了 Python 生态，都是**单次子进程**调用，不常驻、不共享内存、不做服务化：
+
+1. **无字幕时的语音转写** → `python/transcribe.py`（faster-whisper，Python / CTranslate2 生态；Node 侧没有等价的本地 Whisper 运行时）。首次在 `~/.dsh/vidglean/models/faster-whisper-small` 下载约 464 MB 模型。
+2. **YouTube / generic 站点解析与下载** → `python/ytdlp_helper.py`（yt-dlp 是该领域事实标准，只有 Python 包；YouTube 的签名/格式变化靠它跟进）。元数据、字幕、媒体、封面都走它。
+3. **B 站登录二维码** → `python/qr_svg.py`（qrcode 包；只为了给扫码登录画 SVG，不值得为此引入 npm 依赖）。
+
+三者通过 `child_process.spawn` 调用（`src/host/media/exec.js` 的 `run` / `media/youtube.js`，都带 timeout + abort signal），数据经临时 JSON 文件或 stdout 交换。
+
+**边界**：如果本机装不上 Python/venv，**有站方字幕的视频仍可走「字幕 → AI」链路**；无字幕转写、yt-dlp 源（YouTube / generic）与扫码二维码不可用（B 站 SESSDATA 粘贴登录不依赖 qrcode）。Node 主进程不背这些依赖，所以 `package.json` 没有运行期 `dependencies`。
+
 ## 快速开始
 
 1. 侧边栏点「**观笺**」→ 粘贴 B 站 / YouTube / 其他站点链接 → 「一键学习」。
@@ -74,17 +86,17 @@ Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 
 - 登录 Cookie（B 站 SESSDATA、YouTube cookies）通过 DSH 凭据库保存（`~/.dsh/.credentials.yaml` 中的 `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies` 两条 grant 记录），不再写入 `settings.json`。
 - YouTube cookies 只在调用 yt-dlp 时写入 `~/.dsh/vidglean/.yt-cookies-*.txt` 临时文件（0600），调用结束后立即删除；异常退出的残留会在下次启动 / 清理临时文件时处理。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
-- Cookie、路径不进入 `/status`、`/account` 响应与知识包导出；建议 B 站 / Google 都用小号。
+- Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/python 可执行文件与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写会从 hf-mirror.com 下载 Whisper 模型。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`video_study` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
-- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_PYTHON`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`。
+- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_PYTHON`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（转写模型下载镜像，默认 hf-mirror.com）、`HTTPS_PROXY`/`ALL_PROXY`（yt-dlp 代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
 ## 依赖
 
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots`，不依赖其他 DSH 插件。
 - **无运行期 `dependencies`**：唯一的 npm peer 依赖是官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供；不再 vendored 副本）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler、无运行期依赖）。
-- **Python venv**（`~/.dsh/vidglean/venv`）：`faster-whisper` 1.2.1、`yt-dlp` 2026.12.12、`qrcode` 8.3.1。
+- **Python venv**（`~/.dsh/vidglean/venv`）：`faster-whisper` 1.2.1、`yt-dlp` 2026.12.12、`qrcode` 8.3.1。 这三项是用户手工安装的示例 pin，代码不做版本校验（只探测能否 import）。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 20.11（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -104,7 +116,7 @@ npm publish --access public
 
 ```bash
 npm ci                  # 安装 devDependencies（含 @deepseek-ai/dsh-tools，仅 peer + dev）
-npm run lint            # ESLint（lint index.js/lib、测试、脚本与生成的 client.js）
+npm run lint            # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
 npm run format:check    # Prettier
 npm run build           # src/client/*.js → client.js（Prettier 格式化拼接，提交产物）
                         # 改 src/client/* 后先 build；npm run check 会先自动 build
@@ -122,33 +134,26 @@ npm run check           # build + format:check + lint + test + verify:pack（以
 index.js             宿主装配入口：export name/inject/VERSION/apply(ctx)，只做注册
 client.js            客户端构建产物（提交，勿手改）
 src/
-  host/              宿主（Node）实现：工具、HTTP API、任务、素材管线、AI、存储
-    router.js        HTTP /api/vidglean 路由表与统一错误边界；routes/* 按资源拆的 handler
+  host/              宿主（Node）实现，按域分层（依赖只能向下）
+    shared/          abort.js · errors.js · clock.js · constants.js · version.js   零业务依赖
+    library/         store.js（磁盘布局唯一所有者）· knowledge.js（搜索 / 知识包）
+    media/           exec.js · transcode.js · ingest-bili.js · ingest-ytdlp.js ·
+                     bili.js · youtube.js · platforms.js · ids.js
+    ai/              llm.js · prompts.js · json.js · timestamps.js ·
+                     summarize.js · notes.js · cards.js · quiz.js · ask.js · markdown.js
+    settings/        settings.js · validate.js · cookie-files.js
+    runtime/         state.js · jobs.js · environment.js · account.js · storage.js
+    http/            http.js · router.js · routes/{status,library,storage,account,settings,jobs}.js
+    pipeline.js      18 行的 ingest 分发器：platformOf → prepareBili / prepareYtdlp
+    ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/learn/export/delete
     tools.js         video_study 工具定义（defineTool schema + action 分发）
-    ops.js           任务操作：ingest/summary/notes/cards/quiz/ask/learn/export/delete
-    jobs.js          内存任务队列、compact、按视频互斥的 jobConflict
-    state.js         绑定 ctx、settingsStore、loadSettings/saveSettings/readSecrets
-    environment.js   ffmpeg/Python/ASR/yt-dlp/qrcode 探测缓存
-    account.js       B 站登录态缓存与账户快照
-    storage.js       存储统计
-    http.js          JSON 响应、请求体读取、2 MiB 上限
-    validate.js      POST /settings 校验
     format.js        video_study 文本结果格式化
-    settings.js      设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件
-    pipeline.js      素材流水线：platformOf/prepare → 字幕 → ASR → 媒体；ffmpeg/ASR 封装
-    bili.js          B 站 web API：BV/av 解析、WBI、字幕、DASH、扫码登录、nav 登录态
-    youtube.js       yt-dlp 封装：YouTube URL 解析、代理探测、json3 字幕、元数据/下载/封面
-    platforms.js     平台标签映射（B站 / YouTube / 其他站点）
-    analyze.js       模型调用与 prompt：总结/笔记/闪卡/测验/追问/Markdown
-    knowledge.js     标签规范化、全库正文搜索、只读知识包导出
-    store.js         本地资料库：DATA_ROOT、原子写、视频读写
-    routes/          HTTP handler：status / library / storage / account / settings / jobs
   client/            客户端（React h()）源码，19 个分片，由 scripts/build-client.mjs 拼接
     bundle-header.js / styles.js / api.js / format.js / markdown.js / state.js /
     video-actions.js / settings-actions.js / views-study.js / views-ask.js /
     settings-common.js / settings-bili.js / settings-youtube.js / settings-transcribe.js /
     settings-storage.js / settings-view.js / app-shell.js / study-app.js / panel-apply.js
-python/              本机 Python 辅助脚本（不经 npm 分发安装，子进程调用）
+python/              本机 Python 辅助脚本（单次子进程调用，不经 npm 安装）
   transcribe.py      faster-whisper 转写（WAV stdlib 解码）
   ytdlp_helper.py    yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
   qr_svg.py          B 站登录二维码 → SVG data URL
@@ -156,7 +161,7 @@ scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
   verify-pack.mjs    npm pack --dry-run 清单校验
 docs/
-  ARCHITECTURE.md    架构与代码地图
+  ARCHITECTURE.md    架构与代码地图（含依赖方向、为什么需要 Python）
   PROVENANCE.md      来源与出处、依赖边界
 test/
   host/              node:test 宿主单测
@@ -166,16 +171,36 @@ locale/              界面文案 en.json / zh.json
 
 **为什么有这些目录**
 
-- `src/host/`：在 Node 里跑的宿主代码（DSH 工具注册 + HTTP API + 素材管线）。
-- `src/client/`：浏览器面板的源码；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
-- `python/`：三条本机 Python 子进程脚本。faster-whisper、yt-dlp、qrcode 不在 npm 包里，用户装在 `~/.dsh/vidglean/venv`，宿主通过 `pipeline.run(python, [...python/*.py])` 调用。**如果删掉这个目录，转写、yt-dlp 下载和 B 站扫码都会失效**，所以必须保留。
+- `src/host/shared`：没有业务依赖的最小件（错误类、取消、clock、版本号、常量），所有层可 import。
+- `src/host/library`：唯一拥有 `~/.dsh/vidglean` 磁盘布局的层（store 含 quiz/chat/notes.md/exports 访问器）。
+- `src/host/media`：外部世界与子进程（B 站 API、yt-dlp、ffmpeg、ASR、平台识别）。不 import runtime/ops/ai。
+- `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
+- `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
+- `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
+- `src/host/http`：传输层（JSON/2 MiB body、24 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
+- `src/client/`：浏览器面板源码；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
+- `python/`：三条本机 Python 子进程脚本。**如果删掉这个目录，转写、yt-dlp 下载和 B 站扫码都会失效。** 详见「依赖」里的「为什么需要 Python」。
 - `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
-- `THIRD-PARTY-NOTICES.md`：第三方许可声明（MIT 正文 + `@deepseek-ai/dsh-tools` 等说明）。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
+- `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
+
+依赖方向（单向，无环；`test/host/release.test.mjs` 有断言守住）：
+
+```
+index.js → http/router · tools · runtime/state · library/store · shared/*
+http / tools / ops.js → 全部下层（组合根）
+runtime → shared · library · settings · media/exec · ai/llm
+media   → shared · library/store · settings/cookie-files
+ai      → shared（+ ai 内部生成器 → llm/prompts/json/timestamps）
+library → shared（+ knowledge → ai/markdown，仅此一个纯函数）
+settings → shared
+shared  → node:* only
+```
 
 ## 架构速览
 
 - 单包双端：Host（Node）注册工具 `video_study` + HTTP `/api/vidglean/*`；Client 是同一包内的 React 面板，源码在 `src/client/`，构建成 `client.js`。
-- 两条入口共享 `src/host/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`src/host/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `src/host/tools.js` 的 `video_study`。
+- 两条入口共享 `src/host/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`src/host/runtime/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `src/host/tools.js` 的 `video_study`。
 - 平台三路分发：`bilibili`（专用 web API）→ `youtube` / `generic`（yt-dlp 通用适配器）。
 - 数据根唯一：`~/.dsh/vidglean`；条目一个目录一套 JSON；知识包导出到 `exports/knowledge-pack-<时间>/`。
 - 详细分层、数据流、已知缺口见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

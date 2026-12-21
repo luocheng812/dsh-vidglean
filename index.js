@@ -1,10 +1,10 @@
 /** dsh-vidglean — video learning assistant for Bilibili, YouTube and other yt-dlp sites. Host entry: wires state, tools and the local HTTP API into the DSH context; the implementation lives in host/. */
-import * as store from './src/host/store.js';
-import { settingsStore, ctxRefRef } from './src/host/state.js';
+import * as store from './src/host/library/store.js';
+import { settingsStore, ctxRefRef } from './src/host/runtime/state.js';
 import { toolsFor } from './src/host/tools.js';
-import { createApiHandler } from './src/host/router.js';
-import { API_PREFIX } from './src/host/constants.js';
-import { VERSION } from './src/host/version.js';
+import { createApiHandler } from './src/host/http/router.js';
+import { API_PREFIX } from './src/host/shared/constants.js';
+import { VERSION } from './src/host/shared/version.js';
 
 export const name = 'dsh-vidglean';
 export const inject = ['tools'];

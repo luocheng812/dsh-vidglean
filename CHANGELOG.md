@@ -6,6 +6,16 @@ All notable changes to this plugin are documented here.
 
 0.1.1 之后的仓库结构清理：功能、HTTP API、错误文案与数据格式均不变，版本号仍为 0.1.1。
 
+### 第三轮：按域分层（高内聚低耦合）
+
+- **宿主按域拆目录**（`src/host/` 下 7 个域 + 3 个入口薄壳）：`shared/`（abort、errors、clock、constants、version）、`library/`（store、knowledge）、`media/`（exec、transcode、ingest-bili、ingest-ytdlp、bili、youtube、platforms、ids）、`ai/`（llm、prompts、json、timestamps、summarize、notes、cards、quiz、ask、markdown）、`settings/`（settings、validate、cookie-files）、`runtime/`（state、jobs、environment、account、storage）、`http/`（http、router、routes/*）。根保留 `ops.js` / `tools.js` / `format.js` / `pipeline.js`（18 行分发器）。
+- **拆掉 `analyze.js`**（416 行 → `ai/*` 10 个模块）与 **`pipeline.js`**（568 行 → `media/exec.js`、`transcode.js`、`ingest-bili.js`、`ingest-ytdlp.js`、`platforms.js` + 18 行 `pipeline.js`）；删除兼容 barrel，调用方直接 import 新模块。
+- **切断跨层依赖**：`StudyError`、`clock` 下沉 `shared/`（AI 不再 import pipeline）；`knowledge` 只依赖纯函数 `ai/markdown.js`；`runtime/environment.js` 与 `http/routes/{settings,account}.js` 改用 `media/exec.js`；`ops.js` 的 quiz/chat/notes.md/exports 读写全部收口到 `library/store.js` 的访问器（`loadVideo/readQuiz/writeQuiz/readChat/appendChat/writeVideoNotes/writeExportSnapshot/cleanExportSnapshots`）；jobs Map 的查询收口为 `hasRunningJobs/findRunningJobFor/clearFinishedJobs`。
+- **修 `tools.js` 的 ctx 遮蔽**：`toolsFor(ctxRefArg, deps)` 真正使用传入的 ctxRef（旧版局部 `const ctxRef = ctxRefRef.current` 遮蔽了形参）；`resolveIdFromUrl(url,{cookie})` 迁到 `media/ids.js`，cookie 由 tools 显式传入。
+- **测试**：新增「host 分域 + 依赖方向」断言；`release.test.mjs` 旧名扫描改为递归（之前只扫一层，子目录会漏）；回归基线 **65 用例**（新增 1 个结构测试；原 64）。
+- **文档**：README 新增「为什么需要 Python？」「依赖方向」与分域目录树；`docs/ARCHITECTURE.md` §2 重写为分域模块表 + 依赖规则；修 README lint 范围（仍写 lib）、`/status` 路径说明、环境变量清单（补 HF_ENDPOINT/代理/DSH_HOME）等文档漂移。
+- **打包校验**：`verify-pack.mjs` 改为递归扫描 `src/host`，并对 `src/host/**`、`python/**` 做严格白名单集合断言（多余文件即失败）；本机绝对路径正则覆盖任意盘符与 POSIX 家目录。
+
 ### Changed
 
 - **宿主拆分**：删除 1389 行的原 `lib/index.js`（拆分后宿主模块放在 `src/host/`）；根 `index.js` 只做装配（`apply(ctx)` / `name` / `inject` / `VERSION`）。其余拆为 `src/host/router.js`、`src/host/routes/*`（status / library / storage / account / settings / jobs）、`src/host/tools.js`、`src/host/ops.js`、`src/host/jobs.js`、`src/host/state.js`、`src/host/environment.js`、`src/host/account.js`、`src/host/storage.js`、`src/host/http.js`、`src/host/validate.js`、`src/host/format.js`、`src/host/version.js`、`src/host/constants.js`。测试不再依赖 `__testOps` 门面。
@@ -15,7 +25,7 @@ All notable changes to this plugin are documented here.
 - **测试布局**：`test/*.test.mjs` → `test/host/*.test.mjs`；新增 `test/client/` 客户端静态测试（构建一致、语法、loader/slot 契约）。
 - **目录命名**（同日第二轮整理）：`lib/` → `src/host/`（与 `src/client/` 成对，所有宿主实现都在 `src/` 下）；`py/` → `python/`（直白命名）；客户端 19 个分片去掉 `01-` 一类数字前缀，改为语义文件名（`bundle-header` / `styles` / `api` / `format` / `markdown` / `state` / `video-actions` / `settings-actions` / `views-study` / `views-ask` / `settings-*` / `app-shell` / `study-app` / `panel-apply`），拼接顺序由 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 显式声明，不再靠文件名排序。
 - **文档**：`README.md`、`docs/ARCHITECTURE.md`、`docs/PROVENANCE.md`、`THIRD-PARTY-NOTICES.md` 按新结构更新；`docs/design/` 两份设计稿移出插件仓库归档（未实施，不进发布包）；CHANGELOG 只保留发布版本记录（0.5.0 及更早内部迭代见 git 历史）。
-- **格式/检查**：`eslint.config.mjs` 与 `.prettierignore` 按新布局调整（lint 生成后的 `client.js` 与 `src/client` 之外的源码；Prettier 检查 `src/client` 分片，不检查拼接产物）。
+- **格式/检查**：`eslint.config.mjs` 与 `.prettierignore` 按新布局调整（ESLint 覆盖 `index.js`、`src/host/**`、`test/`、`scripts/` 与构建后的 `client.js`；`.prettierignore` 忽略 `client.js` 与 `src/client` 分片，分片由 `scripts/build-client.mjs` 在拼接后统一 Prettier 格式化）。
 
 ## [0.1.1] - 2026-12-21
 

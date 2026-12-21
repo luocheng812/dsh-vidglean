@@ -1,17 +1,27 @@
 /** The video_study tool definition: schema, action dispatch and text rendering. */
 import { defineTool } from '@deepseek-ai/dsh-tools';
-import * as store from './store.js';
-import * as bili from './bili.js';
-import * as pipeline from './pipeline.js';
-import * as yt from './youtube.js';
-import * as kb from './knowledge.js';
-import { labelOf } from './platforms.js';
-import { loadSettings, readSecrets, ctxRefRef } from './state.js';
+import * as store from './library/store.js';
+import { labelOf } from './media/platforms.js';
+import { resolveIdFromUrl } from './media/ids.js';
+import * as kb from './library/knowledge.js';
+import { loadSettings, readSecrets } from './runtime/state.js';
 import * as ops from './ops.js';
-import { environment } from './environment.js';
+import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
 
-export function toolsFor(ctxRef, deps = {}) {
+export function toolsFor(ctxRefArg, deps = {}) {
+  const resolveId = deps.resolveIdFromUrl || resolveIdFromUrl;
+  // toolsFor receives ctxRefRef from index.js; tolerate either the ref or a plain ctx in tests.
+  const getCtx = () => (ctxRefArg && typeof ctxRefArg === 'object' && 'current' in ctxRefArg ? ctxRefArg.current : ctxRefArg);
+  /** Resolve args.id, or derive the id from args.url (cookie read lazily from the credential store). */
+  const idOf = async (a) => {
+    if (a.id) return a.id;
+    let cookie = '';
+    try {
+      cookie = (await readSecrets()).bilibili.cookie || '';
+    } catch {}
+    return resolveId(a.url, { cookie });
+  };
   const op = {
     ingest: deps.opIngest || ops.opIngest,
     summary: deps.opSummary || ops.opSummary,
@@ -65,7 +75,7 @@ export function toolsFor(ctxRef, deps = {}) {
       const settings = await loadSettings();
       const logs = [];
       const log = (m) => logs.push(m);
-      const ctxRef = ctxRefRef.current;
+      const ctxRef = getCtx();
       const signal = exec?.signal; // caller-owned cancellation from DSH
       try {
         if (a === 'doctor') return JSON.stringify(await environment(settings), null, 2);
@@ -80,7 +90,7 @@ export function toolsFor(ctxRef, deps = {}) {
             .join('\n');
         }
         if (a === 'show') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           const data = await ops.loadVideo(id);
           if (!data) return '找不到视频 ' + id + '。先 action=learn 或 action=list。';
           return JSON.stringify(
@@ -122,7 +132,7 @@ export function toolsFor(ctxRef, deps = {}) {
             .join('\n');
         }
         if (a === 'tag') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           const data = await store.getVideo(id);
           if (!data) return '找不到视频 ' + id;
           data.meta.tags = kb.normTags(args.tags || '');
@@ -135,17 +145,17 @@ export function toolsFor(ctxRef, deps = {}) {
           return '已生成只读知识包：' + r.dir + '（' + r.manifest.count + ' 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）';
         }
         if (a === 'delete') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           await op.delete({ id });
           return '已删除 ' + id;
         }
         if (a === 'ask') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           const res = await op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal });
           return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
         }
         if (a === 'export') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           const r = await op.export({ id }, { settings, log });
           return `已导出 Markdown：${r.path}（${r.chars} 字）`;
         }
@@ -160,7 +170,7 @@ export function toolsFor(ctxRef, deps = {}) {
           return formatIngestResult(r.meta, logs);
         }
         if (a === 'summary' || a === 'notes' || a === 'cards' || a === 'quiz') {
-          const id = args.id || (await resolveIdFromUrl(args.url, settings));
+          const id = await idOf(args);
           const data = await ops.loadVideo(id);
           if (!data) return '找不到视频 ' + id + '。先 action=ingest 准备素材。';
           if (a === 'summary') {
@@ -201,22 +211,4 @@ export function toolsFor(ctxRef, deps = {}) {
     },
   });
   return [main];
-}
-
-export async function resolveIdFromUrl(url) {
-  if (!url) throw new Error('缺少 id 或 url');
-  const { bilibili } = await readSecrets();
-  const cookie = bilibili.cookie;
-  const platform = pipeline.platformOf(url);
-  if (platform === 'youtube') return `yt-${yt.extractId(url)}`;
-  if (platform === 'generic') {
-    // deterministic local id from the URL (same as pipeline.prepareYtdlp)
-    const gid = yt.extractUrlId(url);
-    if (gid) return gid;
-  }
-  // bilibili (or legacy raw id): resolve via Bilibili API
-  const ref = await bili.resolveInput(url, { cookie });
-  const view = await bili.getView(ref, { cookie });
-  const pageNo = Number(ref.page) || 1;
-  return `${view.bvid}-p${pageNo}`;
 }

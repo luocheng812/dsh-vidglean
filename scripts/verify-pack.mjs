@@ -22,15 +22,22 @@ const pack = Array.isArray(parsed) ? parsed[0] : parsed;
 const paths = pack.files.map((f) => f.path).sort();
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
-const hostFiles = readdirSync(join(ROOT, 'src', 'host'))
-  .filter((f) => f.endsWith('.js'))
-  .map((f) => 'src/host/' + f);
-const routeFiles = readdirSync(join(ROOT, 'src', 'host', 'routes')).map((f) => 'src/host/routes/' + f);
+function walkJs(dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...walkJs(p));
+    else if (e.name.endsWith('.js')) out.push(p);
+  }
+  return out;
+}
+const hostFiles = walkJs(join(ROOT, 'src', 'host'))
+  .map((p) => p.replace(ROOT + '\\', '').replace(/\\/g, '/'))
+  .sort();
 const required = [
   'index.js',
   'client.js',
   ...hostFiles,
-  ...routeFiles,
   'python/transcribe.py',
   'python/ytdlp_helper.py',
   'python/qr_svg.py',
@@ -47,6 +54,11 @@ const required = [
   'package.json',
 ];
 for (const f of required) if (!paths.includes(f)) problems.push('missing from tarball: ' + f);
+// No extra files inside directory entries that are shipped wholesale.
+for (const f of paths) {
+  if (f.startsWith('src/host/') && !hostFiles.includes(f)) problems.push('unexpected extra file under src/host: ' + f);
+  if (f.startsWith('python/') && !/^python\/(transcribe|ytdlp_helper|qr_svg)\.py$/.test(f)) problems.push('unexpected extra file under python/: ' + f);
+}
 const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots|docs\/design)\//;
 for (const f of paths) if (forbidden.test(f)) problems.push('dev file in tarball: ' + f);
 for (const f of paths) if (f.startsWith('src/client/')) problems.push('client source fragment in tarball: ' + f);
@@ -56,7 +68,7 @@ if (paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md was removed 
 for (const f of [...paths, 'package.json']) {
   if (!/\.(js|mjs|json|md|yml|yaml|py)$/.test(f) && f !== 'package.json') continue;
   const text = f === 'package.json' ? JSON.stringify(pkg) : readFileSync(join(ROOT, f), 'utf8');
-  if (/[A-Za-z]:\\|D:\/Projects|C:\/Users/i.test(text)) problems.push('local absolute path in shipped file: ' + f);
+  if (/(?:^|[^A-Za-z])[A-Za-z]:[\\/](?![\\/])|\/(?:Users|home)\/[^\s/]+\//i.test(text)) problems.push('local absolute path in shipped file: ' + f);
 }
 for (const locale of ['en', 'zh']) {
   const meta = JSON.parse(readFileSync(join(ROOT, 'locale', locale + '.json'), 'utf8')).meta;

@@ -8,18 +8,19 @@ import { execFileSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
+function walkFiles(dir, out = []) {
+  for (const rel of readdirSync(dir)) {
+    const p = join(dir, rel);
+    if (statSync(p).isDirectory()) walkFiles(p, out);
+    else if (statSync(p).isFile()) out.push(p);
+  }
+  return out;
+}
+
 test('no legacy name in shipped runtime files', () => {
   const files = [];
-  for (const dir of ['src/host', 'src/client', 'python', 'test', 'locale', 'docs']) {
-    for (const rel of readdirSync(join(ROOT, dir))) {
-      const p = join(ROOT, dir, rel);
-      if (statSync(p).isFile()) files.push(p);
-    }
-  }
+  for (const dir of ['src/host', 'src/client', 'python', 'test', 'locale', 'docs']) walkFiles(join(ROOT, dir), files);
   files.push(join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
-  for (const rel of ['src/host/routes', 'test/host']) {
-    for (const f of readdirSync(join(ROOT, rel))) if (statSync(join(ROOT, rel, f)).isFile()) files.push(join(ROOT, rel, f));
-  }
   const hits = [];
   for (const f of files) {
     if (f === fileURLToPath(import.meta.url)) continue; // the test itself must name the forbidden pattern
@@ -29,8 +30,28 @@ test('no legacy name in shipped runtime files', () => {
   assert.deepEqual(hits, []);
 });
 
+test('host is organized by domain and obeys the dependency direction', () => {
+  // Top-level domain directories (see docs/ARCHITECTURE.md §2).
+  for (const dir of ['shared', 'library', 'media', 'ai', 'settings', 'runtime', 'http']) {
+    assert.ok(statSync(join(ROOT, 'src/host', dir)).isDirectory(), 'missing host domain directory: ' + dir);
+  }
+  // The pure AI layer must not depend on the media layer or the pipeline dispatcher.
+  for (const f of statSync(join(ROOT, 'src/host', 'ai')).isDirectory() ? readdirSync(join(ROOT, 'src/host', 'ai')) : []) {
+    const src = readFileSync(join(ROOT, 'src/host', 'ai', f), 'utf8');
+    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, 'ai/' + f + ' must not import pipeline.js');
+    assert.equal(/from ['"][^'"]*\/media\//.test(src), false, 'ai/' + f + ' must not import media/');
+  }
+  // Library/knowledge must not pull in the whole AI surface: only the pure markdown renderer is allowed.
+  const kb = readFileSync(join(ROOT, 'src/host', 'library', 'knowledge.js'), 'utf8');
+  assert.equal(/from ['"][^'"]*ai\/(llm|summarize|notes|cards|quiz|ask)\.js['"]/.test(kb), false);
+  // Runtime diagnostics use media/exec.js directly instead of the pipeline dispatcher.
+  for (const rel of ['runtime/environment.js', 'http/routes/settings.js', 'http/routes/account.js']) {
+    const src = readFileSync(join(ROOT, 'src/host', rel), 'utf8');
+    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, rel + ' should import media/exec.js, not pipeline.js');
+  }
+});
 test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh/vidglean', () => {
-  const script = "import('./src/host/store.js').then(s=>console.log(s.DATA_ROOT))";
+  const script = "import('./src/host/library/store.js').then(s=>console.log(s.DATA_ROOT))";
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: ROOT,
     env: { ...process.env, VIDGLEAN_HOME: '', BILI_STUDY_HOME: '' },
@@ -40,7 +61,7 @@ test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh
 });
 
 test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async () => {
-  const store = await import('../../src/host/store.js');
+  const store = await import('../../src/host/library/store.js');
   assert.throws(() => store.safeId(''));
   assert.throws(() => store.safeId(undefined));
   assert.throws(() => store.videoDir(''));
@@ -48,7 +69,7 @@ test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async ()
 });
 
 test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () => {
-  const yt = await import('../../src/host/youtube.js');
+  const yt = await import('../../src/host/media/youtube.js');
   assert.equal(yt.extractId('https://notyoutube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://example.com/?u=youtube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
@@ -56,14 +77,14 @@ test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () 
 });
 
 test('transcriptForPrompt respects the maxChars budget', async () => {
-  const { transcriptForPrompt } = await import('../../src/host/analyze.js');
+  const { transcriptForPrompt } = await import('../../src/host/ai/prompts.js');
   const segs = Array.from({ length: 100 }, (_, i) => ({ start: i * 10, end: i * 10 + 9, text: '长'.repeat(500) }));
   const out = transcriptForPrompt({ segments: segs }, 1000);
   assert.ok(out.length <= 1000, 'length=' + out.length);
 });
 
 test('normalizeNotes rejects arrays and empty objects', async () => {
-  const { normalizeNotes } = await import('../../src/host/analyze.js');
+  const { normalizeNotes } = await import('../../src/host/ai/json.js');
   assert.equal(normalizeNotes([]), null);
   assert.equal(normalizeNotes({}), null);
   assert.equal(normalizeNotes(null), null);
@@ -83,7 +104,10 @@ test('package metadata is release-ready for 0.1.1', () => {
   assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
   assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp 10 uses %s, not {version}');
   assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('0.1.1'));
-  assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes('src/host/abort.js'));
+  const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
+  assert.ok(arch.includes('shared/abort.js'), 'ARCHITECTURE should document the shared host layer');
+  assert.ok(arch.includes('### 2.1 依赖方向'), 'ARCHITECTURE should document dependency direction');
+  assert.ok(arch.includes('为什么需要 Python'), 'ARCHITECTURE should explain why Python is required');
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ci, /windows-latest/, 'CI must run on Windows too');
   assert.match(readFileSync(join(ROOT, 'package.json'), 'utf8'), /eslint \. --max-warnings=0/);

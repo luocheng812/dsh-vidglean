@@ -1,5 +1,5 @@
 /** Human-readable text formatters for the video_study tool results (shared by tools.js). */
-import * as store from './store.js';
+import * as store from './library/store.js';
 
 export function formatNotes(id, notes, meta) {
   const lines = [`# ${notes.title || meta.title}`, '', notes.overview || '', ''];

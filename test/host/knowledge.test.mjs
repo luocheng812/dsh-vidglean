@@ -7,8 +7,8 @@ import { join } from 'node:path';
 // Hermetic: every test runs against a temp data root; set VIDGLEAN_HOME before importing store/knowledge.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-knowledge-'));
 process.env.VIDGLEAN_HOME = HOME;
-const kb = await import('../../src/host/knowledge.js');
-const store = await import('../../src/host/store.js');
+const kb = await import('../../src/host/library/knowledge.js');
+const store = await import('../../src/host/library/store.js');
 
 const VIDEO_ID = 'yt-hermetic01';
 async function seed() {

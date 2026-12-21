@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, stat, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSettingsStore, withTempYoutubeCookies, CREDENTIAL_KEYS, TEMP_COOKIE_PREFIX } from '../../src/host/settings.js';
+import { createSettingsStore, CREDENTIAL_KEYS } from '../../src/host/settings/settings.js';
+import { withTempYoutubeCookies, TEMP_COOKIE_PREFIX } from '../../src/host/settings/cookie-files.js';
 
 function fakeCreds(records = {}) {
   const map = new Map(Object.entries(records));

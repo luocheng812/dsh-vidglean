@@ -2,7 +2,7 @@
 
 > 以 0.1.1 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI。
 >
-> 0.1.1 之后做了一次**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块与 `src/host/routes/*`；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。版本号仍为 0.1.1。
+> 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 18 行分发器）。版本号仍为 0.1.1。
 
 ## 1. 一句话
 
@@ -14,15 +14,15 @@ Agent: video_study(action, …)
         ▼
 index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch── client.js (src/client/*, React h())
   ├─ src/host/tools.js → toolsFor() → defineTool → tools.register
-  ├─ src/host/router.js → createApiHandler → webServer.register({kind:'prefix'})
-  ├─ src/host/routes/* → status / library / storage / account / settings / jobs
-  ├─ src/host/jobs.js: jobs Map: startJob() + GET /job 轮询 + jobConflict
-  ├─ src/host/settings.js: settings schema 3 + credential records + migration
-  ├─ src/host/state.js: ctxRefRef / settingsStore / loadSettings / readSecrets
+  ├─ src/host/http/router.js → createApiHandler → webServer.register({kind:'prefix'})
+  ├─ src/host/http/routes/* → status / library / storage / account / settings / jobs
+  ├─ src/host/runtime/jobs.js: jobs Map: startJob() + GET /job 轮询 + jobConflict
+  ├─ src/host/settings/settings.js: settings schema 3 + credential records + migration
+  ├─ src/host/runtime/state.js: ctxRefRef / settingsStore / loadSettings / readSecrets
   └─ src/host/ops.js: opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
         │                    │                     │
         ▼                    ▼                     ▼
-  src/host/pipeline.js     src/host/analyze.js        src/host/knowledge.js
+  src/host/media/*          src/host/ai/*              src/host/library/knowledge.js
   platformOf/prepare  ctx.llm.stream        tags / searchLibrary / buildKnowledgePack
   ├─ bili.js          currentRoute          manifest schema dsh-vidglean/knowledge-pack@1
   └─ youtube.js
@@ -31,49 +31,98 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
         └─ python/transcribe.py, python/ytdlp_helper.py, python/qr_svg.py
         │
         ▼
-  src/host/store.js → ~/.dsh/vidglean/library/<id>/*.json + media
+  src/host/library/store.js → ~/.dsh/vidglean/library/<id>/*.json + media
 ```
 
-## 2. 模块职责（结构重构后）
+## 2. 模块职责（按域分层，高内聚低耦合）
 
-| 层             | 文件                                                                                                                                                                                                                             |         行数 | 职责                                                                                                                                                         |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -----------: | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Host 入口**  | `index.js`                                                                                                                                                                                                                       |           73 | 只装配：`export name/inject/VERSION`；`apply(ctx)` 注册 llm 代理、tools、HTTP API 与初始化 effect                                                            |
-| 路由           | `src/host/router.js`                                                                                                                                                                                                             |           60 | 方法 + 路由表 → handler（`src/host/routes/*`）；统一 404/413/500 JSON 边界                                                                                   |
-| 路由 handler   | `src/host/routes/status.js` `library.js` `storage.js` `account.js` `settings.js` `jobs.js`                                                                                                                                       |       59–133 | 按资源拆的 HTTP handler，行为/文案/状态码同重构前                                                                                                            |
-| 任务           | `src/host/jobs.js`                                                                                                                                                                                                               |           77 | 内存任务 Map（上限 100、取消、日志）、`startJob`/`compactJob`、`jobConflict` 互斥                                                                            |
-| 操作           | `src/host/ops.js`                                                                                                                                                                                                                |          206 | `opIngest/opSummary/opNotes/opCards/opQuiz/opAsk/opLearn/opExport/opDelete`、`loadVideo`                                                                     |
-| 状态           | `src/host/state.js`                                                                                                                                                                                                              |           24 | `ctxRefRef`、`settingsStore` 单例、`loadSettings/saveSettings/readSecrets`                                                                                   |
-| 工具定义       | `src/host/tools.js`                                                                                                                                                                                                              |          222 | `video_study` 的 `defineTool` schema、action 分发、`resolveIdFromUrl`                                                                                        |
-| 环境/账户/存储 | `src/host/environment.js` `account.js` `storage.js` `version.js` `constants.js`                                                                                                                                                  |        12–96 | 60s TTL 探测缓存、登录态缓存、存储统计、VERSION/API_PREFIX                                                                                                   |
-| HTTP 小件      | `src/host/http.js` `validate.js` `format.js`                                                                                                                                                                                     | 32 / 32 / 68 | JSON 响应与 2 MiB readBody；settings 校验；工具文本格式化                                                                                                    |
-| 设置与凭据     | `src/host/settings.js`                                                                                                                                                                                                           |          379 | schema 3 读写；`dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies` grant 记录；schema 2 迁移；临时 cookies 文件                                        |
-| 取消           | `src/host/abort.js`                                                                                                                                                                                                              |           15 | `abortError()` / `throwIfAborted()`：统一 `AbortError`，供 DSH 归类为 `ABORTED`                                                                              |
-| **素材流水线** | `src/host/pipeline.js`                                                                                                                                                                                                           |          568 | `platformOf()` 三值判定 → `prepare()` 分发；B 站/yt-dlp 两路；字幕→ASR→媒体；`run` 子进程随 `signal` 中止；`asrTranscribe` `muxAudioVideo` `extractAudioWav` |
-| B 站源         | `src/host/bili.js`                                                                                                                                                                                                               |          304 | BV/av 解析、b23 短链、WBI 签名、view/分 P、字幕、DASH、扫码登录、nav 登录态、downloadTo（均支持 `signal`）                                                   |
-| yt-dlp 源      | `src/host/youtube.js`                                                                                                                                                                                                            |          304 | YouTube URL 识别（host 锚定）、`extractUrlId`、代理探测、json3 字幕解析、元数据/下载/封面（子进程可中止）                                                    |
-| 平台标签       | `src/host/platforms.js`                                                                                                                                                                                                          |           19 | `PLATFORM_LABELS` / `labelOf()`（B站 / YouTube / 其他站点）                                                                                                  |
-| **AI 分析**    | `src/host/analyze.js`                                                                                                                                                                                                            |          416 | `currentRoute` → `ctx.llm.stream`；summarize / buildNotes / buildCards / buildQuiz / answerQuestion；`renderNotesMarkdown`；取消归类为 AbortError            |
-| **存储**       | `src/host/store.js`                                                                                                                                                                                                              |          148 | `DATA_ROOT`、`safeId`、`videoDir`（拒绝空 id）、原子写、视频 JSON 读写、`listVideos`                                                                         |
-| 知识库         | `src/host/knowledge.js`                                                                                                                                                                                                          |          207 | `normTag(s)`；`searchLibrary`；`buildKnowledgePack`                                                                                                          |
-| **客户端源码** | `src/client/*.js`（19 片：`bundle-header` / `styles` / `api` / `format` / `markdown` / `state` / `video-actions` / `settings-actions` / `views-study` / `views-ask` / `settings-*` / `app-shell` / `study-app` / `panel-apply`） |      102–343 | 加载器外壳、CSS、api、markdown、各 view、settings 组件、StudyApp 容器、PanelIcon/apply                                                                       |
-| **客户端产物** | `client.js`（构建）                                                                                                                                                                                                              |         构建 | `scripts/build-client.mjs` 拼接 src/client 分片 + Prettier；提交产物，不手改；由 `test/client/` 校验一致                                                     |
-| Python         | `python/transcribe.py` 82 / `python/ytdlp_helper.py` 145 / `python/qr_svg.py` 37                                                                                                                                                 |            — | faster-whisper 转写（本地模型）；yt-dlp meta/captions/download/thumb；B 站二维码→SVG data URL                                                                |
-| 测试           | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                                                                                                                                |            — | node:test：平台识别、工具分发、设置/凭据迁移、HTTP API、知识包、打包清单、取消/abort、真实 opDelete、客户端分片/加载器/slot 注册                             |
-| 构建与发布校验 | `scripts/build-client.mjs` `scripts/verify-pack.mjs`                                                                                                                                                                             |            — | 客户端构建；`npm pack --dry-run` 清单断言（必含/禁含/无本机路径/engines/locale/peer）                                                                        |
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **46 个宿主模块**（含 `index.js` 47 个文件）≈ 3,470 行。
+
+```
+src/host/
+├─ shared/       零业务依赖：abort / errors / clock / constants / version
+├─ library/      磁盘布局的唯一所有者：store（含 quiz/chat/notes.md/exports 访问器）· knowledge
+├─ media/        外部世界与子进程：exec · transcode · ingest-bili · ingest-ytdlp · bili · youtube · platforms · ids
+├─ ai/           文本 → 模型 → 文本：llm · prompts · json · timestamps · summarize · notes · cards · quiz · ask · markdown
+├─ settings/     设置 schema 3 + 凭据：settings · validate · cookie-files
+├─ runtime/      进程级状态与诊断：state · jobs · environment · account · storage
+├─ http/         传输层：http · router · routes/{status,library,storage,account,settings,jobs}
+├─ ops.js        编排：opIngest / opSummary / opNotes / opCards / opQuiz / opAsk / opLearn / opExport / opDelete
+├─ tools.js      video_study 工具 schema + action 分发（薄壳）
+├─ format.js     video_study 文本结果格式化
+└─ pipeline.js   ingest 入口：platformOf → prepareBili / prepareYtdlp（18 行的分发器）
+```
+
+| 域           | 文件                                                                         |          行数 | 职责                                                                                                                                                                                                |
+| ------------ | ---------------------------------------------------------------------------- | ------------: | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **shared**   | `shared/abort.js` · `errors.js` · `clock.js` · `constants.js` · `version.js` |          4–14 | 取消错误/AbortError 判定、`StudyError`、`[mm:ss]` 格式化、API 前缀/TTL、版本号。只 import `node:*`。                                                                                                |
+| **library**  | `library/store.js`                                                           |           216 | `DATA_ROOT`/`LIB_DIR`、`safeId`/`videoDir`、原子写、`loadVideo`、`readQuiz/writeQuiz`、`readChat/appendChat`、`writeVideoNotes`、`writeExportSnapshot/cleanExportSnapshots`。**磁盘布局只在这里。** |
+|              | `library/knowledge.js`                                                       |           207 | 标签规范化、全库正文搜索、只读知识包导出（只依赖 `store` + 纯函数 `ai/markdown.js`）。                                                                                                              |
+| **media**    | `media/exec.js`                                                              |            85 | `defaultPython`/`findFfmpeg`/`ffmpegLocation`/`run`（带 timeout/abort 的子进程封装）。                                                                                                              |
+|              | `media/transcode.js`                                                         |            39 | `asrTranscribe`、`muxAudioVideo`、`extractAudioWav`（ffmpeg / faster-whisper 封装）。                                                                                                               |
+|              | `media/ingest-bili.js`                                                       |           188 | B 站 ingest：元数据 → 字幕或本机 ASR → 可选媒体。                                                                                                                                                   |
+|              | `media/ingest-ytdlp.js`                                                      |           244 | YouTube / generic ingest：yt-dlp → json3 字幕或 ASR → 可选媒体。                                                                                                                                    |
+|              | `media/bili.js` · `youtube.js`                                               |     304 · 304 | 上游适配器（API/WBI/字幕/DASH/扫码；yt-dlp 元数据/字幕/下载/封面）。                                                                                                                                |
+|              | `media/platforms.js` · `ids.js`                                              |       32 · 22 | `platformOf`/`labelOf`；`resolveIdFromUrl(url,{cookie})`。                                                                                                                                          |
+| **ai**       | `ai/llm.js`                                                                  |            49 | `currentRoute`、`streamCompletion`。                                                                                                                                                                |
+|              | `ai/prompts.js`                                                              |            53 | 元信息块、`transcriptForPrompt`（长度预算）、5 套系统提示词。                                                                                                                                       |
+|              | `ai/json.js` · `timestamps.js`                                               |       69 · 83 | 容错 JSON 解析 / normalizeNotes；时间戳吸附修复。                                                                                                                                                   |
+|              | `ai/summarize.js` · `notes.js` · `cards.js` · `quiz.js` · `ask.js`           |          9–40 | 五个生成任务（各自只 import llm/prompts/json/timestamps）。                                                                                                                                         |
+|              | `ai/markdown.js`                                                             |            72 | `renderNotesMarkdown`（纯函数，只依赖 `shared/clock.js`）。                                                                                                                                         |
+| **settings** | `settings/settings.js`                                                       |           361 | schema 3 读写、凭据 grant 记录、schema 2 迁移。                                                                                                                                                     |
+|              | `settings/validate.js` · `cookie-files.js`                                   |       32 · 24 | `POST /settings` 校验；临时 cookies 文件（0600，用后即删）。                                                                                                                                        |
+| **runtime**  | `runtime/state.js` · `jobs.js`                                               |       24 · 97 | `ctxRefRef` + `settingsStore` 单例；内存任务 Map、互斥、查询函数。                                                                                                                                  |
+|              | `runtime/environment.js` · `account.js` · `storage.js`                       |  96 · 42 · 82 | 环境探测缓存、B 站登录态、存储统计。                                                                                                                                                                |
+| **http**     | `http/http.js` · `router.js`                                                 |       32 · 61 | JSON/2 MiB body；24 条路由表 + 统一错误边界。                                                                                                                                                       |
+|              | `http/routes/*.js`                                                           |        60–136 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                 |
+| **编排**     | `ops.js`                                                                     |           177 | 9 个 `op*`：两条入口共用。                                                                                                                                                                          |
+|              | `tools.js` · `format.js` · `pipeline.js`                                     | 214 · 68 · 18 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                      |
+| **客户端**   | `src/client/*.js`（19 片）                                                   |        10–343 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                    |
+| **Python**   | `python/*.py`                                                                |        37–145 | 3 个单次子进程脚本（见 §2.1）。                                                                                                                                                                     |
+| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                            |       65 用例 | `node --test`。                                                                                                                                                                                     |
+
+### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
+
+```
+index.js → http/router, tools, runtime/state, library/store, shared/*
+http/, tools, ops.js  →  全部下层（组合根）
+runtime/  →  shared, library/store, settings/*, media/{exec,youtube,bili}, ai/llm
+media/    →  shared, library/store, settings/cookie-files（仅 ingest 用）
+ai/       →  shared（纯子集）; ai/llm → shared; ai/ingest 生成器 → ai/{llm,prompts,json,timestamps}
+library/  →  shared; knowledge → ai/markdown（纯函数，不 import 其余 ai）
+settings/ →  shared
+shared/   →  node:* only
+```
+
+- **AI 不再依赖 media**：`StudyError` 与 `clock` 下沉到 `shared/`，`analyze.js` 的 7 份职责拆成 `ai/*`，`knowledge` 只依赖纯 `ai/markdown.js`。
+- **诊断不再依赖整条 pipeline**：`runtime/environment.js`、`http/routes/{settings,account}.js` 直接 import `media/exec.js`。
+- **单一所有者**：quiz/chat/notes.md/exports 快照只经 `library/store.js`；jobs Map 的查询经 `runtime/jobs.js` 的 `hasRunningJobs/findRunningJobFor/clearFinishedJobs`。
+- **工具不再遮蔽 ctx**：`toolsFor(ctxRefArg, deps)` 用传入的 `ctxRef`（修复旧版 `tools.js:68` 局部变量遮蔽形参、真实使用全局 `ctxRefRef.current` 的问题）；`resolveIdFromUrl` 迁到 `media/ids.js`，cookie 由 `tools.js` 显式传入。
+- `pipeline.js` 只保留 18 行的 `prepare` 分发；`analyze.js` 兼容 barrel 已删除（新代码直接 import `ai/*`）。
+- **无环**：`shared` 是叶子；`library`/`ai` 不反向 import `media`/`runtime`；`runtime → media` 单向。
+
+### 2.2 为什么需要 Python（`python/` 目录）
+
+宿主逻辑（工具、HTTP API、AI 调用、数据读写）全在 Node 里；只有三件本机能力借 Python 生态，每个都是**单次子进程**（`media/exec.js` 的 `run` 或 `media/youtube.js` 的 helper 调用，带 timeout + abort signal），不常驻、不共享内存、不联网服务化：
+
+1. **无字幕时的语音转写** —— `python/transcribe.py` 用 faster-whisper（Python/CTranslate2 生态；Node 侧没有等价的本地 Whisper 运行时）。首次使用会从 hf-mirror.com 下载 small 模型（约 464 MB）。
+2. **YouTube / generic 站点解析下载** —— `python/ytdlp_helper.py` 用 yt-dlp（该领域事实标准，只有 Python 包；YouTube 签名/格式变化靠它跟进）。元数据/字幕/媒体/封面都经它。
+3. **B 站登录二维码 → SVG** —— `python/qr_svg.py` 用 qrcode 包，避免为扫码二维码引入 npm 依赖。
+
+边界：如果本机没有 Python/venv，**有站方字幕的视频仍可走「字幕 → AI」链路**；无字幕转写、yt-dlp 源（YouTube/generic）、扫码二维码不可用（B 站 SESSDATA 粘贴登录不依赖 qrcode）。Node 主进程不背这些依赖，所以 `package.json` 无运行期 `dependencies`（只有 `@deepseek-ai/dsh-tools` peer；Python 包由用户装在 `~/.dsh/vidglean/venv`）。
 
 ## 3. 装配（`apply(ctx)`）
 
-- `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json（`src/host/version.js`）。
+- `export const name = 'dsh-vidglean'`、`inject = ['tools']`、`VERSION` 读 package.json（`src/host/shared/version.js`）。
 - `apply(ctx)`（根 `index.js`）：
-  - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`state.js` 的 `ctxRefRef`），供 `analyze.currentRoute` 读取；
+  - `ctx.inject(['llm','agentDefaultModel'])`：把宿主模型服务挂到 Proxy 上（`runtime/state.js` 的 `ctxRefRef`），供 `ai/llm.currentRoute` 读取；
   - `ctx.inject(['tools'])`：`toolsFor(ctxRefRef).map(t => toolCtx.tools.register(t))` → 只注册 **`video_study`**；
   - `ctx.inject(['webServer'])`：`createApiHandler(() => ctxRefRef.current)` → `webServer.register({kind:'prefix', path:'/api/vidglean', handler})` → 只注册 **`/api/vidglean`**；
   - 凭据服务通过 `ctx.get('credentials')` 可选读取（不存在时降级，见 §8）；
   - `ctx.effect` / `ctx.inject` 返回 disposer，卸载时注销工具、路由与状态。
 - Client 侧（`src/client/panel-apply.js` → `client.js`）：`ctx.slots.inject('sidebar.panellist')` 注册「观笺」；`ctx.slots.inject('main')` 注册 `StudyApp`；`ctx.effect` 注入 `<style data-dsh-vidglean>`；`window.__ModuleLoader__.load({id:'dsh-vidglean', factory})`。
 - 包清单：`main` 与 `exports["."]` → 根 `index.js`；`exports["./client"]` → 根 `client.js`；`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'`、`peerDependencies["@deepseek-ai/dsh-tools"]="^0.3.0-rc.4"`。
-- 宿主测试从具体模块导入（`index.js` 的 `apply`、`src/host/jobs.js`、`src/host/environment.js`、`src/host/state.js`、`src/host/ops.js`、`src/host/validate.js`），不再有 `__testOps` 测试门面。
+- 宿主测试从具体模块导入（`index.js` 的 `apply`、`src/host/runtime/{jobs,environment,state}.js`、`src/host/settings/validate.js`、`src/host/library/{store,knowledge}.js`、`src/host/media/{youtube,platforms}.js`、`src/host/ai/{llm,prompts,json}.js`、`src/host/ops.js` 等），不再有 `__testOps` 测试门面。
 
 ## 4. 两条入口、一套 op
 
