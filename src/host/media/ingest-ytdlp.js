@@ -30,22 +30,37 @@ function ytCaptionCandidates(meta, lang) {
 /**
  * @param {string} input
  * @param {{ platform?: string, proxy?: string, cookies?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
+ * @param {{ getMeta?: typeof yt.getMeta, getThumbnail?: typeof yt.getThumbnail, getCaptions?: typeof yt.getCaptions, download?: typeof yt.download, extractId?: typeof yt.extractId, extractUrlId?: typeof yt.extractUrlId, watchUrl?: typeof yt.watchUrl, normalizeGenericUrl?: typeof yt.normalizeGenericUrl, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, ffmpegLocation?: typeof ffmpegLocation }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
  */
 export async function prepareYtdlp(
   input,
-  { platform = 'youtube', proxy = '', cookies = '', force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, maxHeight = 720, signal } = {}
+  { platform = 'youtube', proxy = '', cookies = '', force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, maxHeight = 720, signal } = {},
+  deps = {}
 ) {
   throwIfAborted(signal);
+  const ytDeps = {
+    extractId: deps.extractId || yt.extractId,
+    extractUrlId: deps.extractUrlId || yt.extractUrlId,
+    watchUrl: deps.watchUrl || yt.watchUrl,
+    normalizeGenericUrl: deps.normalizeGenericUrl || yt.normalizeGenericUrl,
+    getMeta: deps.getMeta || yt.getMeta,
+    getThumbnail: deps.getThumbnail || yt.getThumbnail,
+    getCaptions: deps.getCaptions || yt.getCaptions,
+    download: deps.download || yt.download,
+  };
+  const asrFn = deps.asrTranscribe || asrTranscribe;
+  const extractWavFn = deps.extractAudioWav || extractAudioWav;
+  const ffmpegLocationFn = deps.ffmpegLocation || ffmpegLocation;
   const isYt = platform === 'youtube';
   let vid, url, id;
   if (isYt) {
-    vid = yt.extractId(input);
+    vid = ytDeps.extractId(input);
     if (!vid) throw new StudyError('BAD_INPUT', '不是可识别的 YouTube 链接或视频 ID');
-    url = yt.watchUrl(vid);
+    url = ytDeps.watchUrl(vid);
     id = `yt-${vid}`;
   } else {
     url = String(input ?? '').trim();
-    vid = yt.extractUrlId(url);
+    vid = ytDeps.extractUrlId(url);
     if (!vid) throw new StudyError('BAD_INPUT', '不是可识别的视频 URL');
     id = vid;
   }
@@ -63,7 +78,7 @@ export async function prepareYtdlp(
   log(`获取 ${siteLabel} 视频信息（yt-dlp）...`);
   let info;
   try {
-    info = await yt.getMeta(url, ytOpts);
+    info = await ytDeps.getMeta(url, ytOpts);
     if (info.is_live) throw new StudyError(isYt ? 'YOUTUBE_LIVE' : 'SITE_LIVE', '这是正在直播的视频，暂不支持直播录制；请等直播结束后用录播链接。');
   } catch (e) {
     try {
@@ -80,7 +95,7 @@ export async function prepareYtdlp(
   } catch {}
   let coverFile = null;
   try {
-    coverFile = await yt.getThumbnail(url, libOpts);
+    coverFile = await ytDeps.getThumbnail(url, libOpts);
   } catch {}
   const cover = coverFile || info.thumbnail || '';
 
@@ -111,7 +126,7 @@ export async function prepareYtdlp(
     pubdate: uploadMs,
     // generic URLs are stored without tracking query params (0.3.0 id normalization); keep legacy
     // meta.url when ingest landed on a legacy-aliased directory so old links stay stable.
-    url: isYt ? url : prior?.meta?.url && prior.meta.id === id ? prior.meta.url : yt.normalizeGenericUrl(url) || url,
+    url: isYt ? url : prior?.meta?.url && prior.meta.id === id ? prior.meta.url : ytDeps.normalizeGenericUrl(url) || url,
     status: prior?.meta?.status || 'new',
     transcriptSource: prior?.meta?.transcriptSource || null,
     transcriptChars: prior?.meta?.transcriptChars || 0,
@@ -139,7 +154,7 @@ export async function prepareYtdlp(
     const tries = candidates.slice(0, 6);
     if (tries.length) {
       try {
-        const cap = await yt.getCaptions(url, { ...libOpts, langs: tries });
+        const cap = await ytDeps.getCaptions(url, { ...libOpts, langs: tries });
         if (cap.segments.length) {
           const isAuto = !(info.subtitles || []).includes(cap.lang);
           meta.transcriptSource = `${isYt ? 'youtube' : info.extractor || platform}-${isAuto ? 'auto' : 'sub'}:${cap.lang}`;
@@ -155,11 +170,17 @@ export async function prepareYtdlp(
 
     if (!captionOk) {
       log('没有可用字幕，下载音频并在本机转写...');
-      const media = await ensureYouTubeMedia(url, id, libOpts, { mode: 'audio', maxHeight, log, siteLabel, signal });
+      const media = await ensureYouTubeMedia(
+        url,
+        id,
+        libOpts,
+        { mode: 'audio', maxHeight, log, siteLabel, signal },
+        { download: ytDeps.download, ffmpegLocation: ffmpegLocationFn }
+      );
       if (!media.audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
       meta.files = { ...(meta.files || {}), audio: media.audioPath || null };
       const wav = join(dir, 'audio.wav');
-      const wavReady = await extractAudioWav(media.audioPath, wav, { signal });
+      const wavReady = await extractWavFn(media.audioPath, wav, { signal });
       if (!wavReady) throw new StudyError('ASR_FAILED', 'ffmpeg 抽取音频失败，无法转写（可检查 FFmpeg 安装或音频文件）');
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
@@ -169,7 +190,7 @@ export async function prepareYtdlp(
         // language detection when the video has no Chinese captions and no explicit choice.
         const hasZhCaption = (info.subtitles || []).some((l) => /^zh/i.test(l)) || (info.automatic_captions || []).some((l) => /^zh/i.test(l));
         const asrLang = lang === 'zh' && !hasZhCaption ? 'auto' : lang;
-        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
+        const data = await asrFn(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
         if (!data.segments || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。已保留下载媒体，可换更小模型/手动导入字幕后重试。');
         }
@@ -197,7 +218,13 @@ export async function prepareYtdlp(
 
   if (keepMedia) {
     try {
-      const media = await ensureYouTubeMedia(url, id, libOpts, { mode: 'video', maxHeight, log, siteLabel, signal });
+      const media = await ensureYouTubeMedia(
+        url,
+        id,
+        libOpts,
+        { mode: 'video', maxHeight, log, siteLabel, signal },
+        { download: ytDeps.download, ffmpegLocation: ffmpegLocationFn }
+      );
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
     } catch (e) {
@@ -208,10 +235,12 @@ export async function prepareYtdlp(
   return (await store.getVideo(id))?.meta || meta;
 }
 
-async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteLabel = 'YouTube', signal }) {
+async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteLabel = 'YouTube', signal }, deps = {}) {
   throwIfAborted(signal);
   const dir = store.videoDir(id);
   const out = { audioPath: null, videoPath: null, mp4Path: null };
+  const downloadFn = deps.download || yt.download;
+  const ffmpegLoc = () => (deps.ffmpegLocation || ffmpegLocation)();
   for (const name of ['audio.m4a', 'audio.webm', 'audio.mp3', 'audio.opus']) {
     const p = join(dir, name);
     if (existsSync(p)) {
@@ -236,7 +265,7 @@ async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteL
 
   if (!out.audioPath) {
     log(`下载 ${siteLabel} 音频（yt-dlp）...`);
-    const p = await yt.download(url, { ...ytOpts, mode: 'audio', maxHeight, ffmpeg: ffmpegLocation() });
+    const p = await downloadFn(url, { ...ytOpts, mode: 'audio', maxHeight, ffmpeg: ffmpegLoc() });
     if (existsSync(p)) {
       out.audioPath = p;
       out.mp4Path = mp4;
@@ -245,7 +274,7 @@ async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteL
     if (mode === 'audio') return out;
   }
   log(`下载 ${siteLabel} 视频（≤${maxHeight}p，yt-dlp）...`);
-  const vp = await yt.download(url, { ...ytOpts, mode: 'video', maxHeight, ffmpeg: ffmpegLocation() });
+  const vp = await downloadFn(url, { ...ytOpts, mode: 'video', maxHeight, ffmpeg: ffmpegLoc() });
   if (existsSync(vp)) {
     out.mp4Path = vp;
     out.videoPath = vp;

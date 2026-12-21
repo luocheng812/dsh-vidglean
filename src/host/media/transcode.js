@@ -16,7 +16,8 @@ import { findFfmpeg, run } from './exec.js';
  */
 export async function asrTranscribe(audioPath, outJson, { model = 'small', language = 'zh', log = () => {}, signal, proxy = '' } = {}) {
   throwIfAborted(signal);
-  if (!sherpaAvailable()) throw new StudyError('ASR_UNAVAILABLE', '缺少 sherpa-onnx-node 原生模块（当前平台没有预编译构建）。可运行 npm install 重新安装。');
+  if (!sherpaAvailable())
+    throw new StudyError('ASR_UNAVAILABLE', '缺少 sherpa-onnx-node 原生模块（当前平台没有预编译构建）。请运行 pnpm install --frozen-lockfile 重新安装（本仓库强制 pnpm）。');
   await ensureWhisperModel(model, { log, signal, proxy });
   throwIfAborted(signal);
   const worker = join(import.meta.dirname, 'whisper-worker.js');

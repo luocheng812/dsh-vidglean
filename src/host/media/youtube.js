@@ -379,7 +379,7 @@ function runYtDlp(args, { timeoutMs = 300000, signal, cwd } = {}) {
 export function friendlyError(raw, maxHeight) {
   const s = String(raw || '');
   if (/Sign in to confirm you.?re not a bot|not a bot/i.test(s))
-    return new YouTubeError('YOUTUBE_BOT', 'YouTube 要求确认不是机器人。请在「设置 → YouTube」填写 cookies.txt 路径（Netscape 格式），或更换代理节点后重试。');
+    return new YouTubeError('YOUTUBE_BOT', 'YouTube 要求确认不是机器人。请在「设置 → YouTube」粘贴 Netscape cookies.txt 全文，或更换代理节点后重试。');
   if (/Video unavailable|This video is unavailable/i.test(s)) return new YouTubeError('YOUTUBE_UNAVAILABLE', '这个 YouTube 视频不可用（可能已删除、私有或地区限制）');
   if (/Private video/i.test(s)) return new YouTubeError('YOUTUBE_PRIVATE', '这是私有视频，需要登录后才有权限');
   if (/members-only|Join this channel/i.test(s)) return new YouTubeError('YOUTUBE_MEMBERS', '会员专属视频，需要加入频道会员的账号 Cookie');

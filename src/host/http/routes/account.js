@@ -58,10 +58,6 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
     return;
   }
   const cookie = raw.includes('=') ? raw : `SESSDATA=${raw}`;
-  if (!/^SESSDATA=[^;\s]+$/.test(cookie)) {
-    json(res, 400, { ok: false, error: '看起来不是 SESSDATA' });
-    return;
-  }
   let info = null;
   try {
     info = await bili.getLoginInfo(cookie);

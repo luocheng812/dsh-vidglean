@@ -1,6 +1,7 @@
 /** Local library for dsh-vidglean: one folder per video under the data root's library/ dir (~/.dsh/vidglean). */
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
+import { mapLimit } from '../shared/map-limit.js';
 import { homedir } from 'node:os';
 import { clock } from '../shared/clock.js';
 
@@ -167,12 +168,11 @@ export async function listVideos() {
   } catch {
     return [];
   }
+  // Read meta.json with bounded concurrency: sequential reads were O(n) round trips
+  // (200 videos ~55 ms on Windows; at 500+ this is visible in every panel open).
+  const metas = await mapLimit(names, 16, (name) => readJson(join(LIB_DIR, name, 'meta.json'), null));
   const out = [];
-  for (const name of names) {
-    const file = join(LIB_DIR, name, 'meta.json');
-    const meta = await readJson(file, null);
-    if (meta) out.push(summaryOf(meta));
-  }
+  for (const meta of metas) if (meta) out.push(summaryOf(meta));
   out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return out;
 }

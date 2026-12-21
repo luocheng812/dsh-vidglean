@@ -4,7 +4,7 @@ import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 const existsSyncCompat = existsSync;
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -143,6 +143,31 @@ test('icon is an original 36x36 transparent LineIcon with no brand fill', () => 
   assert.equal(/<rect|<text|<style|<image|<script|foreignObject/i.test(svg), false);
   assert.equal(/FB7299|bilibili/i.test(svg), false, 'no Bilibili brand tile');
   assert.equal(Buffer.byteLength(svg) <= 256 * 1024, true);
+});
+
+test('pnpm enforcement: workspace strict settings, preinstall guard, npm/yarn rejected', () => {
+  const ws = readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
+  for (const setting of ['verifyDepsBeforeRun: error', 'engineStrict: true', 'strictPeerDependencies: true', 'autoInstallPeers: false', 'strictDepBuilds: true']) {
+    assert.ok(ws.includes(setting), `pnpm-workspace.yaml must set ${setting}`);
+  }
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  assert.match(pkg.scripts.preinstall || '', /check-pnpm\.mjs/, 'preinstall must run the pnpm guard');
+  assert.ok(existsSyncCompat(join(ROOT, 'scripts', 'check-pnpm.mjs')), 'check-pnpm guard must exist');
+  assert.equal(pkg.scripts.postinstall, undefined);
+  // Backwards: a fake npm user-agent must fail the guard; a pnpm one must pass.
+  const npmRun = spawnSync(process.execPath, ['scripts/check-pnpm.mjs'], {
+    cwd: ROOT,
+    env: { ...process.env, npm_execpath: '/usr/bin/npm', npm_config_user_agent: 'npm/11.0.0 node/v22 linux' },
+    encoding: 'utf8',
+  });
+  assert.notEqual(npmRun.status, 0, 'the guard must reject npm');
+  assert.match(npmRun.stderr, /pnpm/);
+  const pnpmRun = spawnSync(process.execPath, ['scripts/check-pnpm.mjs'], {
+    cwd: ROOT,
+    env: { ...process.env, npm_execpath: '/usr/bin/pnpm', npm_config_user_agent: 'pnpm/12.18.0 npm/? node/v22 linux' },
+    encoding: 'utf8',
+  });
+  assert.equal(pnpmRun.status, 0, 'the guard must accept pnpm');
 });
 
 test('release files: CI, license text, peer dependency pin', () => {

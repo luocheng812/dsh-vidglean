@@ -124,7 +124,7 @@
                           type: 'button',
                           className: 'vg-seg-btn' + (rv.state === s ? ' on' : ''),
                           'aria-pressed': rv.state === s,
-                          disabled: Boolean(reviewBusy),
+                          disabled: Boolean(reviewBusy || busy),
                           onClick: () => setReviewState(s),
                         },
                         t('overview.reviewState.' + s)

@@ -295,8 +295,8 @@ export async function qrPoll(key) {
   if (!r.ok) throw new BiliError('QR_HTTP', `轮询扫码状态失败：HTTP ${r.status}`);
   const j = await r.json();
   const code = j.data?.code;
-  if (code === 86101) return { state: 'waiting' };
-  if (code === 86090) return { state: 'scanned' };
+  if (code === 86101) return { state: 'waiting', message: j.data?.message || '' };
+  if (code === 86090) return { state: 'scanned', message: j.data?.message || '' };
   if (code === 86038) return { state: 'expired' };
   if (code !== 0) return { state: 'error', message: j.data?.message || j.message || String(code) };
   const cookies = {};

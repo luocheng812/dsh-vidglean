@@ -12,7 +12,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import * as store from '../library/store.js';
 import { abortError } from '../shared/abort.js';
 
-const require = createRequire(import.meta.url);
+const nodeRequire = createRequire(import.meta.url);
 
 export const SAMPLE_RATE = 16000;
 const WINDOW = 512; // Silero VAD window at 16 kHz
@@ -89,7 +89,7 @@ export function whisperModelReady(model = 'small') {
 /** Whether the sherpa-onnx native addon can be loaded (installed for this platform). */
 export function sherpaAvailable() {
   try {
-    const s = require('sherpa-onnx-node');
+    const s = nodeRequire('sherpa-onnx-node');
     return Boolean(s && s.OfflineRecognizer && s.Vad);
   } catch {
     return false;
@@ -116,8 +116,8 @@ function sleep(ms, signal) {
 
 /** Minimal HTTP(S) GET returning the full body; follows redirects. */
 function httpGet(url, headers = {}, agent, signal) {
-  const https = require('node:https');
-  const http = require('node:http');
+  const https = nodeRequire('node:https');
+  const http = nodeRequire('node:http');
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const mod = u.protocol === 'http:' ? http : https;
@@ -305,7 +305,7 @@ export function readWav16k(file) {
  */
 export function transcribeWav(wavPath, { model = 'small', language = 'zh', numThreads = 4 } = {}) {
   if (!MODELS[model]) throw new Error(`不支持的转写模型：${model}`);
-  const sherpa = require('sherpa-onnx-node');
+  const sherpa = nodeRequire('sherpa-onnx-node');
   const dir = whisperModelDir(model);
   const lang = language && language !== 'auto' ? language : '';
   const recognizer = new sherpa.OfflineRecognizer({

@@ -8,11 +8,11 @@ import { json, readBody } from '../http.js';
 
 export async function videoTags({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
-  if (!body || typeof body !== 'object') {
-    json(res, 400, { ok: false, error: 'bad body' });
+  const id = String(body.id || '');
+  if (!id) {
+    json(res, 400, { ok: false, error: 'missing id' });
     return;
   }
-  const id = String(body.id || '');
   // Read-modify-write under the per-video meta lock: never overwrite review/summary/tags
   // that another request or a running AI job just wrote from its own snapshot.
   const meta = await store.updateMeta(id, (m) => {
@@ -34,12 +34,12 @@ export async function videoTags({ req, res, url, settings, ctx }) {
  */
 export async function videoReview({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
-  if (!body || typeof body !== 'object') {
-    json(res, 400, { ok: false, error: 'bad body' });
-    return;
-  }
   const id = String(body.id || '');
   const state = String(body.state || '');
+  if (!id) {
+    json(res, 400, { ok: false, error: 'missing id' });
+    return;
+  }
   if (!store.REVIEW_STATES.includes(state)) {
     json(res, 400, { ok: false, error: 'bad state', allowed: store.REVIEW_STATES });
     return;
@@ -88,6 +88,10 @@ export async function knowledgePack({ req, res, url, settings, ctx }) {
 
 export async function video({ req, res, url, settings, ctx }) {
   const id = url.searchParams.get('id') || '';
+  if (!id) {
+    json(res, 400, { ok: false, error: 'missing id' });
+    return;
+  }
   const data = await loadVideo(id);
   if (!data) {
     json(res, 404, { ok: false, error: 'not found' });
@@ -98,6 +102,10 @@ export async function video({ req, res, url, settings, ctx }) {
 
 export async function cover({ req, res, url, settings, ctx }) {
   const id = url.searchParams.get('id') || '';
+  if (!id) {
+    json(res, 400, { ok: false, error: 'missing id' });
+    return;
+  }
   const data = await loadVideo(id);
   if (!data?.meta?.cover) {
     json(res, 404, { ok: false });

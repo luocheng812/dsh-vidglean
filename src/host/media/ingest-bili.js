@@ -26,12 +26,21 @@ export function pickAsrLang(lang, subs = []) {
 /**
  * @param {string} input
  * @param {{ cookie?: string, page?: number, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
+ * @param {{ api?: any, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, mux?: any }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
  */
-export async function prepareBili(input, { cookie = '', page, force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, signal, proxy = '' } = {}) {
+export async function prepareBili(
+  input,
+  { cookie = '', page, force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, signal, proxy = '' } = {},
+  deps = {}
+) {
   throwIfAborted(signal);
-  const ref = await bili.resolveInput(input, { cookie, signal });
-  const view = await bili.getView(ref, { cookie, signal });
-  const pg = bili.pickPage(view, page ?? ref.page ?? 1);
+  const api = deps.api || bili;
+  const asrFn = deps.asrTranscribe || asrTranscribe;
+  const extractWavFn = deps.extractAudioWav || extractAudioWav;
+  const mediaDeps = { api, mux: deps.mux };
+  const ref = await api.resolveInput(input, { cookie, signal });
+  const view = await api.getView(ref, { cookie, signal });
+  const pg = api.pickPage(view, page ?? ref.page ?? 1);
   const pageNo = Number(pg.page) || 1;
   const cid = pg.cid || view.cid;
   const id = `${view.bvid}-p${pageNo}`;
@@ -82,11 +91,11 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
     /** @type {Awaited<ReturnType<typeof bili.getSubtitleList>>} */
     let subs = [];
     try {
-      subs = await bili.getSubtitleList(view, cid, { cookie, signal });
+      subs = await api.getSubtitleList(view, cid, { cookie, signal });
       if (subs.length) {
         for (const s of subs.slice(0, 3)) {
           try {
-            const { segments } = await bili.fetchSubtitleSegments(s, { signal });
+            const { segments } = await api.fetchSubtitleSegments(s, { signal });
             if (segments.length) {
               meta.transcriptSource = `bilibili-subtitle:${s.lan}`;
               meta.transcriptChars = segments.reduce((n, x) => n + x.text.length, 0);
@@ -108,11 +117,11 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
     if (!subtitleOk) {
       log('没有可用字幕，准备下载音频并在本机转写...');
       // keepMedia controls only whether the video track is kept; ASR needs audio only.
-      const media = await ensureMedia(view, cid, id, { cookie, keepMedia: false, log, signal });
+      const media = await ensureMedia(view, cid, id, { cookie, keepMedia: false, log, signal }, mediaDeps);
       meta.files = { ...(meta.files || {}), audio: media.audioPath || null };
       if (!media.audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
       const wav = join(dir, 'audio.wav');
-      const wavReady = await extractAudioWav(media.audioPath, wav, { signal });
+      const wavReady = await extractWavFn(media.audioPath, wav, { signal });
       if (!wavReady) throw new StudyError('ASR_FAILED', 'ffmpeg 抽取音频失败，无法转写（可检查 FFmpeg 安装或音频文件）');
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
@@ -120,7 +129,7 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
         // 与 yt-dlp 路径一致：zh 是字幕偏好，没有中文字幕时让 Whisper 自动检测语言。
         const asrLang = pickAsrLang(lang, subs);
         if (asrLang === 'auto' && lang === 'zh') log('没有中文字幕，语音转写使用自动语言检测...');
-        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
+        const data = await asrFn(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
         if (!Array.isArray(data.segments) || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。可换更小模型后重试。');
         }
@@ -149,7 +158,7 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
 
   if (keepMedia) {
     try {
-      const media = await ensureMedia(view, cid, id, { cookie, keepMedia: true, log, signal });
+      const media = await ensureMedia(view, cid, id, { cookie, keepMedia: true, log, signal }, mediaDeps);
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
     } catch (e) {

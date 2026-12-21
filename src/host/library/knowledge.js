@@ -4,6 +4,7 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
+import { mapLimit } from '../shared/map-limit.js';
 
 export function normTag(t) {
   return String(t ?? '')
@@ -74,16 +75,17 @@ export function searchCacheStats() {
 
 /** Per-video signature over every file the index reads: name + size + mtimeMs, '-' when absent. */
 async function searchSignature(dir) {
-  const parts = [];
-  for (const f of SEARCH_FILES) {
-    try {
-      const st = await fs.stat(join(dir, f));
-      parts.push(`${f  }:${  st.size  }:${  st.mtimeMs}`);
-    } catch {
-      parts.push(`${f  }:-`);
-    }
-  }
-  return parts.join('|');
+  // Stat the six index files in parallel; a sequential loop cost 6 serial syscalls per video
+  // and a full search() stats every video before it can replay hits from the cache.
+  const stats = await Promise.all(
+    SEARCH_FILES.map((f) =>
+      fs.stat(join(dir, f)).then(
+        (st) => `${f  }:${  st.size  }:${  st.mtimeMs}`,
+        () => `${f  }:-`
+      )
+    )
+  );
+  return stats.join('|');
 }
 
 /** Build the in-memory document for one video from the raw JSON files (no char truncation). */
@@ -154,7 +156,12 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
   // Drop cache entries for videos that no longer exist.
   for (const key of searchCache.keys()) if (!present.has(key)) searchCache.delete(key);
   const hits = [];
-  for (const name of names) {
+  // Chunked bounded fan-out: within a chunk of 16 videos the signature checks run in parallel,
+  // but we still stop as soon as `limit` hits are collected (so a warm search over a large
+  // library does not stat every video). Listing order is preserved.
+  const CHUNK = 16;
+  /** Read or (re)build one cached search entry for a video directory. */
+  const entryFor = async (name) => {
     const dir = join(store.LIB_DIR, name);
     const sig = await searchSignature(dir);
     let entry = searchCache.get(name);
@@ -163,27 +170,34 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
       searchCache.set(name, entry);
       searchBuilds++;
     }
-    const doc = entry.doc;
-    if (!doc) continue;
-    const meta = doc.meta;
-    if (platform && (meta.platform || 'bilibili') !== platform) continue;
-    const tags = normTags(meta.tags);
-    if (tag && !tags.includes(normTag(tag))) continue;
-    if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
-    if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
-    let snippet = '';
-    if (terms.length) {
-      // Prefer the earliest query token that appears verbatim; fall back to a particle-stripped match.
-      let i = -1;
-      for (const t of terms) {
-        const at = doc.hay.indexOf(t);
-        if (at >= 0 && (i < 0 || at < i)) i = at;
+    return entry;
+  };
+  for (let start = 0; start < names.length && hits.length < limit; start += CHUNK) {
+    const chunk = names.slice(start, start + CHUNK);
+    const entries = await mapLimit(chunk, CHUNK, entryFor);
+    for (const entry of entries) {
+      const doc = entry.doc;
+      if (!doc) continue;
+      const meta = doc.meta;
+      if (platform && (meta.platform || 'bilibili') !== platform) continue;
+      const tags = normTags(meta.tags);
+      if (tag && !tags.includes(normTag(tag))) continue;
+      if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
+      if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
+      let snippet = '';
+      if (terms.length) {
+        // Prefer the earliest query token that appears verbatim; fall back to a particle-stripped match.
+        let i = -1;
+        for (const t of terms) {
+          const at = doc.hay.indexOf(t);
+          if (at >= 0 && (i < 0 || at < i)) i = at;
+        }
+        if (i < 0) i = doc.hay.indexOf(q.toLowerCase());
+        if (i >= 0) snippet = doc.text.slice(Math.max(0, i - 50), i + 170).replace(/\s+/g, ' ').trim();
       }
-      if (i < 0) i = doc.hay.indexOf(q.toLowerCase());
-      if (i >= 0) snippet = doc.text.slice(Math.max(0, i - 50), i + 170).replace(/\s+/g, ' ').trim();
+      hits.push({ ...metaKnowledge(meta), snippet });
+      if (hits.length >= limit) break;
     }
-    hits.push({ ...metaKnowledge(meta), snippet });
-    if (hits.length >= limit) break;
   }
   return hits;
 }
