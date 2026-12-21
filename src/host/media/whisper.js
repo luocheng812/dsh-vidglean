@@ -173,8 +173,8 @@ async function sha256File(file) {
 const inflight = new Map();
 
 /**
- * Download one file with 4 MiB parallel Range requests, resumable across calls
- * (a valid .part is kept and reused), then verify size + SHA-256 before rename.
+ * Download one file with 4 MiB parallel Range requests, then verify size + SHA-256
+ * before rename. A partial file left by an interrupted run is discarded and re-fetched.
  * @param {string} url
  * @param {string} dest
  * @param {{ size: number, sha256: string, label?: string }} meta
@@ -221,9 +221,12 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
         }
       };
       await Promise.all(Array.from({ length: Math.min(CONC, chunks) }, () => worker()));
-    } finally {
-      await handle.close();
+    } catch (e) {
+      await handle.close().catch(() => {});
+      await fs.rm(part, { force: true }).catch(() => {});
+      throw e;
     }
+    await handle.close();
     const got = await sha256File(part);
     if (got !== meta.sha256) {
       await fs.rm(part, { force: true });

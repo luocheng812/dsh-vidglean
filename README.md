@@ -40,7 +40,7 @@ winget install Gyan.FFmpeg
 2. **YouTube / generic 站点解析下载** → `media/youtube.js` 直接 spawn 官方独立 `yt-dlp` 二进制（`-J`、`--write-subs`、`-f` 等），不再经 `ytdlp_helper.py`。
 3. **B 站登录二维码** → `media/qr.js`：`uqr`（纯 JS，零依赖）直接生成 SVG data URL。
 
-**边界**：第一次无字幕转写需要联网下载 ~342 MB 模型（或提前放好）；没有网络可用 `HF_ENDPOINT` 镜像。`/status` 的环境自检会显示 Whisper 模型是否已就绪、yt-dlp 是否已下载。
+**边界**：第一次无字幕转写需要联网下载 ~358 MB 模型 + 1.7 MB VAD（或提前放好）；没有网络可用 `HF_ENDPOINT` 镜像。`/status` 的环境自检会显示 Whisper 模型是否已就绪、yt-dlp 是否已下载。
 
 ## 快速开始
 
