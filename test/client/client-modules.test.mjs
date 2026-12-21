@@ -33,7 +33,7 @@ test('client.js parses as a classic browser script', () => {
 
 test('src/client holds focused non-trivial fragments and StudyApp stays a small container', () => {
   assert.ok(FRAGMENTS.length >= 12, 'expected many fragments, got ' + FRAGMENTS.length);
-  for (const name of ['bundle-header.js', 'styles.js', 'api.js', 'markdown.js']) {
+  for (const name of ['bundle-header.js', 'styles.js', 'lib/api.js', 'lib/markdown.js']) {
     assert.ok(FRAGMENTS.includes(name), 'missing fragment ' + name);
   }
   for (const name of FRAGMENTS) {
@@ -44,13 +44,19 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
     // panel-apply closes it), so they only parse when concatenated; the
     // whole-bundle parse test above is the syntax guard.
   }
+  // Grouped subdirectories: lib/ (pure helpers), views/ (content views), settings/ (settings panes + router).
+  for (const sub of ['lib', 'views', 'settings'])
+    assert.ok(
+      FRAGMENTS.some((n) => n.startsWith(sub + '/')),
+      'no fragment under src/client/' + sub + '/'
+    );
   // The CSS, API helpers and markdown helpers live in their own fragments.
   const css = fragmentSource('styles.js');
   assert.ok(css.includes('const CSS = `'));
   assert.ok(css.includes('.vg-root{'));
-  const api = fragmentSource('api.js');
+  const api = fragmentSource('lib/api.js');
   assert.ok(api.includes('async function apiGet') && api.includes('async function apiPost'));
-  const md = fragmentSource('markdown.js');
+  const md = fragmentSource('lib/markdown.js');
   assert.ok(md.includes('function renderInline') && md.includes('function Markdown'));
   // The old client/ folder is gone; the generated bundle is the root client.js.
   assert.equal(existsSync(path.join(ROOT, 'client', 'client.js')), false, 'legacy client/client.js must be removed');
@@ -316,46 +322,22 @@ function createHooksHarness() {
   };
 }
 
-// Hook slot order mirrors the useState declarations in src/client/state.js.
-const ST = {
-  status: 0,
-  library: 1,
-  current: 2,
-  tab: 3,
-  url: 4,
-  busy: 5,
-  activeJobId: 6,
-  logs: 7,
-  error: 8,
-  flashOpen: 9,
-  quizShow: 10,
-  question: 11,
-  askBusy: 12,
-  settings: 13,
-  settingsMsg: 14,
-  settingsTab: 15,
-  account: 16,
-  storage: 17,
-  ytCookieText: 18,
-  ytTestMsg: 19,
-  ytTestBusy: 20,
-  storageMsg: 21,
-  libFilter: 22,
-  libStatus: 23,
-  libTag: 24,
-  kbSearchHits: 25,
-  kbSearchQ: 26,
-  kbSearchBusy: 27,
-  tagEdit: 28,
-  favBusy: 29,
-  packBusy: 30,
-  packMsg: 31,
-  partial: 32,
-  libQuery: 33,
-  qr: 34,
-  qrMsg: 35,
-  qrLeft: 36,
-};
+// Hook slot indices are derived from the useState declarations in src/client/state.js,
+// so inserting or reordering a state slot in the source cannot silently desync this map.
+function deriveStateSlots() {
+  const stateSrc = fragmentSource('state.js');
+  return Object.fromEntries([...stateSrc.matchAll(/const \[(\w+), (\w+)\] = useState\(/g)].map((m, i) => [m[1], i]));
+}
+const ST = deriveStateSlots();
+const STATE_SLOT_COUNT = Object.keys(ST).length;
+
+test('state slot map is derived from state.js (37 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 37, 'expected 37 useState slots in src/client/state.js');
+  for (const name of ['status', 'library', 'current', 'tab', 'url', 'settings', 'qr']) {
+    assert.equal(typeof ST[name], 'number', 'missing state slot ' + name);
+  }
+  assert.ok(ST.status < ST.library && ST.library < ST.current && ST.current < ST.tab);
+});
 
 const VIDEO = {
   meta: {

@@ -77,7 +77,7 @@ src/host/
 |              | `http/routes/*.js`                                                           |        60–136 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                 |
 | **编排**     | `ops.js`                                                                     |           177 | 9 个 `op*`：两条入口共用。                                                                                                                                                                          |
 |              | `tools.js` · `format.js` · `pipeline.js`                                     | 214 · 68 · 18 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                      |
-| **客户端**   | `src/client/*.js`（19 片）                                                   |        10–343 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                    |
+| **客户端**   | `src/client/**/*.js`（19 片，3 个子目录）                                    |        10–343 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                    |
 | **Python**   | `python/*.py`                                                                |        37–145 | 3 个单次子进程脚本（见 §2.1）。                                                                                                                                                                     |
 | **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                            |       65 用例 | `node --test`。                                                                                                                                                                                     |
 
@@ -234,7 +234,12 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 10. 客户端（`src/client/*` → `client.js`）
 
-- **源码分片**（19 片，无数字前缀；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明）：`bundle-header.js`（loader 外壳与 `React`/`h` 常量）→ `styles.js` → `api.js` → `format.js` → `markdown.js` → `state.js`（`useStudyState`：state/refs/loaders）→ `video-actions.js`、`settings-actions.js`（纯工厂返回 handlers）→ `views-study.js`、`views-ask.js`（独立内容视图）→ `settings-common.js`、`settings-bili.js`、`settings-youtube.js`、`settings-transcribe.js`、`settings-storage.js`、`settings-view.js` → `app-shell.js`（顶栏/资料库）→ `study-app.js`（`StudyApp` 容器）→ `panel-apply.js`（`PanelIcon` + `apply(ctx)`）。仓库里不手改 `client.js`；改 `src/client/*.js` 后运行 `npm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`）。
+- **源码分片**（19 片，按领域分子目录；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.js` 防漏登记）：
+  - 根：`bundle-header.js`（loader 外壳与 `React`/`h` 常量）→ `styles.js` → `state.js`（`useStudyState`：state/refs/loaders）→ `video-actions.js`、`settings-actions.js`（注入式 handler 工厂）→ `app-shell.js`（顶栏/资料库）→ `study-app.js`（`StudyApp` 容器）→ `panel-apply.js`（`PanelIcon` + `apply(ctx)`）。
+  - `lib/`：`api.js`（apiGet/apiPost）· `format.js`（时间/字节/平台标签/SETTINGS_TABS）· `markdown.js`（renderInline/Markdown）。
+  - `views/`：`views-study.js`（概览/总结/笔记/导图/闪卡/自测）· `views-session.js`（原文/追问/进度/横幅；原 `views-ask.js`，4 个组件只有 1 个是 ask，改名）。
+  - `settings/`：`common.js`（settingsHead/settingsTabBar/accountCard）· `bili.js` · `youtube.js` · `transcribe.js` · `storage.js` · `router.js`（`viewSettings` dispatcher；原 `settings-view.js`）。
+  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `npm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `5509F874…54E310`）。
 - 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
 - `StudyApp()` 持有 state：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
@@ -262,7 +267,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 5. **素材**：断点续传/下载完整性未校验；B 站 playurl 无 durl 回退；yt-dlp 视频 fallback `/best` 可能超 maxHeight；B 站 ASR 固定用所选 language。
 6. **AI**：RAG 只有简单关键词打分（无 IDF/停用词），零命中会退到最早片段；citations 是检索片段不是模型实际引用；无长视频分块摘要。
 7. **知识库**：无主题/合辑/复习状态/双向导入导出；`knowledge.json` 迁移未做。
-8. **客户端**（设计稿未实施）：源码已拆为 `src/client/*` 分片并构建为 `client.js`；可见文案仍硬编码中文（未接宿主 locale 服务）、字面色与 var fallback 仍在、5 处 window.confirm/alert、扫码 dialog 无 focus trap、进度页只有日志无 progressbar。
+8. **客户端**（设计稿未实施）：源码已拆为 `src/client/**` 分片（`lib/` `views/` `settings/`）并构建为 `client.js`；可见文案仍硬编码中文（未接宿主 locale 服务）、字面色与 var fallback 仍在、5 处 window.confirm/alert、扫码 dialog 无 focus trap、进度页只有日志无 progressbar。
 
 ## 13. 关键契约速查
 

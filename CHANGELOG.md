@@ -12,7 +12,8 @@ All notable changes to this plugin are documented here.
 - **拆掉 `analyze.js`**（416 行 → `ai/*` 10 个模块）与 **`pipeline.js`**（568 行 → `media/exec.js`、`transcode.js`、`ingest-bili.js`、`ingest-ytdlp.js`、`platforms.js` + 18 行 `pipeline.js`）；删除兼容 barrel，调用方直接 import 新模块。
 - **切断跨层依赖**：`StudyError`、`clock` 下沉 `shared/`（AI 不再 import pipeline）；`knowledge` 只依赖纯函数 `ai/markdown.js`；`runtime/environment.js` 与 `http/routes/{settings,account}.js` 改用 `media/exec.js`；`ops.js` 的 quiz/chat/notes.md/exports 读写全部收口到 `library/store.js` 的访问器（`loadVideo/readQuiz/writeQuiz/readChat/appendChat/writeVideoNotes/writeExportSnapshot/cleanExportSnapshots`）；jobs Map 的查询收口为 `hasRunningJobs/findRunningJobFor/clearFinishedJobs`。
 - **修 `tools.js` 的 ctx 遮蔽**：`toolsFor(ctxRefArg, deps)` 真正使用传入的 ctxRef（旧版局部 `const ctxRef = ctxRefRef.current` 遮蔽了形参）；`resolveIdFromUrl(url,{cookie})` 迁到 `media/ids.js`，cookie 由 tools 显式传入。
-- **测试**：新增「host 分域 + 依赖方向」断言；`release.test.mjs` 旧名扫描改为递归（之前只扫一层，子目录会漏）；回归基线 **65 用例**（新增 1 个结构测试；原 64）。
+- **测试**：新增「host 分域 + 依赖方向」断言；`release.test.mjs` 旧名扫描改为递归（之前只扫一层，子目录会漏）；回归基线 **66 用例**（新增 1 个结构测试 + 1 个 state 槽位派生测试；原 64）。
+- **客户端按领域分子目录**：`src/client/{lib,views,settings}/` —— `lib/{api,format,markdown}.js`；`views/{views-study,views-session}.js`（原 `views-ask.js` 改名，4 个组件只有 1 个是 ask）；`settings/{common,bili,youtube,transcribe,storage,router}.js`（原 `settings-common|settings-*|settings-view`）。只移动/改名、不动内容，构建产物 `client.js` 字节不变（SHA-256 `5509F874…54E310`）；`build-client.mjs` 递归枚举分片；客户端测试的 37 个 hook 槽位改为从 `state.js` 源码派生（不再硬编码下标），并成为独立第 7 个客户端测试（总 66）。
 - **文档**：README 新增「为什么需要 Python？」「依赖方向」与分域目录树；`docs/ARCHITECTURE.md` §2 重写为分域模块表 + 依赖规则；修 README lint 范围（仍写 lib）、`/status` 路径说明、环境变量清单（补 HF_ENDPOINT/代理/DSH_HOME）等文档漂移。
 - **打包校验**：`verify-pack.mjs` 改为递归扫描 `src/host`，并对 `src/host/**`、`python/**` 做严格白名单集合断言（多余文件即失败）；本机绝对路径正则覆盖任意盘符与 POSIX 家目录。
 

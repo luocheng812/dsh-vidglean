@@ -118,7 +118,7 @@ npm publish --access public
 npm ci                  # 安装 devDependencies（含 @deepseek-ai/dsh-tools，仅 peer + dev）
 npm run lint            # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
 npm run format:check    # Prettier
-npm run build           # src/client/*.js → client.js（Prettier 格式化拼接，提交产物）
+npm run build           # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
                         # 改 src/client/* 后先 build；npm run check 会先自动 build
 npm test                # node --test（无需网络）
 npm run test:coverage   # 覆盖率报告
@@ -149,10 +149,11 @@ src/
     tools.js         video_study 工具定义（defineTool schema + action 分发）
     format.js        video_study 文本结果格式化
   client/            客户端（React h()）源码，19 个分片，由 scripts/build-client.mjs 拼接
-    bundle-header.js / styles.js / api.js / format.js / markdown.js / state.js /
-    video-actions.js / settings-actions.js / views-study.js / views-ask.js /
-    settings-common.js / settings-bili.js / settings-youtube.js / settings-transcribe.js /
-    settings-storage.js / settings-view.js / app-shell.js / study-app.js / panel-apply.js
+    bundle-header.js / styles.js / state.js / video-actions.js / settings-actions.js /
+    app-shell.js / study-app.js / panel-apply.js           # 入口、状态与动作
+    lib/                api.js / format.js / markdown.js    # 纯工具（HTTP、时间/字节格式化、Markdown 渲染）
+    views/              views-study.js / views-session.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅）
+    settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 python/              本机 Python 辅助脚本（单次子进程调用，不经 npm 安装）
   transcribe.py      faster-whisper 转写（WAV stdlib 解码）
   ytdlp_helper.py    yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
@@ -179,7 +180,7 @@ locale/              界面文案 en.json / zh.json
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
 - `src/host/http`：传输层（JSON/2 MiB body、24 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
-- `src/client/`：浏览器面板源码；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
+- `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `python/`：三条本机 Python 子进程脚本。**如果删掉这个目录，转写、yt-dlp 下载和 B 站扫码都会失效。** 详见「依赖」里的「为什么需要 Python」。
 - `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。

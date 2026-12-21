@@ -10,30 +10,40 @@ const ROOT = path.resolve(scriptDir, '..');
 const SRC_DIR = path.join(ROOT, 'src', 'client');
 const TARGET = path.join(ROOT, 'client.js');
 
-/** Explicit concat order (dependency order); the numeric-free names sort differently, so the order lives here. */
+/** Explicit concat order (reading/maintenance order; only bundle-header first and panel-apply last are mandatory). */
 export const CLIENT_ORDER = [
   'bundle-header.js',
   'styles.js',
-  'api.js',
-  'format.js',
-  'markdown.js',
+  'lib/api.js',
+  'lib/format.js',
+  'lib/markdown.js',
   'state.js',
   'video-actions.js',
   'settings-actions.js',
-  'views-study.js',
-  'views-ask.js',
-  'settings-common.js',
-  'settings-bili.js',
-  'settings-youtube.js',
-  'settings-transcribe.js',
-  'settings-storage.js',
-  'settings-view.js',
+  'views/views-study.js',
+  'views/views-session.js',
+  'settings/common.js',
+  'settings/bili.js',
+  'settings/youtube.js',
+  'settings/transcribe.js',
+  'settings/storage.js',
+  'settings/router.js',
   'app-shell.js',
   'study-app.js',
   'panel-apply.js',
 ];
 
-/** Names of the src/client fragments in concatenation order. */
+function walkFragments(dir, base = dir) {
+  const out = [];
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...walkFragments(p, base));
+    else if (e.name.endsWith('.js')) out.push(path.relative(base, p).replace(/\\/g, '/'));
+  }
+  return out.sort();
+}
+
+/** Names of the src/client fragments (relative to src/client) in concatenation order. */
 export function listClientFragments() {
   return [...CLIENT_ORDER];
 }
@@ -43,8 +53,9 @@ export async function buildClientSource() {
   const files = listClientFragments();
   if (!files.length) throw new Error('No source fragments found in ' + SRC_DIR);
   for (const f of files) if (!fs.existsSync(path.join(SRC_DIR, f))) throw new Error('missing client fragment: ' + f);
-  const all = fs.readdirSync(SRC_DIR).filter((n) => n.endsWith('.js'));
+  const all = walkFragments(SRC_DIR);
   for (const f of all) if (!files.includes(f)) throw new Error('client fragment not listed in CLIENT_ORDER: ' + f);
+  for (const f of files) if (!all.includes(f)) throw new Error('listed client fragment missing on disk: ' + f);
   const raw = files.map((name) => fs.readFileSync(path.join(SRC_DIR, name), 'utf8')).join('\n');
   const prettierConfig = await prettier.resolveConfig(TARGET);
   const formatted = await prettier.format(raw, { ...prettierConfig, parser: 'babel' });
