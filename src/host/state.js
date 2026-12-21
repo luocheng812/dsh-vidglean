@@ -3,7 +3,7 @@ import * as store from './store.js';
 import { createSettingsStore } from './settings.js';
 
 // Non-secret settings live in <DATA_ROOT>/settings.json (schema 3). Login secrets live in DSH's
-// credential store as grant records (see lib/settings.js for the keys and migration).
+// credential store as grant records (see host/settings.js for the keys and migration).
 export const ctxRefRef = { current: null };
 function credentialsOf(ctx) {
   if (!ctx) return null;

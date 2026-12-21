@@ -288,7 +288,7 @@ window.__ModuleLoader__.load({
     /* ---------------- state container ----------------
      * useStudyState owns every piece of React state, the five refs, the data
      * loaders and the list data effect. Action closures come from two pure
-     * factories (06-video-actions.js, 07-settings-actions.js) that receive
+     * factories (video-actions.js, settings-actions.js) that receive
      * the current render values through one object and return the handlers.
      */
     function useStudyState() {
@@ -513,7 +513,7 @@ window.__ModuleLoader__.load({
         loadStatus,
         loadAccount,
         loadStorage,
-        // action closures (06-video-actions.js / 07-settings-actions.js)
+        // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
       };

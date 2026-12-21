@@ -33,29 +33,29 @@ test('client.js parses as a classic browser script', () => {
 
 test('src/client holds focused non-trivial fragments and StudyApp stays a small container', () => {
   assert.ok(FRAGMENTS.length >= 12, 'expected many fragments, got ' + FRAGMENTS.length);
-  for (const name of ['00-header.js', '01-css.js', '02-api.js', '04-markdown.js']) {
+  for (const name of ['bundle-header.js', 'styles.js', 'api.js', 'markdown.js']) {
     assert.ok(FRAGMENTS.includes(name), 'missing fragment ' + name);
   }
   for (const name of FRAGMENTS) {
     const src = fragmentSource(name);
     assert.ok(lineCount(src) >= 8, name + ' is trivial (' + lineCount(src) + ' lines)');
     assert.ok(lineCount(src) <= 450, name + ' exceeds the 450-line budget (' + lineCount(src) + ')');
-    // Fragments are factory-body slices (00-header opens the loader/factory and
-    // 18-panel-apply closes it), so they only parse when concatenated; the
+    // Fragments are factory-body slices (bundle-header opens the loader/factory and
+    // panel-apply closes it), so they only parse when concatenated; the
     // whole-bundle parse test above is the syntax guard.
   }
   // The CSS, API helpers and markdown helpers live in their own fragments.
-  const css = fragmentSource('01-css.js');
+  const css = fragmentSource('styles.js');
   assert.ok(css.includes('const CSS = `'));
   assert.ok(css.includes('.vg-root{'));
-  const api = fragmentSource('02-api.js');
+  const api = fragmentSource('api.js');
   assert.ok(api.includes('async function apiGet') && api.includes('async function apiPost'));
-  const md = fragmentSource('04-markdown.js');
+  const md = fragmentSource('markdown.js');
   assert.ok(md.includes('function renderInline') && md.includes('function Markdown'));
   // The old client/ folder is gone; the generated bundle is the root client.js.
   assert.equal(existsSync(path.join(ROOT, 'client', 'client.js')), false, 'legacy client/client.js must be removed');
   // StudyApp is a stateful container, not the place where views are declared.
-  const appFragment = fragmentSource('17-study-app.js');
+  const appFragment = fragmentSource('study-app.js');
   assert.ok(lineCount(appFragment) <= 500, 'StudyApp fragment too large: ' + lineCount(appFragment));
   const start = clientSource.indexOf('function StudyApp()');
   const end = clientSource.indexOf('function PanelIcon', start);
@@ -316,7 +316,7 @@ function createHooksHarness() {
   };
 }
 
-// Hook slot order mirrors the useState declarations in src/client/05-state.js.
+// Hook slot order mirrors the useState declarations in src/client/state.js.
 const ST = {
   status: 0,
   library: 1,

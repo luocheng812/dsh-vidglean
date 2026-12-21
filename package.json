@@ -15,8 +15,8 @@
   "files": [
     "index.js",
     "client.js",
-    "lib",
-    "py",
+    "src/host",
+    "python",
     "docs/ARCHITECTURE.md",
     "docs/PROVENANCE.md",
     "locale",

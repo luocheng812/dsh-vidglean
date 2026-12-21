@@ -8,12 +8,12 @@ import http from 'node:http';
 const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
 process.env.VIDGLEAN_HOME = dir;
 const mod = await import('../../index.js');
-const { CREDENTIAL_KEYS } = await import('../../lib/settings.js');
-const { jobs, jobConflict } = await import('../../lib/jobs.js');
-const { environmentCached } = await import('../../lib/environment.js');
-const { settingsStore } = await import('../../lib/state.js');
-const { opDelete } = await import('../../lib/ops.js');
-const { validateSettingsPatch } = await import('../../lib/validate.js');
+const { CREDENTIAL_KEYS } = await import('../../src/host/settings.js');
+const { jobs, jobConflict } = await import('../../src/host/jobs.js');
+const { environmentCached } = await import('../../src/host/environment.js');
+const { settingsStore } = await import('../../src/host/state.js');
+const { opDelete } = await import('../../src/host/ops.js');
+const { validateSettingsPatch } = await import('../../src/host/validate.js');
 
 function fakeCreds(initial = {}) {
   const map = new Map(Object.entries(initial));

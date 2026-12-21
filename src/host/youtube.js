@@ -147,7 +147,7 @@ function runPython(python, args, { timeoutMs = 300000, signal } = {}) {
   });
 }
 
-const HELPER = () => join(import.meta.dirname, '..', 'py', 'ytdlp_helper.py');
+const HELPER = () => join(import.meta.dirname, '..', '..', 'python', 'ytdlp_helper.py');
 
 function friendlyError(raw) {
   const s = String(raw || '');

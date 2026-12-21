@@ -90,7 +90,7 @@ export async function biliQr({ req, res, url, settings, ctx }) {
     const py = pipeline.defaultPython();
     const outFile = join(store.DATA_ROOT, '.qr-render.json');
     await store.ensureRoot();
-    await pipeline.run(py, [join(import.meta.dirname, '..', '..', 'py', 'qr_svg.py'), '--url', q.url, '--out', outFile], { timeoutMs: 20000 });
+    await pipeline.run(py, [join(import.meta.dirname, '..', '..', '..', 'python', 'qr_svg.py'), '--url', q.url, '--out', outFile], { timeoutMs: 20000 });
     let dataUrl = '';
     let ascii = '';
     try {

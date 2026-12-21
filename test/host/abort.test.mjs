@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abortError, throwIfAborted } from '../../lib/abort.js';
+import { abortError, throwIfAborted } from '../../src/host/abort.js';
 
 test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () => {
   const e = abortError();
@@ -15,7 +15,7 @@ test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () =
 });
 
 test('pipeline.run kills the child and resolves with aborted=true when the signal fires', async () => {
-  const { run } = await import('../../lib/pipeline.js');
+  const { run } = await import('../../src/host/pipeline.js');
   const ac = new AbortController();
   const started = Date.now();
   const p = run(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { signal: ac.signal, timeoutMs: 120000 });
@@ -27,19 +27,19 @@ test('pipeline.run kills the child and resolves with aborted=true when the signa
 });
 
 test('pipeline.run with a pre-aborted signal never spawns and reports aborted', async () => {
-  const { run } = await import('../../lib/pipeline.js');
+  const { run } = await import('../../src/host/pipeline.js');
   const r = await run(process.execPath, ['-e', 'process.exit(0)'], { signal: AbortSignal.abort() });
   assert.equal(r.aborted, true);
 });
 
 test('asrTranscribe and extractAudioWav reject with AbortError for a pre-aborted signal', async () => {
-  const { asrTranscribe, extractAudioWav } = await import('../../lib/pipeline.js');
+  const { asrTranscribe, extractAudioWav } = await import('../../src/host/pipeline.js');
   await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => e.name === 'AbortError');
   await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => e.name === 'AbortError');
 });
 
 test('streamCompletion classifies an aborted signal as AbortError rather than LLM_FAILED', async () => {
-  const { streamCompletion } = await import('../../lib/analyze.js');
+  const { streamCompletion } = await import('../../src/host/analyze.js');
   const ac = new AbortController();
   ac.abort();
   const ctx = {

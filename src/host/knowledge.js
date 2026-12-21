@@ -130,7 +130,7 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
   await fs.mkdir(dir, { recursive: true });
   let generatorVersion = '0.0.0';
   try {
-    generatorVersion = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8')).version || generatorVersion;
+    generatorVersion = JSON.parse(await fs.readFile(new URL('../../package.json', import.meta.url), 'utf8')).version || generatorVersion;
   } catch {}
   const manifest = {
     schema: 'dsh-vidglean/knowledge-pack@1',

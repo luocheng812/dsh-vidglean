@@ -6,7 +6,7 @@ export default [
   { ignores: ['node_modules/**', 'coverage/**', 'dist/**', 'src/client/**'] },
   js.configs.recommended,
   {
-    files: ['index.js', 'lib/**/*.js', 'test/**/*.mjs', 'scripts/**/*.mjs'],
+    files: ['index.js', 'src/host/**/*.js', 'test/**/*.mjs', 'scripts/**/*.mjs'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
     rules: {
       'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }],

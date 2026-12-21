@@ -30,7 +30,7 @@ uv pip install --python ~/.dsh/vidglean/venv/Scripts/python.exe faster-whisper==
 
 macOS / Linux 下 venv 的 Python 在 `~/.dsh/vidglean/venv/bin/python`。可用环境变量 `VIDGLEAN_PYTHON` 指定任意 Python，用 `VIDGLEAN_FFMPEG` 指定 FFmpeg。
 
-Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 MB）；缺模型时 `py/transcribe.py` 会从 hf-mirror.com 下载。
+Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 MB）；缺模型时 `python/transcribe.py` 会从 hf-mirror.com 下载。
 
 ## 快速开始
 
@@ -119,41 +119,63 @@ npm run check           # build + format:check + lint + test + verify:pack（以
 ## 目录结构
 
 ```
-index.js            宿主装配入口：export name/inject/VERSION/apply(ctx)，只做注册
-lib/router.js       HTTP /api/vidglean 路由表与统一错误边界；lib/routes/* 按资源拆的 handler
-lib/tools.js        video_study 工具定义（defineTool schema + action 分发）
-lib/ops.js          任务操作：ingest/summary/notes/cards/quiz/ask/learn/export/delete
-lib/jobs.js         内存任务队列、compact、按视频互斥的 jobConflict
-lib/state.js        绑定 ctx、settingsStore、loadSettings/saveSettings/readSecrets
-lib/environment.js  ffmpeg/Python/ASR/yt-dlp/qrcode 探测缓存
-lib/account.js      B 站登录态缓存与账户快照
-lib/storage.js      存储统计
-lib/http.js         JSON 响应、请求体读取、2 MiB 上限
-lib/validate.js     POST /settings 校验
-lib/format.js       video_study 文本结果格式化
-lib/settings.js     设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件
-lib/pipeline.js     统一素材流水线：platformOf/prepare → 字幕 → ASR → 媒体；ffmpeg/ASR 封装
-lib/bili.js         B 站 web API：BV/av 解析、WBI、字幕、DASH、扫码登录、nav 登录态
-lib/youtube.js      yt-dlp 封装：YouTube URL 解析、代理探测、json3 字幕、元数据/下载/封面
-lib/platforms.js    平台标签映射（B站 / YouTube / 其他站点）
-lib/analyze.js      模型调用与 prompt：总结/笔记/闪卡/测验/追问/Markdown
-lib/knowledge.js    标签规范化、全库正文搜索、只读知识包导出
-lib/store.js        本地资料库：DATA_ROOT、原子写、视频读写
-py/transcribe.py    faster-whisper 转写（WAV stdlib 解码）
-py/ytdlp_helper.py  yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
-py/qr_svg.py        B 站登录二维码 → SVG data URL
-src/client/         客户端源码分片：header / css / api / markdown / views / settings / app / apply
-scripts/build-client.mjs  src/client 按文件名拼接并 Prettier 格式化为根 client.js
-client.js           构建产物（提交，勿手改）
-docs/ARCHITECTURE.md 架构与代码地图
-docs/PROVENANCE.md  来源与出处、依赖边界
-test/host/          node:test 宿主单测；test/client/ 客户端静态测试
+index.js             宿主装配入口：export name/inject/VERSION/apply(ctx)，只做注册
+client.js            客户端构建产物（提交，勿手改）
+src/
+  host/              宿主（Node）实现：工具、HTTP API、任务、素材管线、AI、存储
+    router.js        HTTP /api/vidglean 路由表与统一错误边界；routes/* 按资源拆的 handler
+    tools.js         video_study 工具定义（defineTool schema + action 分发）
+    ops.js           任务操作：ingest/summary/notes/cards/quiz/ask/learn/export/delete
+    jobs.js          内存任务队列、compact、按视频互斥的 jobConflict
+    state.js         绑定 ctx、settingsStore、loadSettings/saveSettings/readSecrets
+    environment.js   ffmpeg/Python/ASR/yt-dlp/qrcode 探测缓存
+    account.js       B 站登录态缓存与账户快照
+    storage.js       存储统计
+    http.js          JSON 响应、请求体读取、2 MiB 上限
+    validate.js      POST /settings 校验
+    format.js        video_study 文本结果格式化
+    settings.js      设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件
+    pipeline.js      素材流水线：platformOf/prepare → 字幕 → ASR → 媒体；ffmpeg/ASR 封装
+    bili.js          B 站 web API：BV/av 解析、WBI、字幕、DASH、扫码登录、nav 登录态
+    youtube.js       yt-dlp 封装：YouTube URL 解析、代理探测、json3 字幕、元数据/下载/封面
+    platforms.js     平台标签映射（B站 / YouTube / 其他站点）
+    analyze.js       模型调用与 prompt：总结/笔记/闪卡/测验/追问/Markdown
+    knowledge.js     标签规范化、全库正文搜索、只读知识包导出
+    store.js         本地资料库：DATA_ROOT、原子写、视频读写
+    routes/          HTTP handler：status / library / storage / account / settings / jobs
+  client/            客户端（React h()）源码，19 个分片，由 scripts/build-client.mjs 拼接
+    bundle-header.js / styles.js / api.js / format.js / markdown.js / state.js /
+    video-actions.js / settings-actions.js / views-study.js / views-ask.js /
+    settings-common.js / settings-bili.js / settings-youtube.js / settings-transcribe.js /
+    settings-storage.js / settings-view.js / app-shell.js / study-app.js / panel-apply.js
+python/              本机 Python 辅助脚本（不经 npm 分发安装，子进程调用）
+  transcribe.py      faster-whisper 转写（WAV stdlib 解码）
+  ytdlp_helper.py    yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
+  qr_svg.py          B 站登录二维码 → SVG data URL
+scripts/
+  build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
+  verify-pack.mjs    npm pack --dry-run 清单校验
+docs/
+  ARCHITECTURE.md    架构与代码地图
+  PROVENANCE.md      来源与出处、依赖边界
+test/
+  host/              node:test 宿主单测
+  client/            客户端构建一致 / loader 契约 / 渲染 smoke 测试
+locale/              界面文案 en.json / zh.json
 ```
+
+**为什么有这些目录**
+
+- `src/host/`：在 Node 里跑的宿主代码（DSH 工具注册 + HTTP API + 素材管线）。
+- `src/client/`：浏览器面板的源码；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
+- `python/`：三条本机 Python 子进程脚本。faster-whisper、yt-dlp、qrcode 不在 npm 包里，用户装在 `~/.dsh/vidglean/venv`，宿主通过 `pipeline.run(python, [...python/*.py])` 调用。**如果删掉这个目录，转写、yt-dlp 下载和 B 站扫码都会失效**，所以必须保留。
+- `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
+- `THIRD-PARTY-NOTICES.md`：第三方许可声明（MIT 正文 + `@deepseek-ai/dsh-tools` 等说明）。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
 
 ## 架构速览
 
 - 单包双端：Host（Node）注册工具 `video_study` + HTTP `/api/vidglean/*`；Client 是同一包内的 React 面板，源码在 `src/client/`，构建成 `client.js`。
-- 两条入口共享 `lib/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`lib/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `lib/tools.js` 的 `video_study`。
+- 两条入口共享 `src/host/ops.js` 的 `op*`：UI 通过 `POST /jobs`（`src/host/jobs.js` 内存任务队列 + 轮询 `/job`）；Agent 直接调 `src/host/tools.js` 的 `video_study`。
 - 平台三路分发：`bilibili`（专用 web API）→ `youtube` / `generic`（yt-dlp 通用适配器）。
 - 数据根唯一：`~/.dsh/vidglean`；条目一个目录一套 JSON；知识包导出到 `exports/knowledge-pack-<时间>/`。
 - 详细分层、数据流、已知缺口见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

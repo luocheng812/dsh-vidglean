@@ -22,18 +22,18 @@ const pack = Array.isArray(parsed) ? parsed[0] : parsed;
 const paths = pack.files.map((f) => f.path).sort();
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
-const hostFiles = readdirSync(join(ROOT, 'lib'))
+const hostFiles = readdirSync(join(ROOT, 'src', 'host'))
   .filter((f) => f.endsWith('.js'))
-  .map((f) => 'lib/' + f);
-const routeFiles = readdirSync(join(ROOT, 'lib', 'routes')).map((f) => 'lib/routes/' + f);
+  .map((f) => 'src/host/' + f);
+const routeFiles = readdirSync(join(ROOT, 'src', 'host', 'routes')).map((f) => 'src/host/routes/' + f);
 const required = [
   'index.js',
   'client.js',
   ...hostFiles,
   ...routeFiles,
-  'py/transcribe.py',
-  'py/ytdlp_helper.py',
-  'py/qr_svg.py',
+  'python/transcribe.py',
+  'python/ytdlp_helper.py',
+  'python/qr_svg.py',
   'locale/en.json',
   'locale/zh.json',
   'icon.svg',
@@ -47,9 +47,11 @@ const required = [
   'package.json',
 ];
 for (const f of required) if (!paths.includes(f)) problems.push('missing from tarball: ' + f);
-const forbidden = /^(test|scripts|src|node_modules|coverage|\.github|screenshots|docs\/design)\//;
+const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots|docs\/design)\//;
 for (const f of paths) if (forbidden.test(f)) problems.push('dev file in tarball: ' + f);
-for (const gone of ['lib/index.js', 'lib/define-tool.js', 'client/client.js']) if (paths.includes(gone)) problems.push('monolithic or vendored file still packed: ' + gone);
+for (const f of paths) if (f.startsWith('src/client/')) problems.push('client source fragment in tarball: ' + f);
+for (const gone of ['src/host/index.js', 'src/host/define-tool.js', 'client/client.js'])
+  if (paths.includes(gone)) problems.push('monolithic or vendored file still packed: ' + gone);
 if (paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md was removed but is still packed');
 for (const f of [...paths, 'package.json']) {
   if (!/\.(js|mjs|json|md|yml|yaml|py)$/.test(f) && f !== 'package.json') continue;

@@ -96,7 +96,7 @@ export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}
 export async function asrTranscribe(audioPath, outJson, { model = 'small', language = 'zh', log = () => {}, signal } = {}) {
   throwIfAborted(signal);
   const py = defaultPython();
-  const script = join(import.meta.dirname, '..', 'py', 'transcribe.py');
+  const script = join(import.meta.dirname, '..', '..', 'python', 'transcribe.py');
   const args = [script, audioPath, '--model', model, '--language', language, '--output', outJson];
   log(`本地语音转写中（faster-whisper ${model}，CPU int8）...`);
   const r = await run(py, args, { log: undefined, timeoutMs: 3600000, signal });

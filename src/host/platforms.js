@@ -1,6 +1,6 @@
 /** Platform presentation helpers: one place that maps a platform key to UI labels.
  *
- * Source detection and execution live in lib/pipeline.js (platformOf / prepare):
+ * Source detection and execution live in host/pipeline.js (platformOf / prepare):
  *   bilibili  -> dedicated Bilibili web API adapter (BV/av ids, b23.tv short links)
  *   youtube   -> yt-dlp adapter, 11-char ids
  *   generic   -> generic yt-dlp adapter for any other http(s) URL (web-<host>-<hash>)

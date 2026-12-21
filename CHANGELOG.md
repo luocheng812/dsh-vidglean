@@ -8,11 +8,12 @@ All notable changes to this plugin are documented here.
 
 ### Changed
 
-- **宿主拆分**：删除 1389 行的 `lib/index.js`；根 `index.js` 只做装配（`apply(ctx)` / `name` / `inject` / `VERSION`）。其余拆为 `lib/router.js`、`lib/routes/*`（status / library / storage / account / settings / jobs）、`lib/tools.js`、`lib/ops.js`、`lib/jobs.js`、`lib/state.js`、`lib/environment.js`、`lib/account.js`、`lib/storage.js`、`lib/http.js`、`lib/validate.js`、`lib/format.js`、`lib/version.js`、`lib/constants.js`。测试不再依赖 `__testOps` 门面。
-- **客户端拆分**：`client/client.js`（2195 行）拆为 `src/client/*.js` 19 个分片（loader 外壳 / CSS / api / format / markdown / state hook / actions 工厂 / 独立 view 组件 / 独立 settings 组件 / app-shell / StudyApp 容器（1874 → 186 行） / apply），新增 `scripts/build-client.mjs`（拼接 + Prettier）生成根 `client.js`；`npm run build` 与 `npm run check` 均会先构建。
+- **宿主拆分**：删除 1389 行的原 `lib/index.js`（拆分后宿主模块放在 `src/host/`）；根 `index.js` 只做装配（`apply(ctx)` / `name` / `inject` / `VERSION`）。其余拆为 `src/host/router.js`、`src/host/routes/*`（status / library / storage / account / settings / jobs）、`src/host/tools.js`、`src/host/ops.js`、`src/host/jobs.js`、`src/host/state.js`、`src/host/environment.js`、`src/host/account.js`、`src/host/storage.js`、`src/host/http.js`、`src/host/validate.js`、`src/host/format.js`、`src/host/version.js`、`src/host/constants.js`。测试不再依赖 `__testOps` 门面。
+- **客户端拆分**：`client/client.js`（2195 行）拆为 `src/client/*.js` 19 个分片（无数字前缀）（loader 外壳 / CSS / api / format / markdown / state hook / actions 工厂 / 独立 view 组件 / 独立 settings 组件 / app-shell / StudyApp 容器（1874 → 186 行） / apply），新增 `scripts/build-client.mjs`（拼接 + Prettier）生成根 `client.js`；`npm run build` 与 `npm run check` 均会先构建。
 - **工具定义改回官方依赖**：删除 vendored 的 `lib/define-tool.js`（813 行），改为 `import { defineTool } from '@deepseek-ai/dsh-tools'`；`package.json` 增加 `peerDependencies["@deepseek-ai/dsh-tools"]="^0.3.0-rc.4"` 与同名 devDependency。
-- **入口与打包**：`main` / `exports["."]` → 根 `index.js`，`exports["./client"]` → 根 `client.js`；`files` 相应调整（不再打包 `client/` 或 vendored 文件）；`scripts/verify-pack.mjs` 按 `lib/`、`lib/routes/` 实际文件生成必含清单。
+- **入口与打包**：`main` / `exports["."]` → 根 `index.js`，`exports["./client"]` → 根 `client.js`；`files` 相应调整（不再打包 `client/` 或 vendored 文件）；`scripts/verify-pack.mjs` 按 `src/host/`、`src/host/routes/` 实际文件生成必含清单。
 - **测试布局**：`test/*.test.mjs` → `test/host/*.test.mjs`；新增 `test/client/` 客户端静态测试（构建一致、语法、loader/slot 契约）。
+- **目录命名**（同日第二轮整理）：`lib/` → `src/host/`（与 `src/client/` 成对，所有宿主实现都在 `src/` 下）；`py/` → `python/`（直白命名）；客户端 19 个分片去掉 `01-` 一类数字前缀，改为语义文件名（`bundle-header` / `styles` / `api` / `format` / `markdown` / `state` / `video-actions` / `settings-actions` / `views-study` / `views-ask` / `settings-*` / `app-shell` / `study-app` / `panel-apply`），拼接顺序由 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 显式声明，不再靠文件名排序。
 - **文档**：`README.md`、`docs/ARCHITECTURE.md`、`docs/PROVENANCE.md`、`THIRD-PARTY-NOTICES.md` 按新结构更新；`docs/design/` 两份设计稿移出插件仓库归档（未实施，不进发布包）；CHANGELOG 只保留发布版本记录（0.5.0 及更早内部迭代见 git 历史）。
 - **格式/检查**：`eslint.config.mjs` 与 `.prettierignore` 按新布局调整（lint 生成后的 `client.js` 与 `src/client` 之外的源码；Prettier 检查 `src/client` 分片，不检查拼接产物）。
 
@@ -29,14 +30,14 @@ All notable changes to this plugin are documented here.
 - **`readBody` 无上限**：2 MiB 上限，超出返回 413 `BODY_TOO_LARGE`。
 - **jobs Map 无上限 / 同视频并发写 / 删除不查运行中 job**：上限 100（只淘汰最老已完成）、同视频写任务互斥、删除前置检查（409 `JOB_CONFLICT`）、`/jobs/cancel`。
 - **`POST /settings` 只校验键不校验值**：asrModel/language 枚举、`youtubeMaxHeight ∈ {360,480,720,1080}`、proxy 形如 `http[s]://` / `socks5://`、keepMedia 布尔、provider/model 不含空白；非法值 400 `BAD_SETTING` 且不落盘。
-- 源码注释/文档漂移：`ARCHITECTURE.md` 模块行数按 0.1.1 实测更新（补 `lib/abort.js`、测试 7 文件 1054 行 58 个用例）；`.prettierignore` 不再排除 `docs/ARCHITECTURE.md` 与 `CHANGELOG.md`。
+- 源码注释/文档漂移：`ARCHITECTURE.md` 模块行数按 0.1.1 实测更新（补 `src/host/abort.js`、测试 7 文件 1054 行 58 个用例）；`.prettierignore` 不再排除 `docs/ARCHITECTURE.md` 与 `CHANGELOG.md`。
 
 ### Changed
 
 - CI 矩阵加 `windows-latest`：`os: [ubuntu-latest, windows-latest] × node [20.x, 22.x, 24.x]`（POSIX-only bug 漏检的根因）。
 - 修 `.gitattributes` 的 UTF-8 BOM 与 CRLF：此前文件首行带 BOM 使 `* text=auto eol=lf` 规则不生效，Windows CI 检出为 CRLF、Prettier 检查 32 个文件全报错；去掉 BOM/CRLF 后规则生效，Windows 6 个矩阵全部通过。
 - `npm run lint` 改为 `eslint . --max-warnings=0`（警告即失败）。
-- 测试：44 → **58** 个 node:test（新增 `test/abort.test.mjs` 5 个、API 校验/413/真实 delete/取消 5 个、工具 signal 2 个）；打包 26 文件（新增 `lib/abort.js`）。
+- 测试：44 → **58** 个 node:test（新增 `test/abort.test.mjs` 5 个、API 校验/413/真实 delete/取消 5 个、工具 signal 2 个）；打包 26 文件（新增 `src/host/abort.js`）。
 
 ### Design
 
@@ -50,7 +51,7 @@ All notable changes to this plugin are documented here.
 
 ### Added
 
-- `lib/settings.js`：设置 schema 3；登录凭据改存 DSH 凭据库的 grant 记录 `dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies`；schema 2 → schema 3 自动迁移；DSH 凭据服务不可用时保留旧值不丢数据；`withTempYoutubeCookies` 临时文件（0600，用后即删）与陈旧临时文件清理。
+- `src/host/settings.js`：设置 schema 3；登录凭据改存 DSH 凭据库的 grant 记录 `dsh-vidglean/bilibili` 与 `dsh-vidglean/youtube-cookies`；schema 2 → schema 3 自动迁移；DSH 凭据服务不可用时保留旧值不丢数据；`withTempYoutubeCookies` 临时文件（0600，用后即删）与陈旧临时文件清理。
 - 工程基线：ESLint flat config、Prettier、`.editorconfig`、`npm run lint / format:check / check / test:coverage / verify:pack / release`，GitHub Actions CI（Node 20/22/24 + Python 语法检查），`bumpp` 版本管理（`v<version>` tag，不自动 push）。
 - 测试：`test/settings.test.mjs`、`test/api.test.mjs`、`test/tools.test.mjs`、`test/knowledge.test.mjs`，共 44 个 node:test（含既有 15 个与 `test/release.test.mjs`）；覆盖凭据迁移、HTTP API、`ingest` 不走模型、`learn` 走 opLearn、`ids` 参数、settings 拒绝 secret、知识包隐私与发布元数据。
 - `scripts/verify-pack.mjs` 打包清单断言。
@@ -73,7 +74,7 @@ All notable changes to this plugin are documented here.
 
 - `bump.config.mjs` 的 `tag` / `commit` 占位符从 `{version}` 改为 bumpp 10 的 `%s`：此前实测会生成 `v{version}0.1.1` 之类的 tag 名；临时 clone 实测 `npm run release -- --release patch` 现在产出 `v0.1.1` tag 与 `chore(release): v0.1.1` 提交。
 - `npm test` / `test:coverage` 改为 `node --test`（自动发现 `test/*.test.mjs`）：`node --test test/` 在 Node 22/24 CI 上被当作模块路径而失败（Node 20 通过）。
-- `lib/pipeline.js` 删除无意义自赋值；清理 ESLint 警告（未用变量/转义等）。
+- `src/host/pipeline.js` 删除无意义自赋值；清理 ESLint 警告（未用变量/转义等）。
 
 ## 更早的内部迭代（未发布）
 

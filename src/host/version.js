@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 function readPackageVersion() {
   try {
-    return JSON.parse(readFileSync(fileURLToPath(new URL('../package.json', import.meta.url)), 'utf8')).version || '0.0.0';
+    return JSON.parse(readFileSync(fileURLToPath(new URL('../../package.json', import.meta.url)), 'utf8')).version || '0.0.0';
   } catch {
     return '0.0.0';
   }
