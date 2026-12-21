@@ -34,4 +34,4 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m py_compile py/transcribe.py py/ytdlp_helper.py py/qr_svg.py
+      - run: python -m py_compile python/transcribe.py python/ytdlp_helper.py python/qr_svg.py
