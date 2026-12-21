@@ -43,6 +43,7 @@ const required = [
   'icon.svg',
   'cordis.patch.yml',
   'docs/ARCHITECTURE.md',
+  'docs/PUBLISHING.md',
   'docs/PROVENANCE.md',
   'README.md',
   'CHANGELOG.md',

@@ -327,8 +327,8 @@ function runYtDlp(args, { timeoutMs = 300000, signal, cwd } = {}) {
   });
 }
 
-/** @param {string} raw */
-function friendlyError(raw) {
+/** @param {string} raw @param {number} [maxHeight] */
+export function friendlyError(raw, maxHeight) {
   const s = String(raw || '');
   if (/Sign in to confirm you.?re not a bot|not a bot/i.test(s))
     return new YouTubeError('YOUTUBE_BOT', 'YouTube 要求确认不是机器人。请在「设置 → YouTube」填写 cookies.txt 路径（Netscape 格式），或更换代理节点后重试。');
@@ -338,7 +338,13 @@ function friendlyError(raw) {
   if (/timed out|Timeout|ETIMEDOUT|ECONNRESET|Connection reset|Failed to resolve/i.test(s))
     return new YouTubeError('YOUTUBE_NETWORK', '连不上 YouTube。请检查本机代理（设置 → YouTube → 代理地址）是否可用。');
   if (/Unsupported URL/i.test(s)) return new YouTubeError('UNSUPPORTED_URL', '这个链接不在 yt-dlp 支持的站点列表中（该站点可能需登录或尚未适配）。');
-  if (/No video formats found|Requested format is not available/i.test(s)) return new YouTubeError('NO_FORMATS', '这个站点没有可下载的音视频格式（可能需要登录或该内容受保护）。');
+  if (/No video formats found|Requested format is not available/i.test(s)) {
+    const h = Number(maxHeight) || 720;
+    return new YouTubeError(
+      'NO_FORMATS',
+      `当前画质上限 ≤${h}p 下没有可用的音视频格式（不会回退到超过上限的画质）。请在「设置 → YouTube → 最高画质」调高（如 1080），或该内容可能需要登录/受地区限制。`
+    );
+  }
   return null;
 }
 
@@ -352,9 +358,9 @@ function netArgs({ proxy, cookies } = {}) {
   return a;
 }
 
-/** @param {string} raw */
-function fail(raw) {
-  const fe = friendlyError(raw);
+/** @param {string} raw @param {number} [maxHeight] */
+function fail(raw, maxHeight) {
+  const fe = friendlyError(raw, maxHeight);
   if (fe) throw fe;
   throw new YouTubeError('YOUTUBE_FAILED', `YouTube 处理失败：${String(raw).replace(/\s+/g, ' ').slice(0, 500)}`);
 }
@@ -474,12 +480,24 @@ export async function getCaptions(url, { proxy, cookies, outDir, langs = [], sig
   throw new YouTubeError('YOUTUBE_EMPTY_CAPTIONS', 'YouTube 返回了空字幕');
 }
 
-function formatArgs(mode, maxHeight) {
+/**
+ * 纯函数：构造 yt-dlp 的格式选择参数。
+ * - audio 模式不受 maxHeight 限制（只下音频）；
+ * - video 模式的所有回退分支都带 height<=h，绝不出现无高度限制的裸 /best。
+ * @param {'audio' | string} mode @param {number} [maxHeight] @returns {string[]}
+ */
+export function formatArgs(mode, maxHeight) {
   if (mode === 'audio') return ['-f', 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best', '-o', 'audio.%(ext)s'];
   const h = Number(maxHeight) || 720;
   return [
     '-f',
-    `bestvideo[height<=${h}][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/best`,
+    [
+      `bestvideo[height<=${h}][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]`,
+      `bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]`,
+      `best[height<=${h}][ext=mp4]`,
+      `bestvideo[height<=${h}]+bestaudio`,
+      `best[height<=${h}]`,
+    ].join('/'),
     '--merge-output-format',
     'mp4',
     '-o',
@@ -496,21 +514,48 @@ function pathFromStdout(stdout) {
   return null;
 }
 
+/**
+ * 纯函数：构造 yt-dlp 下载参数（含重试参数，保留 yt-dlp 自己的 .part 续传，不加 --no-part）。
+ * @param {string} url @param {{ proxy?: string, cookies?: string, mode?: string, maxHeight?: number, ffmpeg?: string }} [opts]
+ * @returns {string[]}
+ */
+export function downloadArgs(url, { proxy, cookies, mode = 'audio', maxHeight = 720, ffmpeg = '' } = {}) {
+  return [
+    '--no-warnings',
+    '--no-playlist',
+    '--retries',
+    '3',
+    '--fragment-retries',
+    '3',
+    ...netArgs({ proxy, cookies }),
+    ...formatArgs(mode, maxHeight),
+    ...(ffmpeg ? ['--ffmpeg-location', ffmpeg] : []),
+    url,
+  ];
+}
+
 /** @param {string} url @param {SourceOpts & { mode?: string, maxHeight?: number, ffmpeg?: string, timeoutMs?: number }} [opts] */
 export async function download(url, { proxy, cookies, outDir, mode = 'audio', maxHeight = 720, ffmpeg = '', timeoutMs = 1200000, signal } = {}) {
   await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
   const before = new Set(await fs.readdir(outDir));
-  const args = ['--no-warnings', '--no-playlist', ...netArgs({ proxy, cookies }), ...formatArgs(mode, maxHeight), ...(ffmpeg ? ['--ffmpeg-location', ffmpeg] : []), url];
+  const args = downloadArgs(url, { proxy, cookies, mode, maxHeight, ffmpeg });
   const r = await runYtDlp(args, { timeoutMs, signal, cwd: outDir });
   if (r.aborted) throw abortError();
-  if (r.code !== 0) fail(r.stderr || r.stdout);
+  if (r.code !== 0) fail(r.stderr || r.stdout, maxHeight);
   const listed = pathFromStdout(r.stdout);
-  if (listed && existsSync(listed)) return listed;
+  if (listed && existsSync(listed)) {
+    if ((await fs.stat(listed)).size > 0) return listed;
+    throw new YouTubeError('YOUTUBE_NO_FILE', 'yt-dlp 产出的媒体文件为空');
+  }
   const added = (await fs.readdir(outDir)).filter((f) => !before.has(f) && !f.startsWith('.'));
   const wanted = mode === 'audio' ? /^audio\./i : /^video\./i;
   const pick = added.find((f) => wanted.test(f));
-  if (pick) return join(outDir, pick);
+  if (pick) {
+    const picked = join(outDir, pick);
+    if ((await fs.stat(picked)).size > 0) return picked;
+    throw new YouTubeError('YOUTUBE_NO_FILE', 'yt-dlp 产出的媒体文件为空');
+  }
   throw new YouTubeError('YOUTUBE_NO_FILE', 'yt-dlp 没有产出媒体文件');
 }
 

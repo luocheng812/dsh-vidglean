@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.1.2 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.2.0 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -130,7 +130,9 @@ npm run typecheck       # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查�
 npm run check           # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
 
-`test/host/` 覆盖平台识别、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册与视图组件可独立渲染。云端不跑真实下载 / LLM 调用。
+`test/host/` 覆盖平台识别与适配器注册表、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单、任务持久化/进度、搜索/RAG、分块摘要、媒体下载续传；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册、视图组件、进度条/ConfirmDialog/焦点管理/CSS token/i18n 字典。云端不跑真实下载 / LLM 调用。
+
+发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
 
 ## 目录结构
 
@@ -209,11 +211,12 @@ shared  → node:* only
 
 ## 边界（诚实说明）
 
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移、全文索引、真正的 PlatformAdapter 注册表。
-- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/cookies 设置。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、持久倒排索引、跨视频问答。
+- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
-- 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（未实施；归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
+- 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
+- 0.2.0 已知未验证项：真实联网的 durl 回退 / yt-dlp 下载重试 / 长视频真实 LLM 分块 / 真实浏览器 locale 切换；`src/client` 不纳入 tsc。
 
 ## 许可
 

@@ -11,6 +11,7 @@
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
+        setJobProgress, confirmDialog,
       } = ctx;
 
       const openSettings = () => {
@@ -31,7 +32,7 @@
           setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20'));
           setKbSearchQ(q);
         } catch (e) {
-          setError('搜索失败：' + (e.message || e));
+          setError(t('error.search', { message: e.message || e }));
         } finally {
           setKbSearchBusy(false);
         }
@@ -48,7 +49,7 @@
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
-          setError('保存标签失败：' + (e.message || e));
+          setError(t('error.saveTags', { message: e.message || e }));
           return false;
         }
       }
@@ -61,7 +62,7 @@
           setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
-          setError('收藏失败：' + (e.message || e));
+          setError(t('error.favorite', { message: e.message || e }));
         } finally {
           setFavBusy(false);
         }
@@ -72,9 +73,9 @@
         setPackMsg('');
         try {
           const r = await apiPost('knowledge-pack', {});
-          setPackMsg('已生成只读知识包：' + r.dir + '（' + r.manifest.count + ' 个视频，已去掉媒体与 Cookie）');
+          setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
-          setPackMsg('生成失败：' + (e.message || e));
+          setPackMsg(t('error.pack', { message: e.message || e }));
         } finally {
           setPackBusy(false);
         }
@@ -96,7 +97,7 @@
           else if (data.summary) setTab('summary');
           else setTab('transcript');
         } catch (e) {
-          setError('读取视频失败：' + (e.message || e));
+          setError(t('error.readVideo', { message: e.message || e }));
         }
       }
 
@@ -105,32 +106,35 @@
         return new Promise((resolve, reject) => {
           const tick = async () => {
             if (!aliveRef.current) {
-              reject(new Error('面板已关闭'));
+              reject(new Error(t('job.panelClosed')));
               return;
             }
             try {
               const job = await apiGet('job?id=' + jobId);
               if (!aliveRef.current) {
-                reject(new Error('面板已关闭'));
+                reject(new Error(t('job.panelClosed')));
                 return;
               }
               setLogs(job.logs || []);
+              // Surface the host-reported progress while the job is running; a
+              // terminal status clears it (the finally block also resets it).
+              setJobProgress(job.status === 'running' ? job.progress || null : null);
               if (job.status === 'done') {
                 resolve(job);
                 return;
               }
               if (job.status === 'cancelled') {
-                const err = new Error('任务已取消');
+                const err = new Error(t('job.cancelled'));
                 err.code = 'CANCELLED';
                 reject(err);
                 return;
               }
               if (job.status === 'error') {
-                reject(new Error((job.error && job.error.message) || '任务失败'));
+                reject(new Error((job.error && job.error.message) || t('job.failed')));
                 return;
               }
               if (Date.now() - started > 2 * 3600 * 1000) {
-                reject(new Error('任务等待超时（超过 2 小时）'));
+                reject(new Error(t('job.timeout')));
                 return;
               }
               pollRef.current = setTimeout(tick, 1200);
@@ -145,7 +149,7 @@
       async function runJob(action, params, label) {
         setBusy(label || action);
         setError('');
-        setLogs(['提交任务...']);
+        setLogs([t('job.submitted')]);
         try {
           const job = await apiPost('jobs', { action, ...params });
           setActiveJobId(job.id);
@@ -159,6 +163,7 @@
         } finally {
           setActiveJobId('');
           setBusy('');
+          setJobProgress(null);
         }
       }
 
@@ -174,18 +179,18 @@
       async function doLearn(ingestOnly) {
         const link = url.trim();
         if (!link) {
-          setError('先粘贴一个 B 站或 YouTube 视频链接');
+          setError(t('error.emptyUrl'));
           return;
         }
         setTab('progress');
-        const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? '转写中，请稍候...' : '学习中：转写 → 总结 → 笔记 → 闪卡 → 测验...');
+        const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
           const id = done.result.id;
           const fails = [
-            ['summaryError', 'AI 总结'],
-            ['notesError', '知识点'],
-            ['cardsError', '闪卡'],
-            ['quizError', '自测题'],
+            ['summaryError', t('fail.summary')],
+            ['notesError', t('fail.notes')],
+            ['cardsError', t('fail.cards')],
+            ['quizError', t('fail.quiz')],
           ].filter(([k]) => done.result[k]);
           if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
           else setPartial(null);
@@ -198,7 +203,7 @@
       async function doTabAction(action) {
         if (!current) return;
         const id = current.meta.id;
-        const label = { summary: '生成 AI 总结...', notes: '提取知识点...', cards: '生成闪卡...', quiz: '生成自测题...' }[action] || action;
+        const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -213,17 +218,24 @@
 
       async function doExport() {
         if (!current) return;
-        const done = await runJob('export', { id: current.meta.id }, '导出 Markdown...');
+        const done = await runJob('export', { id: current.meta.id }, t('job.label.export'));
         if (done && done.result) {
           setError('');
-          alert('已导出：' + done.result.path);
+          setPackMsg(t('pack.exported', { path: done.result.path }));
         }
       }
 
       async function doDelete() {
         if (!current) return;
-        if (!window.confirm('从本地资料库删除《' + (current.meta.title || current.meta.id) + '》？这会删除已下载的音视频和笔记。')) return;
-        const done = await runJob('delete', { id: current.meta.id }, '删除...');
+        const ok = await confirmDialog({
+          title: t('confirm.delete.title'),
+          description: t('confirm.delete.body', { title: current.meta.title || current.meta.id }),
+          confirmLabel: t('common.delete'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
+        const done = await runJob('delete', { id: current.meta.id }, t('job.label.delete'));
         if (done) {
           setCurrent(null);
           await refreshLibrary();
@@ -244,7 +256,7 @@
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
-          setError('追问失败：' + (e.message || e));
+          setError(t('error.ask', { message: e.message || e }));
           setQuestion(q);
         } finally {
           setAskBusy(false);

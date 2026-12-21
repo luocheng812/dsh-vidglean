@@ -11,8 +11,15 @@
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
+        if (ctx.locale && typeof ctx.locale.register === 'function') {
+          ctx.effect(function () {
+            return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });
+          }, 'dsh-vidglean: dictionaries');
+        }
+        bindLocale(ctx && ctx.locale);
+
         ctx.effect(function () {
           const el = document.createElement('style');
           el.setAttribute('data-dsh-vidglean', '1');
@@ -32,15 +39,16 @@
               id: PANEL_ID,
               order: 30,
               label: function () {
-                return '观笺';
+                return t('app.title');
               },
+              locale: I18N_NS,
             },
             PanelIcon
           );
         });
 
         ctx.slots.inject('main', function () {
-          return ctx.slots.register({ name: 'main', key: PANEL_ID }, function StudyPage() {
+          return ctx.slots.register({ name: 'main', key: PANEL_ID, locale: I18N_NS }, function StudyPage() {
             return h(StudyApp);
           });
         });

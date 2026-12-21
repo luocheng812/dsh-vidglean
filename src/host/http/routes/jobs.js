@@ -1,4 +1,6 @@
 /** Job endpoints: start a video operation, poll it, cancel it, list or clear finished jobs. */
+import { promises as fs } from 'node:fs';
+import { join } from 'node:path';
 import * as store from '../../library/store.js';
 import * as ops from '../../ops.js';
 import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs } from '../../runtime/jobs.js';
@@ -30,22 +32,27 @@ export async function start({ req, res, url, settings, ctx }) {
     json(res, 409, { ok: false, error: conflict, code: 'JOB_CONFLICT' });
     return;
   }
-  const job = startJob(body.action, params, (log, signal) =>
-    handler(params, { settings, log, ctx, signal }).then(async (result) => {
-      if (['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn'].includes(body.action)) {
-        try {
-          await store.writeExportSnapshot(params.id || result?.id || 'latest', body.action, result);
-        } catch {}
-      }
-      return result;
-    })
-  );
+  /** @type {any} */
+  let jobRef = null;
+  const job = startJob(body.action, params, async (log, signal, setProgress) => {
+    const result = await handler(params, { settings, log, ctx, signal, setProgress });
+    if (['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn'].includes(body.action)) {
+      try {
+        const snapId = params.id || result?.id || 'latest';
+        await store.writeExportSnapshot(snapId, body.action, result);
+        if (jobRef) jobRef.resultRef = 'exports/' + store.safeId(snapId) + '-' + body.action + '.json';
+      } catch {}
+    }
+    return result;
+  });
+  jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });
   return;
 }
 
 export async function list({ req, res, url, settings, ctx }) {
-  json(res, 200, { ok: true, value: [...jobs.values()].slice(-30).reverse().map(compactJob) });
+  const sorted = [...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+  json(res, 200, { ok: true, value: sorted.slice(0, 30).map(compactJob) });
   return;
 }
 
@@ -55,7 +62,19 @@ export async function get({ req, res, url, settings, ctx }) {
     json(res, 404, { ok: false, error: 'job not found' });
     return;
   }
-  json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result: job.result } });
+  let result = job.result;
+  // After a restart only a small inline result survives; larger results live in the
+  // exports/ snapshot (same id/action) and are read back on demand.
+  if (result == null && job.resultRef) {
+    try {
+      const dir = join(store.DATA_ROOT, 'exports');
+      const file = join(store.DATA_ROOT, String(job.resultRef));
+      if (file.startsWith(dir + (process.platform === 'win32' ? '\\' : '/')) || file.startsWith(dir + '/')) {
+        result = JSON.parse(await fs.readFile(file, 'utf8'));
+      }
+    } catch {}
+  }
+  json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result, resultRef: job.resultRef || null } });
   return;
 }
 
@@ -79,7 +98,7 @@ export async function cancel({ req, res, url, settings, ctx }) {
 }
 
 export async function clear({ req, res, url, settings, ctx }) {
-  clearFinishedJobs();
-  json(res, 200, { ok: true });
+  const removed = clearFinishedJobs();
+  json(res, 200, { ok: true, value: { removed } });
   return;
 }

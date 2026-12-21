@@ -16,6 +16,7 @@
     "index.js",
     "client.js",
     "src/host",
+    "docs/PUBLISHING.md",
     "docs/ARCHITECTURE.md",
     "docs/PROVENANCE.md",
     "locale",
@@ -66,7 +67,9 @@
     "release": "bumpp",
     "release:check": "npm run check",
     "build:check": "node scripts/build-client.mjs --check",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "prepublishOnly": "npm run check",
+    "release:notes": "node scripts/release-notes.mjs"
   },
   "author": {
     "name": "klausluo",

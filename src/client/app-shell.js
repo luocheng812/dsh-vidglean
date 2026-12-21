@@ -10,8 +10,8 @@
           h(
             'div',
             null,
-            h('h1', { className: 'vg-title' }, '观笺', h('span', { className: 'vg-ver' }, 'v' + (status?.version || '?'))),
-            h('div', { className: 'vg-sub' }, 'B 站 / YouTube · 视频音频下载 · 字幕或本机语音转写 · AI 总结 · 知识点 · 思维导图 · 闪卡 · 自测 · 带时间戳追问')
+            h('h1', { className: 'vg-title' }, t('app.title'), h('span', { className: 'vg-ver' }, 'v' + (status?.version || '?'))),
+            h('div', { className: 'vg-sub' }, t('app.subtitle'))
           ),
           h(
             'div',
@@ -21,26 +21,26 @@
               {
                 type: 'button',
                 className: 'vg-pill' + (status?.account?.bilibili?.loggedIn ? ' ok' : ''),
-                title: '打开 B 站登录设置',
+                title: t('header.biliTitle'),
                 onClick: () => {
                   setSettingsTab('bili');
                   openSettings();
                 },
               },
-              '● B 站：' + (status?.account?.bilibili?.title || '未登录')
+              t('header.biliStatus', { status: status?.account?.bilibili?.title || t('header.notLoggedIn') })
             ),
             h(
               'button',
               {
                 type: 'button',
                 className: 'vg-pill' + (status?.account?.youtube?.cookiesOk ? ' ok' : ''),
-                title: '打开 YouTube 设置',
+                title: t('header.youtubeTitle'),
                 onClick: () => {
                   setSettingsTab('youtube');
                   openSettings();
                 },
               },
-              '● YouTube：' + (status?.account?.youtube?.title || '未配置 cookies')
+              t('header.youtubeStatus', { status: status?.account?.youtube?.title || t('header.youtubeNotConfigured') })
             )
           )
         ),
@@ -48,15 +48,15 @@
           ? h(
               'div',
               { className: 'vg-row', style: { marginTop: 10 } },
-              h('button', { type: 'button', className: 'vg-btn', onClick: backFromSettings, style: { display: 'inline' } }, '← 返回资料库'),
-              h('span', { className: 'vg-muted' }, '设置仅影响新任务；正在运行的任务继续用开始时的配置。')
+              h('button', { type: 'button', className: 'vg-btn', onClick: backFromSettings, style: { display: 'inline' } }, t('header.backToLibrary')),
+              h('span', { className: 'vg-muted' }, t('header.settingsHint'))
             )
           : h(
               'div',
               { className: 'vg-row', style: { marginTop: 10 } },
               h('input', {
                 className: 'vg-input',
-                placeholder: '粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...',
+                placeholder: t('header.urlPlaceholder'),
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
                 onKeyDown: (e) => {
@@ -64,26 +64,26 @@
                 },
                 disabled: !!busy,
               }),
-              h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? '处理中...' : '一键学习'),
-              h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: '只下载/转写，不调用模型' }, '仅转写'),
-              h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': '打开设置' }, '⚙ 设置'),
+              h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? t('header.processing') : t('header.learn')),
+              h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: t('header.ingestOnlyTitle') }, t('header.ingestOnly')),
+              h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': t('header.settingsAria') }, t('header.settings')),
               h(
                 'button',
-                { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: '导出只读知识包（文本 + manifest，不含媒体/Cookie）' },
-                packBusy ? '打包中…' : '导出知识包'
+                { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: t('header.exportPackTitle') },
+                packBusy ? t('header.packing') : t('header.exportPack')
               )
             ),
         packMsg ? h('div', { className: 'vg-banner', role: 'status' }, packMsg) : null,
         error
-          ? h('div', { className: 'vg-banner err', role: 'alert' }, error, ' ', h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setError('') }, '关闭'))
+          ? h('div', { className: 'vg-banner err', role: 'alert' }, error, ' ', h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setError('') }, t('common.close')))
           : null,
         busy
           ? h(
               'div',
               { className: 'vg-banner' },
-              '⏳ ' + busy + '  点击这里查看实时日志',
+              t('header.busyBanner', { busy }),
               ' ',
-              h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setTab('progress') }, '查看')
+              h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setTab('progress') }, t('header.view'))
             )
           : null
       );
@@ -102,18 +102,18 @@
         h(
           'div',
           { className: 'vg-lib-head' },
-          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, '我的资料库（' + library.length + '）'),
+          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
           h(
             'div',
-            { className: 'vg-lib-filter', role: 'tablist', 'aria-label': '按平台筛选资料库' },
+            { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
               const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
               const tabs = [
-                ['all', '全部'],
-                ['bilibili', 'B 站'],
-                ['youtube', 'YouTube'],
+                ['all', t('library.filter.all')],
+                ['bilibili', t('library.filter.bilibili')],
+                ['youtube', t('library.filter.youtube')],
               ];
-              if (hasGeneric) tabs.push(['generic', '其他站点']);
+              if (hasGeneric) tabs.push(['generic', t('library.filter.generic')]);
               return tabs.map(([k, l]) => {
                 const n =
                   k === 'all'
@@ -136,13 +136,13 @@
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': '按学习状态筛选', value: libStatus, onChange: (e) => setLibStatus(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: (e) => setLibStatus(e.target.value) },
             [
-              ['any', '全部状态'],
-              ['done', '已学完'],
-              ['pending', '待生成'],
-              ['untranscribed', '未转写'],
-              ['failed', '失败'],
+              ['any', t('library.status.any')],
+              ['done', t('library.status.done')],
+              ['pending', t('library.status.pending')],
+              ['untranscribed', t('library.status.untranscribed')],
+              ['failed', t('library.status.failed')],
             ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
@@ -151,13 +151,13 @@
             h('input', {
               className: 'vg-input vg-lib-search',
               type: 'search',
-              placeholder: '搜索标题 / 作者 / 视频 ID...',
+              placeholder: t('library.searchPlaceholder'),
               value: libQuery,
               onChange: (e) => setLibQuery(e.target.value),
               onKeyDown: (e) => {
                 if (e.key === 'Enter') runKbSearch();
               },
-              'aria-label': '搜索资料库',
+              'aria-label': t('library.searchAria'),
             }),
             h(
               'button',
@@ -166,16 +166,16 @@
                 className: 'vg-btn vg-btn-sm',
                 onClick: runKbSearch,
                 disabled: kbSearchBusy || !libQuery.trim(),
-                title: '不只是标题：搜总结、笔记、概念与转写正文',
+                title: t('library.searchTitle'),
               },
-              kbSearchBusy ? '…' : '搜正文'
+              kbSearchBusy ? '…' : t('library.searchBody')
             )
           ),
           h(
             'div',
             { className: 'vg-lib-count' },
-            '显示 ' + visibleLibrary.length + ' / 共 ' + library.length + ' 条' + (libTag ? ' · #' + libTag : ''),
-            filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, '清除全部筛选') : null
+            t('library.showing', { shown: visibleLibrary.length, total: library.length }) + (libTag ? ' · #' + libTag : ''),
+            filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, t('library.clearFilters')) : null
           ),
           kbSearchHits !== null
             ? h(
@@ -184,8 +184,8 @@
                 h(
                   'div',
                   { className: 'vg-muted' },
-                  '全库正文搜索「' + (kbSearchQ || libQuery) + '」：' + kbSearchHits.length + ' 条命中 ',
-                  h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, '清除')
+                  t('library.kbSearchSummary', { q: kbSearchQ || libQuery, n: kbSearchHits.length }),
+                  h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
                 kbSearchHits.slice(0, 8).map((hit) =>
                   h(
@@ -210,7 +210,7 @@
           'div',
           { className: 'vg-lib-list' },
           !library.length
-            ? h('div', { className: 'vg-lib-empty' }, '还没有学习记录。', h('br'), '在上方粘贴 B 站或 YouTube 链接，点「一键学习」。')
+            ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
               ? visibleLibrary.map((v) =>
                   h(
@@ -236,12 +236,12 @@
                     h(
                       'div',
                       { className: 'vg-lib-m' },
-                      v.favorite ? h('span', { title: '已收藏' }, '★') : null,
+                      v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
                       h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),
-                      v.hasSummary ? h('span', { className: 'vg-badge' }, '总结') : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, '笔记') : null
+                      v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
+                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null
                     ),
                     v.tags && v.tags.length
                       ? h(
@@ -270,9 +270,9 @@
               : h(
                   'div',
                   { className: 'vg-lib-empty' },
-                  '没有符合条件的视频。',
+                  t('library.noMatches'),
                   h('br'),
-                  h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, '清除全部筛选')
+                  h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, t('library.clearFilters'))
                 )
         )
       );

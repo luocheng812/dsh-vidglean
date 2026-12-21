@@ -189,8 +189,17 @@ export async function appendChat(id, entry, max = 100) {
 
 export async function writeVideoNotes(id, markdown) {
   const file = join(videoDir(id), 'notes.md');
-  await fs.writeFile(file, markdown, 'utf8');
+  await atomicWrite(file, markdown);
   return file;
+}
+
+/** Read notes.md if present (empty string when absent). */
+export async function readVideoNotes(id) {
+  try {
+    return await fs.readFile(join(videoDir(id), 'notes.md'), 'utf8');
+  } catch {
+    return '';
+  }
 }
 
 /** Task result snapshot under exports/<safeId>-<action>.json (best effort; callers ignore failures). */

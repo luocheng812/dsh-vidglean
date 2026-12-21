@@ -5,6 +5,7 @@ import { toolsFor } from './src/host/tools.js';
 import { createApiHandler } from './src/host/http/router.js';
 import { API_PREFIX } from './src/host/shared/constants.js';
 import { VERSION } from './src/host/shared/version.js';
+import { recoverJobs } from './src/host/runtime/jobs.js';
 
 export const name = 'dsh-vidglean';
 export const inject = ['tools'];
@@ -62,6 +63,7 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     store.ensureRoot().catch(() => {});
+    recoverJobs().catch(() => {});
     settingsStore.ensureMigrated().catch(() => {});
     settingsStore.cleanupStaleTempCookies().catch(() => {});
     return () => {

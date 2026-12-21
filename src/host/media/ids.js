@@ -1,22 +1,19 @@
 /** Resolve a user-supplied URL / id into the local library video id (shared by the tool and pipeline). */
-import * as bili from './bili.js';
-import * as yt from './youtube.js';
-import { platformOf } from './platforms.js';
+import { getAdapter, unrecognizedInputError } from './adapters.js';
 
 /**
- * Resolve the local video id for a URL. The Bilibili cookie is passed in by the
- * caller (tools.js reads it from the credential store) so media/ does not depend on runtime/.
+ * Resolve the local video id for a URL via the platform adapter registry.
+ * YouTube (`yt-<11位>`) and generic (`web-<host>-<hash>`) are synchronous/pure; Bilibili
+ * (`<BV>-p<page>`) calls the web API and uses the caller-provided SESSDATA cookie.
+ * The Bilibili cookie is passed in by the caller (tools.js / ops.js reads it from the credential
+ * store) so media/ does not depend on runtime/.
+ * @param {string} url
+ * @param {{ cookie?: string, signal?: AbortSignal }} [opts]
+ * @returns {Promise<string>}
  */
-export async function resolveIdFromUrl(url, { cookie = '' } = {}) {
+export async function resolveIdFromUrl(url, { cookie = '', signal } = {}) {
   if (!url) throw new Error('缺少 id 或 url');
-  const platform = platformOf(url);
-  if (platform === 'youtube') return `yt-${yt.extractId(url)}`;
-  if (platform === 'generic') {
-    const gid = yt.extractUrlId(url);
-    if (gid) return gid;
-  }
-  const ref = await bili.resolveInput(url, { cookie });
-  const view = await bili.getView(ref, { cookie });
-  const pageNo = Number(ref.page) || 1;
-  return `${view.bvid}-p${pageNo}`;
+  const adapter = getAdapter(url);
+  if (!adapter) throw unrecognizedInputError();
+  return adapter.resolveId(String(url), { cookie, signal });
 }

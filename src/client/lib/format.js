@@ -1,5 +1,5 @@
     /* ---------------- shared formatting helpers ---------------- */
-    const platformLabel = (p) => (p === 'youtube' ? 'YouTube' : p === 'bilibili' ? 'B站' : p ? '其他站点' : '其他');
+    const platformLabel = (p) => (p === 'youtube' ? t('platform.youtube') : p === 'bilibili' ? t('platform.bilibili') : p ? t('platform.otherSite') : t('platform.other'));
     const platformClass = (p) => (p === 'youtube' ? 'yt' : p === 'bilibili' ? 'bili' : 'gen');
     const clock = (s) => {
       s = Math.max(0, Math.round(Number(s) || 0));
@@ -28,10 +28,10 @@
       return n + ' B';
     }
 
-    /* settings panes: [key, label] */
+    /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
     const SETTINGS_TABS = [
-      ['bili', 'B 站'],
-      ['youtube', 'YouTube'],
-      ['transcribe', '转写与模型'],
-      ['storage', '存储与依赖'],
+      ['bili', 'settings.tab.bili'],
+      ['youtube', 'settings.tab.youtube'],
+      ['transcribe', 'settings.tab.transcribe'],
+      ['storage', 'settings.tab.storage'],
     ];

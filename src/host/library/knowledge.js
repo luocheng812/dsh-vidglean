@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
+import { tokenize, tokenizeIndex } from '../shared/text.js';
 
 export function normTag(t) {
   return String(t ?? '')
@@ -51,72 +52,133 @@ async function readJson(file, fallback) {
   }
 }
 
-/** Full-library search over titles, authors, tags, summaries, notes and transcript snippets. */
+/** Files whose content feeds the full-library search index; their mtime+size invalidates the cache. */
+const SEARCH_FILES = ['meta.json', 'notes.json', 'cards.json', 'quiz.json', 'summary.json', 'transcript.json'];
+
+/** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
+const searchCache = new Map();
+let searchBuilds = 0;
+
+/** Drop the in-process search cache (tests/diagnostics; normal invalidation is mtime+size based). */
+export function clearSearchCache() {
+  searchCache.clear();
+}
+/** Small diagnostic view: how many videos are cached and how many index rebuilds happened so far. */
+export function searchCacheStats() {
+  return { size: searchCache.size, builds: searchBuilds };
+}
+
+/** Per-video signature over every file the index reads: name + size + mtimeMs, '-' when absent. */
+async function searchSignature(dir) {
+  const parts = [];
+  for (const f of SEARCH_FILES) {
+    try {
+      const st = await fs.stat(join(dir, f));
+      parts.push(f + ':' + st.size + ':' + st.mtimeMs);
+    } catch {
+      parts.push(f + ':-');
+    }
+  }
+  return parts.join('|');
+}
+
+/** Build the in-memory document for one video from the raw JSON files (no char truncation). */
+async function buildSearchDoc(dir) {
+  const meta = await readJson(join(dir, 'meta.json'), null);
+  if (!meta) return null;
+  const tags = normTags(meta.tags);
+  /** @type {string[]} */
+  const textParts = [meta.title, meta.author, meta.desc || '', tags.join(' '), (meta.collections || []).join(' ')];
+  try {
+    const notes = await readJson(join(dir, 'notes.json'), null);
+    if (notes)
+      textParts.push(
+        notes.title || '',
+        notes.overview || '',
+        ...(notes.takeaways || []),
+        ...(notes.tips || []),
+        ...(notes.concepts || []).map((c) => c.term + ' ' + c.meaning),
+        ...(notes.formulas || []).map((f) => f.name + ' ' + f.value + ' ' + (f.note || '')),
+        ...(notes.chapters || []).flatMap((c) => [
+          c.title || '',
+          c.summary || '',
+          ...(c.points || []).flatMap((p) => [p.title || '', p.detail || '', ...(p.evidence || []).map((e) => e.quote || '')]),
+        ])
+      );
+  } catch {}
+  try {
+    const cards = await readJson(join(dir, 'cards.json'), null);
+    if (Array.isArray(cards)) textParts.push(...cards.flatMap((c) => [c.q || '', c.a || '']));
+  } catch {}
+  try {
+    const quiz = await readJson(join(dir, 'quiz.json'), null);
+    if (Array.isArray(quiz)) textParts.push(...quiz.flatMap((x) => [x.q || '', ...(x.options || []), x.explain || '']));
+  } catch {}
+  try {
+    const sum = await readJson(join(dir, 'summary.json'), null);
+    // Full summary text: no silent 8000-char cut anymore.
+    if (sum?.text) textParts.push(String(sum.text));
+  } catch {}
+  try {
+    const tr = await readJson(join(dir, 'transcript.json'), null);
+    // Full transcript text: no silent 20000-char cut anymore.
+    if (tr?.segments) textParts.push(tr.segments.map((s) => s.text).join(' '));
+  } catch {}
+  const text = textParts.filter((p) => typeof p === 'string' && p).join('\n');
+  const hay = text.toLowerCase();
+  // Index tokens include CJK unigrams so a one-character query can match a multi-character word.
+  const tokens = new Set(tokenizeIndex(hay));
+  return { meta, text, hay, tokens };
+}
+
+/**
+ * Full-library search over titles, authors, tags, summaries, notes, cards, quiz and the full transcript.
+ * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
+ * query token must be present (AND). Results keep the metaKnowledge shape plus a snippet.
+ * @param {string} query
+ * @param {{ platform?: string, tag?: string, limit?: number }} [opts]
+ */
 export async function searchLibrary(query, { platform = '', tag = '', limit = 20 } = {}) {
   const q = String(query || '').trim();
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = tokenize(q);
+  // A non-empty query made only of stopwords/punctuation has nothing to match; an empty query lists all.
+  if (q && !terms.length) return [];
+  const max = Math.trunc(Number(limit));
+  if (Number.isFinite(max) && max <= 0) return [];
   const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n) => !n.startsWith('.'));
+  const present = new Set(names);
+  // Drop cache entries for videos that no longer exist.
+  for (const key of searchCache.keys()) if (!present.has(key)) searchCache.delete(key);
   const hits = [];
   for (const name of names) {
     const dir = join(store.LIB_DIR, name);
-    const meta = await readJson(join(dir, 'meta.json'), null);
-    if (!meta) continue;
+    const sig = await searchSignature(dir);
+    let entry = searchCache.get(name);
+    if (!entry || entry.sig !== sig) {
+      entry = { sig, doc: await buildSearchDoc(dir) };
+      searchCache.set(name, entry);
+      searchBuilds++;
+    }
+    const doc = entry.doc;
+    if (!doc) continue;
+    const meta = doc.meta;
     if (platform && (meta.platform || 'bilibili') !== platform) continue;
     const tags = normTags(meta.tags);
     if (tag && !tags.includes(normTag(tag))) continue;
-    const textParts = [meta.title, meta.author, meta.desc || '', tags.join(' '), (meta.collections || []).join(' ')];
-    try {
-      const notes = await readJson(join(dir, 'notes.json'), null);
-      if (notes)
-        textParts.push(
-          notes.title || '',
-          notes.overview || '',
-          ...(notes.takeaways || []),
-          ...(notes.tips || []),
-          ...(notes.concepts || []).map((c) => c.term + ' ' + c.meaning),
-          ...(notes.formulas || []).map((f) => f.name + ' ' + f.value + ' ' + (f.note || '')),
-          ...(notes.chapters || []).flatMap((c) => [
-            c.title || '',
-            c.summary || '',
-            ...(c.points || []).flatMap((p) => [p.title || '', p.detail || '', ...(p.evidence || []).map((e) => e.quote || '')]),
-          ])
-        );
-    } catch {}
-    try {
-      const cards = await readJson(join(dir, 'cards.json'), null);
-      if (Array.isArray(cards)) textParts.push(...cards.flatMap((c) => [c.q || '', c.a || '']));
-    } catch {}
-    try {
-      const quiz = await readJson(join(dir, 'quiz.json'), null);
-      if (Array.isArray(quiz)) textParts.push(...quiz.flatMap((x) => [x.q || '', ...(x.options || []), x.explain || '']));
-    } catch {}
-    try {
-      const sum = await readJson(join(dir, 'summary.json'), null);
-      if (sum?.text) textParts.push(String(sum.text).slice(0, 8000));
-    } catch {}
-    const tr = await readJson(join(dir, 'transcript.json'), null);
-    if (tr?.segments)
-      textParts.push(
-        tr.segments
-          .map((s) => s.text)
-          .join(' ')
-          .slice(0, 20000)
-      );
-    const hay = textParts.join('\n').toLowerCase();
-    if (!terms.length || terms.every((t) => hay.includes(t))) {
-      let snippet = '';
-      if (terms.length) {
-        const allText = textParts.join('\n');
-        const i = allText.toLowerCase().indexOf(terms[0]);
-        if (i >= 0)
-          snippet = allText
-            .slice(Math.max(0, i - 50), i + 170)
-            .replace(/\s+/g, ' ')
-            .trim();
+    if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
+    let snippet = '';
+    if (terms.length) {
+      // Prefer the earliest query token that appears verbatim; fall back to a particle-stripped match.
+      let i = -1;
+      for (const t of terms) {
+        const at = doc.hay.indexOf(t);
+        if (at >= 0 && (i < 0 || at < i)) i = at;
       }
-      hits.push({ ...metaKnowledge(meta), snippet });
-      if (hits.length >= limit) break;
+      if (i < 0) i = doc.hay.indexOf(q.toLowerCase());
+      if (i >= 0) snippet = doc.text.slice(Math.max(0, i - 50), i + 170).replace(/\s+/g, ' ').trim();
     }
+    hits.push({ ...metaKnowledge(meta), snippet });
+    if (hits.length >= limit) break;
   }
   return hits;
 }

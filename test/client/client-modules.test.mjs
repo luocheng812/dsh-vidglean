@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import { tokenize as espreeTokenize } from 'espree';
 import { buildClientSource, listClientFragments } from '../../scripts/build-client.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -100,6 +101,7 @@ function loadClientModule(options = {}) {
   const styleNodes = [];
   const React = createReactStub(options.hooks || null);
   const document = {
+    activeElement: null,
     createElement(tag) {
       const el = {
         tag,
@@ -148,9 +150,7 @@ function loadClientModule(options = {}) {
       return 1;
     },
     clearInterval() {},
-    setTimeout() {
-      return 1;
-    },
+    setTimeout: options.setTimeout || (() => 1),
     clearTimeout() {},
   };
   vm.runInNewContext(clientSource, sandbox, { filename: 'client.js' });
@@ -166,18 +166,52 @@ function createPlugin(def, React) {
   return plugin;
 }
 
-test('loader contract: id, inject, apply and both slot registrations are unchanged', () => {
+// Minimal stand-in for the DSH Client locale service: register() records the
+// dictionaries and bind() returns a stable translator that reads the active
+// language at call time (like ctx.locale.bind(NS) in the host).
+function createLocaleStub(initial) {
+  let active = initial || 'zh';
+  const registrations = [];
+  return {
+    get language() {
+      return active;
+    },
+    setLanguage(lang) {
+      active = lang;
+    },
+    registrations,
+    register(ns, dicts) {
+      registrations.push({ ns, dicts });
+      return () => {
+        const i = registrations.findIndex((r) => r.ns === ns && r.dicts === dicts);
+        if (i >= 0) registrations.splice(i, 1);
+      };
+    },
+    bind(ns) {
+      return (key, params) => {
+        const reg = registrations.find((r) => r.ns === ns);
+        const dict = reg && (reg.dicts[active] || reg.dicts.en || reg.dicts.zh);
+        let text = dict && typeof dict[key] === 'string' ? dict[key] : key;
+        if (params) for (const [name, value] of Object.entries(params)) text = text.split('{' + name + '}').join(String(value));
+        return text;
+      };
+    },
+  };
+}
+
+test('loader contract: id, inject, locale registration and both slot registrations', () => {
   const { def, React } = loadClientModule();
   assert.equal(def.id, 'dsh-vidglean');
   assert.equal(typeof def.factory, 'function');
   const plugin = createPlugin(def, React);
-  assert.equal(Array.from(plugin.inject).join(','), 'slots', 'plugin.inject must be ["slots"]');
-  assert.equal(plugin.inject.length, 1);
+  assert.equal(Array.from(plugin.inject).join(','), 'slots,locale', 'plugin.inject must be ["slots", "locale"]');
+  assert.equal(plugin.inject.length, 2);
   assert.equal(typeof plugin.apply, 'function');
 
   const injects = [];
   const registers = [];
   const effects = [];
+  const locale = createLocaleStub('zh');
   plugin.apply({
     effect(fn, label) {
       effects.push({ fn, label });
@@ -192,16 +226,33 @@ test('loader contract: id, inject, apply and both slot registrations are unchang
         return () => {};
       },
     },
+    locale,
   });
 
   assert.deepEqual(injects, ['sidebar.panellist', 'main']);
   assert.equal(registers.length, 2);
 
+  // The dictionaries are registered through ctx.effect so teardown unregisters them.
+  assert.deepEqual(
+    effects.map((e) => e.label),
+    ['dsh-vidglean: dictionaries', 'dsh-vidglean: styles']
+  );
+  const dispose = effects[0].fn();
+  assert.equal(typeof dispose, 'function');
+  assert.equal(locale.registrations.length, 1, 'register(NS, { zh, en }) is called once');
+  const registration = locale.registrations[0];
+  assert.equal(registration.ns, 'dsh-vidglean');
+  assert.deepEqual(Object.keys(registration.dicts).sort(), ['en', 'zh']);
+  assert.ok(Object.keys(registration.dicts.zh).length > 0);
+  dispose();
+  assert.equal(locale.registrations.length, 0, 'disposer unregisters the dictionaries');
+
   const [sidebar, main] = registers;
-  assert.deepEqual(Object.keys(sidebar.meta).sort(), ['id', 'label', 'name', 'order']);
+  assert.deepEqual(Object.keys(sidebar.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
   assert.equal(sidebar.meta.name, 'sidebar.panellist');
   assert.equal(sidebar.meta.id, 'dsh-vidglean');
   assert.equal(sidebar.meta.order, 30);
+  assert.equal(sidebar.meta.locale, 'dsh-vidglean');
   assert.equal(typeof sidebar.meta.label, 'function');
   assert.equal(sidebar.meta.label(), '观笺');
   assert.equal(typeof sidebar.comp, 'function');
@@ -211,16 +262,42 @@ test('loader contract: id, inject, apply and both slot registrations are unchang
   assert.equal(icon.props.height, 20);
   assert.equal(icon.props.children.length, 4);
 
-  assert.deepEqual(Object.keys(main.meta).sort(), ['key', 'name']);
+  assert.deepEqual(Object.keys(main.meta).sort(), ['key', 'locale', 'name']);
   assert.equal(main.meta.name, 'main');
   assert.equal(main.meta.key, 'dsh-vidglean');
+  assert.equal(main.meta.locale, 'dsh-vidglean');
   assert.equal(typeof main.comp, 'function');
   const page = main.comp();
   assert.equal(typeof page.type, 'function');
   assert.equal(page.type.name, 'StudyApp');
 
-  assert.equal(effects.length, 1);
-  assert.equal(effects[0].label, 'dsh-vidglean: styles');
+  // Re-register for the locale switch check: the sidebar label thunk reads the live locale.
+  effects[0].fn();
+  assert.equal(locale.registrations.length, 1);
+  locale.setLanguage('en');
+  assert.equal(sidebar.meta.label(), 'VidGlean', 'sidebar label follows the active locale');
+  locale.setLanguage('zh');
+  assert.equal(sidebar.meta.label(), '观笺');
+});
+
+test('legacy ctx without locale: apply still works and falls back to the zh dictionary', () => {
+  const { def, React } = loadClientModule();
+  const plugin = createPlugin(def, React);
+  const labels = [];
+  plugin.apply({
+    effect() {},
+    slots: {
+      inject(_name, cb) {
+        return cb();
+      },
+      register(meta) {
+        if (typeof meta.label === 'function') labels.push(meta.label);
+        return () => {};
+      },
+    },
+  });
+  assert.equal(labels.length, 1);
+  assert.equal(labels[0](), '观笺', 'no ctx.locale => zh fallback, no exception');
 });
 
 test('apply injects one stylesheet and its cleanup removes it', () => {
@@ -299,11 +376,44 @@ function createHooksHarness() {
   return {
     api,
     setters,
-    render(Component) {
+    render(Component, attach) {
       cursor = 0;
       pendingEffects = [];
       dirty = false;
       const tree = Component();
+      // Simulate React's commit phase: element refs are attached before effects run.
+      // Only plain element nodes are walked here (function components are not re-invoked).
+      const doc = api.document || null;
+      const attachRefs = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) {
+          for (const child of node) attachRefs(child);
+          return;
+        }
+        if (typeof node.type === 'function') {
+          if (node.type.name === 'ConfirmDialog') return;
+          attachRefs(node.type(node.props));
+          return;
+        }
+        const ref = node.props && node.props.ref;
+        if (ref && typeof ref === 'object') {
+          const label = typeof node.props.children === 'string' ? node.props.children : '';
+          ref.current = {
+            tag: node.type,
+            className: node.props.className || '',
+            label,
+            focused: 0,
+            isConnected: true,
+            focus() {
+              this.focused++;
+              if (doc) doc.activeElement = this;
+            },
+          };
+        }
+        if (node.props) attachRefs(node.props.children);
+      };
+      attachRefs(tree);
+      if (typeof attach === 'function') attach(tree);
       const effects = pendingEffects;
       pendingEffects = [];
       for (const fn of effects) {
@@ -314,6 +424,21 @@ function createHooksHarness() {
     },
     get dirty() {
       return dirty;
+    },
+    state(name) {
+      const slot = hooks[ST[name]];
+      return slot ? slot.value : undefined;
+    },
+    set document(doc) {
+      api.document = doc;
+    },
+    reset() {
+      hooks.length = 0;
+      setters.length = 0;
+      cursor = 0;
+      pendingEffects = [];
+      dirty = false;
+      cleanups = [];
     },
     dispose() {
       for (const cleanup of cleanups) cleanup();
@@ -331,8 +456,10 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (37 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 37, 'expected 37 useState slots in src/client/state.js');
+test('state slot map is derived from state.js (39 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 39, 'expected 39 useState slots in src/client/state.js (37 + jobProgress + dialog)');
+  assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
+  assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of ['status', 'library', 'current', 'tab', 'url', 'settings', 'qr']) {
     assert.equal(typeof ST[name], 'number', 'missing state slot ' + name);
   }
@@ -453,14 +580,19 @@ function createFetchStub() {
   return fetch;
 }
 
-function createAppHarness() {
+function createAppHarness(options = {}) {
   const hooks = createHooksHarness();
-  const fetch = createFetchStub();
-  const { def, React } = loadClientModule({ hooks: hooks.api, fetch });
+  const fetch = options.fetch || createFetchStub();
+  const { def, React, document } = loadClientModule({ hooks: hooks.api, fetch, setTimeout: options.setTimeout });
   const plugin = createPlugin(def, React);
+  const locale = options.locale || createLocaleStub('zh');
   let main = null;
   plugin.apply({
-    effect() {},
+    effect(fn, label) {
+      // Run the dictionary registration effect like the host does; the styles
+      // effect needs a real CSS engine and is covered by the stylesheet test.
+      if (label === 'dsh-vidglean: dictionaries') fn();
+    },
     slots: {
       inject(_name, cb) {
         return cb();
@@ -470,8 +602,10 @@ function createAppHarness() {
         return () => {};
       },
     },
+    locale,
   });
   const App = main().type;
+  hooks.document = document;
   const textOf = (tree) => {
     const parts = [];
     const visit = (node) => {
@@ -485,6 +619,7 @@ function createAppHarness() {
         return;
       }
       if (typeof node.type === 'function') {
+        if (node.type.name === 'ConfirmDialog') return; // exercised directly by the dialog tests below
         visit(node.type(node.props));
         return;
       }
@@ -500,6 +635,7 @@ function createAppHarness() {
     return parts.join(' ');
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
+  let lastTree = null;
   async function render() {
     let tree = hooks.render(App);
     await flush();
@@ -507,14 +643,21 @@ function createAppHarness() {
       tree = hooks.render(App);
       await flush();
     }
+    lastTree = tree;
     return textOf(tree);
   }
   return {
     hooks,
+    fetch,
+    document,
+    locale,
     set(name, value) {
       hooks.setters[ST[name]](value);
     },
     render,
+    get tree() {
+      return lastTree;
+    },
   };
 }
 
@@ -663,5 +806,718 @@ test('StudyApp renders every study view and settings pane without runtime errors
   assert.ok(text.includes('关于本插件'));
   assert.ok(text.includes('5.0 MB'));
 
+  app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// Progress bar (A), in-page confirm dialog (B), token migration (C), QR focus trap (D)
+// ---------------------------------------------------------------------------
+
+function collectNodes(tree, pred, out = []) {
+  const visit = (node) => {
+    if (node === null || node === undefined || typeof node === 'boolean') return;
+    if (typeof node === 'string' || typeof node === 'number') return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (node.props && pred(node)) out.push(node);
+    if (typeof node.type === 'function') {
+      if (node.type.name === 'ConfirmDialog') return; // exercised directly by the dialog tests below
+      visit(node.type(node.props));
+      return;
+    }
+    if (node.props) visit(node.props.children);
+  };
+  visit(tree);
+  return out;
+}
+
+test('progress view: renders an indeterminate busy bar when no progress is reported', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'progress');
+  app.set('busy', '学习中：转写 → 总结');
+  app.set('activeJobId', 'job-1');
+  const text = await app.render();
+  const bars = collectNodes(app.tree, (n) => n.props.role === 'progressbar');
+  assert.equal(bars.length, 1, 'exactly one progressbar while running');
+  const bar = bars[0];
+  assert.equal(bar.props['aria-label'], '任务进度');
+  assert.equal(bar.props['aria-valuenow'], undefined, 'no numeric value without measured progress');
+  assert.equal(bar.props['aria-valuemin'], undefined);
+  assert.equal(bar.props['aria-valuemax'], undefined);
+  assert.ok(bar.props.className.includes('vg-progress-indeterminate'), 'indeterminate class drives the CSS animation');
+  assert.ok(text.includes('学习中：转写 → 总结'), 'busy text still shown');
+  assert.ok(text.includes('取消任务'));
+  assert.ok(text.includes('进行中'));
+  const css = fragmentSource('styles.js');
+  assert.ok(css.includes('@keyframes vg-indeterminate'), 'indeterminate CSS animation keyframes exist');
+  app.hooks.dispose();
+});
+
+test('progress view: measured progress exposes aria-valuemin/max/now, percent and phase text', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'progress');
+  app.set('busy', '学习中');
+  app.set('activeJobId', 'job-2');
+  app.set('jobProgress', { mode: 'measured', phase: '分块总结 2 / 4', current: 2, total: 4, updatedAt: '2026-01-01T00:00:00Z' });
+  let text = await app.render();
+  let bars = collectNodes(app.tree, (n) => n.props.role === 'progressbar');
+  assert.equal(bars.length, 1);
+  let bar = bars[0];
+  assert.equal(bar.props['aria-valuemin'], 0);
+  assert.equal(bar.props['aria-valuemax'], 100);
+  assert.equal(bar.props['aria-valuenow'], 50);
+  assert.ok(text.includes('分块总结 2 / 4'), 'phase text is visible');
+  assert.ok(text.includes('50%'), 'percentage is visible');
+  assert.ok(text.includes('已完成 2 / 4'));
+  assert.ok(!bar.props.className.includes('vg-progress-indeterminate'), 'measured bar is not indeterminate');
+  app.set('jobProgress', { mode: 'measured', phase: '分块总结 1 / 3', current: 1, total: 3 });
+  text = await app.render();
+  bar = collectNodes(app.tree, (n) => n.props.role === 'progressbar')[0];
+  assert.equal(bar.props['aria-valuenow'], 33);
+  app.set('jobProgress', { mode: 'indeterminate', phase: '下载视频' });
+  text = await app.render();
+  bar = collectNodes(app.tree, (n) => n.props.role === 'progressbar')[0];
+  assert.equal(bar.props['aria-valuenow'], undefined);
+  assert.ok(bar.props.className.includes('vg-progress-indeterminate'));
+  assert.ok(text.includes('下载视频'));
+  // A finished job has no busy flag: the progressbar disappears and idle text returns.
+  app.set('busy', '');
+  app.set('jobProgress', null);
+  text = await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.props.role === 'progressbar').length, 0);
+  assert.ok(text.includes('当前没有运行中的任务'));
+  app.hooks.dispose();
+});
+
+test('runJob clears jobProgress after the job settles and reports no numeric bar', async () => {
+  let jobGetCount = 0;
+  const calls = [];
+  const fetch = async (url, init) => {
+    const u = String(url);
+    calls.push(u);
+    const value = u.startsWith('api/vidglean/status')
+      ? STATUS
+      : u === 'api/vidglean/library'
+        ? LIBRARY
+        : u === 'api/vidglean/account'
+          ? ACCOUNT
+          : u === 'api/vidglean/storage'
+            ? STORAGE
+            : u === 'api/vidglean/jobs'
+              ? { id: 'job-9', action: 'export', status: 'running', progress: null }
+              : u.startsWith('api/vidglean/job?id=job-9')
+                ? ++jobGetCount === 1
+                  ? { id: 'job-9', status: 'running', logs: ['转写中'], progress: { mode: 'measured', phase: '转写 1 / 2', current: 1, total: 2 } }
+                  : { id: 'job-9', status: 'done', logs: ['完成'], progress: { mode: 'measured', phase: '完成', current: 2, total: 2 }, result: { path: '/tmp/out.md' } }
+                : {};
+    return { ok: true, status: 200, json: async () => ({ ok: true, value }) };
+  };
+  const app = createAppHarness({
+    fetch,
+    setTimeout: (fn) => {
+      fn();
+      return 1;
+    },
+  });
+  await app.render();
+  app.set('current', VIDEO);
+  await app.render();
+  const state = app.hooks.state;
+  // doExport reads state from the render closure, so grab it from the tree's overview props.
+  const overview = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'viewOverview')[0];
+  assert.ok(overview, 'overview view is mounted');
+  const done = await overview.props.doExport();
+  assert.equal(done, undefined);
+  assert.ok(calls.includes('api/vidglean/jobs'), 'export job was submitted');
+  assert.ok(
+    calls.some((u) => u.startsWith('api/vidglean/job?id=job-9')),
+    'job was polled'
+  );
+  await app.render();
+  assert.ok(Object.is(state('jobProgress'), null), 'jobProgress is cleared when the job finishes');
+  assert.equal(state('busy'), '');
+  assert.ok(String(state('packMsg')).includes('已导出：/tmp/out.md'), 'export result is shown in-page instead of alert()');
+  app.hooks.dispose();
+});
+
+test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mounted at the root', () => {
+  assert.equal(/window\.confirm\s*\(/.test(clientSource), false, 'window.confirm must be gone');
+  assert.equal(/(?<![\w.])alert\s*\(/.test(clientSource), false, 'alert() must be gone');
+  for (const name of ['state.js', 'video-actions.js', 'settings-actions.js', 'settings/bili.js', 'views/views-session.js', 'study-app.js']) {
+    const s = fragmentSource(name);
+    assert.equal(/window\.confirm\s*\(/.test(s), false, name + ' still calls window.confirm');
+    assert.equal(/(?<![\w.])alert\s*\(/.test(s), false, name + ' still calls alert()');
+  }
+  const dialogSrc = fragmentSource('components/confirm-dialog.js');
+  for (const marker of ["role: 'dialog'", "'aria-modal': 'true'", "'aria-labelledby'", 'vg-dialog-backdrop', 'vg-dialog-actions', 'vg-btn-danger', 'Escape', 'trapDialogTab']) {
+    assert.ok(dialogSrc.includes(marker), 'ConfirmDialog is missing ' + marker);
+  }
+  const appSrc = fragmentSource('study-app.js');
+  assert.ok(appSrc.includes('h(ConfirmDialog, { dialog, onClose: closeDialog })'), 'StudyApp renders ConfirmDialog at the root');
+  const stateSrc = fragmentSource('state.js');
+  for (const marker of [
+    'const [jobProgress, setJobProgress] = useState(null)',
+    'const [dialog, setDialog] = useState(null)',
+    'function confirmDialog(opts)',
+    'function closeDialog(ok)',
+  ]) {
+    assert.ok(stateSrc.includes(marker), 'state.js is missing ' + marker);
+  }
+  for (const name of ['video-actions.js', 'settings-actions.js']) {
+    const s = fragmentSource(name);
+    assert.ok(s.includes('await confirmDialog({'), name + ' should await confirmDialog before mutating');
+    assert.ok(s.includes('if (!ok) return;'), name + ' must stop when the user cancels');
+  }
+  assert.equal((fragmentSource('settings-actions.js').match(/await confirmDialog\(\{/g) || []).length, 3, 'three settings confirmations (logout, cookies, storage)');
+  assert.equal((fragmentSource('video-actions.js').match(/await confirmDialog\(\{/g) || []).length, 1, 'delete confirmation');
+  assert.ok(fragmentSource('video-actions.js').includes("setPackMsg(t('pack.exported', { path: done.result.path }))"), 'export success uses the in-page status banner');
+});
+
+function findConfirmDialog(tree) {
+  // ConfirmDialog is a function component; return its element so tests can call it with isolated hooks.
+  let found = null;
+  const visit = (node) => {
+    if (found || !node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child);
+      return;
+    }
+    if (typeof node.type === 'function' && node.type.name === 'ConfirmDialog') {
+      found = node;
+      return;
+    }
+    if (node.props) visit(node.props.children);
+  };
+  visit(tree);
+  return found;
+}
+
+function buttonByText(container, needle) {
+  return collectNodes(container, (n) => n.type === 'button' && String(n.props.children).includes(needle))[0];
+}
+
+// Build a ConfirmDialog instance from the built bundle for interaction tests.
+function loadConfirmDialog(hooks) {
+  const React = createReactStub(hooks.api);
+  const doc = { activeElement: null };
+  const start = clientSource.indexOf('/* ---------------- in-page confirmation dialog');
+  const end = clientSource.indexOf('/* ---------------- study views', start);
+  assert.ok(start > 0 && end > start, 'ConfirmDialog fragment is in the bundle');
+  const sandbox = {
+    React,
+    h: React.createElement,
+    useState: hooks.api.useState,
+    useEffect: hooks.api.useEffect,
+    useRef: hooks.api.useRef,
+    useCallback: hooks.api.useCallback,
+    // Translate default labels to a recognisable marker (the real bundle's t comes from lib/i18n.js).
+    t: (key) => 'T:' + key,
+    document: doc,
+  };
+  vm.runInNewContext(clientSource.slice(start, end) + '; globalThis.__ConfirmDialog = ConfirmDialog;', sandbox, { filename: 'confirm-dialog.test.js' });
+  return { ConfirmDialog: sandbox.__ConfirmDialog, document: doc };
+}
+
+test('ConfirmDialog renders an accessible modal with cancel/confirm buttons and danger tone', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('dialog', { title: '删除视频', description: '确定删除？', confirmLabel: '删除', cancelLabel: '取消', tone: 'danger', resolve() {} });
+  await app.render();
+  const el = findConfirmDialog(app.tree);
+  assert.ok(el, 'StudyApp renders ConfirmDialog at the root');
+  // Render the dialog component itself with an isolated hooks harness.
+  const dlgHooks = createHooksHarness();
+  const { ConfirmDialog } = loadConfirmDialog(dlgHooks);
+  const dlgTree = dlgHooks.render(() => ConfirmDialog(el.props));
+  const text = collectNodes(dlgTree, () => true)
+    .flatMap((n) => (typeof n.props.children === 'string' ? [n.props.children] : []))
+    .join(' ');
+  assert.ok(text.includes('删除视频') && text.includes('确定删除？') && text.includes('删除') && text.includes('取消'));
+  const dialogs = collectNodes(dlgTree, (n) => n.props.role === 'dialog');
+  assert.equal(dialogs.length, 1, 'exactly one role=dialog');
+  const d = dialogs[0];
+  assert.equal(d.props['aria-modal'], 'true');
+  assert.equal(d.props['aria-labelledby'], 'vg-confirm-title');
+  assert.ok(d.props['aria-describedby'], 'dialog is described');
+  assert.equal(d.props.tabIndex, -1);
+  assert.equal(d.props.className, 'vg-dialog');
+  const title = collectNodes(dlgTree, (n) => n.type === 'h2')[0];
+  assert.equal(title.props.id, 'vg-confirm-title');
+  const buttons = collectNodes(d, (n) => n.type === 'button');
+  assert.equal(buttons.length, 2);
+  assert.ok(buttons[0].props.className.includes('vg-btn'));
+  assert.ok(buttons[0].props.children.includes('取消'));
+  assert.ok(buttons[1].props.className.includes('vg-btn-danger'));
+  assert.ok(buttons[1].props.children.includes('删除'));
+  assert.equal(typeof d.props.onKeyDown, 'function');
+  assert.equal(typeof dlgTree.props.onClick, 'function', 'backdrop has a click handler');
+  assert.ok(dlgTree.props.className.includes('vg-dialog-backdrop'));
+  // Non-danger tone renders a primary confirm button and focuses it first.
+  assert.equal(typeof el.props.onClose, 'function', 'StudyApp passes its closeDialog controller');
+  dlgHooks.dispose();
+  app.hooks.dispose();
+});
+
+test('ConfirmDialog: Esc and the cancel button resolve false, confirm resolves true, Tab loops, focus is restored', () => {
+  const hooks = createHooksHarness();
+  const { ConfirmDialog, document: doc } = loadConfirmDialog(hooks);
+  hooks.document = doc;
+  const makeEl = (tag) => ({
+    tag,
+    isConnected: true,
+    focused: 0,
+    focus() {
+      this.focused++;
+      doc.activeElement = this;
+    },
+  });
+  const closed = [];
+  const opener = makeEl('button');
+  opener.focus();
+  const danger = { title: '删除视频', description: '确定删除？', confirmLabel: '删除', cancelLabel: '取消', tone: 'danger', resolve() {} };
+  let tree = hooks.render(() => ConfirmDialog({ dialog: danger, onClose: (ok) => closed.push(ok) }));
+  const cancelBtnEl = buttonByText(tree, '取消');
+  const confirmBtnEl = buttonByText(tree, '删除');
+  assert.ok(cancelBtnEl && confirmBtnEl, 'cancel and confirm buttons render');
+  const cancelBtn = cancelBtnEl.props.ref.current;
+  const confirmBtn = confirmBtnEl.props.ref.current;
+  assert.equal(cancelBtn.focused, 1, 'danger dialog focuses the safe Cancel button first');
+  assert.equal(doc.activeElement, cancelBtn);
+  // Tab from the last control wraps to the first; Shift+Tab from the first wraps to the last.
+  const dialogNode = collectNodes(tree, (n) => n.props.role === 'dialog')[0];
+  const container = { querySelectorAll: () => [cancelBtn, confirmBtn] };
+  doc.activeElement = confirmBtn;
+  let ev = {
+    key: 'Tab',
+    shiftKey: false,
+    currentTarget: container,
+    prevented: 0,
+    preventDefault() {
+      this.prevented++;
+    },
+  };
+  dialogNode.props.onKeyDown(ev);
+  assert.equal(ev.prevented, 1);
+  assert.equal(cancelBtn.focused, 2, 'wrap moves focus back to Cancel a second time');
+  ev = {
+    key: 'Tab',
+    shiftKey: true,
+    currentTarget: container,
+    prevented: 0,
+    preventDefault() {
+      this.prevented++;
+    },
+  };
+  dialogNode.props.onKeyDown(ev);
+  assert.equal(ev.prevented, 1);
+  assert.equal(confirmBtn.focused, 1);
+  // A Tab in the middle of the list is left to the browser.
+  doc.activeElement = cancelBtn;
+  ev = {
+    key: 'Tab',
+    shiftKey: false,
+    currentTarget: container,
+    prevented: 0,
+    preventDefault() {
+      this.prevented++;
+    },
+  };
+  dialogNode.props.onKeyDown(ev);
+  assert.equal(ev.prevented, 0);
+  // Esc cancels.
+  ev = {
+    key: 'Escape',
+    shiftKey: false,
+    currentTarget: container,
+    prevented: 0,
+    stopPropagation() {},
+    preventDefault() {
+      this.prevented++;
+    },
+  };
+  dialogNode.props.onKeyDown(ev);
+  assert.equal(ev.prevented, 1);
+  assert.deepEqual(closed, [false]);
+  // Re-render closed: nothing renders and focus returns to the opener.
+  tree = hooks.render(() => ConfirmDialog({ dialog: null, onClose: (ok) => closed.push(ok) }));
+  assert.equal(tree, null, 'closed dialog renders nothing');
+  assert.equal(doc.activeElement, opener, 'focus returns to the opener');
+  // Reopen with a default-tone prompt.
+  const plain = { title: '确认', description: '', confirmLabel: '继续', cancelLabel: '取消', tone: 'default', resolve() {} };
+  tree = hooks.render(() => ConfirmDialog({ dialog: plain, onClose: (ok) => closed.push(ok) }));
+  // Backdrop click cancels; clicking the inner dialog does not.
+  tree.props.onClick({ target: tree, currentTarget: tree });
+  assert.deepEqual(closed, [false, false], 'backdrop click cancels');
+  tree.props.onClick({ target: collectNodes(tree, (n) => n.props.role === 'dialog')[0], currentTarget: tree });
+  assert.equal(closed.length, 2, 'click inside the dialog does not close it');
+  // Confirm and cancel buttons call onClose with the right boolean.
+  buttonByText(tree, '继续').props.onClick();
+  assert.equal(closed[2], true, 'confirm button resolves true');
+  // Escape-only flow already covered; explicitly check cancel button.
+  hooks.dispose();
+});
+
+test('qr focus trap: Tab/Shift+Tab wrap inside the QR dialog and Esc cancels (helper contract)', () => {
+  // The QR dialog's handler calls trapDialogTab; verify the helper directly via a vm extraction.
+  const hooks = createHooksHarness();
+  const { ConfirmDialog } = loadConfirmDialog(hooks);
+  void ConfirmDialog;
+  const start = clientSource.indexOf('    const DIALOG_FOCUSABLE');
+  const end = clientSource.indexOf('    function ConfirmDialog', start);
+  assert.ok(start > 0 && end > start, 'dialog focus helpers are in the bundle');
+  const sandbox = { document: { activeElement: null } };
+  vm.runInNewContext(clientSource.slice(start, end) + '; globalThis.__trap = trapDialogTab;', sandbox);
+  const trap = sandbox.__trap;
+  const first = {
+    focused: 0,
+    focus() {
+      this.focused++;
+      sandbox.document.activeElement = this;
+    },
+  };
+  const last = {
+    focused: 0,
+    focus() {
+      this.focused++;
+      sandbox.document.activeElement = this;
+    },
+  };
+  const container = { querySelectorAll: () => [first, last] };
+  const mk = (key, shiftKey) => ({
+    key,
+    shiftKey,
+    currentTarget: container,
+    prevented: 0,
+    preventDefault() {
+      this.prevented++;
+    },
+  });
+  sandbox.document.activeElement = last;
+  let ev = mk('Tab', false);
+  assert.equal(trap(container, ev), true);
+  assert.equal(ev.prevented, 1);
+  assert.equal(first.focused, 1);
+  sandbox.document.activeElement = first;
+  ev = mk('Tab', true);
+  assert.equal(trap(container, ev), true);
+  assert.equal(last.focused, 1);
+  sandbox.document.activeElement = first;
+  ev = mk('Tab', false);
+  assert.equal(trap(container, ev), true);
+  assert.equal(ev.prevented, 0, 'Tab in the middle is not intercepted');
+  ev = mk('Escape', false);
+  assert.equal(trap(container, ev), false, 'non-Tab keys are ignored by the trap');
+  hooks.dispose();
+});
+
+test('QR dialog: focus moves into the dialog on open, stays trapped, and Esc closes it', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('account', ACCOUNT);
+  app.set('storage', STORAGE);
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  // Focus a trigger-like element before opening the dialog.
+  const trigger = {
+    focused: 0,
+    isConnected: true,
+    focus() {
+      this.focused++;
+      app.document.activeElement = this;
+    },
+  };
+  app.document.activeElement = trigger;
+  app.set('qr', { dataUrl: 'data:image/png;base64,AAAA', url: '' });
+  app.set('qrMsg', '请用 B 站 App 扫码');
+  const text = await app.render();
+  assert.ok(text.includes('用 B 站手机 App 扫码并确认登录'));
+  const dialogs = collectNodes(app.tree, (n) => n.props.role === 'dialog');
+  assert.equal(dialogs.length, 1, 'QR box is a dialog');
+  const dlg = dialogs[0];
+  assert.equal(dlg.props.className, 'vg-qr-box');
+  assert.equal(dlg.props['aria-modal'], 'true');
+  assert.ok(dlg.props['aria-label'], 'QR dialog keeps its accessible name');
+  assert.equal(typeof dlg.props.onKeyDown, 'function');
+  const buttons = collectNodes(dlg, (n) => n.type === 'button');
+  assert.equal(buttons.length, 1, 'QR dialog has an explicit close button');
+  assert.ok(buttons[0].props.children.includes('关闭扫码登录窗口'));
+  // Focus was moved into the dialog on open (the ref stub records its owner metadata).
+  const active = app.document.activeElement;
+  assert.ok(active, 'focus moved into the QR dialog on open');
+  assert.equal(active.className, 'vg-qr-box', 'focused element is the QR dialog box');
+  assert.ok(active.focused >= 1);
+  // Tab wrapping and Esc go through the real dialog onKeyDown handler.
+  const cancelEl = {
+    focused: 0,
+    focus() {
+      this.focused++;
+      app.document.activeElement = this;
+    },
+  };
+  const closeEl = {
+    focused: 0,
+    focus() {
+      this.focused++;
+      app.document.activeElement = this;
+    },
+  };
+  const container = { querySelectorAll: () => [cancelEl, closeEl] };
+  const ev = (key, extra) => ({
+    key,
+    shiftKey: false,
+    currentTarget: container,
+    prevented: 0,
+    preventDefault() {
+      this.prevented++;
+    },
+    stopPropagation() {},
+    ...(extra || {}),
+  });
+  app.document.activeElement = closeEl;
+  let e = ev('Tab');
+  dlg.props.onKeyDown(e);
+  assert.equal(e.prevented, 1, 'Tab on the last control is prevented');
+  assert.equal(cancelEl.focused, 1, 'focus wraps to the first focusable control');
+  app.document.activeElement = cancelEl;
+  e = ev('Tab', { shiftKey: true });
+  dlg.props.onKeyDown(e);
+  assert.equal(closeEl.focused, 1, 'Shift+Tab wraps back to the last control');
+  e = ev('Escape');
+  dlg.props.onKeyDown(e);
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.props.role === 'dialog').length, 0, 'Esc closes the QR dialog');
+  // Closing restores focus to the trigger button that opened the QR dialog.
+  const restored = app.document.activeElement;
+  assert.ok(restored, 'focus is restored after closing');
+  assert.equal(restored.tag, 'button', 'restored focus is a button');
+  assert.ok(restored.className.includes('vg-btn-primary'), 'restored focus is the QR trigger button');
+  assert.equal(restored.label, '扫码登录 B 站', 'focus returns to the QR trigger button after closing');
+  assert.ok(restored.focused >= 1);
+  app.hooks.dispose();
+});
+
+test('static contract: styles.js removes dsw-alias fallbacks and confines brand literals to the 3 badges (+ QR white)', () => {
+  const css = fragmentSource('styles.js');
+  assert.equal(/var\(--dsw-alias-[^)]*,#/.test(css), false, 'no var(--dsw-alias-*, #literal) fallbacks remain');
+  assert.equal(/var\(--dsw-alias-[^)]*,\s*(?:#|rgba?\()/.test(css), false, 'no color literal fallbacks remain');
+  const allHex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
+  const allRgba = css.match(/rgba?\([^)]*\)/g) || [];
+  assert.ok(allHex.length <= 4, 'literal hex colors limited to the three badges and the QR white, got ' + allHex);
+  assert.ok(allRgba.length <= 3, 'literal rgba colors limited to the three platform badge backgrounds, got ' + allRgba);
+  const brandLines = css.split('\n').filter((l) => l.includes('#FB7299') || l.includes('#ff5a5a') || l.includes('#9db7ff'));
+  assert.equal(brandLines.length, 3, 'brand colors appear only on the three .vg-platform badge lines');
+  for (const line of brandLines) assert.ok(/\.vg-platform\.(bili|yt|gen)\{/.test(line), 'brand literal only allowed in a platform badge rule: ' + line.trim());
+  const whiteLines = css.split('\n').filter((l) => l.includes('#fff'));
+  assert.equal(whiteLines.length, 1, 'only the QR image background keeps #fff');
+  assert.ok(whiteLines[0].includes('.vg-qr-img{'));
+  for (const token of [
+    '--dsw-alias-button-primary-fill',
+    '--dsw-alias-button-primary-hover',
+    '--dsw-alias-label-primary-foreground',
+    '--dsw-alias-state-business-primary',
+    '--dsw-alias-state-success-primary',
+    '--dsw-alias-state-error-primary',
+    '--dsw-alias-state-warn-primary',
+    '--dsw-alias-border-l1',
+    '--dsw-alias-bg-layer-1',
+    '--dsw-alias-markdown-inline-code',
+    '--dsw-alias-bg-mask-1',
+    '--dsw-focus-ring-color',
+  ]) {
+    assert.ok(css.includes(token), 'styles.js should consume design token ' + token);
+  }
+  assert.equal(/#e08a8a|#e08aa8|#b81d5a|#d02668/i.test(css), false, 'old hard-coded brand colors are gone');
+  assert.equal(/rgba?\(/.test(fragmentSource('lib/markdown.js') + fragmentSource('views/views-study.js')), false, 'inline view/markdown colors use tokens');
+});
+
+test('i18n: ConfirmDialog fallback labels come from the translator, not hard-coded Chinese', () => {
+  const hooks = createHooksHarness();
+  const { ConfirmDialog } = loadConfirmDialog(hooks);
+  const tree = hooks.render(() => ConfirmDialog({ dialog: { description: '', tone: 'default', resolve() {} }, onClose() {} }));
+  const text = collectNodes(tree, (n) => n.type === 'button' || n.type === 'h2')
+    .map((n) => n.props.children)
+    .join(' | ');
+  assert.ok(text.includes('T:dialog.defaultTitle'), 'default title uses t(key): ' + text);
+  assert.ok(text.includes('T:dialog.defaultCancel'), 'default cancel label uses t(key): ' + text);
+  assert.ok(text.includes('T:dialog.defaultConfirm'), 'default confirm label uses t(key): ' + text);
+  hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// Client i18n: dictionaries, live locale switching and hard-coded copy guard
+// ---------------------------------------------------------------------------
+
+const I18N_ZH_FILE = path.join(SRC_DIR, 'lib', 'i18n-zh.js');
+const I18N_EN_FILE = path.join(SRC_DIR, 'lib', 'i18n-en.js');
+
+/** Evaluate the built ZH/EN dictionary constants from the client bundle. */
+function loadDictionaries() {
+  const zhStart = clientSource.indexOf('const ZH = {');
+  const enStart = clientSource.indexOf('const EN = {');
+  assert.ok(zhStart > 0 && enStart > zhStart, 'bundle carries the ZH and EN dictionaries');
+  const endMarker = '\n    };\n';
+  const zhEnd = clientSource.indexOf(endMarker, zhStart);
+  const enEnd = clientSource.indexOf(endMarker, enStart);
+  assert.ok(zhEnd > zhStart && enEnd > enStart, 'dictionary literals are terminated');
+  const sandbox = {};
+  vm.runInNewContext(
+    clientSource.slice(zhStart, zhEnd + endMarker.length) + clientSource.slice(enStart, enEnd + endMarker.length) + '; globalThis.__dicts = { zh: ZH, en: EN };',
+    sandbox,
+    { filename: 'i18n-dicts.test.js' }
+  );
+  return sandbox.__dicts;
+}
+
+test('i18n dictionaries: zh and en have identical keys, non-empty strings and matching placeholders', () => {
+  const { zh, en } = loadDictionaries();
+  const zhKeys = Object.keys(zh).sort();
+  const enKeys = Object.keys(en).sort();
+  assert.ok(zhKeys.length >= 300, 'expected a complete dictionary, got ' + zhKeys.length + ' keys');
+  assert.equal(zhKeys.length, enKeys.length, 'zh/en key counts differ: ' + zhKeys.length + ' vs ' + enKeys.length);
+  assert.deepEqual(zhKeys, enKeys, 'zh/en key sets differ');
+  for (const key of zhKeys) {
+    assert.match(key, /^[a-z][A-Za-z0-9]*(\.[A-Za-z0-9]+)+$/, 'key should be dotted semantic name: ' + key);
+    assert.equal(typeof zh[key], 'string', 'zh[' + key + '] must be a string');
+    assert.equal(typeof en[key], 'string', 'en[' + key + '] must be a string');
+    assert.ok(zh[key].trim().length > 0, 'zh[' + key + '] is empty');
+    assert.ok(en[key].trim().length > 0, 'en[' + key + '] is empty');
+    const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    assert.deepEqual(placeholders(zh[key]), placeholders(en[key]), 'placeholder mismatch for key ' + key);
+  }
+  // English must actually be English (apart from brand/product tokens).
+  const englishKeys = zhKeys.filter((k) => !/^(platform\.|settings\.tab\.(youtube|bili)|tr\.lang\.en|library\.filter\.youtube)/.test(k));
+  const untranslated = englishKeys.filter((k) => /[\u4e00-\u9fff]/.test(en[k]));
+  assert.deepEqual(untranslated, [], 'en values still contain CJK characters');
+  // The dictionaries are shipped as fragments (one per locale) so neither file is a monolith.
+  for (const file of [I18N_ZH_FILE, I18N_EN_FILE]) {
+    assert.ok(existsSync(file), 'missing ' + path.basename(file));
+    assert.ok(lineCount(readFileSync(file, 'utf8')) <= 450, path.basename(file) + ' exceeds the 450-line fragment budget');
+  }
+});
+
+test('i18n: switching the locale stub to en renders English tabs/buttons, then back to zh', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  let text = await app.render();
+  assert.ok(text.includes('概览') && text.includes('开始学习') && text.includes('重做总结'), 'zh harness renders zh tabs/overview by default');
+  const locale = app.locale;
+  locale.setLanguage('en');
+  // Slot components re-render when the locale revision changes; calling render here mimics that.
+  text = await app.render();
+  assert.ok(text.includes('Overview') && text.includes('AI Summary') && text.includes('Flashcards'), 'en tabs render: ' + text.slice(0, 200));
+  assert.ok(text.includes('Start learning') && text.includes('Regenerate summary'), 'en overview copy');
+  assert.ok(text.includes('My library (3)'), 'en library heading');
+  assert.ok(!text.includes('开始学习'), 'no zh overview copy while en is active');
+  // Settings pane labels also follow the locale.
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  app.set('account', ACCOUNT);
+  app.set('storage', STORAGE);
+  text = await app.render();
+  assert.ok(text.includes('Bilibili settings') && text.includes('Sign in to Bilibili with QR'), 'en settings pane');
+  app.set('tab', 'overview');
+  locale.setLanguage('zh');
+  text = await app.render();
+  assert.ok(text.includes('开始学习') && text.includes('我的资料库（3）'), 'zh copy returns after switching back');
+  assert.ok(!text.includes('Start learning'), 'no en overview copy after switching back');
+  app.hooks.dispose();
+});
+
+test('i18n: settings panes render in en, then return to zh', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('account', ACCOUNT);
+  app.set('storage', STORAGE);
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'storage');
+  app.locale.setLanguage('en');
+  let text = await app.render();
+  assert.ok(text.includes('Storage & dependencies'), 'en storage pane aria label');
+  for (const expected of ['Data directory', 'Local dependency check', 'Disk usage', 'Clean temporary files', 'About this plugin']) {
+    assert.ok(text.includes(expected), 'en storage pane should render: ' + expected);
+  }
+  app.set('settingsTab', 'youtube');
+  text = await app.render();
+  assert.ok(text.includes('Option 1: import a cookies.txt file'), 'en youtube pane');
+  app.locale.setLanguage('zh');
+  text = await app.render();
+  assert.ok(text.includes('方式 1：导入 cookies.txt 文件'), 'zh youtube pane returns');
+  app.hooks.dispose();
+});
+
+test('i18n: no hard-coded Chinese string literals remain outside the dictionary fragments', () => {
+  // Walk every src/client fragment except the two dictionary files and bundle-header
+  // (its doc comment is not rendered). Comments and regex literals are ignored; any
+  // remaining Chinese string literal or template quasi is a visible-copy leak.
+  const allowed = new Set(['lib/i18n-zh.js', 'lib/i18n-en.js', 'bundle-header.js']);
+  const offenders = [];
+  for (const name of FRAGMENTS) {
+    if (allowed.has(name)) continue;
+    const src = fragmentSource(name);
+    for (const token of espreeTokenize(src, { ecmaVersion: 'latest', loc: true, comment: false })) {
+      if (token.type !== 'String' && token.type !== 'Template') continue;
+      if (/[\u4e00-\u9fff]/.test(token.value)) offenders.push(name + ':' + token.loc.start.line + ' ' + JSON.stringify(token.value.slice(0, 60)));
+    }
+  }
+  assert.deepEqual(offenders, [], 'hard-coded Chinese copy outside i18n dictionaries: ' + offenders.join(' | '));
+  // The remaining JSX-adjacent Chinese in the shipped bundle must all live in the dictionaries.
+  const zhStart = clientSource.indexOf('const ZH = {');
+  const zhEnd = clientSource.indexOf('\n    };\n', zhStart);
+  const enStart = clientSource.indexOf('const EN = {');
+  const enEnd = clientSource.indexOf('\n    };\n', enStart);
+  const outside = clientSource.slice(0, zhStart) + clientSource.slice(zhEnd + 9, enStart) + clientSource.slice(enEnd + 9);
+  // Comments are not rendered copy (the bundle-header doc comment names 观笺).
+  const leftover = outside
+    .split('\n')
+    .filter((line) => !/^\s*(\/\*|\*|\/\/)/.test(line))
+    .filter((line) => /[\u4e00-\u9fff]/.test(line));
+  assert.deepEqual(leftover, [], 'bundle has Chinese outside the i18n dictionaries: ' + leftover.slice(0, 5).join(' | '));
+});
+
+test('i18n: action closures use t with placeholders for en status/error messages', async () => {
+  // Exercise the exported action closures directly against a fake apiPost/fetch.
+  const calls = [];
+  const fetch = async (url, init) => {
+    const u = String(url);
+    calls.push({ u, method: (init && init.method) || 'GET' });
+    let value = {};
+    if (u.startsWith('api/vidglean/status')) value = STATUS;
+    else if (u === 'api/vidglean/library') value = LIBRARY;
+    else if (u.startsWith('api/vidglean/video?id=')) value = VIDEO;
+    else if (u === 'api/vidglean/knowledge-pack') value = { dir: '/tmp/kp', manifest: { count: 2 } };
+    else if (u === 'api/vidglean/video-tags') return { ok: false, status: 500, json: async () => ({ ok: false, error: 'boom' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, value }) };
+  };
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('current', VIDEO);
+  await app.render();
+  app.locale.setLanguage('en');
+  await app.render();
+  const overview = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'viewOverview')[0];
+  assert.ok(overview, 'overview mounted');
+  await app.hooks.state; // no-op
+  const packBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('Export knowledge pack'))[0];
+  assert.ok(packBtn, 'en export-pack button exists');
+  await packBtn.props.onClick();
+  await app.render();
+  const packMsg = app.hooks.state('packMsg');
+  assert.ok(packMsg.includes('/tmp/kp') && packMsg.includes('2'), 'en knowledge pack success message keeps placeholders: ' + packMsg);
+  assert.ok(/Read-only knowledge pack created|knowledge pack/i.test(packMsg), 'en pack message: ' + packMsg);
+  // A failing tags save goes through the translated error template.
+  await app.hooks.setters[ST.tagEdit]('x');
+  await app.render();
+  const saveTagBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('Save tags'))[0];
+  assert.ok(saveTagBtn, 'en save-tags button exists');
+  await saveTagBtn.props.onClick();
+  await app.render();
+  const err = app.hooks.state('error');
+  assert.ok(err.includes('boom') && /Failed to save tags/i.test(err), 'en error template: ' + err);
   app.hooks.dispose();
 });

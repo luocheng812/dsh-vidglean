@@ -12,6 +12,7 @@ import { buildQuiz } from './ai/quiz.js';
 import { answerQuestion } from './ai/ask.js';
 import { renderNotesMarkdown } from './ai/markdown.js';
 import * as yt from './media/youtube.js';
+import { needsYoutubeCookies } from './media/adapters.js';
 import { withTempYoutubeCookies } from './settings/cookie-files.js';
 import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
@@ -19,20 +20,65 @@ import { findRunningJobFor } from './runtime/jobs.js';
 import { loadVideo } from './library/store.js';
 export { loadVideo };
 
-export async function opIngest(params, { settings, log, ctx, signal }) {
+/** Map human log lines to a coarse progress phase for the UI job progress bar. */
+/** @type {Array<[RegExp, string]>} */
+const STAGE_PATTERNS = [
+  [/获取.*视频信息|解析链接|B 站视频信息/, '获取视频信息'],
+  [/获取.*字幕|尝试获取.*字幕|字幕/, '获取字幕'],
+  [/播放流|下载音频|下载视频|合并|DASH|durl/i, '下载媒体'],
+  [/抽取音频|转写|Whisper|语音/i, '语音转写'],
+  [/生成 AI 总结|AI 总结|总结\.\.\./, '生成 AI 总结'],
+  [/提取知识点|知识点结构/, '提取知识点'],
+  [/闪卡|复习卡片/, '生成闪卡'],
+  [/自测|出题/, '生成自测题'],
+  [/检索转写稿|回答/, '检索与回答'],
+  [/导出/, '导出'],
+];
+function stageTap(setProgress) {
+  let last = '';
+  return (m) => {
+    if (typeof setProgress !== 'function') return;
+    for (const [re, phase] of STAGE_PATTERNS) {
+      if (re.test(m) && phase !== last) {
+        last = phase;
+        setProgress({ mode: 'indeterminate', phase });
+        break;
+      }
+    }
+  };
+}
+/** Best-effort refresh of the per-video notes.md snapshot after AI artifacts change. */
+async function syncNotesMarkdown(id) {
+  try {
+    const d = await loadVideo(id);
+    if (!d) return;
+    const md = renderNotesMarkdown(d.meta, d.transcript, d.summary?.text || '', d.notes, d.quiz, d.cards);
+    await store.writeVideoNotes(id, md);
+  } catch {}
+}
+
+export async function opIngest(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
+  const tap = stageTap(setProgress);
+  const stageLog = (m) => {
+    tap(m);
+    log(m);
+  };
   const proxy = settings.youtubeProxy || (await yt.resolveProxy(settings));
   const secrets = await readSecrets();
+  const input = params.input ?? params.url;
+  // Only real YouTube jobs get the YouTube cookies file; generic sites and Bilibili never do.
+  const ytCookies = params.platform === 'youtube' || needsYoutubeCookies(input) ? secrets.youtube.content : '';
   try {
-    return await withTempYoutubeCookies(store.DATA_ROOT, secrets.youtube.content, async (cookiesFile) => {
-      const meta = await pipeline.prepare(params.input ?? params.url, {
+    return await withTempYoutubeCookies(store.DATA_ROOT, ytCookies, async (cookiesFile) => {
+      const meta = await pipeline.prepare(input, {
         cookie: secrets.bilibili.cookie,
         page: params.page,
         force: Boolean(params.force),
         keepMedia: params.keepMedia ?? settings.keepMedia,
         asrModel: params.asrModel || settings.asrModel,
         lang: params.lang || settings.language || 'zh',
-        log,
+        log: stageLog,
         proxy,
         cookies: cookiesFile,
         maxHeight: settings.youtubeMaxHeight || 720,
@@ -45,54 +91,69 @@ export async function opIngest(params, { settings, log, ctx, signal }) {
   }
 }
 
-export async function opSummary(params, { settings, log, ctx, signal }) {
+export async function opSummary(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
   const route = currentRoute(ctx, settings);
   log('生成 AI 总结...');
-  const text = await summarize(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  setProgress?.({ mode: 'indeterminate', phase: '生成 AI 总结' });
+  const text = await summarize(ctx, route, {
+    meta: data.meta,
+    transcript: data.transcript,
+    sessionId: 'vidglean-' + params.id,
+    signal,
+    log,
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块总结 ' + chunk + ' / ' + total, current: chunk, total }),
+  });
   await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
   data.meta.summary = { chars: text.length, createdAt: new Date().toISOString() };
   await store.writeMeta(params.id, data.meta);
+  await syncNotesMarkdown(params.id);
   return { id: params.id, text, summary: data.meta.summary };
 }
 
-export async function opNotes(params, { settings, log, ctx, signal }) {
+export async function opNotes(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
   const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
+  setProgress?.({ mode: 'indeterminate', phase: '提取知识点' });
   const notes = await buildNotes(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
   data.meta.notes = { title: notes.title, chapters: notes.chapters.length };
   await store.writeMeta(params.id, data.meta);
+  await syncNotesMarkdown(params.id);
   return { id: params.id, notes };
 }
 
-export async function opCards(params, { settings, log, ctx, signal }) {
+export async function opCards(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
   const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
+  setProgress?.({ mode: 'indeterminate', phase: '生成闪卡' });
   const cards = await buildCards(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   await store.saveCards(params.id, cards);
   data.meta.cardCount = cards.length;
   await store.writeMeta(params.id, data.meta);
+  await syncNotesMarkdown(params.id);
   return { id: params.id, cards };
 }
 
-export async function opQuiz(params, { settings, log, ctx, signal }) {
+export async function opQuiz(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
   if (!data) throw new Error('找不到视频：' + params.id);
   const route = currentRoute(ctx, settings);
   log('生成自测题...');
+  setProgress?.({ mode: 'indeterminate', phase: '生成自测题' });
   const quiz = await buildQuiz(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
   await store.writeQuiz(params.id, quiz);
+  await syncNotesMarkdown(params.id);
   return { id: params.id, quiz };
 }
 
@@ -114,8 +175,8 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
   return { id: params.id, ...res };
 }
 
-export async function opLearn(params, { settings, log, ctx, signal }) {
-  const ing = await opIngest(params, { settings, log, ctx, signal });
+export async function opLearn(params, { settings, log, ctx, signal, setProgress }) {
+  const ing = await opIngest(params, { settings, log, ctx, signal, setProgress });
   const id = ing.id;
   const out = { id, meta: ing.meta };
   // A cancelled step must abort the whole learn run, not be recorded as a step error.
@@ -123,28 +184,28 @@ export async function opLearn(params, { settings, log, ctx, signal }) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
   };
   try {
-    out.summary = await opSummary({ id }, { settings, log, ctx, signal });
+    out.summary = await opSummary({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log('总结失败：' + e.message);
     out.summaryError = e.message;
   }
   try {
-    out.notes = await opNotes({ id }, { settings, log, ctx, signal });
+    out.notes = await opNotes({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log('知识点提取失败：' + e.message);
     out.notesError = e.message;
   }
   try {
-    out.cards = await opCards({ id }, { settings, log, ctx, signal });
+    out.cards = await opCards({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log('闪卡失败：' + e.message);
     out.cardsError = e.message;
   }
   try {
-    out.quiz = await opQuiz({ id }, { settings, log, ctx, signal });
+    out.quiz = await opQuiz({ id }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log('出题失败：' + e.message);

@@ -329,7 +329,19 @@ test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job
 });
 
 test('jobConflict serializes mutating jobs per video and blocks delete while a job runs', async () => {
-  const fake = { id: 'job-fake-1', action: 'summary', params: { id: 'vid-A' }, status: 'running', logs: [], controller: new AbortController() };
+  const fake = {
+    id: 'job-fake-1',
+    action: 'summary',
+    params: { id: 'vid-A' },
+    status: 'running',
+    logs: [],
+    result: null,
+    error: null,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    progress: null,
+    controller: new AbortController(),
+  };
   jobs.set(fake.id, fake);
   try {
     assert.match(jobConflict('summary', { id: 'vid-A' }), /正在运行|已有任务/);
@@ -364,4 +376,32 @@ test('environmentCached reuses one probe unless fresh is requested', async () =>
   const third = await environmentCached(settings, { fresh: true });
   assert.notEqual(third, first, 'fresh=1 forces a new probe');
   assert.equal(typeof third.ffmpeg.ok, 'boolean');
+});
+
+test('GET /job exposes job progress and reads a persisted resultRef after restart', async () => {
+  const { startJob } = await import('../../src/host/runtime/jobs.js');
+  const job = startJob('summary', { id: 'vid-ref' }, async (log, signal, setProgress) => {
+    setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
+    return { id: 'vid-ref', text: 'x' };
+  });
+  await new Promise((r) => setTimeout(r, 30));
+  const creds = fakeCreds();
+  const { server, base } = await startServer(creds);
+  try {
+    const r = await get(base, '/job?id=' + encodeURIComponent(job.id));
+    assert.equal(r.status, 200);
+    assert.equal(r.json.value.status, 'done');
+    assert.equal(r.json.value.progress.mode, 'measured');
+    assert.equal(r.json.value.progress.current, 1);
+    // Simulate a restart record that only kept resultRef: no inline result.
+    jobs.get(job.id).result = null;
+    jobs.get(job.id).resultRef = 'exports/vid-ref-summary.json';
+    await writeFile(join(dir, 'exports', 'vid-ref-summary.json'), JSON.stringify({ id: 'vid-ref', text: 'persisted' }));
+    const r2 = await get(base, '/job?id=' + encodeURIComponent(job.id));
+    assert.equal(r2.json.value.resultRef, 'exports/vid-ref-summary.json');
+    assert.equal(r2.json.value.result.text, 'persisted');
+  } finally {
+    server.close();
+    jobs.delete(job.id);
+  }
 });

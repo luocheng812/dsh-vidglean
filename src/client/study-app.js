@@ -10,11 +10,11 @@
         question, askBusy, settings, settingsMsg, settingsTab, account, storage,
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
-        partial, libQuery, qr, qrMsg, qrLeft,
+        partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog,
         setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
-        ytFileRef, loadStatus, loadAccount, loadStorage,
+        ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, toggleFavorite,
         exportKnowledgePack, openVideo, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
@@ -24,14 +24,14 @@
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
 
       const tabs = [
-        ['overview', '概览'],
-        ['summary', 'AI 总结'],
-        ['notes', '知识点'],
-        ['mindmap', '思维导图'],
-        ['cards', '闪卡'],
-        ['quiz', '自测'],
-        ['transcript', '原文'],
-        ['ask', '追问'],
+        ['overview', t('tabs.overview')],
+        ['summary', t('tabs.summary')],
+        ['notes', t('tabs.notes')],
+        ['mindmap', t('tabs.mindmap')],
+        ['cards', t('tabs.cards')],
+        ['quiz', t('tabs.quiz')],
+        ['transcript', t('tabs.transcript')],
+        ['ask', t('tabs.ask')],
       ];
       const meta = current?.meta;
 
@@ -135,7 +135,7 @@
                   h(
                     'button',
                     { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), onClick: () => setTab('progress'), style: { display: busy ? undefined : 'none' } },
-                    '进度'
+                    t('tabs.progress')
                   )
                 )
               : null,
@@ -145,7 +145,7 @@
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'progress'
-                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab })
+                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
                   : h(
                       React.Fragment,
                       null,
@@ -153,8 +153,8 @@
                         ? h(
                             'div',
                             { className: 'vg-banner', role: 'status' },
-                            '当前视频不在左侧筛选结果中。 ',
-                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, '回到全部')
+                            t('app.filteredOut'),
+                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, t('app.backToAll'))
                           )
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
@@ -163,9 +163,9 @@
                             'div',
                             { className: 'vg-empty' },
                             h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'),
-                            '把 B 站或 YouTube 视频变成可学习、可复习的笔记。',
+                            t('app.emptyLine1'),
                             h('br'),
-                            '粘贴链接 → 一键学习 → 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 追问。'
+                            t('app.emptyLine2')
                           )
                         : tab === 'overview'
                           ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
@@ -187,6 +187,7 @@
                     )
             )
           ),
-        )
+        ),
+        h(ConfirmDialog, { dialog, onClose: closeDialog })
       );
     }

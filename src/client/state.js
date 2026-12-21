@@ -51,11 +51,14 @@
       const [qr, setQr] = useState(null);
       const [qrMsg, setQrMsg] = useState('');
       const [qrLeft, setQrLeft] = useState(0);
+      const [jobProgress, setJobProgress] = useState(null);
+      const [dialog, setDialog] = useState(null);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const dialogResolveRef = useRef(null);
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -93,6 +96,36 @@
       }, []);
       const prevTabRef = useRef('overview');
 
+      // Promise-based confirm dialog: replaces window.confirm so the prompt is
+      // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
+      function confirmDialog(opts) {
+        const o = opts || {};
+        return new Promise((resolve) => {
+          const previous = dialogResolveRef.current;
+          if (previous) {
+            dialogResolveRef.current = null;
+            try {
+              previous(false);
+            } catch (e) {}
+          }
+          dialogResolveRef.current = resolve;
+          setDialog({
+            title: o.title || t('dialog.defaultTitle'),
+            description: o.description || '',
+            confirmLabel: o.confirmLabel || t('dialog.defaultConfirm'),
+            cancelLabel: o.cancelLabel || t('dialog.defaultCancel'),
+            tone: o.tone || 'default',
+            resolve,
+          });
+        });
+      }
+      function closeDialog(ok) {
+        if (!dialog) return;
+        if (dialogResolveRef.current === dialog.resolve) dialogResolveRef.current = null;
+        setDialog(null);
+        if (typeof dialog.resolve === 'function') dialog.resolve(Boolean(ok));
+      }
+
       useEffect(() => {
         loadStatus();
         refreshLibrary();
@@ -111,12 +144,14 @@
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
+        setJobProgress, confirmDialog,
       });
       const settingsActions = createSettingsActions({
         settings, ytCookieText, qrTimer, qrTick,
         loadStatus, loadAccount, loadStorage,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
         setSettingsMsg, setYtCookieText, setStorageMsg,
+        confirmDialog,
       });
 
       return {
@@ -126,12 +161,15 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft,
+        jobProgress, dialog,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
         // refs
         ytFileRef,
+        // in-page confirm dialog controller
+        confirmDialog, closeDialog,
         // data loaders
         loadStatus, loadAccount, loadStorage,
         // action closures (video-actions.js / settings-actions.js)

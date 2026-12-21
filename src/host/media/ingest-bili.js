@@ -9,6 +9,21 @@ import { StudyError } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav, muxAudioVideo } from './transcode.js';
 
 /**
+ * 选择 ASR 语言：默认的 zh 只是字幕偏好，不是对音轨语言的断言。
+ * 只有当视频确实有中文（^zh，含 B 站 AI 中文字幕的 ai-zh）字幕时才强制 zh；没有中文字幕时交给 Whisper 自动检测（auto）。其它语言原样返回。
+ * @param {string} lang 用户/设置选择的语言（zh/en/auto/ja/ko…）
+ * @param {Array<{ lan?: string } | string>} [subs] getSubtitleList 返回的字幕列表（或语言码数组）
+ * @returns {string} 传给 Whisper 的语言码
+ */
+export function pickAsrLang(lang, subs = []) {
+  const want = String(lang || 'zh');
+  if (want !== 'zh') return want;
+  const list = Array.isArray(subs) ? subs : [];
+  const hasZh = list.some((s) => /^(zh|ai-zh)/i.test(String(typeof s === 'string' ? s : s?.lan || '')));
+  return hasZh ? 'zh' : 'auto';
+}
+
+/**
  * @param {string} input
  * @param {{ cookie?: string, page?: number, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
  */
@@ -63,8 +78,10 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
   if (!hasTranscript) {
     log('获取 B 站 AI/CC 字幕...');
     let subtitleOk = false;
+    /** @type {Awaited<ReturnType<typeof bili.getSubtitleList>>} */
+    let subs = [];
     try {
-      const subs = await bili.getSubtitleList(view, cid, { cookie, signal });
+      subs = await bili.getSubtitleList(view, cid, { cookie, signal });
       if (subs.length) {
         for (const s of subs.slice(0, 3)) {
           try {
@@ -99,7 +116,10 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
       try {
-        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: lang, log, signal, proxy });
+        // 与 yt-dlp 路径一致：zh 是字幕偏好，没有中文字幕时让 Whisper 自动检测语言。
+        const asrLang = pickAsrLang(lang, subs);
+        if (asrLang === 'auto' && lang === 'zh') log('没有中文字幕，语音转写使用自动语言检测...');
+        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
         if (!Array.isArray(data.segments) || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。可换更小模型后重试。');
         }
@@ -133,8 +153,43 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
   return meta;
 }
 
-async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signal }) {
+function isAbortLike(e, signal) {
+  return e?.name === 'AbortError' || e?.code === 'ABORTED' || Boolean(signal?.aborted);
+}
+
+/** 依次尝试主地址与备用地址；只有非 abort 错误才换下一个地址。 */
+/** @param {string} url @param {string[]} backupUrls @param {string} dest @param {{ signal?: AbortSignal }} opts @param {any} [api] */
+async function downloadFirst(url, backupUrls, dest, { signal }, api = bili) {
+  /** @type {any} */
+  let lastErr;
+  const urls = [url, ...(backupUrls || [])].filter(Boolean);
+  for (let i = 0; i < urls.length; i++) {
+    try {
+      await api.downloadTo(urls[i], dest, { signal });
+      return;
+    } catch (e) {
+      if (isAbortLike(e, signal)) throw e;
+      lastErr = e;
+      // 换备用地址时丢弃上一个源的 .part（不同 URL 的分片不能拼接）。
+      if (i + 1 < urls.length) await fs.rm(api.partPath(dest), { force: true }).catch(() => {});
+    }
+  }
+  throw lastErr;
+}
+
+/**
+ * 确保缓存里有所需媒体（音频；keepMedia 时还要 video.mp4）。
+ * 正常路径：DASH 音频/视频轨 → ffmpeg 合并 mp4。
+ * 回退路径：getDash 失败（PLAYURL/NO_AUDIO/网络等）或音频轨下载失败时，改用 playurl fnval=1 的 durl 单文件
+ * （音视频合一，ffmpeg 按内容识别）：下载到 audio.m4a；keepMedia 时硬链接/复制为 video.mp4，不再走 mux。
+ * @param {any} view @param {number} cid @param {string} id
+ * @param {{ cookie?: string, keepMedia: boolean, log: (m: string) => void, signal?: AbortSignal }} opts
+ * @param {{ api?: any, mux?: (audioPath: string, videoPath: string, outPath: string, opts: { log: (m: string) => void, signal?: AbortSignal }) => Promise<{ ok: boolean, error?: string }> }} [deps] 测试可注入的依赖
+ */
+export async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signal }, deps = {}) {
   throwIfAborted(signal);
+  const api = deps.api || bili;
+  const muxFn = deps.mux || muxAudioVideo;
   const dir = store.videoDir(id);
   const out = { audioPath: null, videoPath: null, mp4Path: null };
   const audioPath = join(dir, 'audio.m4a');
@@ -143,6 +198,9 @@ async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signal }) {
   const nonEmpty = async (f) => existsSync(f) && (await fs.stat(f)).size > 0;
   const audioOk = await nonEmpty(audioPath);
   const mp4Ok = await nonEmpty(mp4Path);
+  // 标记：audio.m4a 其实是 durl 回退下载的「音视频合一」单文件（不是 DASH 纯音频轨）。
+  const singleMarker = join(dir, '.durl-single');
+  const singleFile = existsSync(singleMarker);
   // Complete cached result: audio always; video+mp4 when keepMedia is requested.
   if (audioOk && (!keepMedia || mp4Ok)) {
     out.audioPath = audioPath;
@@ -150,43 +208,92 @@ async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signal }) {
     out.mp4Path = mp4Ok ? mp4Path : null;
     return out;
   }
+  // 之前 ASR 阶段用 durl 回退存下的单文件：keepMedia 阶段直接复用为 video.mp4，不重下。
+  if (audioOk && keepMedia && !mp4Ok && singleFile) {
+    try {
+      await fs.link(audioPath, mp4Path);
+    } catch {
+      await fs.copyFile(audioPath, mp4Path);
+    }
+    out.audioPath = audioPath;
+    out.videoPath = mp4Path;
+    out.mp4Path = mp4Path;
+    return out;
+  }
+
   log('获取播放流地址（DASH）...');
-  const dash = await bili.getDash(view, cid, { cookie, signal });
+  /** @type {any} */
+  let dash = null;
+  /** @type {any} */
+  let dashErr = null;
+  try {
+    dash = await api.getDash(view, cid, { cookie, signal });
+  } catch (e) {
+    if (isAbortLike(e, signal)) throw e;
+    dashErr = e;
+    log(`DASH 播放流不可用（${e.message}），尝试 durl 单文件回退...`);
+  }
+
+  if (dash) {
+    try {
+      if (!audioOk) {
+        log('下载音频轨...');
+        await downloadFirst(dash.audio.url, dash.audio.backupUrls, audioPath, { signal }, api);
+      }
+      const videoOk = await nonEmpty(videoPath);
+      if (keepMedia && dash.video && !videoOk) {
+        log(`下载视频轨（${dash.video.width}x${dash.video.height} ${dash.video.codecs}）...`);
+        await downloadFirst(dash.video.url, dash.video.backupUrls, videoPath, { signal }, api);
+      }
+      if (keepMedia && (await nonEmpty(videoPath)) && (await nonEmpty(audioPath)) && !mp4Ok) {
+        const mux = await muxFn(audioPath, videoPath, mp4Path, { log, signal });
+        if (!mux.ok) log('合并 mp4 失败，但分轨文件已保存');
+      }
+      if (singleFile) await fs.rm(singleMarker, { force: true }).catch(() => {});
+      out.audioPath = (await nonEmpty(audioPath)) ? audioPath : null;
+      out.videoPath = (await nonEmpty(videoPath)) ? videoPath : null;
+      out.mp4Path = (await nonEmpty(mp4Path)) ? mp4Path : null;
+      return out;
+    } catch (e) {
+      if (isAbortLike(e, signal)) throw e;
+      // 音频轨已经落盘（之前就有或本次已下完）时，视频轨失败不回退 durl，避免重下/覆盖已得音频。
+      if (audioOk || (await nonEmpty(audioPath))) throw e;
+      log(`DASH 下载失败（${e.message}），尝试 durl 单文件回退...`);
+    }
+  }
+
+  // ---- durl 单文件回退（fnval=1，含音视频）----
+  /** @type {any} */
+  let durl;
+  try {
+    log('获取播放流地址（durl 单文件）...');
+    durl = await api.getDurl(view, cid, { cookie, signal });
+  } catch (e) {
+    if (isAbortLike(e, signal)) throw e;
+    // 回退也失败时优先抛原始 DASH 错误（更贴近根因）。
+    throw dashErr || e;
+  }
   if (!audioOk) {
-    log('下载音频轨...');
-    let lastErr;
-    for (const u of [dash.audio.url, ...(dash.audio.backupUrls || [])]) {
+    log('下载 durl 单文件（音视频合一，ffmpeg 按内容识别）...');
+    // 之前 DASH 尝试留下的 .part 属于不同源的字节，不能拿来续传 durl。
+    await fs.rm(api.partPath(audioPath), { force: true }).catch(() => {});
+    await downloadFirst(durl.url, durl.backupUrls, audioPath, { signal }, api);
+    await fs.writeFile(singleMarker, '1').catch(() => {});
+    if (keepMedia && !mp4Ok) {
       try {
-        await bili.downloadTo(u, audioPath, { signal });
-        lastErr = null;
-        break;
-      } catch (e) {
-        lastErr = e;
+        await fs.link(audioPath, mp4Path);
+      } catch {
+        await fs.copyFile(audioPath, mp4Path);
       }
     }
-    if (lastErr) throw lastErr;
-  }
-  const videoOk = await nonEmpty(videoPath);
-  if (keepMedia && dash.video && !videoOk) {
-    log(`下载视频轨（${dash.video.width}x${dash.video.height} ${dash.video.codecs}）...`);
-    let lastErr;
-    for (const u of [dash.video.url, ...(dash.video.backupUrls || [])]) {
-      try {
-        await bili.downloadTo(u, videoPath, { signal });
-        lastErr = null;
-        break;
-      } catch (e) {
-        lastErr = e;
-      }
-    }
-    if (lastErr) throw lastErr;
-  }
-  if (keepMedia && (await nonEmpty(videoPath)) && (await nonEmpty(audioPath)) && !mp4Ok) {
-    const mux = await muxAudioVideo(audioPath, videoPath, mp4Path, { log, signal });
-    if (!mux.ok) log('合并 mp4 失败，但分轨文件已保存');
+  } else if (keepMedia && !mp4Ok) {
+    // 已有 DASH 纯音频（如 ASR 阶段留下）：另下 durl 单文件作为 video.mp4，保留原 audio.m4a 不动。
+    log('下载 durl 单文件用于保留视频...');
+    await fs.rm(api.partPath(mp4Path), { force: true }).catch(() => {});
+    await downloadFirst(durl.url, durl.backupUrls, mp4Path, { signal }, api);
   }
   out.audioPath = (await nonEmpty(audioPath)) ? audioPath : null;
-  out.videoPath = (await nonEmpty(videoPath)) ? videoPath : null;
+  out.videoPath = (await nonEmpty(mp4Path)) ? mp4Path : null;
   out.mp4Path = (await nonEmpty(mp4Path)) ? mp4Path : null;
   return out;
 }

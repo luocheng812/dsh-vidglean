@@ -5,7 +5,7 @@
         if (!p) return null;
         if (/^\[(?:\d{1,2}:)?\d{2}:\d{2}\]$/.test(p)) {
           const sec = tsToSec(p.slice(1, -1));
-          return h('button', { key: i, type: 'button', className: 'vg-ts vg-ts-btn', title: '跳到视频 ' + p, onClick: () => openAt(meta, sec) }, p);
+          return h('button', { key: i, type: 'button', className: 'vg-ts vg-ts-btn', title: t('markdown.jumpTo', { ts: p }), onClick: () => openAt(meta, sec) }, p);
         }
         if (p.startsWith('`') && p.endsWith('`')) return h('code', { key: i }, p.slice(1, -1));
         if (p.startsWith('**') && p.endsWith('**')) return h('strong', { key: i }, p.slice(2, -2));
@@ -69,12 +69,12 @@
             i++;
           }
           i--;
-          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid rgba(128,128,128,.35)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map((c, j) => h('td', { key: j, style: { border: '1px solid rgba(128,128,128,.35)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map((c, j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
             )
           );
           out.push(

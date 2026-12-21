@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
+const jm = await import('../../src/host/runtime/jobs.js');
+
+const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
+async function waitSettled(id, ms = 2000) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const j = jm.jobs.get(id);
+    if (!j || j.status !== 'running') return j;
+    await tick(5);
+  }
+  throw new Error('job did not settle: ' + id);
+}
+
+test('startJob records progress and settles to done; job file is persisted', async () => {
+  const job = jm.startJob('summary', { id: 'v-progress' }, async (log, signal, setProgress) => {
+    log('生成 AI 总结...');
+    setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
+    assert.equal(typeof signal.aborted, 'boolean');
+    return { ok: true };
+  });
+  await waitSettled(job.id);
+  const settled = jm.jobs.get(job.id);
+  assert.equal(settled.status, 'done');
+  assert.equal(settled.progress.mode, 'measured');
+  assert.equal(settled.progress.current, 1);
+  assert.equal(settled.progress.total, 2);
+  assert.ok(settled.finishedAt);
+  await jm.persistJob(settled);
+  const rec = JSON.parse(await readFile(jm.jobFile(job.id), 'utf8'));
+  assert.equal(rec.status, 'done');
+  assert.equal(rec.result.ok, true);
+  assert.equal(rec.schema, 1);
+});
+
+test('unknown/failed job settles to error with message and code', async () => {
+  const job = jm.startJob('summary', { id: 'v-fail' }, async () => {
+    const e = /** @type {any} */ (new Error('boom'));
+    e.code = 'X_FAIL';
+    throw e;
+  });
+  await waitSettled(job.id);
+  assert.equal(jm.jobs.get(job.id).status, 'error');
+  assert.equal(jm.jobs.get(job.id).error.message, 'boom');
+  assert.equal(jm.jobs.get(job.id).error.code, 'X_FAIL');
+});
+
+test('cancelling a running job sets status cancelled', async () => {
+  const job = jm.startJob('ingest', { id: 'v-cancel' }, async (log, signal) => {
+    await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+    });
+    return 'never';
+  });
+  assert.equal(jm.jobs.get(job.id).status, 'running');
+  await tick(5);
+  job.controller.abort();
+  await waitSettled(job.id);
+  assert.equal(jm.jobs.get(job.id).status, 'cancelled');
+});
+
+test('recoverJobs turns persisted running jobs into interrupted and keeps finished ones', async () => {
+  await mkdir(jm.JOBS_DIR, { recursive: true });
+  const stale = {
+    schema: 1,
+    id: 'job-recover-running',
+    action: 'summary',
+    params: { id: 'v1' },
+    status: 'running',
+    logs: ['x'],
+    result: null,
+    error: null,
+    progress: { mode: 'indeterminate', phase: 'x' },
+    startedAt: '2026-01-01T00:00:00.000Z',
+    finishedAt: null,
+  };
+  const done = { ...stale, id: 'job-recover-done', status: 'done', finishedAt: '2026-01-01T00:01:00.000Z' };
+  await writeFile(join(jm.JOBS_DIR, 'job-recover-running.json'), JSON.stringify(stale));
+  await writeFile(join(jm.JOBS_DIR, 'job-recover-done.json'), JSON.stringify(done));
+  await writeFile(join(jm.JOBS_DIR, 'job-corrupt.json'), '{not json');
+  const changed = await jm.recoverJobs();
+  assert.equal(changed, 1);
+  const rec = jm.jobs.get('job-recover-running');
+  assert.equal(rec.status, 'interrupted');
+  assert.equal(rec.error.code, 'JOB_INTERRUPTED');
+  assert.equal(jm.jobs.get('job-recover-done').status, 'done');
+  const onDisk = JSON.parse(await readFile(join(jm.JOBS_DIR, 'job-recover-running.json'), 'utf8'));
+  assert.equal(onDisk.status, 'interrupted');
+  assert.equal(jm.hasRunningJobs(), false);
+});
+
+test('clearFinishedJobs removes only settled jobs and their files', async () => {
+  const done = jm.startJob('summary', { id: 'v-clear-done' }, async () => ({ ok: 1 }));
+  await waitSettled(done.id);
+  const running = jm.startJob('ingest', { id: 'v-clear-run' }, async (log, signal) => {
+    await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+    });
+  });
+  await tick(5);
+  const removed = jm.clearFinishedJobs();
+  assert.ok(removed >= 1);
+  assert.ok(!jm.jobs.has(done.id));
+  assert.ok(jm.jobs.has(running.id));
+  running.controller.abort();
+  // Let the cancelled promise settle before the test ends.
+  await waitSettled(running.id);
+});
+
+test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running jobs', async () => {
+  const blocker = jm.startJob('ingest', { id: 'v-blocker' }, async (log, signal) => {
+    await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+    });
+  });
+  const ids = [];
+  for (let i = 0; i < 55; i++) {
+    const j = jm.startJob('summary', { id: 'v-prune-' + i }, async () => ({ n: i }));
+    ids.push(j.id);
+  }
+  for (const id of ids) await waitSettled(id);
+  await tick(20);
+  const settled = [...jm.jobs.values()].filter((j) => j.status !== 'running').length;
+  assert.ok(settled <= 50, 'settled=' + settled);
+  assert.ok(jm.jobs.has(blocker.id), 'running job must never be evicted');
+  const files = (await readdir(jm.JOBS_DIR)).filter((f) => f.startsWith('job-')).length;
+  assert.ok(files <= 55, 'pruned files=' + files);
+  blocker.controller.abort();
+  await waitSettled(blocker.id);
+});
+
+test('jobConflict still serializes per-video writes', () => {
+  const j = jm.startJob('summary', { id: 'v-conflict' }, async (log, signal) => {
+    await new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
+    });
+  });
+  assert.match(jm.jobConflict('summary', { id: 'v-conflict' }) || '', /正在运行|已有任务/);
+  assert.equal(jm.jobConflict('summary', { id: 'v-other' }), null);
+  j.controller.abort();
+});

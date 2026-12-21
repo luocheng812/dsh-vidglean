@@ -14,6 +14,8 @@ export const BiliError = class extends Error {
     super(message);
     this.name = 'BiliError';
     this.code = code;
+    /** 下载类错误是否可重试（网络中断/5xx/长度不符）；abort 永不重试。 */
+    this.retryable = false;
   }
 };
 
@@ -223,6 +225,44 @@ export async function getDash(view, cid, { cookie = '', qn = 80, signal } = {}) 
   };
 }
 
+/**
+ * durl 回退：部分视频/画质拿不到 DASH（data.dash 缺失或没有音轨），改用 fnval=1 的单文件 FLV/MP4（含音视频）。
+ * @param {any} view
+ * @param {number} cid
+ * @param {{ cookie?: string, qn?: number, signal?: AbortSignal }} [opts]
+ * @returns {Promise<{ url: string, backupUrls: string[], size: number, length: number, quality: number, format: string, duration: number }>}
+ */
+export async function getDurl(view, cid, { cookie = '', qn = 80, signal } = {}) {
+  throwIfAborted(signal);
+  const j = await api(`${API}/x/player/playurl?bvid=${view.bvid}&aid=${view.aid}&cid=${cid}&qn=${qn}&fnval=1&fnver=0&fourk=1`, { cookie, signal });
+  if (j.code !== 0) throw new BiliError('PLAYURL', `拿不到播放流（${j.code} ${j.message || ''}）`);
+  return pickDurl(j.data, view);
+}
+
+/**
+ * 纯函数：从 playurl fnval=1 的 data 中选出首个可用 durl（优先 url，其次 backup_url）。
+ * 返回的 url 之外，其余备用地址放进 backupUrls 供调用方逐个尝试。
+ * @param {any} data playurl 响应的 data
+ * @param {{ duration?: number }} [view]
+ */
+export function pickDurl(data, view = {}) {
+  const list = Array.isArray(data?.durl) ? data.durl : [];
+  const hasUrl = (u) => typeof u === 'string' && u.length > 0;
+  const hit = list.find((d) => d && (hasUrl(d.url) || (Array.isArray(d.backup_url) && d.backup_url.some(hasUrl))));
+  if (!hit) throw new BiliError('NO_DURL', '这个视频没有可用的单文件播放流（durl）');
+  const backups = Array.isArray(hit.backup_url) ? hit.backup_url.filter(hasUrl) : [];
+  const url = hasUrl(hit.url) ? hit.url : backups[0];
+  return {
+    url,
+    backupUrls: backups.filter((u) => u !== url),
+    size: Number(hit.size) || 0,
+    length: Number(hit.length) || 0,
+    quality: Number(data?.quality) || 0,
+    format: String(data?.format || 'mp4'),
+    duration: Math.round((Number(data?.timelength) || 0) / 1000) || Number(view?.duration) || 0,
+  };
+}
+
 /* ---------- QR login (web passport, unofficial) ---------- */
 const PASSPORT = 'https://passport.bilibili.com/x/passport-login/web/qrcode';
 const LOGIN_COOKIE_KEEP = ['SESSDATA', 'bili_jct', 'DedeUserID', 'DedeUserID__ckMd5', 'sid'];
@@ -284,29 +324,225 @@ export async function qrPoll(key) {
   return { state: 'ok', cookie, userId: cookies.DedeUserID || '', cookies };
 }
 
+/* ---------- media download ---------- */
 export const MEDIA_HEADERS = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
+const DOWNLOAD_PART_SUFFIX = '.part';
+const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
 
-/** @param {string} url @param {string} dest @param {{ onProgress?: (progress: { got: number, total: number }) => void, signal?: AbortSignal }} [opts] */
-export async function downloadTo(url, dest, { onProgress, signal } = {}) {
-  const { createWriteStream } = await import('node:fs');
-  const { mkdir, stat } = await import('node:fs/promises');
-  const { dirname } = await import('node:path');
-  const { Readable } = await import('node:stream');
-  const { pipeline } = await import('node:stream/promises');
-  await mkdir(dirname(dest), { recursive: true });
-  const res = await fetch(url, { headers: MEDIA_HEADERS, signal });
-  if (!res.ok || !res.body) throw new BiliError('DOWNLOAD', `下载失败 HTTP ${res.status}`);
-  const total = Number(res.headers.get('content-length')) || 0;
-  let got = 0;
-  // Node's web-stream typings are stricter than the runtime (both are WHATWG ReadableStream).
-  const nodeStream = Readable.fromWeb(/** @type {any} */ (res.body));
-  nodeStream.on('data', (c) => {
-    got += c.length;
-    onProgress?.({ got, total });
+/** 可续传的临时文件路径（与目标同目录，下载完成后原子 rename）。 */
+export function partPath(dest) {
+  return dest + DOWNLOAD_PART_SUFFIX;
+}
+
+/** @param {string} code @param {string} message @param {boolean} [retryable] */
+function downloadError(code, message, retryable = false) {
+  const e = new BiliError(code, message);
+  e.retryable = retryable;
+  return e;
+}
+
+/**
+ * 纯函数：按已有 .part 字节数与响应头决定写入方式。
+ * - 仅当带 Range 请求、服务端回 206、且 Content-Range 起点与本地 .part 对齐时才续传（append）；
+ * - 200 表示服务端忽略 Range，必须从头重下（restart，truncate .part）；
+ * - 416 且 part 大小等于远端总大小 → 视为此前已下完（complete）。
+ * @param {{ partBytes?: number, status?: number, contentRange?: string | null, contentLength?: number, contentEncoding?: string | null }} [input]
+ * @returns {{ mode: 'append' | 'restart' | 'complete' | 'reject', total?: number, retryable?: boolean, reason?: string }}
+ */
+export function planDownload({ partBytes = 0, status = 0, contentRange = '', contentLength = 0, contentEncoding = '' } = {}) {
+  const range = String(contentRange || '').trim();
+  const encoded = Boolean(contentEncoding && contentEncoding !== 'identity');
+  if (status === 416) {
+    const m = range.match(/^bytes\s+\*\/(\d+)$/i);
+    if (m && partBytes > 0 && Number(m[1]) === partBytes) return { mode: 'complete', total: partBytes };
+    return { mode: 'reject', retryable: true, reason: 'range-not-satisfiable' };
+  }
+  if (status === 206) {
+    const m = range.match(/^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i);
+    if (!m) return { mode: 'reject', retryable: true, reason: 'bad-content-range' };
+    const start = Number(m[1]);
+    const end = Number(m[2]);
+    const chunk = end - start + 1;
+    const total = m[3] === '*' ? 0 : Number(m[3]);
+    if (chunk <= 0) return { mode: 'reject', retryable: true, reason: 'range-mismatch' };
+    if (contentLength > 0 && !encoded && contentLength !== chunk) return { mode: 'reject', retryable: true, reason: 'length-mismatch' };
+    if (total && end >= total) return { mode: 'reject', retryable: true, reason: 'range-out-of-bounds' };
+    // 没有 .part（或范围从 0 开始）说明服务端主动返回了整段：按从头写处理
+    if (partBytes <= 0 || start === 0) return { mode: 'restart', total: total || chunk };
+    if (start !== partBytes) return { mode: 'reject', retryable: true, reason: 'range-mismatch' };
+    return { mode: 'append', total: total || partBytes + chunk };
+  }
+  if (status === 200) return { mode: 'restart', total: contentLength > 0 && !encoded ? contentLength : 0 };
+  return { mode: 'reject', retryable: RETRYABLE_STATUS.has(status), reason: 'http-' + status };
+}
+
+/** 纯函数：判断下载错误是否值得重试（abort 永不重试；磁盘错误/4xx 不重试）。 */
+export function isRetryableDownloadError(e) {
+  if (!e) return false;
+  if (e.name === 'AbortError' || e.code === 'ABORTED') return false;
+  if (typeof e.retryable === 'boolean') return e.retryable;
+  if (typeof e.code === 'string' && /^HTTP_\d+$/.test(e.code)) return RETRYABLE_STATUS.has(Number(e.code.slice(5)));
+  const code = String(e.code || e.cause?.code || '');
+  if (
+    [
+      'ECONNRESET',
+      'ECONNREFUSED',
+      'ETIMEDOUT',
+      'EPIPE',
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'EHOSTUNREACH',
+      'ENETUNREACH',
+      'UND_ERR_SOCKET',
+      'UND_ERR_CONNECT_TIMEOUT',
+      'UND_ERR_HEADERS_TIMEOUT',
+      'UND_ERR_BODY_TIMEOUT',
+    ].includes(code)
+  )
+    return true;
+  return /terminated|socket|other side closed|premature close|network|fetch failed|ECONNRESET|EPIPE/i.test(String(e.message || ''));
+}
+
+/** 可被 abort 打断的退避等待。 */
+/** @param {number} ms @param {AbortSignal} [signal] @returns {Promise<void>} */
+function sleep(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    if (!ms) return resolve(undefined);
+    /** @type {NodeJS.Timeout} */
+    let timer;
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(abortError());
+    };
+    timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve(undefined);
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
-  await pipeline(nodeStream, createWriteStream(dest));
-  const st = await stat(dest);
-  return { path: dest, bytes: st.size };
+}
+
+/**
+ * 单次下载尝试：读取当前 .part 大小 →（必要时）带 Range 续传 → 校验总字节数 → rename 到 dest。
+ * 失败时保留 .part，且绝不触碰已有 dest。
+ * @param {string} url @param {{ dest: string, part: string, onProgress?: (progress: { got: number, total: number }) => void, signal?: AbortSignal }} opts
+ */
+async function downloadAttempt(url, { dest, part, onProgress, signal }) {
+  const { stat, rename, rm, open } = await import('node:fs/promises');
+  let partBytes = 0;
+  try {
+    partBytes = (await stat(part)).size;
+  } catch {}
+  /** @type {Record<string, string>} */
+  const headers = { ...MEDIA_HEADERS };
+  if (partBytes > 0) headers.range = `bytes=${partBytes}-`;
+  let res;
+  try {
+    res = await fetch(url, { headers, signal });
+  } catch (e) {
+    if (signal?.aborted || e?.name === 'AbortError') throw abortError();
+    throw downloadError('DOWNLOAD_NETWORK', `下载中断（${e?.cause?.code || e?.name || e}）`, true);
+  }
+  const contentLength = Number(res.headers.get('content-length')) || 0;
+  const contentRange = res.headers.get('content-range') || '';
+  const contentEncoding = res.headers.get('content-encoding') || '';
+  if (res.status === 416) {
+    try {
+      await res.body?.cancel();
+    } catch {}
+    const plan = planDownload({ partBytes, status: 416, contentRange, contentLength, contentEncoding });
+    if (plan.mode === 'complete') {
+      await rename(part, dest);
+      const st = await stat(dest);
+      return { path: dest, bytes: st.size, resumed: true };
+    }
+    await rm(part, { force: true });
+    throw downloadError('DOWNLOAD_RANGE', `下载续传范围无效（已有 ${partBytes} 字节），将重新下载`, true);
+  }
+  if (!res.ok || !res.body) {
+    try {
+      await res.body?.cancel();
+    } catch {}
+    throw downloadError('DOWNLOAD', `下载失败 HTTP ${res.status}`, RETRYABLE_STATUS.has(res.status));
+  }
+  const plan = planDownload({ partBytes, status: res.status, contentRange, contentLength, contentEncoding });
+  if (plan.mode === 'reject') {
+    try {
+      await res.body.cancel();
+    } catch {}
+    if (/^(bad-content-range|range-mismatch|length-mismatch|range-out-of-bounds)$/.test(String(plan.reason || ''))) {
+      // 服务端返回的分片与本地 .part 对不上：丢弃 .part 从头再来
+      await rm(part, { force: true });
+    }
+    throw downloadError('DOWNLOAD_RANGE', `下载响应异常（${plan.reason}）`, Boolean(plan.retryable));
+  }
+  const append = plan.mode === 'append';
+  const encoded = Boolean(contentEncoding && contentEncoding !== 'identity');
+  // Content-Encoding 会改变落盘字节数口径；编码响应不做 content-length 强校验。
+  const total = encoded ? 0 : Number(plan.total) || 0;
+  let got = append ? partBytes : 0;
+  onProgress?.({ got, total });
+  // 逐块显式写入并等待落盘：连接中断时已收到的字节一定在 .part 里（能被下次 Range 续传），
+  // 不会像 pipeline 那样在源流报错时被立即 destroy 丢掉写缓冲。
+  const fh = await open(part, append ? 'a' : 'w');
+  try {
+    for await (const chunk of /** @type {any} */ (res.body)) {
+      if (signal?.aborted) throw abortError();
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      await fh.write(buf);
+      got += buf.length;
+      onProgress?.({ got, total });
+    }
+  } catch (e) {
+    if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
+    throw downloadError('DOWNLOAD_INTERRUPTED', `下载中断（已保存 ${got} 字节，可续传）：${e?.code || e?.message || e}`, true);
+  } finally {
+    await fh.close().catch(() => {});
+  }
+  const st = await stat(part).catch(() => null);
+  const size = st ? st.size : 0;
+  if (total > 0 && size !== total) {
+    throw downloadError('DOWNLOAD_INCOMPLETE', `下载不完整：期望 ${total} 字节，实际 ${size} 字节（已保留 .part 可续传）`, true);
+  }
+  if (size <= 0) {
+    await rm(part, { force: true });
+    throw downloadError('DOWNLOAD_EMPTY', '下载到的文件为空', false);
+  }
+  await rename(part, dest);
+  const out = await stat(dest);
+  return { path: dest, bytes: out.size, resumed: append };
+}
+
+/**
+ * 下载到 dest：先写 `<dest>.part`，完成后校验长度再 rename；已有完整文件在失败时不会被覆盖。
+ * 有 `.part` 时带 Range 续传（仅服务端回 206 才续，200 则重下）；中断/长度不符会自动退避重试（默认 2 次）。
+ * signal abort 会立刻抛 AbortError 并保留 .part，不重试。
+ * @param {string} url
+ * @param {string} dest
+ * @param {{ onProgress?: (progress: { got: number, total: number }) => void, signal?: AbortSignal, retries?: number, retryDelayMs?: number }} [opts]
+ */
+export async function downloadTo(url, dest, { onProgress, signal, retries = 2, retryDelayMs = 400 } = {}) {
+  const { mkdir } = await import('node:fs/promises');
+  const { dirname } = await import('node:path');
+  throwIfAborted(signal);
+  await mkdir(dirname(dest), { recursive: true });
+  const part = partPath(dest);
+  const maxAttempts = Math.max(1, Math.trunc(Number(retries) || 0) + 1);
+  /** @type {any} */
+  let lastErr;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    throwIfAborted(signal);
+    try {
+      return await downloadAttempt(url, { dest, part, onProgress, signal });
+    } catch (e) {
+      if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
+      lastErr = e;
+      if (!isRetryableDownloadError(e) || attempt >= maxAttempts) break;
+      await sleep(Math.max(0, Number(retryDelayMs) || 0) * attempt, signal);
+    }
+  }
+  throw lastErr;
 }
 
 export const PLAYER_URL = (view, page) => `https://www.bilibili.com/video/${view.bvid}${page && page > 1 ? '?p=' + page : ''}`;

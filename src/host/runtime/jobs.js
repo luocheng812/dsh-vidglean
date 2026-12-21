@@ -1,32 +1,143 @@
-/** In-memory video job registry: start, prune, compact, and the per-video conflict mutex. */
+/** Persistent video job registry: start, progress, cancel, prune, conflict mutex, and restart recovery. */
+import { promises as fs } from 'node:fs';
+import { join } from 'node:path';
+import * as store from '../library/store.js';
 
+/** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, controller?: AbortController }} Job */
+
+/** @type {Map<string, Job>} */
 export const jobs = new Map();
-let jobSeq = 0;
+const MAX_SETTLED = 50;
 const MAX_JOBS = 100;
 const WRITE_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'ask', 'learn', 'export', 'delete']);
+export const JOBS_DIR = join(store.DATA_ROOT, 'jobs');
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function safeFilePart(id) {
+  return String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
+}
+
+/** Path of the persisted record for a job id. */
+export function jobFile(id) {
+  return join(JOBS_DIR, safeFilePart(id) + '.json');
+}
+
+/** Serialize a job for disk: omit the controller and the (possibly large) result. */
+export function jobRecord(job) {
+  const result = job.result == null ? null : JSON.stringify(job.result).length > 64 * 1024 ? null : job.result;
+  return {
+    schema: 1,
+    id: job.id,
+    action: job.action,
+    params: job.params,
+    status: job.status,
+    logs: job.logs.slice(-200),
+    result,
+    resultRef: job.resultRef || null,
+    error: job.error,
+    progress: job.progress || null,
+    startedAt: job.startedAt,
+    updatedAt: job.updatedAt || job.startedAt,
+    finishedAt: job.finishedAt,
+  };
+}
+
+let writeChain = Promise.resolve();
+/** Best-effort atomic persistence (serialized so concurrent updates never clobber each other). */
+export function persistJob(job) {
+  try {
+    const record = jobRecord(job);
+    writeChain = writeChain
+      .then(async () => {
+        await fs.mkdir(JOBS_DIR, { recursive: true });
+        await store.atomicWrite(jobFile(job.id), JSON.stringify(record, null, 2));
+      })
+      .catch(() => {});
+  } catch {}
+  return writeChain;
+}
+
+function settleState(job) {
+  job.updatedAt = job.finishedAt || nowIso();
+  persistJob(job);
+  pruneJobs();
+}
+
 function pruneJobs() {
-  if (jobs.size < MAX_JOBS) return;
-  // Drop oldest finished jobs first; never evict a running job.
-  for (const [k, j] of jobs) {
-    if (jobs.size < MAX_JOBS) break;
-    if (j.status !== 'running') jobs.delete(k);
+  if (jobs.size >= MAX_JOBS) {
+    for (const [k, j] of jobs) {
+      if (jobs.size < MAX_JOBS) break;
+      if (j.status !== 'running') jobs.delete(k);
+    }
+  }
+  const settled = [...jobs.values()].filter((j) => j.status !== 'running');
+  if (settled.length <= MAX_SETTLED) return;
+  settled.sort((a, b) => String(a.finishedAt || a.startedAt).localeCompare(String(b.finishedAt || b.startedAt)));
+  for (const j of settled.slice(0, settled.length - MAX_SETTLED)) {
+    jobs.delete(j.id);
+    fs.rm(jobFile(j.id), { force: true }).catch(() => {});
   }
 }
+
+/** Create a monotonically unique, sortable job id (date-time + random suffix). */
+function newJobId() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  return 'job-' + stamp + '-' + Math.random().toString(16).slice(2, 8);
+}
+
+/**
+ * @param {string} action
+ * @param {any} params
+ * @param {(log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>} fn
+ */
 export function startJob(action, params, fn) {
   pruneJobs();
-  const id = 'job-' + ++jobSeq + '-' + Date.now().toString(36);
+  const id = newJobId();
   const controller = new AbortController();
   const signal = controller.signal;
-  const job = { id, action, params, status: 'running', logs: [], result: null, error: null, startedAt: new Date().toISOString(), finishedAt: null, controller };
+  /** @type {Job} */
+  const job = {
+    id,
+    action,
+    params,
+    status: 'running',
+    logs: [],
+    result: null,
+    error: null,
+    startedAt: nowIso(),
+    updatedAt: nowIso(),
+    finishedAt: null,
+    progress: { mode: 'indeterminate', phase: '', updatedAt: nowIso() },
+    controller,
+  };
   jobs.set(id, job);
+  persistJob(job);
+  let logDirty = false;
   const log = (m) => {
     job.logs.push('[' + new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '] ' + m);
     if (job.logs.length > 200) job.logs.shift();
+    logDirty = true;
   };
+  const progress = (p) => {
+    if (!p || typeof p !== 'object') return;
+    job.progress = { ...(p.mode ? p : { mode: 'indeterminate' }), ...p, updatedAt: nowIso() };
+    job.updatedAt = nowIso();
+  };
+  const logFlush = setInterval(() => {
+    if (!logDirty) return;
+    logDirty = false;
+    persistJob(job);
+  }, 500);
+  if (logFlush.unref) logFlush.unref();
   Promise.resolve()
-    .then(() => fn(log, signal))
+    .then(() => fn(log, signal, progress))
     .then((result) => {
-      job.result = result;
+      job.result = result ?? null;
       job.status = 'done';
     })
     .catch((e) => {
@@ -34,10 +145,14 @@ export function startJob(action, params, fn) {
       job.status = signal?.aborted ? 'cancelled' : 'error';
     })
     .finally(() => {
-      job.finishedAt = new Date().toISOString();
+      clearInterval(logFlush);
+      job.finishedAt = nowIso();
+      settleState(job);
     });
   return job;
 }
+
+/** Public (compact) job shape for HTTP responses: excludes params/log internals. */
 export function compactJob(job) {
   return {
     id: job.id,
@@ -47,8 +162,46 @@ export function compactJob(job) {
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
     error: job.error,
-    logs: job.logs.slice(-30),
+    progress: job.progress || null,
+    logs: (job.logs || []).slice(-30),
   };
+}
+
+/**
+ * Load persisted job history after a restart. Running jobs become "interrupted"
+ * (never resumed: downloads/ASR/LLM are not idempotent). Corrupt records are skipped.
+ */
+export async function recoverJobs() {
+  let names = [];
+  try {
+    names = await fs.readdir(JOBS_DIR);
+  } catch {
+    return 0;
+  }
+  let changed = 0;
+  for (const name of names) {
+    if (!name.endsWith('.json')) continue;
+    let rec;
+    try {
+      rec = JSON.parse(await fs.readFile(join(JOBS_DIR, name), 'utf8'));
+    } catch {
+      continue;
+    }
+    if (!rec || !rec.id || jobs.has(rec.id)) continue;
+    if (rec.status === 'running') {
+      rec.status = 'interrupted';
+      rec.error = { code: 'JOB_INTERRUPTED', message: '插件进程重启，任务中断；可重新提交' };
+      rec.finishedAt = nowIso();
+      rec.progress = null;
+      changed++;
+      try {
+        await store.atomicWrite(jobFile(rec.id), JSON.stringify(jobRecord(rec), null, 2));
+      } catch {}
+    }
+    jobs.set(rec.id, rec);
+  }
+  pruneJobs();
+  return changed;
 }
 
 /**
@@ -93,5 +246,12 @@ export function findRunningJobFor(id, { excludeActions = [] } = {}) {
 }
 
 export function clearFinishedJobs() {
-  for (const [k, j] of jobs) if (j.status !== 'running') jobs.delete(k);
+  let removed = 0;
+  for (const [k, j] of jobs) {
+    if (j.status === 'running') continue;
+    jobs.delete(k);
+    removed++;
+    fs.rm(jobFile(k), { force: true }).catch(() => {});
+  }
+  return removed;
 }

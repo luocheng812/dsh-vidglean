@@ -38,6 +38,8 @@ export async function storageInfo(settings) {
     ['models', join(store.DATA_ROOT, 'models')],
     ['venv', join(store.DATA_ROOT, 'venv')],
     ['exports', join(store.DATA_ROOT, 'exports')],
+    ['jobs', join(store.DATA_ROOT, 'jobs')],
+    ['cache', join(store.DATA_ROOT, 'cache')],
     ['bin', join(store.DATA_ROOT, 'bin')],
   ]) {
     const s = await dirStats(dir);
@@ -77,6 +79,6 @@ export async function storageInfo(settings) {
     envVar: process.env.VIDGLEAN_HOME ? 'VIDGLEAN_HOME' : null,
     node: process.version,
     pluginVersion: VERSION,
-    layout: '~/.dsh/vidglean/{settings.json, library/<id>/, models/, bin/, exports/}',
+    layout: '~/.dsh/vidglean/{settings.json, library/<id>/, models/, bin/, exports/, jobs/, cache/}',
   };
 }

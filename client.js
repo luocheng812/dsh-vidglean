@@ -10,78 +10,81 @@ window.__ModuleLoader__.load({
     const API = 'api/vidglean';
 
     const CSS = `
-      .vg-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary,#e6e6e6);background:var(--dsw-alias-bg-base,#161616)}
-      .vg-head{padding:16px 20px 10px;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2c2c)}
+      .vg-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
+      .vg-head{padding:16px 20px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}
       .vg-title{margin:0;font-size:20px;font-weight:650;letter-spacing:.2px}
       .vg-sub{margin:4px 0 0;font-size:12px;opacity:.6}
       .vg-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-      .vg-input{flex:1;min-width:200px;padding:9px 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1,#333);background:var(--dsw-alias-bg-layer-1,#222);color:inherit;font-size:13px;outline:none}
-      .vg-input:focus{border-color:#FB7299}
-      .vg-btn{padding:8px 14px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1,#3a3a3a);background:var(--dsw-alias-bg-layer-1,#222);color:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
-      .vg-btn:hover{border-color:#FB7299}
+      .vg-input{flex:1;min-width:200px;padding:9px 11px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;font-size:13px;outline:none}
+      .vg-input:focus{border-color:var(--dsw-alias-border-selected);outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:1px}
+      .vg-btn{padding:8px 14px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+      .vg-btn:hover{border-color:var(--dsw-alias-border-selected)}
       .vg-btn:disabled{opacity:.45;cursor:default}
-      .vg-btn-primary{background:#b81d5a;border-color:#b81d5a;color:#fff;font-weight:600}
-      .vg-btn-primary:hover{background:#d02668}
-      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible{outline:2px solid #FB7299;outline-offset:2px}
+      .vg-btn-primary{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
+      .vg-btn-primary:hover{background:var(--dsw-alias-button-primary-hover);border-color:var(--dsw-alias-button-primary-hover)}
+      .vg-btn-danger{background:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
+      .vg-btn-danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base));border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base))}
+      .vg-btn-delete{color:var(--dsw-alias-state-error-primary)}
+      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       .vg-btn-sm{padding:4px 9px;font-size:12px;border-radius:6px}
       .vg-body{flex:1;min-height:0;display:flex;overflow:hidden}
-      .vg-lib{width:260px;flex:none;border-right:1px solid var(--dsw-alias-border-l1,#2c2c2c);display:flex;flex-direction:column;overflow:hidden}
+      .vg-lib{width:260px;flex:none;border-right:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;overflow:hidden}
       .vg-lib-list{flex:1;overflow:auto;padding:8px}
       .vg-lib-empty{padding:20px 14px;font-size:12px;opacity:.55;line-height:1.7}
       .vg-lib-item{display:block;width:100%;text-align:left;border:1px solid transparent;background:transparent;border-radius:8px;padding:9px 10px;cursor:pointer;color:inherit;margin-bottom:4px}
-      .vg-lib-item:hover{background:var(--dsw-alias-bg-layer-1,#222)}
-      .vg-lib-item.on{background:var(--dsw-alias-bg-layer-1,#242424);border-color:#FB7299}
+      .vg-lib-item:hover{background:var(--dsw-alias-bg-layer-1)}
+      .vg-lib-item.on{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-selected)}
       .vg-lib-t{font-size:13px;font-weight:600;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .vg-lib-m{margin-top:4px;font-size:11px;opacity:.55;display:flex;gap:6px;flex-wrap:wrap}
-      .vg-badge{display:inline-block;padding:1px 6px;border-radius:999px;background:rgba(251,114,153,.14);color:#FB7299;font-size:10px}
+      .vg-badge{display:inline-block;padding:1px 6px;border-radius:999px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-state-business-primary);font-size:10px}
       .vg-main{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-      .vg-tabs{display:flex;gap:2px;padding:6px 14px 0;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2c2c);overflow-x:auto;flex:none}
+      .vg-tabs{display:flex;gap:2px;padding:6px 14px 0;border-bottom:1px solid var(--dsw-alias-border-l1);overflow-x:auto;flex:none}
       .vg-tab{border:none;background:transparent;color:inherit;opacity:.6;padding:8px 11px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap}
-      .vg-tab.on{opacity:1;border-bottom-color:#FB7299;font-weight:600}
+      .vg-tab.on{opacity:1;border-bottom-color:var(--dsw-alias-state-business-primary);font-weight:600}
       .vg-content{flex:1;overflow:auto;padding:18px 24px 40px}
       .vg-doc{max-width:860px;font-size:14px;line-height:1.8;word-break:break-word}
       .vg-doc h1,.vg-doc h2,.vg-doc h3{line-height:1.4;margin:1.2em 0 .5em}
-      .vg-doc h2{font-size:18px;border-left:3px solid #FB7299;padding-left:9px}
-      .vg-doc h3{font-size:15px;color:#FB7299}
+      .vg-doc h2{font-size:18px;border-left:3px solid var(--dsw-alias-state-business-primary);padding-left:9px}
+      .vg-doc h3{font-size:15px;color:var(--dsw-alias-state-business-primary)}
       .vg-doc p{margin:.5em 0}
       .vg-doc ul,.vg-doc ol{padding-left:22px;margin:.4em 0}
       .vg-doc li{margin:.28em 0}
-      .vg-doc code{background:rgba(251,114,153,.12);padding:1px 5px;border-radius:4px;font-size:12px}
-      .vg-doc a{color:#FB7299}
-      .vg-ts{display:inline-block;padding:0 5px;margin:0 1px;border-radius:4px;background:rgba(251,114,153,.15);color:#FB7299;font-size:11px;font-family:ui-monospace,Consolas,monospace;cursor:pointer}
+      .vg-doc code{background:var(--dsw-alias-markdown-inline-code);padding:1px 5px;border-radius:4px;font-size:12px}
+      .vg-doc a{color:var(--dsw-alias-link)}
+      .vg-ts{display:inline-block;padding:0 5px;margin:0 1px;border-radius:4px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 15%, transparent);color:var(--dsw-alias-state-business-primary);font-size:11px;font-family:ui-monospace,Consolas,monospace;cursor:pointer}
       .vg-ts-btn{border:none;line-height:inherit}
       .vg-muted{opacity:.55;font-size:12px}
-      .vg-card{border:1px solid var(--dsw-alias-border-l1,#303030);border-radius:10px;padding:14px 16px;margin:10px 0;background:var(--dsw-alias-bg-layer-1,#1e1e1e)}
+      .vg-card{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:14px 16px;margin:10px 0;background:var(--dsw-alias-bg-layer-1)}
       .vg-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;opacity:.65;margin:6px 0 2px}
       .vg-hero{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
-      .vg-cover{width:168px;height:96px;object-fit:cover;border-radius:10px;flex:none;background:#222}
+      .vg-cover{width:168px;height:96px;object-fit:cover;border-radius:10px;flex:none;background:var(--dsw-alias-bg-module-platform)}
       .vg-h1{font-size:19px;font-weight:650;line-height:1.35;margin:0 0 6px}
       .vg-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
-      .vg-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1,#3a3a3a);opacity:.8}
+      .vg-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);opacity:.8}
       .vg-map{font-size:13px;line-height:1.7}
-      .vg-map-branch{border-left:2px solid rgba(251,114,153,.35);margin:4px 0 4px 8px;padding-left:14px}
+      .vg-map-branch{border-left:2px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 35%, transparent);margin:4px 0 4px 8px;padding-left:14px}
       .vg-map-node{display:flex;gap:7px;align-items:baseline;padding:2px 0;cursor:default}
-      .vg-map-root{font-size:17px;font-weight:650;color:#FB7299;padding:0 0 8px}
+      .vg-map-root{font-size:17px;font-weight:650;color:var(--dsw-alias-state-business-primary);padding:0 0 8px}
       .vg-map-leaf{opacity:.86;padding:2px 0}
-      .vg-flash{border:1px solid var(--dsw-alias-border-l1,#343434);border-radius:12px;padding:18px;margin:12px 0;background:var(--dsw-alias-bg-layer-1,#1f1f1f);cursor:pointer;min-height:90px}
+      .vg-flash{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:18px;margin:12px 0;background:var(--dsw-alias-bg-layer-1);cursor:pointer;min-height:90px}
       .vg-flash-q{font-size:15px;font-weight:600;line-height:1.55}
-      .vg-flash-a{margin-top:12px;padding-top:10px;border-top:1px dashed var(--dsw-alias-border-l1,#444);font-size:14px;line-height:1.7;color:#9fe0b0}
+      .vg-flash-a{margin-top:12px;padding-top:10px;border-top:1px dashed var(--dsw-alias-border-l2);font-size:14px;line-height:1.7;color:var(--dsw-alias-state-success-secondary)}
       .vg-flash-tip{font-size:11px;opacity:.5;margin-top:8px}
-      .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l1,#333);border-radius:7px;margin:4px 0;font-size:13px}
-      .vg-opt.ok{border-color:#3fae6b;background:rgba(63,174,107,.12)}
-      .vg-opt.bad{border-color:#d46565;background:rgba(212,101,101,.1)}
+      .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
+      .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
+      .vg-opt.bad{border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
       .vg-seg{display:flex;gap:0;margin:4px 0}
-      .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l1,#333);background:transparent;color:inherit;font-size:12px;cursor:pointer}
+      .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:12px;cursor:pointer}
       .vg-seg-btn:first-child{border-radius:6px 0 0 6px}
       .vg-seg-btn:last-child{border-radius:0 6px 6px 0}
-      .vg-seg-btn.on{background:#b81d5a;border-color:#b81d5a;color:#fff}
+      .vg-seg-btn.on{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground)}
       .vg-log{margin-top:10px;max-height:150px;overflow:auto;font-family:ui-monospace,Consolas,monospace;font-size:11px;line-height:1.6;opacity:.7;white-space:pre-wrap}
-      .vg-banner{padding:8px 12px;border-radius:8px;background:rgba(251,114,153,.12);border:1px solid rgba(251,114,153,.35);font-size:12px;margin:8px 0}
-      .vg-banner.err{background:rgba(212,101,101,.12);border-color:rgba(212,101,101,.45)}
+      .vg-banner{padding:8px 12px;border-radius:8px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);border:1px solid color-mix(in srgb, var(--dsw-alias-state-business-primary) 30%, transparent);font-size:12px;margin:8px 0}
+      .vg-banner.err{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent);border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 45%, transparent)}
       .vg-empty{padding:46px 20px;text-align:center;opacity:.55;font-size:13px;line-height:1.9}
       .vg-chat{max-width:820px}
-      .vg-q{align-self:flex-end;background:#FB7299;color:#fff;border-radius:12px 12px 2px 12px;padding:8px 12px;margin:8px 0 8px auto;max-width:80%;width:fit-content;font-size:13px}
-      .vg-a{background:var(--dsw-alias-bg-layer-1,#1f1f1f);border:1px solid var(--dsw-alias-border-l1,#333);border-radius:12px 12px 12px 2px;padding:10px 14px;margin:0 0 10px;font-size:13px;line-height:1.75;white-space:pre-wrap}
+      .vg-q{align-self:flex-end;background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground);border-radius:12px 12px 2px 12px;padding:8px 12px;margin:8px 0 8px auto;max-width:80%;width:fit-content;font-size:13px}
+      .vg-a{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:12px 12px 12px 2px;padding:10px 14px;margin:0 0 10px;font-size:13px;line-height:1.75;white-space:pre-wrap}
       .vg-askbar{display:flex;gap:8px;margin-top:12px}
       .vg-settings{max-width:620px}
       .vg-field{margin:14px 0}
@@ -89,39 +92,40 @@ window.__ModuleLoader__.load({
       .vg-field .vg-hint,.vg-hint{font-size:11px;opacity:.55;margin-top:4px;line-height:1.5}
       .vg-details summary{cursor:pointer;font-size:12px;opacity:.75}
       .vg-summary{font-size:13px}
-      .vg-textarea{width:100%;box-sizing:border-box;min-height:70px;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l1,#333);background:var(--dsw-alias-bg-layer-1,#222);color:inherit;font-size:12px;font-family:ui-monospace,Consolas,monospace}
-      .vg-sep{height:1px;background:var(--dsw-alias-border-l1,#2c2c2c);margin:14px 0}
-      .vg-lib-head{padding:10px 10px 6px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2c2c)}
+      .vg-textarea{width:100%;box-sizing:border-box;min-height:70px;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;font-size:12px;font-family:ui-monospace,Consolas,monospace}
+      .vg-sep{height:1px;background:var(--dsw-alias-border-l1);margin:14px 0}
+      .vg-lib-head{padding:10px 10px 6px;display:flex;flex-direction:column;gap:6px;border-bottom:1px solid var(--dsw-alias-border-l1)}
       .vg-lib-filter{display:flex;gap:3px}
-      .vg-filter-btn{flex:1;border:1px solid var(--dsw-alias-border-l1,#333);background:transparent;color:inherit;font-size:11px;padding:3px 0;border-radius:6px;cursor:pointer;opacity:.7}
-      .vg-filter-btn.on{background:#b81d5a;border-color:#b81d5a;color:#fff;opacity:1}
+      .vg-filter-btn{flex:1;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:11px;padding:3px 0;border-radius:6px;cursor:pointer;opacity:.7}
+      .vg-filter-btn.on{background:var(--dsw-alias-button-primary-fill);border-color:var(--dsw-alias-button-primary-fill);color:var(--dsw-alias-label-primary-foreground);opacity:1}
       .vg-lib-search{font-size:12px;padding:5px 8px;min-width:0}
       .vg-lib-status{font-size:12px;padding:4px 6px;min-width:0}
       .vg-lib-count{font-size:10px;opacity:.6;display:flex;justify-content:space-between;align-items:center;gap:6px}
-      .vg-link-btn{border:none;background:transparent;color:#FB7299;font-size:10px;cursor:pointer;text-decoration:underline;padding:0}
+      .vg-link-btn{border:none;background:transparent;color:var(--dsw-alias-link);font-size:10px;cursor:pointer;text-decoration:underline;padding:0}
       .vg-lib-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
-      .vg-tag{border:none;background:rgba(251,114,153,.1);color:#e08aa8;font-size:10px;border-radius:999px;padding:1px 6px;cursor:pointer}
-      .vg-tag.on{background:#b81d5a;color:#fff}
-      .vg-kb-hits{border-top:1px dashed var(--dsw-alias-border-l1,#333);padding:6px 0;max-height:180px;overflow:auto}
+      .vg-tag{border:none;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-link);font-size:10px;border-radius:999px;padding:1px 6px;cursor:pointer}
+      .vg-tag.on{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground)}
+      .vg-kb-hits{border-top:1px dashed var(--dsw-alias-border-l1);padding:6px 0;max-height:180px;overflow:auto}
       .vg-kb-hit{display:block;width:100%;text-align:left;border:none;background:transparent;color:inherit;cursor:pointer;padding:4px 2px;border-radius:6px;font-size:11px}
-      .vg-kb-hit:hover{background:var(--dsw-alias-bg-layer-1,#242424)}
+      .vg-kb-hit:hover{background:var(--dsw-alias-bg-layer-1)}
       .vg-platform{display:inline-block;padding:0 5px;border-radius:4px;font-size:10px;font-weight:600;line-height:1.6}
       .vg-platform.bili{background:rgba(251,114,153,.16);color:#FB7299}
       .vg-platform.yt{background:rgba(255,0,0,.14);color:#ff5a5a}
       .vg-platform.gen{background:rgba(120,160,255,.16);color:#9db7ff}
-      .vg-subtabs{display:flex;gap:4px;margin:12px 0 14px;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2c2c);padding-bottom:0;flex-wrap:wrap}
+      .vg-subtabs{display:flex;gap:4px;margin:12px 0 14px;border-bottom:1px solid var(--dsw-alias-border-l1);padding-bottom:0;flex-wrap:wrap}
       .vg-subtab{border:none;background:transparent;color:inherit;opacity:.62;padding:8px 14px;font-size:13px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
       .vg-subtab:hover{opacity:1}
-      .vg-subtab.on{opacity:1;border-bottom-color:#FB7299;font-weight:600;color:#FB7299}
+      .vg-subtab.on{opacity:1;border-bottom-color:var(--dsw-alias-state-business-primary);font-weight:600;color:var(--dsw-alias-state-business-primary)}
       .vg-sec-head h2.vg-sec-title{margin:0 0 4px;font-size:19px;font-weight:650}
-      .vg-status-card{display:flex;gap:10px;align-items:center;padding:11px 13px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1,#333);background:var(--dsw-alias-bg-layer-1,#1e1e1e);margin-top:8px}
-      .vg-status-card.ok{border-color:rgba(63,174,107,.55)}
-      .vg-dot{width:8px;height:8px;border-radius:50%;background:#d4a04c;flex:none}
-      .vg-status-card.ok .vg-dot{background:#3fae6b}
+      .vg-status-card{display:flex;gap:10px;align-items:center;padding:11px 13px;border-radius:10px;border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);margin-top:8px}
+      .vg-status-card.ok{border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 55%, transparent)}
+      .vg-dot{width:8px;height:8px;border-radius:50%;background:var(--dsw-alias-state-warn-primary);flex:none}
+      .vg-status-card.ok .vg-dot{background:var(--dsw-alias-state-success-primary)}
       .vg-status-title{font-size:13px;font-weight:600}
-      .vg-qr-box{display:flex;gap:14px;align-items:flex-start;padding:12px;border:1px solid var(--dsw-alias-border-l1,#333);border-radius:10px;margin:10px 0;background:var(--dsw-alias-bg-layer-1,#1e1e1e);flex-wrap:wrap}
+      .vg-qr-box{display:flex;gap:14px;align-items:flex-start;padding:12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;margin:10px 0;background:var(--dsw-alias-bg-layer-1);flex-wrap:wrap}
+      .vg-qr-box:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       .vg-qr-img{background:#fff;padding:8px;border-radius:8px;width:200px;height:200px;flex:none}
-      .vg-kv{background:var(--dsw-alias-bg-layer-1,#1e1e1e);border:1px solid var(--dsw-alias-border-l1,#333);border-radius:8px;padding:8px 10px}
+      .vg-kv{background:var(--dsw-alias-bg-layer-1);border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:8px 10px}
       .vg-path{font-size:12px;word-break:break-all;background:transparent;padding:0}
       .vg-storage-row{display:flex;justify-content:space-between;gap:10px;padding:3px 0;font-size:12px}
       .vg-storage-name{font-weight:600}
@@ -130,13 +134,817 @@ window.__ModuleLoader__.load({
       .vg-head-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap}
       .vg-ver{font-size:11px;font-weight:500;opacity:.5;margin-left:6px;vertical-align:middle}
       .vg-pills{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
-      .vg-pill{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--dsw-alias-border-l1,#3a3a3a);background:transparent;color:inherit;opacity:.66;cursor:pointer;white-space:nowrap}
-      .vg-pill:hover{opacity:1;border-color:#FB7299}
-      .vg-pill.ok{opacity:1;border-color:rgba(63,174,107,.6);color:#7bd39d}
+      .vg-pill{font-size:11px;padding:4px 9px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;opacity:.66;cursor:pointer;white-space:nowrap}
+      .vg-pill:hover{opacity:1;border-color:var(--dsw-alias-border-selected)}
+      .vg-pill.ok{opacity:1;border-color:color-mix(in srgb, var(--dsw-alias-state-success-primary) 60%, transparent);color:var(--dsw-alias-state-success-secondary)}
       .vg-subtab-sub{font-size:10px;opacity:.55;margin-left:5px;font-weight:400}
       .vg-subtab.on .vg-subtab-sub{opacity:.75}
-      @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1,#2c2c2c)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
+      .vg-progress{margin:4px 0 14px;padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-progress-meta{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:7px;font-size:12px}
+      .vg-progress-phase{font-weight:600;color:var(--dsw-alias-label-primary)}
+      .vg-progress-pct{font-variant-numeric:tabular-nums;color:var(--dsw-alias-label-secondary)}
+      .vg-progress-track{height:8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);overflow:hidden;position:relative}
+      .vg-progress-fill{height:100%;border-radius:inherit;background:var(--dsw-alias-state-business-primary);transition:width .25s ease}
+      .vg-progress-indeterminate .vg-progress-fill{width:35%;animation:vg-indeterminate 1.3s ease-in-out infinite}
+      .vg-progress-sub{margin-top:6px;font-size:11px;opacity:.6}
+      @keyframes vg-indeterminate{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+      .vg-dialog-backdrop{position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--dsw-alias-bg-mask-1)}
+      .vg-dialog{width:min(440px,100%);box-sizing:border-box;border-radius:14px;padding:18px 20px;background:var(--dsw-alias-bg-layer-2);border:1px solid var(--dsw-alias-border-l2);box-shadow:0 16px 48px var(--dsw-alias-bg-mask-1);color:var(--dsw-alias-label-primary)}
+      .vg-dialog-title{margin:0 0 8px;font-size:16px;font-weight:650}
+      .vg-dialog-desc{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}
+      .vg-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
+      .vg-dialog-actions .vg-btn:focus-visible,.vg-dialog:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+      @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
     `;
+
+    /* ---------------- i18n zh dictionary (every user-visible Chinese string lives here) ---------------- */
+    const ZH = {
+      'app.title': '观笺',
+      'app.subtitle': 'B 站 / YouTube · 视频音频下载 · 字幕或本机语音转写 · AI 总结 · 知识点 · 思维导图 · 闪卡 · 自测 · 带时间戳追问',
+      'app.filteredOut': '当前视频不在左侧筛选结果中。 ',
+      'app.backToAll': '回到全部',
+      'app.emptyLine1': '把 B 站或 YouTube 视频变成可学习、可复习的笔记。',
+      'app.emptyLine2': '粘贴链接 → 一键学习 → 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 追问。',
+      'header.biliTitle': '打开 B 站登录设置',
+      'header.biliStatus': '● B 站：{status}',
+      'header.notLoggedIn': '未登录',
+      'header.youtubeTitle': '打开 YouTube 设置',
+      'header.youtubeStatus': '● YouTube：{status}',
+      'header.youtubeNotConfigured': '未配置 cookies',
+      'header.backToLibrary': '← 返回资料库',
+      'header.settingsHint': '设置仅影响新任务；正在运行的任务继续用开始时的配置。',
+      'header.urlPlaceholder': '粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...',
+      'header.processing': '处理中...',
+      'header.learn': '一键学习',
+      'header.ingestOnlyTitle': '只下载/转写，不调用模型',
+      'header.ingestOnly': '仅转写',
+      'header.settingsAria': '打开设置',
+      'header.settings': '⚙ 设置',
+      'header.exportPackTitle': '导出只读知识包（文本 + manifest，不含媒体/Cookie）',
+      'header.packing': '打包中…',
+      'header.exportPack': '导出知识包',
+      'header.busyBanner': '⏳ {busy}  点击这里查看实时日志',
+      'header.view': '查看',
+      'common.close': '关闭',
+      'common.cancel': '取消',
+      'common.delete': '删除',
+      'list.separator': '、',
+      'library.title': '我的资料库（{n}）',
+      'library.platformFilterAria': '按平台筛选资料库',
+      'library.filter.all': '全部',
+      'library.filter.bilibili': 'B 站',
+      'library.filter.youtube': 'YouTube',
+      'library.filter.generic': '其他站点',
+      'library.statusFilterAria': '按学习状态筛选',
+      'library.status.any': '全部状态',
+      'library.status.done': '已学完',
+      'library.status.pending': '待生成',
+      'library.status.untranscribed': '未转写',
+      'library.status.failed': '失败',
+      'library.searchPlaceholder': '搜索标题 / 作者 / 视频 ID...',
+      'library.searchAria': '搜索资料库',
+      'library.searchTitle': '不只是标题：搜总结、笔记、概念与转写正文',
+      'library.searchBody': '搜正文',
+      'library.showing': '显示 {shown} / 共 {total} 条',
+      'library.clearFilters': '清除全部筛选',
+      'library.kbSearchSummary': '全库正文搜索「{q}」：{n} 条命中 ',
+      'library.clear': '清除',
+      'library.emptyTitle': '还没有学习记录。',
+      'library.emptyHint': '在上方粘贴 B 站或 YouTube 链接，点「一键学习」。',
+      'library.noMatches': '没有符合条件的视频。',
+      'library.favoriteTitle': '已收藏',
+      'library.badge.summary': '总结',
+      'library.badge.notes': '笔记',
+      'tabs.overview': '概览',
+      'tabs.summary': 'AI 总结',
+      'tabs.notes': '知识点',
+      'tabs.mindmap': '思维导图',
+      'tabs.cards': '闪卡',
+      'tabs.quiz': '自测',
+      'tabs.transcript': '原文',
+      'tabs.ask': '追问',
+      'tabs.progress': '进度',
+      'dialog.defaultTitle': '确认操作',
+      'dialog.defaultConfirm': '确认',
+      'dialog.defaultCancel': '取消',
+      'platform.youtube': 'YouTube',
+      'platform.bilibili': 'B站',
+      'platform.otherSite': '其他站点',
+      'platform.other': '其他',
+      'overview.pick': '从左侧选择一个视频，或粘贴 B 站 / YouTube 链接开始学习',
+      'overview.coverAlt': '封面',
+      'overview.up': 'UP：{name}',
+      'overview.unknown': '未知',
+      'overview.duration': '时长 {time}',
+      'overview.pages': 'P{page} / 共 {pages} P',
+      'overview.transcript': '转写：{source}（{chars} 字）',
+      'overview.notTranscribed': '未转写',
+      'overview.chipSummary': '✓ AI 总结',
+      'overview.chipNotes': '✓ 知识点',
+      'overview.chipCards': '✓ {n} 张闪卡',
+      'overview.openSource': '打开原片',
+      'overview.exportMarkdown': '导出 Markdown',
+      'overview.favorited': '★ 已收藏',
+      'overview.favorite': '☆ 收藏',
+      'overview.redoSummary': '重做总结',
+      'overview.tagsLabel': '标签：',
+      'overview.tagsPlaceholder': '逗号分隔，回车保存…',
+      'overview.tagsAria': '编辑标签',
+      'overview.saveTags': '保存标签',
+      'overview.startLearning': '开始学习',
+      'overview.learnPipeline': '一条龙生成：AI 总结 → 知识点笔记 → 思维导图 → 闪卡 → 自测题。也可以单独生成。',
+      'overview.filesDir': '文件目录：{path}',
+      'overview.noMedia': '（未保存媒体）',
+      'overview.aiSummaryBtn': 'AI 总结',
+      'overview.notesBtn': '知识点',
+      'overview.cardsBtn': '闪卡',
+      'overview.quizBtn': '自测题',
+      'view.noSelection': '还没有选择视频',
+      'noContent.summary': '还没有 AI 总结。',
+      'action.generateSummary': '生成 AI 总结',
+      'noContent.notes': '还没有知识点笔记。',
+      'action.extractNotes': '提取知识点',
+      'notes.keyConcepts': '关键概念',
+      'notes.keyFormulas': '关键数字 / 公式 / 参数',
+      'notes.tips': '易错点与提醒',
+      'notes.takeaways': '核心收获',
+      'notes.parenthetical': '（{note}）',
+      'punct.colon': '：',
+      'mindmap.needsNotes': '思维导图由知识点笔记自动生成。先提取知识点。',
+      'mindmap.timestampHint': '点击时间戳可跳回原片对应位置',
+      'mindmap.rootFallback': '视频知识结构',
+      'noContent.cards': '还没有复习闪卡。',
+      'action.generateCards': '生成闪卡',
+      'cards.countHint': '共 {n} 张 · 点击卡片翻面，先自己回忆答案再对照',
+      'cards.showAnswer': '点击显示答案',
+      'cards.review': '[{time}] 回看',
+      'noContent.quiz': '还没有自测题。',
+      'action.generateQuiz': '生成自测题',
+      'quiz.countHint': '共 {n} 题 · 点击题目下方按钮查看答案和解析',
+      'quiz.hideAnswer': '收起答案',
+      'quiz.showAnswer': '看答案',
+      'quiz.answer': '答案：',
+      'quiz.explain': '解析：',
+      'transcript.empty': '还没有转写稿。先运行「仅转写」。',
+      'transcript.sourceHint': '来源：{source} · {n} 段 · 点击时间戳跳回原片',
+      'ask.intro': '基于视频转写稿回答，会先检索最相关的片段，引用时间戳可点击回看。',
+      'ask.citations': '依据片段（{n}）',
+      'ask.examples': '试着问：视频的核心观点是什么？ / 作者提到的步骤有哪些？ / 某个概念是什么意思？',
+      'ask.placeholder': '针对这个视频提问...',
+      'ask.thinking': '思考中...',
+      'ask.submit': '提问',
+      'progress.defaultPhase': '处理中...',
+      'progress.ariaLabel': '任务进度',
+      'progress.running': '进行中',
+      'progress.doneCount': '已完成 {current} / {total}',
+      'progress.working': '正在处理，请稍候…',
+      'progress.notFinished': '任务未完成',
+      'progress.noTask': '当前没有运行中的任务',
+      'progress.cancel': '取消任务',
+      'progress.whisperHint': '首次转写需要下载 Whisper 模型，可能较慢；可以在下方看到实时日志。',
+      'progress.waitingLogs': '等待日志...',
+      'progress.backOverview': '← 回到概览',
+      'partial.failed': '部分内容没有生成成功：{labels}。 ',
+      'partial.retry': '重试失败项',
+      'error.search': '搜索失败：{message}',
+      'error.saveTags': '保存标签失败：{message}',
+      'error.favorite': '收藏失败：{message}',
+      'pack.generated': '已生成只读知识包：{dir}（{count} 个视频，已去掉媒体与 Cookie）',
+      'error.pack': '生成失败：{message}',
+      'error.readVideo': '读取视频失败：{message}',
+      'job.panelClosed': '面板已关闭',
+      'job.cancelled': '任务已取消',
+      'job.failed': '任务失败',
+      'job.timeout': '任务等待超时（超过 2 小时）',
+      'job.submitted': '提交任务...',
+      'error.emptyUrl': '先粘贴一个 B 站或 YouTube 视频链接',
+      'job.ingestBusy': '转写中，请稍候...',
+      'job.learnBusy': '学习中：转写 → 总结 → 笔记 → 闪卡 → 测验...',
+      'fail.summary': 'AI 总结',
+      'fail.notes': '知识点',
+      'fail.cards': '闪卡',
+      'fail.quiz': '自测题',
+      'job.label.summary': '生成 AI 总结...',
+      'job.label.notes': '提取知识点...',
+      'job.label.cards': '生成闪卡...',
+      'job.label.quiz': '生成自测题...',
+      'job.label.export': '导出 Markdown...',
+      'pack.exported': '已导出：{path}',
+      'confirm.delete.title': '删除视频',
+      'confirm.delete.body': '从本地资料库删除《{title}》？这会删除已下载的音视频和笔记。',
+      'job.label.delete': '删除...',
+      'error.ask': '追问失败：{message}',
+      'qr.generating': '正在生成二维码...',
+      'error.qrGenerate': '生成二维码失败：{message}',
+      'qr.noCode': '没有拿到二维码',
+      'qr.scanHint': '请用 B 站 App 扫码，并在手机上确认登录。二维码约 3 分钟有效。',
+      'error.qrPoll': '轮询失败：{message}',
+      'error.unknown': '未知',
+      'qr.scanned': '已扫码，请在手机上确认登录...',
+      'qr.expired': '二维码已过期，请点击「刷新二维码」重新生成',
+      'qr.loginSuccess': '✅ 登录成功，Cookie 已保存。',
+      'qr.loginSuccessUid': '✅ 登录成功（UID {uid}），Cookie 已保存。',
+      'qr.status': '状态：{state}',
+      'error.qrPollError': '轮询出错：{message}',
+      'yt.connTesting': '正在测试 YouTube 连通性...',
+      'yt.testOk': '✅ YouTube 可访问（{ms} ms）：{title}',
+      'yt.testFail': '❌ YouTube 不可用：{message}',
+      'error.unknownError': '未知错误',
+      'error.ytTest': '测试失败：{message}',
+      'bili.sessdataValid': '✅ SESSDATA 有效，已登录',
+      'bili.sessdataValidName': '✅ SESSDATA 有效，已登录：{name}',
+      'bili.sessdataSaved': 'SESSDATA 已保存（暂未校验成功，可能网络问题）',
+      'bili.noSessdata': '未填写 SESSDATA，无需保存',
+      'error.save': '保存失败：{message}',
+      'settings.youtubeSaved': 'YouTube 设置已保存',
+      'settings.transcribeSaved': '转写设置已保存',
+      'confirm.logout.title': '退出 B 站登录',
+      'confirm.logout.body': '退出 B 站登录并从 DSH 凭据库删除保存的登录凭据？',
+      'confirm.logout.confirm': '退出登录',
+      'qr.loggedOut': '已退出 B 站登录',
+      'error.logout': '退出失败：{message}',
+      'cookies.tooShort': 'cookies 内容太短',
+      'cookies.importedSaved': '✅ YouTube cookies 已保存（{size}）',
+      'cookies.importedFile': '✅ YouTube cookies 已导入文件 {name}（{size}）',
+      'error.import': '导入失败：{message}',
+      'error.readFile': '读取文件失败：{message}',
+      'confirm.clearYt.title': '清除 YouTube cookies',
+      'confirm.clearYt.body': '清除 YouTube cookies？之后遇到机器人验证的视频将无法访问。',
+      'confirm.clearYt.confirm': '清除 cookies',
+      'cookies.cleared': '已从 DSH 凭据库清除 YouTube cookies',
+      'cookies.notFound': '未找到已保存的 YouTube cookies',
+      'error.clear': '清除失败：{message}',
+      'confirm.cleanStorage.title': '清理临时文件',
+      'confirm.cleanStorage.body': '清理临时文件？只会删除 .yt-test / .yt-tmp-* / .qr-render.json 等临时产物，不会碰资料库、模型、设置或 cookies。',
+      'confirm.cleanStorage.confirm': '清理临时文件',
+      'storage.cleaned': '已清理 {count} 项，释放 {size}',
+      'error.clean': '清理失败：{message}',
+      'storage.opened': '已打开：{path}',
+      'error.open': '打开失败：{message}',
+      'storage.copied': '已复制路径',
+      'error.copy': '复制失败：{message}',
+      'settings.tab.bili': 'B 站',
+      'settings.tab.youtube': 'YouTube',
+      'settings.tab.transcribe': '转写与模型',
+      'settings.tab.storage': '存储与依赖',
+      'settings.sub.loggedIn': '已登录',
+      'settings.sub.loggedOut': '未登录',
+      'settings.sub.configured': '已配置',
+      'settings.sub.notConfigured': '未配置',
+      'settings.sub.transcribe': '共享 · {model}',
+      'settings.tablistAria': '设置分类',
+      'settings.title': '设置',
+      'settings.subtitle': '所有配置和登录凭据只保存在本机；B 站与 YouTube 分开配置，转写与存储为跨平台共享项。',
+      'account.bili.loggedIn': '已登录：{name}{level}',
+      'account.bili.loggedOut': '未登录 B 站',
+      'account.uid': 'UID {id}',
+      'account.bili.subOn': '登录态保存在 DSH 凭据库中（仅本机使用），用于需要登录的字幕 / 清晰度，不进入导出。',
+      'account.bili.subOff': '不登录也能学习公开视频；登录后可获取部分仅登录可见的字幕与更高画质。',
+      'account.yt.titleOn': '已配置 YouTube cookies',
+      'account.yt.titleOff': '未配置 YouTube cookies',
+      'account.yt.subOn': 'cookies 保存在 DSH 凭据库中（{size}），仅本机使用，不会上传；yt-dlp 调用时写入临时文件并在结束后删除。',
+      'account.yt.subOff': '未登录时多数公开视频可正常下载；若遇到「确认不是机器人」再导入 cookies.txt。',
+      'account.refresh': '刷新',
+      'bili.panelAria': 'B 站设置',
+      'bili.refreshQr': '刷新二维码',
+      'bili.qrLogin': '扫码登录 B 站',
+      'bili.closeQr': '关闭二维码',
+      'bili.logout': '退出登录',
+      'bili.clearStaleLogin': '清除失效登录',
+      'bili.qrDialogAria': 'B 站扫码登录',
+      'bili.qrAlt': 'B站登录二维码',
+      'bili.qrUrlFallback': '二维码图片生成失败。请复制此链接到 B 站 App 打开：',
+      'bili.qrScanTitle': '用 B 站手机 App 扫码并确认登录',
+      'bili.qrValidHint': '二维码约 3 分钟有效。',
+      'bili.qrRemaining': '剩余 {m} 分 {s} 秒',
+      'bili.qrPrivacyHint': '扫码登录只获取 SESSDATA 等登录 Cookie，保存在 DSH 凭据库（仅本机）。建议使用 B 站小号。按 Esc 关闭。',
+      'bili.closeQrWindow': '关闭扫码登录窗口',
+      'bili.sessdataSummary': '手动填写 SESSDATA（可选，扫码登录的降级方式）',
+      'bili.sessdataLabel': '只粘贴 SESSDATA 一个值，不要粘贴整段 Cookie',
+      'bili.sessdataPlaceholderSaved': '已保存（留空表示不修改）',
+      'bili.sessdataPlaceholderEmpty': 'SESSDATA=... 或 SESSDATA 的值',
+      'bili.sessdataHow': '获取方式：浏览器登录 B 站 → 开发者工具 → Application → Cookies → 复制 SESSDATA。只保存这一个值，不会上传。',
+      'bili.saveSettings': '保存 B 站设置',
+      'yt.panelAria': 'YouTube 设置',
+      'yt.whyNoQr': '为什么 YouTube 没有二维码登录？YouTube 不提供类似 B 站 passport 的本地扫码接口，Google 登录还有风控；这里改为导入浏览器导出的 cookies.txt（Netscape 格式）。',
+      'yt.method1': '方式 1：导入 cookies.txt 文件',
+      'yt.chooseFile': '选择 cookies.txt 并导入',
+      'yt.fileHint': '文件内容只保存到 DSH 凭据库（本机），不上传。',
+      'yt.exportHow': '导出方式：浏览器安装「Get cookies.txt LOCALLY」等扩展 → 打开 youtube.com 并登录 → 导出当前站点 cookies.txt。建议使用 Google 小号。',
+      'yt.method2': '方式 2：直接粘贴 cookies.txt 全文',
+      'yt.savePasted': '保存粘贴的 cookies',
+      'yt.clearCookies': '清除 YouTube cookies',
+      'yt.proxyLabel': '代理地址（可选）',
+      'yt.proxyPlaceholder': '留空自动探测（本机 127.0.0.1:7890 等）；也可填 http://127.0.0.1:7890',
+      'yt.proxyCurrentManual': '当前生效：{proxy}（手动配置）',
+      'yt.proxyCurrentAuto': '当前生效：{proxy}（自动探测）',
+      'yt.proxyNone': '未探测到可用代理，可手动填写。',
+      'yt.testing': '测试中...',
+      'yt.testBtn': '测试 YouTube 连通性',
+      'yt.qualityLabel': '下载画质（仅影响 mp4，不影响字幕与转写）',
+      'yt.saveSettings': '保存 YouTube 设置',
+      'tr.panelAria': '转写与模型设置',
+      'tr.scopeHint': '以下设置对 B 站和 YouTube 都生效。',
+      'tr.modelLabel': '语音转写模型（sherpa-onnx Whisper，本机 CPU）',
+      'tr.modelHint': '只在视频没有可用字幕时才会用到。base 最快、精度一般；small 推荐；medium 更准但更慢。',
+      'tr.langLabel': '字幕与转写语言偏好',
+      'tr.lang.zh': '中文',
+      'tr.lang.en': 'English',
+      'tr.lang.auto': '自动',
+      'tr.langHint': '优先匹配的字幕语言；无字幕时作为 Whisper 语言提示。YouTube 无中文字幕且设为中文时会自动检测语言，避免英文音频被强行转成中文。',
+      'tr.mediaLabel': '保存视频和音频',
+      'tr.keepBoth': '保留 mp4 + m4a',
+      'tr.audioOnly': '只保留音频',
+      'tr.mediaHint': '保留 mp4 会占用更多磁盘空间（每个视频约 10–100 MB）。',
+      'tr.currentModel': '当前 AI 模型',
+      'tr.modelProvider': 'DSH 默认模型：{provider} / {model}',
+      'tr.modelNone': '未选择默认模型（在 DSH 设置里选择）',
+      'tr.modelHint2': '总结、知识点、思维导图、闪卡、自测、追问都会使用这个模型；转写与下载不消耗模型 token。',
+      'tr.save': '保存转写设置',
+      'st.panelAria': '存储与依赖',
+      'st.dataDir': '数据目录',
+      'st.dataDirHint': '插件所有数据都在这个目录（可用环境变量 VIDGLEAN_HOME 覆盖）。',
+      'st.openDataDir': '打开数据目录',
+      'st.openLibraryDir': '打开资料库目录',
+      'st.copyPath': '复制路径',
+      'st.refreshStats': '刷新统计',
+      'st.recheck': '重新检测依赖',
+      'st.rechecked': '已重新检测依赖',
+      'st.clean': '清理临时文件',
+      'st.usageTitle': '占用空间 · 合计 {size}',
+      'st.part.library': '资料库 library',
+      'st.part.models': 'Whisper 模型 models',
+      'st.part.venv': '旧版 Python 环境 venv（可删）',
+      'st.part.exports': '导出 exports',
+      'st.part.bin': '工具 bin',
+      'st.partFiles': '{files} 个文件 · {size}',
+      'st.librarySummary': '资料库中有 {count} 个视频；配置文件 {file}{state}。',
+      'st.settingsExists': '（{size}）',
+      'st.settingsMissing': '（尚未创建，使用默认值）',
+      'st.loading': '正在读取存储信息...',
+      'st.layoutTitle': '目录结构',
+      'st.layout.root': '（当前数据根）settings.json — 非敏感设置；登录 Cookie 已移至 DSH 凭据库（~/.dsh/.credentials.yaml）',
+      'st.layout.library': 'library/<视频ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp',
+      'st.layout.creds': 'DSH 凭据库 — dsh-vidglean/bilibili 与 dsh-vidglean/youtube-cookies 两条记录；yt-dlp 调用期间才写临时文件',
+      'st.layout.models': 'models/ — sherpa-onnx Whisper ONNX 模型（约 360 MB）与 Silero VAD',
+      'st.layout.bin': 'bin/ — 独立 yt-dlp 二进制（首次使用自动下载，约 23 MB）',
+      'st.layout.venv': 'venv/ — 旧版 Python 环境（已不再使用，可删除）',
+      'st.layout.exports': 'exports/ — 任务结果 JSON 快照',
+      'st.layout.hint': '上方「数据目录」显示真实路径；如要迁移数据目录，退出 DSH 后移动整个目录并设置 VIDGLEAN_HOME。',
+      'st.depsTitle': '本机依赖自检',
+      'st.dep.ffmpeg': 'FFmpeg：{version}',
+      'st.notInstalled': '未安装',
+      'st.dep.asr': '本地转写（sherpa-onnx Whisper）：{status}',
+      'st.dep.asrReady': '已就绪（{model}）',
+      'st.dep.asrNoNative': '缺少 sherpa-onnx-node 原生模块',
+      'st.dep.asrNoModel': '模型未下载（首次转写自动下载 ~360 MB）',
+      'st.dep.ytdlp': 'yt-dlp：{version}',
+      'st.dep.ytdlpMissing': '未下载（首次使用自动下载 ~23 MB）',
+      'st.dep.qrcode': '二维码渲染：内置 uqr（纯 JS，零额外依赖）',
+      'st.dep.ytProxy': 'YouTube 代理：{proxy}',
+      'st.dep.proxyNone': '未探测到',
+      'st.dep.biliLogin': 'B 站登录：{status}',
+      'st.dep.biliCookieSet': '已配置 Cookie',
+      'st.dep.biliNoLogin': '未登录（公开视频可学习）',
+      'st.dep.ytCookies': 'YouTube cookies：{status}',
+      'st.dep.ytCookiesSet': '已配置',
+      'st.dep.ytCookiesUnset': '未配置',
+      'st.dep.model': '当前模型：{model}',
+      'st.dep.modelNone': '未选择默认模型',
+      'st.dep.rootLine': '数据目录：{path} · 插件 v{version}',
+      'st.checking': '检查中...',
+      'st.aboutTitle': '关于本插件',
+      'st.aboutLine': '观笺 · VidGlean v{version} · DSH 原生插件 · 多平台视频学习与知识库',
+      'st.depsLine':
+        '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。',
+      'st.docsLine': '文档：README.md（使用）、docs/ARCHITECTURE.md（架构）、docs/PROVENANCE.md（出处）、CHANGELOG.md（变更）。',
+      'markdown.jumpTo': '跳到视频 {ts}',
+    };
+
+    /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
+    const EN = {
+      'app.title': 'VidGlean',
+      'app.subtitle': 'Bilibili / YouTube · video & audio download · captions or local speech transcription · AI summary · notes · mind map · flashcards · quiz · timestamped Q&A',
+      'app.filteredOut': 'The current video is not in the filtered results on the left. ',
+      'app.backToAll': 'Back to all',
+      'app.emptyLine1': 'Turn Bilibili or YouTube videos into study and review notes.',
+      'app.emptyLine2': 'Paste a link → Learn → summary / notes / mind map / flashcards / quiz / Q&A.',
+      'header.biliTitle': 'Open Bilibili login settings',
+      'header.biliStatus': '● Bilibili: {status}',
+      'header.notLoggedIn': 'Not signed in',
+      'header.youtubeTitle': 'Open YouTube settings',
+      'header.youtubeStatus': '● YouTube: {status}',
+      'header.youtubeNotConfigured': 'cookies not configured',
+      'header.backToLibrary': '← Back to library',
+      'header.settingsHint': 'Settings only affect new jobs; running jobs keep the configuration they started with.',
+      'header.urlPlaceholder': 'Paste a Bilibili / YouTube link, or any yt-dlp-supported site URL (Vimeo, TED, etc.)...',
+      'header.processing': 'Processing...',
+      'header.learn': 'Learn',
+      'header.ingestOnlyTitle': 'Only download/transcribe; do not call the model',
+      'header.ingestOnly': 'Transcribe only',
+      'header.settingsAria': 'Open settings',
+      'header.settings': '⚙ Settings',
+      'header.exportPackTitle': 'Export a read-only knowledge pack (text + manifest, no media/cookies)',
+      'header.packing': 'Packing…',
+      'header.exportPack': 'Export knowledge pack',
+      'header.busyBanner': '⏳ {busy}  Click here for live logs',
+      'header.view': 'View',
+      'common.close': 'Close',
+      'common.cancel': 'Cancel',
+      'common.delete': 'Delete',
+      'list.separator': ', ',
+      'library.title': 'My library ({n})',
+      'library.platformFilterAria': 'Filter library by platform',
+      'library.filter.all': 'All',
+      'library.filter.bilibili': 'Bilibili',
+      'library.filter.youtube': 'YouTube',
+      'library.filter.generic': 'Other sites',
+      'library.statusFilterAria': 'Filter by learning status',
+      'library.status.any': 'Any status',
+      'library.status.done': 'Complete',
+      'library.status.pending': 'Pending',
+      'library.status.untranscribed': 'Not transcribed',
+      'library.status.failed': 'Failed',
+      'library.searchPlaceholder': 'Search title / author / video ID...',
+      'library.searchAria': 'Search library',
+      'library.searchTitle': 'More than titles: search summaries, notes, concepts and transcript text',
+      'library.searchBody': 'Search text',
+      'library.showing': 'Showing {shown} / {total}',
+      'library.clearFilters': 'Clear all filters',
+      'library.kbSearchSummary': 'Full-library text search "{q}": {n} matches ',
+      'library.clear': 'Clear',
+      'library.emptyTitle': 'No learning records yet.',
+      'library.emptyHint': 'Paste a Bilibili or YouTube link above and click "Learn".',
+      'library.noMatches': 'No videos match the current filters.',
+      'library.favoriteTitle': 'Favorited',
+      'library.badge.summary': 'Summary',
+      'library.badge.notes': 'Notes',
+      'tabs.overview': 'Overview',
+      'tabs.summary': 'AI Summary',
+      'tabs.notes': 'Notes',
+      'tabs.mindmap': 'Mind map',
+      'tabs.cards': 'Flashcards',
+      'tabs.quiz': 'Quiz',
+      'tabs.transcript': 'Transcript',
+      'tabs.ask': 'Q&A',
+      'tabs.progress': 'Progress',
+      'dialog.defaultTitle': 'Confirm',
+      'dialog.defaultConfirm': 'Confirm',
+      'dialog.defaultCancel': 'Cancel',
+      'platform.youtube': 'YouTube',
+      'platform.bilibili': 'Bilibili',
+      'platform.otherSite': 'Other site',
+      'platform.other': 'Other',
+      'overview.pick': 'Select a video on the left, or paste a Bilibili / YouTube link to start learning',
+      'overview.coverAlt': 'Cover',
+      'overview.up': 'Uploader: {name}',
+      'overview.unknown': 'Unknown',
+      'overview.duration': 'Duration {time}',
+      'overview.pages': 'Part {page} / {pages}',
+      'overview.transcript': 'Transcript: {source} ({chars} chars)',
+      'overview.notTranscribed': 'Not transcribed',
+      'overview.chipSummary': '✓ AI Summary',
+      'overview.chipNotes': '✓ Notes',
+      'overview.chipCards': '✓ {n} flashcards',
+      'overview.openSource': 'Open source video',
+      'overview.exportMarkdown': 'Export Markdown',
+      'overview.favorited': '★ Favorited',
+      'overview.favorite': '☆ Favorite',
+      'overview.redoSummary': 'Regenerate summary',
+      'overview.tagsLabel': 'Tags:',
+      'overview.tagsPlaceholder': 'Comma separated; press Enter to save…',
+      'overview.tagsAria': 'Edit tags',
+      'overview.saveTags': 'Save tags',
+      'overview.startLearning': 'Start learning',
+      'overview.learnPipeline': 'One-click pipeline: AI summary → notes → mind map → flashcards → quiz. You can also generate each separately.',
+      'overview.filesDir': 'File folder: {path}',
+      'overview.noMedia': '(no media saved)',
+      'overview.aiSummaryBtn': 'AI summary',
+      'overview.notesBtn': 'Notes',
+      'overview.cardsBtn': 'Flashcards',
+      'overview.quizBtn': 'Quiz',
+      'view.noSelection': 'No video selected',
+      'noContent.summary': 'No AI summary yet.',
+      'action.generateSummary': 'Generate AI summary',
+      'noContent.notes': 'No notes yet.',
+      'action.extractNotes': 'Extract notes',
+      'notes.keyConcepts': 'Key concepts',
+      'notes.keyFormulas': 'Key figures / formulas / parameters',
+      'notes.tips': 'Common pitfalls and tips',
+      'notes.takeaways': 'Key takeaways',
+      'notes.parenthetical': ' ({note})',
+      'punct.colon': ': ',
+      'mindmap.needsNotes': 'The mind map is generated from your notes. Extract notes first.',
+      'mindmap.timestampHint': 'Click a timestamp to jump to that point in the source video',
+      'mindmap.rootFallback': 'Video knowledge structure',
+      'noContent.cards': 'No flashcards yet.',
+      'action.generateCards': 'Generate flashcards',
+      'cards.countHint': '{n} cards · Click a card to flip; recall the answer before checking',
+      'cards.showAnswer': 'Click to show answer',
+      'cards.review': '[{time}] Review',
+      'noContent.quiz': 'No quiz yet.',
+      'action.generateQuiz': 'Generate quiz',
+      'quiz.countHint': '{n} questions · Click a button below a question to see the answer and explanation',
+      'quiz.hideAnswer': 'Hide answer',
+      'quiz.showAnswer': 'Show answer',
+      'quiz.answer': 'Answer: ',
+      'quiz.explain': 'Explanation: ',
+      'transcript.empty': 'No transcript yet. Run "Transcribe only" first.',
+      'transcript.sourceHint': 'Source: {source} · {n} segments · Click a timestamp to jump to the source video',
+      'ask.intro': 'Answers are based on the video transcript; the most relevant passages are retrieved first, and cited timestamps can be clicked to review.',
+      'ask.citations': 'Cited passages ({n})',
+      'ask.examples': "Try asking: What is the video's core argument? / What steps does the author mention? / What does a certain concept mean?",
+      'ask.placeholder': 'Ask a question about this video...',
+      'ask.thinking': 'Thinking...',
+      'ask.submit': 'Ask',
+      'progress.defaultPhase': 'Processing...',
+      'progress.ariaLabel': 'Task progress',
+      'progress.running': 'In progress',
+      'progress.doneCount': '{current} / {total} done',
+      'progress.working': 'Working, please wait…',
+      'progress.notFinished': 'Task not finished',
+      'progress.noTask': 'No running task',
+      'progress.cancel': 'Cancel task',
+      'progress.whisperHint': 'The first transcription downloads the Whisper model and may be slow; live logs appear below.',
+      'progress.waitingLogs': 'Waiting for logs...',
+      'progress.backOverview': '← Back to overview',
+      'partial.failed': 'Some items failed to generate: {labels}. ',
+      'partial.retry': 'Retry failed items',
+      'error.search': 'Search failed: {message}',
+      'error.saveTags': 'Failed to save tags: {message}',
+      'error.favorite': 'Failed to favorite: {message}',
+      'pack.generated': 'Read-only knowledge pack created: {dir} ({count} videos; media and cookies removed)',
+      'error.pack': 'Generation failed: {message}',
+      'error.readVideo': 'Failed to load video: {message}',
+      'job.panelClosed': 'Panel closed',
+      'job.cancelled': 'Job cancelled',
+      'job.failed': 'Job failed',
+      'job.timeout': 'Job timed out (over 2 hours)',
+      'job.submitted': 'Submitting job...',
+      'error.emptyUrl': 'Paste a Bilibili or YouTube link first',
+      'job.ingestBusy': 'Transcribing, please wait...',
+      'job.learnBusy': 'Learning: transcribe → summarize → notes → flashcards → quiz...',
+      'fail.summary': 'AI Summary',
+      'fail.notes': 'Notes',
+      'fail.cards': 'Flashcards',
+      'fail.quiz': 'Quiz',
+      'job.label.summary': 'Generating AI summary...',
+      'job.label.notes': 'Extracting notes...',
+      'job.label.cards': 'Generating flashcards...',
+      'job.label.quiz': 'Generating quiz...',
+      'job.label.export': 'Exporting Markdown...',
+      'pack.exported': 'Exported: {path}',
+      'confirm.delete.title': 'Delete video',
+      'confirm.delete.body': 'Delete "{title}" from the local library? This removes downloaded media and notes.',
+      'job.label.delete': 'Deleting...',
+      'error.ask': 'Question failed: {message}',
+      'qr.generating': 'Generating QR code...',
+      'error.qrGenerate': 'Failed to generate QR code: {message}',
+      'qr.noCode': 'No QR code received',
+      'qr.scanHint': 'Scan with the Bilibili app and confirm login on your phone. The QR code is valid for about 3 minutes.',
+      'error.qrPoll': 'Polling failed: {message}',
+      'error.unknown': 'Unknown',
+      'qr.scanned': 'Scanned; confirm login on your phone...',
+      'qr.expired': 'QR code expired; click "Refresh QR code" to regenerate',
+      'qr.loginSuccess': '✅ Signed in; cookie saved.',
+      'qr.loginSuccessUid': '✅ Signed in (UID {uid}); cookie saved.',
+      'qr.status': 'Status: {state}',
+      'error.qrPollError': 'Polling error: {message}',
+      'yt.connTesting': 'Testing YouTube connectivity...',
+      'yt.testOk': '✅ YouTube reachable ({ms} ms): {title}',
+      'yt.testFail': '❌ YouTube unavailable: {message}',
+      'error.unknownError': 'Unknown error',
+      'error.ytTest': 'Test failed: {message}',
+      'bili.sessdataValid': '✅ SESSDATA valid; signed in',
+      'bili.sessdataValidName': '✅ SESSDATA valid; signed in as {name}',
+      'bili.sessdataSaved': 'SESSDATA saved (verification did not succeed yet; possibly a network issue)',
+      'bili.noSessdata': 'No SESSDATA entered; nothing to save',
+      'error.save': 'Save failed: {message}',
+      'settings.youtubeSaved': 'YouTube settings saved',
+      'settings.transcribeSaved': 'Transcription settings saved',
+      'confirm.logout.title': 'Sign out of Bilibili',
+      'confirm.logout.body': 'Sign out of Bilibili and delete the saved credentials from the DSH credential store?',
+      'confirm.logout.confirm': 'Sign out',
+      'qr.loggedOut': 'Signed out of Bilibili',
+      'error.logout': 'Sign-out failed: {message}',
+      'cookies.tooShort': 'Cookies content is too short',
+      'cookies.importedSaved': '✅ YouTube cookies saved ({size})',
+      'cookies.importedFile': '✅ YouTube cookies imported from {name} ({size})',
+      'error.import': 'Import failed: {message}',
+      'error.readFile': 'Failed to read file: {message}',
+      'confirm.clearYt.title': 'Clear YouTube cookies',
+      'confirm.clearYt.body': 'Clear YouTube cookies? Videos that require bot verification will become inaccessible afterwards.',
+      'confirm.clearYt.confirm': 'Clear cookies',
+      'cookies.cleared': 'Removed YouTube cookies from the DSH credential store',
+      'cookies.notFound': 'No saved YouTube cookies found',
+      'error.clear': 'Clear failed: {message}',
+      'confirm.cleanStorage.title': 'Clean temporary files',
+      'confirm.cleanStorage.body':
+        'Clean temporary files? Only temporary artifacts such as .yt-test / .yt-tmp-* / .qr-render.json are removed; the library, models, settings and cookies are untouched.',
+      'confirm.cleanStorage.confirm': 'Clean temporary files',
+      'storage.cleaned': 'Cleaned {count} items, freed {size}',
+      'error.clean': 'Clean failed: {message}',
+      'storage.opened': 'Opened: {path}',
+      'error.open': 'Open failed: {message}',
+      'storage.copied': 'Path copied',
+      'error.copy': 'Copy failed: {message}',
+      'settings.tab.bili': 'Bilibili',
+      'settings.tab.youtube': 'YouTube',
+      'settings.tab.transcribe': 'Transcription & models',
+      'settings.tab.storage': 'Storage & dependencies',
+      'settings.sub.loggedIn': 'Signed in',
+      'settings.sub.loggedOut': 'Not signed in',
+      'settings.sub.configured': 'Configured',
+      'settings.sub.notConfigured': 'Not configured',
+      'settings.sub.transcribe': 'Shared · {model}',
+      'settings.tablistAria': 'Settings categories',
+      'settings.title': 'Settings',
+      'settings.subtitle':
+        'All settings and login credentials are stored on this machine only; Bilibili and YouTube are configured separately, while transcription and storage are shared across platforms.',
+      'account.bili.loggedIn': 'Signed in: {name}{level}',
+      'account.bili.loggedOut': 'Not signed in to Bilibili',
+      'account.uid': 'UID {id}',
+      'account.bili.subOn': 'Login state is kept in the DSH credential store (local only), used for login-gated captions / quality, and is never exported.',
+      'account.bili.subOff': 'Public videos can be learned without signing in; signing in unlocks some members-only captions and higher quality.',
+      'account.yt.titleOn': 'YouTube cookies configured',
+      'account.yt.titleOff': 'YouTube cookies not configured',
+      'account.yt.subOn':
+        'Cookies are kept in the DSH credential store ({size}), used locally only and never uploaded; they are written to a temp file for yt-dlp and deleted afterwards.',
+      'account.yt.subOff': 'Most public videos download without signing in; import cookies.txt if you hit a "confirm you\'re not a robot" prompt.',
+      'account.refresh': 'Refresh',
+      'bili.panelAria': 'Bilibili settings',
+      'bili.refreshQr': 'Refresh QR code',
+      'bili.qrLogin': 'Sign in to Bilibili with QR',
+      'bili.closeQr': 'Close QR code',
+      'bili.logout': 'Sign out',
+      'bili.clearStaleLogin': 'Clear stale login',
+      'bili.qrDialogAria': 'Bilibili QR sign-in',
+      'bili.qrAlt': 'Bilibili login QR code',
+      'bili.qrUrlFallback': 'Could not generate the QR image. Copy this link and open it in the Bilibili app:',
+      'bili.qrScanTitle': 'Scan with the Bilibili mobile app and confirm sign-in',
+      'bili.qrValidHint': 'The QR code is valid for about 3 minutes.',
+      'bili.qrRemaining': '{m} min {s} sec remaining',
+      'bili.qrPrivacyHint':
+        'QR sign-in only retrieves login cookies such as SESSDATA, stored in the DSH credential store (local only). A secondary Bilibili account is recommended. Press Esc to close.',
+      'bili.closeQrWindow': 'Close QR sign-in window',
+      'bili.sessdataSummary': 'Enter SESSDATA manually (optional fallback to QR sign-in)',
+      'bili.sessdataLabel': 'Paste only the SESSDATA value, not the whole Cookie',
+      'bili.sessdataPlaceholderSaved': 'Saved (leave blank to keep)',
+      'bili.sessdataPlaceholderEmpty': 'SESSDATA=... or the SESSDATA value',
+      'bili.sessdataHow':
+        'How to get it: sign in to Bilibili in a browser → developer tools → Application → Cookies → copy SESSDATA. Only this value is stored and it is never uploaded.',
+      'bili.saveSettings': 'Save Bilibili settings',
+      'yt.panelAria': 'YouTube settings',
+      'yt.whyNoQr':
+        "Why no QR sign-in for YouTube? YouTube has no local QR endpoint like Bilibili's passport, and Google sign-in has bot protection; import a browser-exported cookies.txt (Netscape format) instead.",
+      'yt.method1': 'Option 1: import a cookies.txt file',
+      'yt.chooseFile': 'Choose cookies.txt and import',
+      'yt.fileHint': 'File contents are stored only in the DSH credential store on this machine; nothing is uploaded.',
+      'yt.exportHow':
+        'To export: install a browser extension such as "Get cookies.txt LOCALLY" → open youtube.com and sign in → export cookies.txt for the current site. A secondary Google account is recommended.',
+      'yt.method2': 'Option 2: paste the full cookies.txt',
+      'yt.savePasted': 'Save pasted cookies',
+      'yt.clearCookies': 'Clear YouTube cookies',
+      'yt.proxyLabel': 'Proxy address (optional)',
+      'yt.proxyPlaceholder': 'Leave blank to auto-detect (local 127.0.0.1:7890, etc.); or enter http://127.0.0.1:7890',
+      'yt.proxyCurrentManual': 'Active: {proxy} (manual)',
+      'yt.proxyCurrentAuto': 'Active: {proxy} (auto-detected)',
+      'yt.proxyNone': 'No working proxy detected; you can enter one manually.',
+      'yt.testing': 'Testing...',
+      'yt.testBtn': 'Test YouTube connectivity',
+      'yt.qualityLabel': 'Download quality (affects mp4 only, not captions or transcription)',
+      'yt.saveSettings': 'Save YouTube settings',
+      'tr.panelAria': 'Transcription and model settings',
+      'tr.scopeHint': 'These settings apply to both Bilibili and YouTube.',
+      'tr.modelLabel': 'Speech-to-text model (sherpa-onnx Whisper, local CPU)',
+      'tr.modelHint': 'Only used when a video has no usable captions. base is fastest with average accuracy; small is recommended; medium is more accurate but slower.',
+      'tr.langLabel': 'Caption and transcription language preference',
+      'tr.lang.zh': 'Chinese',
+      'tr.lang.en': 'English',
+      'tr.lang.auto': 'Auto',
+      'tr.langHint':
+        'Preferred caption language; used as a Whisper language hint when no captions exist. YouTube auto-detects the language when no Chinese captions exist and Chinese is selected, avoiding forcing English audio into Chinese.',
+      'tr.mediaLabel': 'Keep video and audio',
+      'tr.keepBoth': 'Keep mp4 + m4a',
+      'tr.audioOnly': 'Audio only',
+      'tr.mediaHint': 'Keeping mp4 uses more disk space (about 10–100 MB per video).',
+      'tr.currentModel': 'Current AI model',
+      'tr.modelProvider': 'DSH default model: {provider} / {model}',
+      'tr.modelNone': 'No default model selected (choose one in DSH settings)',
+      'tr.modelHint2': 'Summaries, notes, mind maps, flashcards, quiz and Q&A all use this model; transcription and downloads do not consume model tokens.',
+      'tr.save': 'Save transcription settings',
+      'st.panelAria': 'Storage and dependencies',
+      'st.dataDir': 'Data directory',
+      'st.dataDirHint': 'All plugin data lives in this directory (override with the VIDGLEAN_HOME environment variable).',
+      'st.openDataDir': 'Open data directory',
+      'st.openLibraryDir': 'Open library folder',
+      'st.copyPath': 'Copy path',
+      'st.refreshStats': 'Refresh stats',
+      'st.recheck': 'Recheck dependencies',
+      'st.rechecked': 'Dependencies rechecked',
+      'st.clean': 'Clean temporary files',
+      'st.usageTitle': 'Disk usage · {size} total',
+      'st.part.library': 'Library',
+      'st.part.models': 'Whisper models',
+      'st.part.venv': 'Legacy Python venv (removable)',
+      'st.part.exports': 'Exports',
+      'st.part.bin': 'Tools bin',
+      'st.partFiles': '{files} files · {size}',
+      'st.librarySummary': 'The library contains {count} videos; config file {file}{state}.',
+      'st.settingsExists': ' ({size})',
+      'st.settingsMissing': ' (not created yet; defaults in use)',
+      'st.loading': 'Loading storage info...',
+      'st.layoutTitle': 'Directory layout',
+      'st.layout.root': '(current data root) settings.json — non-sensitive settings; login cookies moved to the DSH credential store (~/.dsh/.credentials.yaml)',
+      'st.layout.library': 'library/<video ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp',
+      'st.layout.creds': 'DSH credential store — two records, dsh-vidglean/bilibili and dsh-vidglean/youtube-cookies; temp files are written only during yt-dlp calls',
+      'st.layout.models': 'models/ — sherpa-onnx Whisper ONNX model (~360 MB) and Silero VAD',
+      'st.layout.bin': 'bin/ — standalone yt-dlp binary (auto-downloaded on first use, ~23 MB)',
+      'st.layout.venv': 'venv/ — legacy Python environment (no longer used; safe to delete)',
+      'st.layout.exports': 'exports/ — job result JSON snapshots',
+      'st.layout.hint': '"Data directory" above shows the real path; to move the data directory, quit DSH, move the whole folder, and set VIDGLEAN_HOME.',
+      'st.depsTitle': 'Local dependency check',
+      'st.dep.ffmpeg': 'FFmpeg: {version}',
+      'st.notInstalled': 'Not installed',
+      'st.dep.asr': 'Local transcription (sherpa-onnx Whisper): {status}',
+      'st.dep.asrReady': 'Ready ({model})',
+      'st.dep.asrNoNative': 'Missing sherpa-onnx-node native module',
+      'st.dep.asrNoModel': 'Model not downloaded (auto-downloads ~360 MB on first transcription)',
+      'st.dep.ytdlp': 'yt-dlp: {version}',
+      'st.dep.ytdlpMissing': 'Not downloaded (auto-downloads ~23 MB on first use)',
+      'st.dep.qrcode': 'QR rendering: built-in uqr (pure JS, zero extra dependencies)',
+      'st.dep.ytProxy': 'YouTube proxy: {proxy}',
+      'st.dep.proxyNone': 'Not detected',
+      'st.dep.biliLogin': 'Bilibili login: {status}',
+      'st.dep.biliCookieSet': 'Cookie configured',
+      'st.dep.biliNoLogin': 'Not signed in (public videos can be learned)',
+      'st.dep.ytCookies': 'YouTube cookies: {status}',
+      'st.dep.ytCookiesSet': 'Configured',
+      'st.dep.ytCookiesUnset': 'Not configured',
+      'st.dep.model': 'Current model: {model}',
+      'st.dep.modelNone': 'No default model selected',
+      'st.dep.rootLine': 'Data directory: {path} · plugin v{version}',
+      'st.checking': 'Checking...',
+      'st.aboutTitle': 'About this plugin',
+      'st.aboutLine': 'VidGlean v{version} · native DSH plugin · multi-platform video learning and knowledge base',
+      'st.depsLine':
+        'Dependencies: DSH host + FFmpeg; runtime npm dependencies are only uqr · sherpa-onnx-node · https-proxy-agent; the standalone yt-dlp binary and Whisper ONNX model auto-download on first use. define-tool comes from the official @deepseek-ai/dsh-tools peer dependency (MIT).',
+      'st.docsLine': 'Docs: README.md (usage), docs/ARCHITECTURE.md (architecture), docs/PROVENANCE.md (provenance), CHANGELOG.md (changelog).',
+      'markdown.jumpTo': 'Jump to {ts}',
+    };
+
+    /* ---------------- client i18n ----------------
+     * ZH/EN dictionaries live in lib/i18n-zh.js and lib/i18n-en.js. The active
+     * translator is the module-scope `t`; panel-apply.js binds it from
+     * ctx.locale.bind(NS) (a stable reference that reads the live locale). When no
+     * locale service is available (legacy tests, standalone preview) `t` falls
+     * back to the zh dictionary so the UI keeps its original Chinese copy.
+     */
+    const I18N_NS = 'dsh-vidglean';
+
+    function interpolate(text, params) {
+      if (text === null || text === undefined) return text;
+      const s = String(text);
+      if (!params) return s;
+      return s.replace(/\{(\w+)\}/g, (m, name) => (params[name] === undefined || params[name] === null ? m : String(params[name])));
+    }
+
+    /** Translate with the zh dictionary only (no locale service). */
+    function fallbackT(key, params) {
+      const s = ZH[key];
+      return interpolate(typeof s === 'string' ? s : key, params);
+    }
+
+    let t = fallbackT;
+
+    function setTranslator(fn) {
+      t = typeof fn === 'function' ? fn : fallbackT;
+    }
+
+    /** Bind the active translator to the DSH Client locale service (or fall back to zh). */
+    function bindLocale(locale) {
+      let bound = null;
+      try {
+        if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
+      } catch (e) {
+        bound = null;
+      }
+      if (typeof bound !== 'function') {
+        setTranslator(null);
+        return;
+      }
+      setTranslator((key, params) => {
+        let s;
+        try {
+          s = bound(key, params);
+        } catch (e) {
+          s = undefined;
+        }
+        if (typeof s !== 'string' || s === '' || s === key) return fallbackT(key, params);
+        return s;
+      });
+    }
 
     /* ---------------- HTTP helpers ---------------- */
     async function apiGet(path) {
@@ -153,7 +961,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- shared formatting helpers ---------------- */
-    const platformLabel = (p) => (p === 'youtube' ? 'YouTube' : p === 'bilibili' ? 'B站' : p ? '其他站点' : '其他');
+    const platformLabel = (p) => (p === 'youtube' ? t('platform.youtube') : p === 'bilibili' ? t('platform.bilibili') : p ? t('platform.otherSite') : t('platform.other'));
     const platformClass = (p) => (p === 'youtube' ? 'yt' : p === 'bilibili' ? 'bili' : 'gen');
     const clock = (s) => {
       s = Math.max(0, Math.round(Number(s) || 0));
@@ -182,12 +990,12 @@ window.__ModuleLoader__.load({
       return n + ' B';
     }
 
-    /* settings panes: [key, label] */
+    /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
     const SETTINGS_TABS = [
-      ['bili', 'B 站'],
-      ['youtube', 'YouTube'],
-      ['transcribe', '转写与模型'],
-      ['storage', '存储与依赖'],
+      ['bili', 'settings.tab.bili'],
+      ['youtube', 'settings.tab.youtube'],
+      ['transcribe', 'settings.tab.transcribe'],
+      ['storage', 'settings.tab.storage'],
     ];
 
     /* ---------------- markdown renderers ---------------- */
@@ -197,7 +1005,7 @@ window.__ModuleLoader__.load({
         if (!p) return null;
         if (/^\[(?:\d{1,2}:)?\d{2}:\d{2}\]$/.test(p)) {
           const sec = tsToSec(p.slice(1, -1));
-          return h('button', { key: i, type: 'button', className: 'vg-ts vg-ts-btn', title: '跳到视频 ' + p, onClick: () => openAt(meta, sec) }, p);
+          return h('button', { key: i, type: 'button', className: 'vg-ts vg-ts-btn', title: t('markdown.jumpTo', { ts: p }), onClick: () => openAt(meta, sec) }, p);
         }
         if (p.startsWith('`') && p.endsWith('`')) return h('code', { key: i }, p.slice(1, -1));
         if (p.startsWith('**') && p.endsWith('**')) return h('strong', { key: i }, p.slice(2, -2));
@@ -261,12 +1069,12 @@ window.__ModuleLoader__.load({
             i++;
           }
           i--;
-          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid rgba(128,128,128,.35)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map((c, j) => h('td', { key: j, style: { border: '1px solid rgba(128,128,128,.35)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map((c, j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
             )
           );
           out.push(
@@ -338,11 +1146,14 @@ window.__ModuleLoader__.load({
       const [qr, setQr] = useState(null);
       const [qrMsg, setQrMsg] = useState('');
       const [qrLeft, setQrLeft] = useState(0);
+      const [jobProgress, setJobProgress] = useState(null);
+      const [dialog, setDialog] = useState(null);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const dialogResolveRef = useRef(null);
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -379,6 +1190,36 @@ window.__ModuleLoader__.load({
         } catch (e) {}
       }, []);
       const prevTabRef = useRef('overview');
+
+      // Promise-based confirm dialog: replaces window.confirm so the prompt is
+      // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
+      function confirmDialog(opts) {
+        const o = opts || {};
+        return new Promise((resolve) => {
+          const previous = dialogResolveRef.current;
+          if (previous) {
+            dialogResolveRef.current = null;
+            try {
+              previous(false);
+            } catch (e) {}
+          }
+          dialogResolveRef.current = resolve;
+          setDialog({
+            title: o.title || t('dialog.defaultTitle'),
+            description: o.description || '',
+            confirmLabel: o.confirmLabel || t('dialog.defaultConfirm'),
+            cancelLabel: o.cancelLabel || t('dialog.defaultCancel'),
+            tone: o.tone || 'default',
+            resolve,
+          });
+        });
+      }
+      function closeDialog(ok) {
+        if (!dialog) return;
+        if (dialogResolveRef.current === dialog.resolve) dialogResolveRef.current = null;
+        setDialog(null);
+        if (typeof dialog.resolve === 'function') dialog.resolve(Boolean(ok));
+      }
 
       useEffect(() => {
         loadStatus();
@@ -429,6 +1270,8 @@ window.__ModuleLoader__.load({
         setKbSearchQ,
         setFavBusy,
         setLibQuery,
+        setJobProgress,
+        confirmDialog,
       });
       const settingsActions = createSettingsActions({
         settings,
@@ -447,6 +1290,7 @@ window.__ModuleLoader__.load({
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
+        confirmDialog,
       });
 
       return {
@@ -488,6 +1332,8 @@ window.__ModuleLoader__.load({
         qr,
         qrMsg,
         qrLeft,
+        jobProgress,
+        dialog,
         // setters used by the shell and the extracted views
         setTab,
         setUrl,
@@ -509,6 +1355,9 @@ window.__ModuleLoader__.load({
         setPartial,
         // refs
         ytFileRef,
+        // in-page confirm dialog controller
+        confirmDialog,
+        closeDialog,
         // data loaders
         loadStatus,
         loadAccount,
@@ -563,6 +1412,8 @@ window.__ModuleLoader__.load({
         setKbSearchQ,
         setFavBusy,
         setLibQuery,
+        setJobProgress,
+        confirmDialog,
       } = ctx;
 
       const openSettings = () => {
@@ -583,7 +1434,7 @@ window.__ModuleLoader__.load({
           setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20'));
           setKbSearchQ(q);
         } catch (e) {
-          setError('搜索失败：' + (e.message || e));
+          setError(t('error.search', { message: e.message || e }));
         } finally {
           setKbSearchBusy(false);
         }
@@ -600,7 +1451,7 @@ window.__ModuleLoader__.load({
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
-          setError('保存标签失败：' + (e.message || e));
+          setError(t('error.saveTags', { message: e.message || e }));
           return false;
         }
       }
@@ -613,7 +1464,7 @@ window.__ModuleLoader__.load({
           setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
-          setError('收藏失败：' + (e.message || e));
+          setError(t('error.favorite', { message: e.message || e }));
         } finally {
           setFavBusy(false);
         }
@@ -624,9 +1475,9 @@ window.__ModuleLoader__.load({
         setPackMsg('');
         try {
           const r = await apiPost('knowledge-pack', {});
-          setPackMsg('已生成只读知识包：' + r.dir + '（' + r.manifest.count + ' 个视频，已去掉媒体与 Cookie）');
+          setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
-          setPackMsg('生成失败：' + (e.message || e));
+          setPackMsg(t('error.pack', { message: e.message || e }));
         } finally {
           setPackBusy(false);
         }
@@ -648,7 +1499,7 @@ window.__ModuleLoader__.load({
           else if (data.summary) setTab('summary');
           else setTab('transcript');
         } catch (e) {
-          setError('读取视频失败：' + (e.message || e));
+          setError(t('error.readVideo', { message: e.message || e }));
         }
       }
 
@@ -657,32 +1508,35 @@ window.__ModuleLoader__.load({
         return new Promise((resolve, reject) => {
           const tick = async () => {
             if (!aliveRef.current) {
-              reject(new Error('面板已关闭'));
+              reject(new Error(t('job.panelClosed')));
               return;
             }
             try {
               const job = await apiGet('job?id=' + jobId);
               if (!aliveRef.current) {
-                reject(new Error('面板已关闭'));
+                reject(new Error(t('job.panelClosed')));
                 return;
               }
               setLogs(job.logs || []);
+              // Surface the host-reported progress while the job is running; a
+              // terminal status clears it (the finally block also resets it).
+              setJobProgress(job.status === 'running' ? job.progress || null : null);
               if (job.status === 'done') {
                 resolve(job);
                 return;
               }
               if (job.status === 'cancelled') {
-                const err = new Error('任务已取消');
+                const err = new Error(t('job.cancelled'));
                 err.code = 'CANCELLED';
                 reject(err);
                 return;
               }
               if (job.status === 'error') {
-                reject(new Error((job.error && job.error.message) || '任务失败'));
+                reject(new Error((job.error && job.error.message) || t('job.failed')));
                 return;
               }
               if (Date.now() - started > 2 * 3600 * 1000) {
-                reject(new Error('任务等待超时（超过 2 小时）'));
+                reject(new Error(t('job.timeout')));
                 return;
               }
               pollRef.current = setTimeout(tick, 1200);
@@ -697,7 +1551,7 @@ window.__ModuleLoader__.load({
       async function runJob(action, params, label) {
         setBusy(label || action);
         setError('');
-        setLogs(['提交任务...']);
+        setLogs([t('job.submitted')]);
         try {
           const job = await apiPost('jobs', { action, ...params });
           setActiveJobId(job.id);
@@ -711,6 +1565,7 @@ window.__ModuleLoader__.load({
         } finally {
           setActiveJobId('');
           setBusy('');
+          setJobProgress(null);
         }
       }
 
@@ -726,18 +1581,18 @@ window.__ModuleLoader__.load({
       async function doLearn(ingestOnly) {
         const link = url.trim();
         if (!link) {
-          setError('先粘贴一个 B 站或 YouTube 视频链接');
+          setError(t('error.emptyUrl'));
           return;
         }
         setTab('progress');
-        const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? '转写中，请稍候...' : '学习中：转写 → 总结 → 笔记 → 闪卡 → 测验...');
+        const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
           const id = done.result.id;
           const fails = [
-            ['summaryError', 'AI 总结'],
-            ['notesError', '知识点'],
-            ['cardsError', '闪卡'],
-            ['quizError', '自测题'],
+            ['summaryError', t('fail.summary')],
+            ['notesError', t('fail.notes')],
+            ['cardsError', t('fail.cards')],
+            ['quizError', t('fail.quiz')],
           ].filter(([k]) => done.result[k]);
           if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
           else setPartial(null);
@@ -750,7 +1605,7 @@ window.__ModuleLoader__.load({
       async function doTabAction(action) {
         if (!current) return;
         const id = current.meta.id;
-        const label = { summary: '生成 AI 总结...', notes: '提取知识点...', cards: '生成闪卡...', quiz: '生成自测题...' }[action] || action;
+        const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -765,17 +1620,24 @@ window.__ModuleLoader__.load({
 
       async function doExport() {
         if (!current) return;
-        const done = await runJob('export', { id: current.meta.id }, '导出 Markdown...');
+        const done = await runJob('export', { id: current.meta.id }, t('job.label.export'));
         if (done && done.result) {
           setError('');
-          alert('已导出：' + done.result.path);
+          setPackMsg(t('pack.exported', { path: done.result.path }));
         }
       }
 
       async function doDelete() {
         if (!current) return;
-        if (!window.confirm('从本地资料库删除《' + (current.meta.title || current.meta.id) + '》？这会删除已下载的音视频和笔记。')) return;
-        const done = await runJob('delete', { id: current.meta.id }, '删除...');
+        const ok = await confirmDialog({
+          title: t('confirm.delete.title'),
+          description: t('confirm.delete.body', { title: current.meta.title || current.meta.id }),
+          confirmLabel: t('common.delete'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
+        const done = await runJob('delete', { id: current.meta.id }, t('job.label.delete'));
         if (done) {
           setCurrent(null);
           await refreshLibrary();
@@ -796,7 +1658,7 @@ window.__ModuleLoader__.load({
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
-          setError('追问失败：' + (e.message || e));
+          setError(t('error.ask', { message: e.message || e }));
           setQuestion(q);
         } finally {
           setAskBusy(false);
@@ -844,10 +1706,11 @@ window.__ModuleLoader__.load({
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
+        confirmDialog,
       } = ctx;
 
       async function openBiliQr() {
-        setQrMsg('正在生成二维码...');
+        setQrMsg(t('qr.generating'));
         setQr(null);
         setQrLeft(0);
         if (qrTick.current) {
@@ -857,27 +1720,27 @@ window.__ModuleLoader__.load({
         try {
           const r = await apiPost('bili-qr', {});
           if (!r || !r.key) {
-            setQrMsg('生成二维码失败：' + ((r && r.error) || '没有拿到二维码'));
+            setQrMsg(t('error.qrGenerate', { message: (r && r.error) || t('qr.noCode') }));
             return;
           }
           setQr(r);
           setQrLeft(180);
-          setQrMsg('请用 B 站 App 扫码，并在手机上确认登录。二维码约 3 分钟有效。');
+          setQrMsg(t('qr.scanHint'));
           qrTick.current = setInterval(() => setQrLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
             try {
               const p = await apiPost('bili-qr-poll', { key: r.key });
               if (!p || p.ok === false) {
-                setQrMsg('轮询失败：' + ((p && p.error) || '未知'));
+                setQrMsg(t('error.qrPoll', { message: (p && p.error) || t('error.unknown') }));
                 return;
               }
               if (p.state === 'waiting') {
                 /* keep */
               } else if (p.state === 'scanned') {
-                setQrMsg('已扫码，请在手机上确认登录...');
+                setQrMsg(t('qr.scanned'));
               } else if (p.state === 'expired') {
-                setQrMsg('二维码已过期，请点击「刷新二维码」重新生成');
+                setQrMsg(t('qr.expired'));
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
                 if (qrTick.current) {
@@ -888,7 +1751,7 @@ window.__ModuleLoader__.load({
               } else if (p.state === 'ok') {
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
-                setQrMsg('✅ 登录成功' + (p.userId ? '（UID ' + p.userId + '）' : '') + '，Cookie 已保存。');
+                setQrMsg(p.userId ? t('qr.loginSuccessUid', { uid: p.userId }) : t('qr.loginSuccess'));
                 setQr(null);
                 setQrLeft(0);
                 if (qrTick.current) {
@@ -898,14 +1761,14 @@ window.__ModuleLoader__.load({
                 loadStatus();
                 loadAccount();
               } else {
-                setQrMsg('状态：' + (p.message || p.state));
+                setQrMsg(t('qr.status', { state: p.message || p.state }));
               }
             } catch (e) {
-              setQrMsg('轮询出错：' + (e.message || e));
+              setQrMsg(t('error.qrPollError', { message: e.message || e }));
             }
           }, 2000);
         } catch (e) {
-          setQrMsg('生成二维码失败：' + (e.message || e));
+          setQrMsg(t('error.qrGenerate', { message: e.message || e }));
         }
       }
       function closeBiliQr() {
@@ -923,14 +1786,14 @@ window.__ModuleLoader__.load({
       }
 
       async function testYoutube() {
-        setYtTestMsg('正在测试 YouTube 连通性...');
+        setYtTestMsg(t('yt.connTesting'));
         setYtTestBusy(true);
         try {
           const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '' });
-          if (r.ok) setYtTestMsg('✅ YouTube 可访问（' + r.ms + ' ms）：' + (r.title || '').slice(0, 60));
-          else setYtTestMsg('❌ YouTube 不可用：' + (r.message || '未知错误'));
+          if (r.ok) setYtTestMsg(t('yt.testOk', { ms: r.ms, title: (r.title || '').slice(0, 60) }));
+          else setYtTestMsg(t('yt.testFail', { message: r.message || t('error.unknownError') }));
         } catch (e) {
-          setYtTestMsg('测试失败：' + (e.message || e));
+          setYtTestMsg(t('error.ytTest', { message: e.message || e }));
         } finally {
           setYtTestBusy(false);
         }
@@ -943,119 +1806,144 @@ window.__ModuleLoader__.load({
           if (settings.cookie) {
             const r = await apiPost('bili-sessdata', { cookie: settings.cookie });
             setSettings((p) => ({ ...p, cookie: '' }));
-            setSettingsMsg(r.verified ? '✅ SESSDATA 有效，已登录' + (r.uname ? '：' + r.uname : '') : 'SESSDATA 已保存（暂未校验成功，可能网络问题）');
+            setSettingsMsg(r.verified ? (r.uname ? t('bili.sessdataValidName', { name: r.uname }) : t('bili.sessdataValid')) : t('bili.sessdataSaved'));
           } else {
-            setSettingsMsg('未填写 SESSDATA，无需保存');
+            setSettingsMsg(t('bili.noSessdata'));
           }
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg('保存失败：' + (e.message || e));
+          setSettingsMsg(t('error.save', { message: e.message || e }));
         }
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
         try {
           await apiPost('settings', { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight });
-          setSettingsMsg('YouTube 设置已保存');
+          setSettingsMsg(t('settings.youtubeSaved'));
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg('保存失败：' + (e.message || e));
+          setSettingsMsg(t('error.save', { message: e.message || e }));
         }
       }
       async function ownTranscribeSave() {
         setSettingsMsg('');
         try {
           await apiPost('settings', { asrModel: settings.asrModel, language: settings.language, keepMedia: settings.keepMedia });
-          setSettingsMsg('转写设置已保存');
+          setSettingsMsg(t('settings.transcribeSaved'));
           loadStatus();
         } catch (e) {
-          setSettingsMsg('保存失败：' + (e.message || e));
+          setSettingsMsg(t('error.save', { message: e.message || e }));
         }
       }
       async function biliLogout() {
-        if (!window.confirm('退出 B 站登录并从 DSH 凭据库删除保存的登录凭据？')) return;
+        const ok = await confirmDialog({
+          title: t('confirm.logout.title'),
+          description: t('confirm.logout.body'),
+          confirmLabel: t('confirm.logout.confirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
         try {
           await apiPost('bili-logout', {});
           setQr(null);
-          setQrMsg('已退出 B 站登录');
+          setQrMsg(t('qr.loggedOut'));
           setSettings((p) => ({ ...p, cookie: '', hasCookie: false }));
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg('退出失败：' + (e.message || e));
+          setSettingsMsg(t('error.logout', { message: e.message || e }));
         }
       }
       async function importYtCookies(content, sourceLabel) {
         if (!content || content.length < 20) {
-          setSettingsMsg('cookies 内容太短');
+          setSettingsMsg(t('cookies.tooShort'));
           return;
         }
         try {
           await apiPost('youtube-cookies', { content });
-          setSettingsMsg('✅ YouTube cookies 已' + sourceLabel + '（' + fmtBytes(content.length) + '）');
+          setSettingsMsg(
+            sourceLabel && sourceLabel.kind === 'file'
+              ? t('cookies.importedFile', { name: sourceLabel.name, size: fmtBytes(content.length) })
+              : t('cookies.importedSaved', { size: fmtBytes(content.length) })
+          );
           setYtCookieText('');
           loadStatus();
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg('导入失败：' + (e.message || e));
+          setSettingsMsg(t('error.import', { message: e.message || e }));
         }
       }
       async function saveYtCookieText() {
-        await importYtCookies(ytCookieText, '保存');
+        await importYtCookies(ytCookieText, { kind: 'saved' });
       }
       async function onPickYtCookieFile(e) {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         try {
           const text = await f.text();
-          await importYtCookies(text, '导入文件 ' + f.name);
+          await importYtCookies(text, { kind: 'file', name: f.name });
         } catch (err) {
-          setSettingsMsg('读取文件失败：' + (err.message || err));
+          setSettingsMsg(t('error.readFile', { message: err.message || err }));
         }
         try {
           e.target.value = '';
         } catch (err) {}
       }
       async function clearYtCookies() {
-        if (!window.confirm('清除 YouTube cookies？之后遇到机器人验证的视频将无法访问。')) return;
+        const ok = await confirmDialog({
+          title: t('confirm.clearYt.title'),
+          description: t('confirm.clearYt.body'),
+          confirmLabel: t('confirm.clearYt.confirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
         try {
           const r = await apiPost('youtube-cookies', { clear: true });
-          setSettingsMsg(r.deleted ? '已从 DSH 凭据库清除 YouTube cookies' : '未找到已保存的 YouTube cookies');
+          setSettingsMsg(r.deleted ? t('cookies.cleared') : t('cookies.notFound'));
           setSettings((p) => ({ ...p, hasYoutubeCookies: false }));
           loadStatus();
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg('清除失败：' + (e.message || e));
+          setSettingsMsg(t('error.clear', { message: e.message || e }));
         }
       }
       async function cleanStorage() {
-        if (!window.confirm('清理临时文件？只会删除 .yt-test / .yt-tmp-* / .qr-render.json 等临时产物，不会碰资料库、模型、设置或 cookies。')) return;
+        const ok = await confirmDialog({
+          title: t('confirm.cleanStorage.title'),
+          description: t('confirm.cleanStorage.body'),
+          confirmLabel: t('confirm.cleanStorage.confirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
         try {
           const r = await apiPost('storage/clean', {});
-          setStorageMsg('已清理 ' + r.removed + ' 项，释放 ' + fmtBytes(r.freed));
+          setStorageMsg(t('storage.cleaned', { count: r.removed, size: fmtBytes(r.freed) }));
           loadStorage();
         } catch (e) {
-          setStorageMsg('清理失败：' + (e.message || e));
+          setStorageMsg(t('error.clean', { message: e.message || e }));
         }
       }
       async function openFolder(which) {
         try {
           const r = await apiPost('open-folder', { which });
-          setStorageMsg('已打开：' + r.opened);
+          setStorageMsg(t('storage.opened', { path: r.opened }));
         } catch (e) {
-          setStorageMsg('打开失败：' + (e.message || e));
+          setStorageMsg(t('error.open', { message: e.message || e }));
         }
       }
       async function copyPath(p) {
         try {
           await navigator.clipboard.writeText(p || '');
-          setStorageMsg('已复制路径');
+          setStorageMsg(t('storage.copied'));
         } catch (e) {
-          setStorageMsg('复制失败：' + (e.message || e));
+          setStorageMsg(t('error.copy', { message: e.message || e }));
         }
       }
 
@@ -1077,18 +1965,153 @@ window.__ModuleLoader__.load({
       };
     }
 
+    /* ---------------- in-page confirmation dialog + shared dialog focus helpers ---------------- */
+    const DIALOG_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+    function dialogFocusables(container) {
+      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      try {
+        return Array.prototype.slice.call(container.querySelectorAll(DIALOG_FOCUSABLE));
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function dialogPrevent(ev) {
+      if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
+    }
+
+    /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled. */
+    function trapDialogTab(container, ev) {
+      if (!ev || ev.key !== 'Tab') return false;
+      const items = dialogFocusables(container);
+      if (!items.length) {
+        dialogPrevent(ev);
+        return true;
+      }
+      const active = typeof document !== 'undefined' ? document.activeElement : null;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const inside = items.indexOf(active) >= 0;
+      if (ev.shiftKey) {
+        if (active === first || !inside) {
+          dialogPrevent(ev);
+          if (last && typeof last.focus === 'function') last.focus();
+        }
+      } else if (active === last || !inside) {
+        dialogPrevent(ev);
+        if (first && typeof first.focus === 'function') first.focus();
+      }
+      return true;
+    }
+
+    /**
+     * In-page replacement for window.confirm. Rendered by StudyApp at the root of
+     * the tree; dialog is the state object created by confirmDialog() in state.js:
+     * { title, description, confirmLabel, cancelLabel, tone, resolve }.
+     * Focus starts on the safe (cancel) button for danger prompts, Tab loops
+     * inside the dialog, Esc / backdrop click cancels, and focus returns to the
+     * element that opened the dialog once it closes.
+     */
+    function ConfirmDialog(props) {
+      const { dialog, onClose } = props;
+      const boxRef = useRef(null);
+      const cancelRef = useRef(null);
+      const confirmRef = useRef(null);
+      const openRef = useRef(false);
+      const returnFocusRef = useRef(null);
+
+      useEffect(() => {
+        if (dialog) {
+          if (!openRef.current) {
+            openRef.current = true;
+            try {
+              returnFocusRef.current = typeof document !== 'undefined' ? document.activeElement : null;
+            } catch (e) {
+              returnFocusRef.current = null;
+            }
+            const target = dialog.tone === 'danger' ? cancelRef.current : confirmRef.current || cancelRef.current;
+            if (target && typeof target.focus === 'function') {
+              try {
+                target.focus();
+              } catch (e) {}
+            }
+          }
+        } else if (openRef.current) {
+          openRef.current = false;
+          const prev = returnFocusRef.current;
+          returnFocusRef.current = null;
+          if (prev && typeof prev.focus === 'function' && prev.isConnected !== false) {
+            try {
+              prev.focus();
+            } catch (e) {}
+          }
+        }
+      });
+
+      if (!dialog) return null;
+      const danger = dialog.tone === 'danger';
+      const titleId = 'vg-confirm-title';
+      const descId = 'vg-confirm-desc';
+      const close = (ok) => {
+        if (typeof onClose === 'function') onClose(ok);
+      };
+      return h(
+        'div',
+        {
+          className: 'vg-dialog-backdrop',
+          onClick: (ev) => {
+            if (ev.target === ev.currentTarget) close(false);
+          },
+        },
+        h(
+          'div',
+          {
+            className: 'vg-dialog',
+            role: 'dialog',
+            'aria-modal': 'true',
+            'aria-labelledby': titleId,
+            'aria-describedby': dialog.description ? descId : undefined,
+            tabIndex: -1,
+            ref: boxRef,
+            onKeyDown: (ev) => {
+              if (ev.key === 'Escape') {
+                dialogPrevent(ev);
+                if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                close(false);
+                return;
+              }
+              trapDialogTab(ev && ev.currentTarget ? ev.currentTarget : boxRef.current, ev);
+            },
+          },
+          h('h2', { className: 'vg-dialog-title', id: titleId }, dialog.title || t('dialog.defaultTitle')),
+          dialog.description ? h('p', { className: 'vg-dialog-desc', id: descId }, dialog.description) : null,
+          h(
+            'div',
+            { className: 'vg-dialog-actions' },
+            h('button', { type: 'button', ref: cancelRef, className: 'vg-btn', onClick: () => close(false) }, dialog.cancelLabel || t('dialog.defaultCancel')),
+            h(
+              'button',
+              { type: 'button', ref: confirmRef, className: 'vg-btn ' + (danger ? 'vg-btn-danger' : 'vg-btn-primary'), onClick: () => close(true) },
+              dialog.confirmLabel || t('dialog.defaultConfirm')
+            )
+          )
+        )
+      );
+    }
+
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
     function viewOverview(props) {
       const { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite } = props;
-      if (!meta) return h('div', { className: 'vg-empty' }, '从左侧选择一个视频，或粘贴 B 站 / YouTube 链接开始学习');
+      if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
       return h(
         'div',
         null,
         h(
           'div',
           { className: 'vg-hero' },
-          meta.cover ? h('img', { className: 'vg-cover', src: API + '/cover?id=' + encodeURIComponent(meta.id), alt: '封面', loading: 'lazy' }) : null,
+          meta.cover ? h('img', { className: 'vg-cover', src: API + '/cover?id=' + encodeURIComponent(meta.id), alt: t('overview.coverAlt'), loading: 'lazy' }) : null,
           h(
             'div',
             { style: { minWidth: 0 } },
@@ -1096,42 +2119,42 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'vg-meta' },
-              h('span', null, 'UP：' + (meta.author || '未知')),
-              h('span', null, '时长 ' + clock(meta.duration)),
-              meta.pages > 1 ? h('span', null, 'P' + meta.page + ' / 共 ' + meta.pages + ' P') : null,
-              h('span', null, '转写：' + (meta.transcriptSource || '未转写') + '（' + (meta.transcriptChars || 0) + ' 字）')
+              h('span', null, t('overview.up', { name: meta.author || t('overview.unknown') })),
+              h('span', null, t('overview.duration', { time: clock(meta.duration) })),
+              meta.pages > 1 ? h('span', null, t('overview.pages', { page: meta.page, pages: meta.pages })) : null,
+              h('span', null, t('overview.transcript', { source: meta.transcriptSource || t('overview.notTranscribed'), chars: meta.transcriptChars || 0 }))
             ),
             h(
               'div',
               { className: 'vg-chips' },
-              meta.summary ? h('span', { className: 'vg-chip' }, '✓ AI 总结') : null,
-              meta.notes ? h('span', { className: 'vg-chip' }, '✓ 知识点') : null,
-              meta.cardCount ? h('span', { className: 'vg-chip' }, '✓ ' + meta.cardCount + ' 张闪卡') : null
+              meta.summary ? h('span', { className: 'vg-chip' }, t('overview.chipSummary')) : null,
+              meta.notes ? h('span', { className: 'vg-chip' }, t('overview.chipNotes')) : null,
+              meta.cardCount ? h('span', { className: 'vg-chip' }, t('overview.chipCards', { n: meta.cardCount })) : null
             ),
             h(
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
-              h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, '打开原片'),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport }, '导出 Markdown'),
+              h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource')),
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport }, t('overview.exportMarkdown')),
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: toggleFavorite, disabled: favBusy, 'aria-pressed': Boolean(meta.favorite) },
-                meta.favorite ? '★ 已收藏' : '☆ 收藏'
+                meta.favorite ? t('overview.favorited') : t('overview.favorite')
               ),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary') }, '重做总结'),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: doDelete, style: { color: '#e08a8a' } }, '删除')
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary') }, t('overview.redoSummary')),
+              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-delete', onClick: doDelete }, t('common.delete'))
             ),
             h(
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
-              h('span', { className: 'vg-muted' }, '标签：'),
+              h('span', { className: 'vg-muted' }, t('overview.tagsLabel')),
               (meta.tags || []).map((t) => h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
               h('input', {
                 className: 'vg-input',
                 style: { maxWidth: 240, padding: '4px 8px', fontSize: 11 },
-                placeholder: '逗号分隔，回车保存…',
+                placeholder: t('overview.tagsPlaceholder'),
                 value: tagEdit,
-                'aria-label': '编辑标签',
+                'aria-label': t('overview.tagsAria'),
                 onChange: (e) => setTagEdit(e.target.value),
                 onKeyDown: async (e) => {
                   if (e.key === 'Enter') {
@@ -1148,7 +2171,7 @@ window.__ModuleLoader__.load({
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   },
                 },
-                '保存标签'
+                t('overview.saveTags')
               )
             )
           )
@@ -1157,46 +2180,50 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-card' },
-          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '开始学习'),
-          h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, '一条龙生成：AI 总结 → 知识点笔记 → 思维导图 → 闪卡 → 自测题。也可以单独生成。'),
+          h('div', { style: { fontWeight: 600, marginBottom: 6 } }, t('overview.startLearning')),
+          h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('overview.learnPipeline')),
           h(
             'div',
             { className: 'vg-row' },
-            h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('summary') }, 'AI 总结'),
-            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('notes') }, '知识点'),
-            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('cards') }, '闪卡'),
-            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('quiz') }, '自测题')
+            h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('summary') }, t('overview.aiSummaryBtn')),
+            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('notes') }, t('overview.notesBtn')),
+            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('cards') }, t('overview.cardsBtn')),
+            h('button', { className: 'vg-btn', disabled: !!busy, onClick: () => doTabAction('quiz') }, t('overview.quizBtn'))
           )
         ),
-        h('div', { className: 'vg-meta', style: { marginTop: 12 } }, h('span', null, '文件目录：' + (meta.files?.mp4 || meta.files?.audio || '（未保存媒体）')))
+        h(
+          'div',
+          { className: 'vg-meta', style: { marginTop: 12 } },
+          h('span', null, t('overview.filesDir', { path: meta.files?.mp4 || meta.files?.audio || t('overview.noMedia') }))
+        )
       );
     }
 
     function viewSummary(props) {
       const { current, meta, busy, doTabAction } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       if (!current.summary?.text)
         return h(
           'div',
           { className: 'vg-empty' },
-          '还没有 AI 总结。',
+          t('noContent.summary'),
           h('br'),
-          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('summary') }, '生成 AI 总结')
+          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('summary') }, t('action.generateSummary'))
         );
       return h('div', { className: 'vg-doc vg-summary' }, h(Markdown, { text: current.summary.text, meta }));
     }
 
     function viewNotes(props) {
       const { current, meta, busy, doTabAction } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
       if (!n)
         return h(
           'div',
           { className: 'vg-empty' },
-          '还没有知识点笔记。',
+          t('noContent.notes'),
           h('br'),
-          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, '提取知识点')
+          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
       const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', onClick: () => openAt(meta, sec) }, '[' + clock(sec) + ']');
       const chapterEls = (n.chapters || []).map((c, i) => {
@@ -1205,7 +2232,7 @@ window.__ModuleLoader__.load({
             'li',
             { key: j },
             h('strong', null, p.title),
-            '：',
+            t('punct.colon'),
             renderInline(p.detail, meta),
             (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, onClick: () => openAt(meta, e.t) }, '[' + clock(e.t) + ']'))
           )
@@ -1222,11 +2249,11 @@ window.__ModuleLoader__.load({
         ? h(
             'div',
             null,
-            h('h2', null, '关键概念'),
+            h('h2', null, t('notes.keyConcepts')),
             h(
               'ul',
               null,
-              n.concepts.map((c, i) => h('li', { key: i }, h('strong', null, c.term), '：', c.meaning, ' ', ts(c.t)))
+              n.concepts.map((c, i) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
             )
           )
         : null;
@@ -1234,11 +2261,13 @@ window.__ModuleLoader__.load({
         ? h(
             'div',
             null,
-            h('h2', null, '关键数字 / 公式 / 参数'),
+            h('h2', null, t('notes.keyFormulas')),
             h(
               'ul',
               null,
-              n.formulas.map((f, i) => h('li', { key: i }, h('strong', null, f.name), '：', f.value, f.note ? '（' + f.note + '）' : '', ' ', ts(f.t)))
+              n.formulas.map((f, i) =>
+                h('li', { key: i }, h('strong', null, f.name), t('punct.colon'), f.value, f.note ? t('notes.parenthetical', { note: f.note }) : '', ' ', ts(f.t))
+              )
             )
           )
         : null;
@@ -1246,7 +2275,7 @@ window.__ModuleLoader__.load({
         ? h(
             'div',
             null,
-            h('h2', null, '易错点与提醒'),
+            h('h2', null, t('notes.tips')),
             h(
               'ul',
               null,
@@ -1258,7 +2287,7 @@ window.__ModuleLoader__.load({
         ? h(
             'div',
             null,
-            h('h2', null, '核心收获'),
+            h('h2', null, t('notes.takeaways')),
             h(
               'ul',
               null,
@@ -1271,24 +2300,24 @@ window.__ModuleLoader__.load({
 
     function viewMindmap(props) {
       const { current, meta, busy, doTabAction } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
       if (!n || !(n.chapters || []).length)
         return h(
           'div',
           { className: 'vg-empty' },
-          '思维导图由知识点笔记自动生成。先提取知识点。',
+          t('mindmap.needsNotes'),
           h('br'),
-          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, '提取知识点')
+          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
       return h(
         'div',
         { className: 'vg-doc' },
-        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, '点击时间戳可跳回原片对应位置'),
+        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('mindmap.timestampHint')),
         h(
           'div',
           { className: 'vg-map' },
-          h('div', { className: 'vg-map-root' }, '🎯 ' + (n.title || '视频知识结构')),
+          h('div', { className: 'vg-map-root' }, '🎯 ' + (n.title || t('mindmap.rootFallback'))),
           (n.chapters || []).map((c, i) =>
             h(
               'div',
@@ -1310,20 +2339,20 @@ window.__ModuleLoader__.load({
 
     function viewCards(props) {
       const { current, meta, busy, doTabAction, flashOpen, setFlashOpen } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const cards = current.cards || [];
       if (!cards.length)
         return h(
           'div',
           { className: 'vg-empty' },
-          '还没有复习闪卡。',
+          t('noContent.cards'),
           h('br'),
-          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('cards') }, '生成闪卡')
+          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('cards') }, t('action.generateCards'))
         );
       return h(
         'div',
         { className: 'vg-doc' },
-        h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, '共 ' + cards.length + ' 张 · 点击卡片翻面，先自己回忆答案再对照'),
+        h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
         cards.map((c, i) =>
           h(
             'div',
@@ -1359,12 +2388,12 @@ window.__ModuleLoader__.load({
                               openAt(meta, c.t);
                             },
                           },
-                          '[' + clock(c.t) + '] 回看'
+                          t('cards.review', { time: clock(c.t) })
                         )
                       )
                     : null
                 )
-              : h('div', { className: 'vg-flash-tip' }, '点击显示答案' + (c.tag ? ' · ' + c.tag : ''))
+              : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
           )
         )
       );
@@ -1372,20 +2401,20 @@ window.__ModuleLoader__.load({
 
     function viewQuiz(props) {
       const { current, meta, busy, doTabAction, quizShow, setQuizShow } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const quiz = current.quiz || [];
       if (!quiz.length)
         return h(
           'div',
           { className: 'vg-empty' },
-          '还没有自测题。',
+          t('noContent.quiz'),
           h('br'),
-          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('quiz') }, '生成自测题')
+          h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('quiz') }, t('action.generateQuiz'))
         );
       return h(
         'div',
         { className: 'vg-doc' },
-        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, '共 ' + quiz.length + ' 题 · 点击题目下方按钮查看答案和解析'),
+        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('quiz.countHint', { n: quiz.length })),
         quiz.map((q, i) =>
           h(
             'div',
@@ -1404,7 +2433,7 @@ window.__ModuleLoader__.load({
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
-                quizShow[i] ? '收起答案' : '看答案'
+                quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
               ),
               q.t ? h('span', { className: 'vg-ts', onClick: () => openAt(meta, q.t) }, '[' + clock(q.t) + ']') : null
             ),
@@ -1412,8 +2441,8 @@ window.__ModuleLoader__.load({
               ? h(
                   'div',
                   { style: { marginTop: 8, fontSize: 13, lineHeight: 1.7 } },
-                  h('div', null, h('strong', null, '答案：'), q.answer),
-                  q.explain ? h('div', null, h('strong', null, '解析：'), q.explain) : null
+                  h('div', null, h('strong', null, t('quiz.answer')), q.answer),
+                  q.explain ? h('div', null, h('strong', null, t('quiz.explain')), q.explain) : null
                 )
               : null
           )
@@ -1423,13 +2452,13 @@ window.__ModuleLoader__.load({
 
     function viewTranscript(props) {
       const { current, meta } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const segs = current.transcript?.segments || [];
-      if (!segs.length) return h('div', { className: 'vg-empty' }, '还没有转写稿。先运行「仅转写」。');
+      if (!segs.length) return h('div', { className: 'vg-empty' }, t('transcript.empty'));
       return h(
         'div',
         { className: 'vg-doc' },
-        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, '来源：' + (meta.transcriptSource || '') + ' · ' + segs.length + ' 段 · 点击时间戳跳回原片'),
+        h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('transcript.sourceHint', { source: meta.transcriptSource || '', n: segs.length })),
         segs.map((s, i) =>
           h(
             'div',
@@ -1443,12 +2472,12 @@ window.__ModuleLoader__.load({
 
     function viewAsk(props) {
       const { current, meta, question, setQuestion, ask, askBusy } = props;
-      if (!current) return h('div', { className: 'vg-empty' }, '还没有选择视频');
+      if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const chat = current.chat || [];
       return h(
         'div',
         { className: 'vg-chat' },
-        h('div', { className: 'vg-muted' }, '基于视频转写稿回答，会先检索最相关的片段，引用时间戳可点击回看。'),
+        h('div', { className: 'vg-muted' }, t('ask.intro')),
         chat.length
           ? chat.map((c, i) =>
               h(
@@ -1460,19 +2489,19 @@ window.__ModuleLoader__.load({
                   ? h(
                       'details',
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
-                      h('summary', null, '依据片段（' + c.citations.length + '）'),
+                      h('summary', null, t('ask.citations', { n: c.citations.length })),
                       c.citations.map((ct, j) => h('div', { key: j }, h('span', { className: 'vg-ts', onClick: () => openAt(meta, ct.t) }, '[' + clock(ct.t) + ']'), ' ' + ct.text))
                     )
                   : null
               )
             )
-          : h('div', { className: 'vg-empty', style: { padding: '30px 0' } }, '试着问：视频的核心观点是什么？ / 作者提到的步骤有哪些？ / 某个概念是什么意思？'),
+          : h('div', { className: 'vg-empty', style: { padding: '30px 0' } }, t('ask.examples')),
         h(
           'div',
           { className: 'vg-askbar' },
           h('input', {
             className: 'vg-input',
-            placeholder: '针对这个视频提问...',
+            placeholder: t('ask.placeholder'),
             value: question,
             onChange: (e) => setQuestion(e.target.value),
             onKeyDown: (e) => {
@@ -1480,26 +2509,76 @@ window.__ModuleLoader__.load({
             },
             disabled: askBusy,
           }),
-          h('button', { className: 'vg-btn vg-btn-primary', onClick: ask, disabled: askBusy || !question.trim() }, askBusy ? '思考中...' : '提问')
+          h('button', { className: 'vg-btn vg-btn-primary', onClick: ask, disabled: askBusy || !question.trim() }, askBusy ? t('ask.thinking') : t('ask.submit'))
         )
       );
     }
 
+    /** Measured progress percent (0-100) from a host job.progress object, or null when unknown. */
+    function progressPercent(p) {
+      if (!p || p.mode !== 'measured') return null;
+      if (typeof p.current === 'number' && typeof p.total === 'number' && p.total > 0) {
+        return Math.max(0, Math.min(100, Math.round((p.current / p.total) * 100)));
+      }
+      if (typeof p.percent === 'number' && isFinite(p.percent)) {
+        const n = p.percent <= 1 ? p.percent * 100 : p.percent;
+        return Math.max(0, Math.min(100, Math.round(n)));
+      }
+      return null;
+    }
+
+    /** Accessible progress block for the running job. Always renders a progressbar while running. */
+    function progressBlock(p, busy) {
+      const measured = Boolean(p && p.mode === 'measured');
+      const pct = measured ? progressPercent(p) : null;
+      const hasPct = pct !== null;
+      const phase = (p && p.phase) || busy || t('progress.defaultPhase');
+      const barProps = {
+        className: 'vg-progress' + (hasPct ? '' : ' vg-progress-indeterminate'),
+        role: 'progressbar',
+        'aria-label': t('progress.ariaLabel'),
+        'aria-valuemin': hasPct ? 0 : undefined,
+        'aria-valuemax': hasPct ? 100 : undefined,
+        'aria-valuenow': hasPct ? pct : undefined,
+        'aria-valuetext': hasPct ? phase + ' ' + pct + '%' : phase,
+      };
+      return h(
+        'div',
+        barProps,
+        h(
+          'div',
+          { className: 'vg-progress-meta' },
+          h('span', { className: 'vg-progress-phase' }, phase),
+          hasPct ? h('span', { className: 'vg-progress-pct' }, pct + '%') : h('span', { className: 'vg-progress-pct' }, t('progress.running'))
+        ),
+        h('div', { className: 'vg-progress-track' }, h('div', { className: 'vg-progress-fill', style: hasPct ? { width: pct + '%' } : undefined })),
+        measured && typeof p.current === 'number' && typeof p.total === 'number'
+          ? h('div', { className: 'vg-progress-sub' }, t('progress.doneCount', { current: p.current, total: p.total }))
+          : h('div', { className: 'vg-progress-sub' }, t('progress.working'))
+      );
+    }
+
     function viewProgress(props) {
-      const { busy, error, activeJobId, cancelJob, logs, current, setTab } = props;
+      const { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress } = props;
       const running = Boolean(busy);
+      const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
       return h(
         'div',
         { className: 'vg-doc', style: { paddingTop: 10 } },
-        h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 10 } }, busy || (error ? '任务未完成' : '当前没有运行中的任务')),
+        h('div', { style: { fontSize: 15, fontWeight: 600, marginBottom: 10 } }, busy || (error ? t('progress.notFinished') : t('progress.noTask'))),
+        running ? progressBlock(progress, busy) : null,
         error && !busy ? h('div', { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } }, error) : null,
         running && activeJobId
-          ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn', onClick: cancelJob }, '取消任务'))
+          ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn', onClick: cancelJob }, t('progress.cancel')))
           : null,
-        h('div', { className: 'vg-muted' }, '首次转写需要下载 Whisper 模型，可能较慢；可以在下方看到实时日志。'),
-        h('div', { className: 'vg-log' }, (logs.length ? logs : ['等待日志...']).join('\n')),
+        h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
+        h('div', { className: 'vg-log' }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
         !running && current
-          ? h('div', { className: 'vg-row', style: { marginTop: 12 } }, h('button', { type: 'button', className: 'vg-btn', onClick: () => setTab('overview') }, '← 回到概览'))
+          ? h(
+              'div',
+              { className: 'vg-row', style: { marginTop: 12 } },
+              h('button', { type: 'button', className: 'vg-btn', onClick: () => setTab('overview') }, t('progress.backOverview'))
+            )
           : null
       );
     }
@@ -1510,7 +2589,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } },
-        '部分内容没有生成成功：' + partial.fails.map((f) => f.label).join('、') + '。 ',
+        t('partial.failed', { labels: partial.fails.map((f) => f.label).join(t('list.separator')) }),
         h(
           'button',
           {
@@ -1524,9 +2603,9 @@ window.__ModuleLoader__.load({
               setPartial(null);
             },
           },
-          '重试失败项'
+          t('partial.retry')
         ),
-        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => setPartial(null) }, '关闭')
+        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => setPartial(null) }, t('common.close'))
       );
     }
 
@@ -1534,12 +2613,12 @@ window.__ModuleLoader__.load({
     function settingsTabSub(k, props) {
       const { account, settings, status, storage } = props;
       const acc = status?.account;
-      if (k === 'bili') return acc?.bilibili?.loggedIn ? '已登录' : '未登录';
+      if (k === 'bili') return acc?.bilibili?.loggedIn ? t('settings.sub.loggedIn') : t('settings.sub.loggedOut');
       if (k === 'youtube') {
         const c = account?.youtube?.cookies;
-        return c?.configured ? '已配置' : '未配置';
+        return c?.configured ? t('settings.sub.configured') : t('settings.sub.notConfigured');
       }
-      if (k === 'transcribe') return '共享 · ' + (settings.asrModel || 'small');
+      if (k === 'transcribe') return t('settings.sub.transcribe', { model: settings.asrModel || 'small' });
       if (k === 'storage') return storage ? fmtBytes(storage.totalBytes) : '—';
       return '';
     }
@@ -1554,8 +2633,8 @@ window.__ModuleLoader__.load({
       }
       return h(
         'div',
-        { className: 'vg-subtabs', role: 'tablist', 'aria-label': '设置分类' },
-        SETTINGS_TABS.map(([k, l]) =>
+        { className: 'vg-subtabs', role: 'tablist', 'aria-label': t('settings.tablistAria') },
+        SETTINGS_TABS.map(([k, lk]) =>
           h(
             'button',
             {
@@ -1572,7 +2651,7 @@ window.__ModuleLoader__.load({
                 switchSettingsTab(next);
               },
             },
-            h('span', null, l),
+            h('span', null, t(lk)),
             h('span', { className: 'vg-subtab-sub' }, ' · ' + settingsTabSub(k, { account, settings, status, storage }))
           )
         )
@@ -1580,12 +2659,7 @@ window.__ModuleLoader__.load({
     }
 
     function settingsHead() {
-      return h(
-        'div',
-        { className: 'vg-sec-head' },
-        h('h2', { className: 'vg-sec-title' }, '设置'),
-        h('div', { className: 'vg-muted' }, '所有配置和登录凭据只保存在本机；B 站与 YouTube 分开配置，转写与存储为跨平台共享项。')
-      );
+      return h('div', { className: 'vg-sec-head' }, h('h2', { className: 'vg-sec-title' }, t('settings.title')), h('div', { className: 'vg-muted' }, t('settings.subtitle')));
     }
 
     function accountCard(props) {
@@ -1596,14 +2670,14 @@ window.__ModuleLoader__.load({
         sub = '';
       if (kind === 'bilibili') {
         on = Boolean(acc && acc.loggedIn);
-        title = on ? '已登录：' + (acc.uname || 'UID ' + acc.mid) + (acc.level != null ? ' · Lv' + acc.level : '') : '未登录 B 站';
-        sub = on ? '登录态保存在 DSH 凭据库中（仅本机使用），用于需要登录的字幕 / 清晰度，不进入导出。' : '不登录也能学习公开视频；登录后可获取部分仅登录可见的字幕与更高画质。';
+        title = on
+          ? t('account.bili.loggedIn', { name: acc.uname || t('account.uid', { id: acc.mid }), level: acc.level != null ? ' · Lv' + acc.level : '' })
+          : t('account.bili.loggedOut');
+        sub = on ? t('account.bili.subOn') : t('account.bili.subOff');
       } else {
         on = Boolean(acc && acc.cookies && acc.cookies.configured);
-        title = on ? '已配置 YouTube cookies' : '未配置 YouTube cookies';
-        sub = on
-          ? 'cookies 保存在 DSH 凭据库中（' + fmtBytes(acc.cookies.bytes) + '），仅本机使用，不会上传；yt-dlp 调用时写入临时文件并在结束后删除。'
-          : '未登录时多数公开视频可正常下载；若遇到「确认不是机器人」再导入 cookies.txt。';
+        title = on ? t('account.yt.titleOn') : t('account.yt.titleOff');
+        sub = on ? t('account.yt.subOn', { size: fmtBytes(acc.cookies.bytes) }) : t('account.yt.subOff');
       }
       return h(
         'div',
@@ -1615,7 +2689,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'vg-status-title' }, title),
           h('div', { className: 'vg-muted', style: { lineHeight: 1.6, marginTop: 2 } }, sub)
         ),
-        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: loadAccount }, '刷新')
+        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: loadAccount }, t('account.refresh'))
       );
     }
 
@@ -1623,16 +2697,45 @@ window.__ModuleLoader__.load({
       const { account, loadAccount, qr, qrMsg, qrLeft, settings, settingsMsg, setSettings, openBiliQr, closeBiliQr, ownBiliSave, biliLogout } = props;
       const acc = account?.bilibili;
       const loggedIn = Boolean(acc && acc.loggedIn);
+      // Focus management for the QR login dialog: move focus into the dialog when
+      // it opens, keep Tab inside it, and restore focus to the trigger button
+      // when it closes. The effect runs after every render (the client test
+      // harness only supports useState/useEffect/useRef/useCallback), so guard
+      // with a ref and tolerate missing DOM nodes.
+      const qrBoxRef = useRef(null);
+      const qrTriggerRef = useRef(null);
+      const qrWasOpenRef = useRef(false);
+      useEffect(() => {
+        if (qr) {
+          if (!qrWasOpenRef.current) {
+            qrWasOpenRef.current = true;
+            const box = qrBoxRef.current;
+            if (box && typeof box.focus === 'function') {
+              try {
+                box.focus();
+              } catch (e) {}
+            }
+          }
+        } else if (qrWasOpenRef.current) {
+          qrWasOpenRef.current = false;
+          const trigger = qrTriggerRef.current;
+          if (trigger && typeof trigger.focus === 'function' && trigger.isConnected !== false) {
+            try {
+              trigger.focus();
+            } catch (e) {}
+          }
+        }
+      });
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': 'B 站设置' },
+        { role: 'tabpanel', 'aria-label': t('bili.panelAria') },
         h(accountCard, { kind: 'bilibili', account, loadAccount }),
         h(
           'div',
           { className: 'vg-row', style: { marginTop: 12 } },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: openBiliQr }, qr ? '刷新二维码' : '扫码登录 B 站'),
-          qr ? h('button', { type: 'button', className: 'vg-btn', onClick: closeBiliQr }, '关闭二维码') : null,
-          loggedIn || settings.hasCookie ? h('button', { type: 'button', className: 'vg-btn', onClick: biliLogout }, loggedIn ? '退出登录' : '清除失效登录') : null
+          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', ref: qrTriggerRef, onClick: openBiliQr }, qr ? t('bili.refreshQr') : t('bili.qrLogin')),
+          qr ? h('button', { type: 'button', className: 'vg-btn', onClick: closeBiliQr }, t('bili.closeQr')) : null,
+          loggedIn || settings.hasCookie ? h('button', { type: 'button', className: 'vg-btn', onClick: biliLogout }, loggedIn ? t('bili.logout') : t('bili.clearStaleLogin')) : null
         ),
         qr
           ? h(
@@ -1641,24 +2744,35 @@ window.__ModuleLoader__.load({
                 className: 'vg-qr-box',
                 role: 'dialog',
                 'aria-modal': 'true',
-                'aria-label': 'B 站扫码登录',
+                'aria-label': t('bili.qrDialogAria'),
                 tabIndex: -1,
+                ref: qrBoxRef,
                 onKeyDown: (ev) => {
-                  if (ev.key === 'Escape') closeBiliQr();
+                  if (ev.key === 'Escape') {
+                    dialogPrevent(ev);
+                    closeBiliQr();
+                    return;
+                  }
+                  trapDialogTab(ev && ev.currentTarget ? ev.currentTarget : qrBoxRef.current, ev);
                 },
               },
               qr.dataUrl
-                ? h('img', { className: 'vg-qr-img', src: qr.dataUrl, alt: 'B站登录二维码', width: 200, height: 200 })
+                ? h('img', { className: 'vg-qr-img', src: qr.dataUrl, alt: t('bili.qrAlt'), width: 200, height: 200 })
                 : qr.url
-                  ? h('div', { className: 'vg-hint' }, '二维码图片生成失败。请复制此链接到 B 站 App 打开：' + qr.url)
+                  ? h('div', { className: 'vg-hint' }, t('bili.qrUrlFallback') + qr.url)
                   : null,
               h(
                 'div',
                 { style: { flex: 1, minWidth: 180 } },
-                h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '用 B 站手机 App 扫码并确认登录'),
-                h('div', { className: 'vg-hint', 'aria-live': 'polite' }, qrMsg || '二维码约 3 分钟有效。'),
-                qrLeft > 0 ? h('div', { className: 'vg-hint' }, '剩余 ' + Math.floor(qrLeft / 60) + ' 分 ' + (qrLeft % 60) + ' 秒') : null,
-                h('div', { className: 'vg-hint' }, '扫码登录只获取 SESSDATA 等登录 Cookie，保存在 DSH 凭据库（仅本机）。建议使用 B 站小号。按 Esc 关闭。')
+                h('div', { style: { fontWeight: 600, marginBottom: 6 } }, t('bili.qrScanTitle')),
+                h('div', { className: 'vg-hint', 'aria-live': 'polite' }, qrMsg || t('bili.qrValidHint')),
+                qrLeft > 0 ? h('div', { className: 'vg-hint' }, t('bili.qrRemaining', { m: Math.floor(qrLeft / 60), s: qrLeft % 60 })) : null,
+                h('div', { className: 'vg-hint' }, t('bili.qrPrivacyHint')),
+                h(
+                  'div',
+                  { className: 'vg-row', style: { marginTop: 8 } },
+                  h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: closeBiliQr }, t('bili.closeQrWindow'))
+                )
               )
             )
           : qrMsg
@@ -1668,28 +2782,28 @@ window.__ModuleLoader__.load({
         h(
           'details',
           { className: 'vg-details' },
-          h('summary', null, '手动填写 SESSDATA（可选，扫码登录的降级方式）'),
+          h('summary', null, t('bili.sessdataSummary')),
           h(
             'div',
             { className: 'vg-field', style: { marginTop: 8 } },
-            h('label', { htmlFor: 'vg-bili-cookie' }, '只粘贴 SESSDATA 一个值，不要粘贴整段 Cookie'),
+            h('label', { htmlFor: 'vg-bili-cookie' }, t('bili.sessdataLabel')),
             h('input', {
               id: 'vg-bili-cookie',
               type: 'password',
               autoComplete: 'off',
               spellCheck: false,
               className: 'vg-input',
-              placeholder: settings.hasCookie ? '已保存（留空表示不修改）' : 'SESSDATA=... 或 SESSDATA 的值',
+              placeholder: settings.hasCookie ? t('bili.sessdataPlaceholderSaved') : t('bili.sessdataPlaceholderEmpty'),
               value: settings.cookie,
               onChange: (e) => setSettings((s) => ({ ...s, cookie: e.target.value })),
             }),
-            h('div', { className: 'vg-hint' }, '获取方式：浏览器登录 B 站 → 开发者工具 → Application → Cookies → 复制 SESSDATA。只保存这一个值，不会上传。')
+            h('div', { className: 'vg-hint' }, t('bili.sessdataHow'))
           )
         ),
         h(
           'div',
           { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownBiliSave }, '保存 B 站设置'),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownBiliSave }, t('bili.saveSettings')),
           settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
         )
       );
@@ -1718,17 +2832,13 @@ window.__ModuleLoader__.load({
       const envYt = status?.env?.youtube || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': 'YouTube 设置' },
+        { role: 'tabpanel', 'aria-label': t('yt.panelAria') },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
-        h(
-          'div',
-          { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } },
-          '为什么 YouTube 没有二维码登录？YouTube 不提供类似 B 站 passport 的本地扫码接口，Google 登录还有风控；这里改为导入浏览器导出的 cookies.txt（Netscape 格式）。'
-        ),
+        h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.whyNoQr')),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '方式 1：导入 cookies.txt 文件'),
+          h('label', null, t('yt.method1')),
           h(
             'div',
             { className: 'vg-row' },
@@ -1741,17 +2851,17 @@ window.__ModuleLoader__.load({
                   if (ytFileRef.current) ytFileRef.current.click();
                 },
               },
-              '选择 cookies.txt 并导入'
+              t('yt.chooseFile')
             ),
             h('input', { ref: ytFileRef, type: 'file', accept: '.txt,text/plain', style: { display: 'none' }, onChange: onPickYtCookieFile }),
-            h('span', { className: 'vg-hint' }, '文件内容只保存到 DSH 凭据库（本机），不上传。')
+            h('span', { className: 'vg-hint' }, t('yt.fileHint'))
           ),
-          h('div', { className: 'vg-hint' }, '导出方式：浏览器安装「Get cookies.txt LOCALLY」等扩展 → 打开 youtube.com 并登录 → 导出当前站点 cookies.txt。建议使用 Google 小号。')
+          h('div', { className: 'vg-hint' }, t('yt.exportHow'))
         ),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', { htmlFor: 'vg-yt-cookie-text' }, '方式 2：直接粘贴 cookies.txt 全文'),
+          h('label', { htmlFor: 'vg-yt-cookie-text' }, t('yt.method2')),
           h('textarea', {
             id: 'vg-yt-cookie-text',
             className: 'vg-textarea',
@@ -1763,38 +2873,34 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-row' },
-            h('button', { type: 'button', className: 'vg-btn', disabled: !ytCookieText.trim(), onClick: saveYtCookieText }, '保存粘贴的 cookies'),
-            authedYt ? h('button', { type: 'button', className: 'vg-btn', onClick: clearYtCookies }, '清除 YouTube cookies') : null
+            h('button', { type: 'button', className: 'vg-btn', disabled: !ytCookieText.trim(), onClick: saveYtCookieText }, t('yt.savePasted')),
+            authedYt ? h('button', { type: 'button', className: 'vg-btn', onClick: clearYtCookies }, t('yt.clearCookies')) : null
           )
         ),
         h('div', { className: 'vg-sep' }),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', { htmlFor: 'vg-yt-proxy' }, '代理地址（可选）'),
+          h('label', { htmlFor: 'vg-yt-proxy' }, t('yt.proxyLabel')),
           h('input', {
             id: 'vg-yt-proxy',
             className: 'vg-input',
-            placeholder: '留空自动探测（本机 127.0.0.1:7890 等）；也可填 http://127.0.0.1:7890',
+            placeholder: t('yt.proxyPlaceholder'),
             value: settings.youtubeProxy || '',
             onChange: (e) => setSettings((s) => ({ ...s, youtubeProxy: e.target.value })),
           }),
-          h(
-            'div',
-            { className: 'vg-hint' },
-            envYt.proxy ? '当前生效：' + envYt.proxy + (envYt.proxyConfigured ? '（手动配置）' : '（自动探测）') : '未探测到可用代理，可手动填写。'
-          ),
+          h('div', { className: 'vg-hint' }, envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone')),
           h(
             'div',
             { className: 'vg-row', style: { marginTop: 8 } },
-            h('button', { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy }, ytTestBusy ? '测试中...' : '测试 YouTube 连通性'),
+            h('button', { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy }, ytTestBusy ? t('yt.testing') : t('yt.testBtn')),
             ytTestMsg ? h('span', { className: 'vg-muted', role: 'status' }, ytTestMsg) : null
           )
         ),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '下载画质（仅影响 mp4，不影响字幕与转写）'),
+          h('label', null, t('yt.qualityLabel')),
           h(
             'div',
             { className: 'vg-seg' },
@@ -1815,7 +2921,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, '保存 YouTube 设置'),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, t('yt.saveSettings')),
           settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
         )
       );
@@ -1826,12 +2932,12 @@ window.__ModuleLoader__.load({
       const m = status?.model;
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': '转写与模型设置' },
-        h('div', { className: 'vg-hint' }, '以下设置对 B 站和 YouTube 都生效。'),
+        { role: 'tabpanel', 'aria-label': t('tr.panelAria') },
+        h('div', { className: 'vg-hint' }, t('tr.scopeHint')),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '语音转写模型（sherpa-onnx Whisper，本机 CPU）'),
+          h('label', null, t('tr.modelLabel')),
           h(
             'div',
             { className: 'vg-seg' },
@@ -1843,19 +2949,19 @@ window.__ModuleLoader__.load({
               )
             )
           ),
-          h('div', { className: 'vg-hint' }, '只在视频没有可用字幕时才会用到。base 最快、精度一般；small 推荐；medium 更准但更慢。')
+          h('div', { className: 'vg-hint' }, t('tr.modelHint'))
         ),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '字幕与转写语言偏好'),
+          h('label', null, t('tr.langLabel')),
           h(
             'div',
             { className: 'vg-seg' },
             [
-              ['zh', '中文'],
-              ['en', 'English'],
-              ['auto', '自动'],
+              ['zh', t('tr.lang.zh')],
+              ['en', t('tr.lang.en')],
+              ['auto', t('tr.lang.auto')],
             ].map(([v, l]) =>
               h(
                 'button',
@@ -1864,18 +2970,18 @@ window.__ModuleLoader__.load({
               )
             )
           ),
-          h('div', { className: 'vg-hint' }, '优先匹配的字幕语言；无字幕时作为 Whisper 语言提示。YouTube 无中文字幕且设为中文时会自动检测语言，避免英文音频被强行转成中文。')
+          h('div', { className: 'vg-hint' }, t('tr.langHint'))
         ),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '保存视频和音频'),
+          h('label', null, t('tr.mediaLabel')),
           h(
             'div',
             { className: 'vg-seg' },
             [
-              [true, '保留 mp4 + m4a'],
-              [false, '只保留音频'],
+              [true, t('tr.keepBoth')],
+              [false, t('tr.audioOnly')],
             ].map(([v, l]) =>
               h(
                 'button',
@@ -1889,19 +2995,19 @@ window.__ModuleLoader__.load({
               )
             )
           ),
-          h('div', { className: 'vg-hint' }, '保留 mp4 会占用更多磁盘空间（每个视频约 10–100 MB）。')
+          h('div', { className: 'vg-hint' }, t('tr.mediaHint'))
         ),
         h(
           'div',
           { className: 'vg-card' },
-          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '当前 AI 模型'),
-          h('div', { className: 'vg-muted' }, m ? 'DSH 默认模型：' + m.provider + ' / ' + m.model : '未选择默认模型（在 DSH 设置里选择）'),
-          h('div', { className: 'vg-hint' }, '总结、知识点、思维导图、闪卡、自测、追问都会使用这个模型；转写与下载不消耗模型 token。')
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('tr.currentModel')),
+          h('div', { className: 'vg-muted' }, m ? t('tr.modelProvider', { provider: m.provider, model: m.model }) : t('tr.modelNone')),
+          h('div', { className: 'vg-hint' }, t('tr.modelHint2'))
         ),
         h(
           'div',
           { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownTranscribeSave }, '保存转写设置'),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownTranscribeSave }, t('tr.save')),
           settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
         )
       );
@@ -1913,21 +3019,21 @@ window.__ModuleLoader__.load({
       const env = status?.env || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': '存储与依赖' },
+        { role: 'tabpanel', 'aria-label': t('st.panelAria') },
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '数据目录'),
+          h('label', null, t('st.dataDir')),
           h('div', { className: 'vg-kv' }, h('code', { className: 'vg-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/vidglean')),
-          h('div', { className: 'vg-hint' }, '插件所有数据都在这个目录（可用环境变量 VIDGLEAN_HOME 覆盖）。')
+          h('div', { className: 'vg-hint' }, t('st.dataDirHint'))
         ),
         h(
           'div',
           { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn', onClick: () => openFolder('dataRoot') }, '打开数据目录'),
-          h('button', { type: 'button', className: 'vg-btn', onClick: () => openFolder('library') }, '打开资料库目录'),
-          h('button', { type: 'button', className: 'vg-btn', onClick: () => copyPath(st && st.dataRoot) }, '复制路径'),
-          h('button', { type: 'button', className: 'vg-btn', onClick: loadStorage }, '刷新统计'),
+          h('button', { type: 'button', className: 'vg-btn', onClick: () => openFolder('dataRoot') }, t('st.openDataDir')),
+          h('button', { type: 'button', className: 'vg-btn', onClick: () => openFolder('library') }, t('st.openLibraryDir')),
+          h('button', { type: 'button', className: 'vg-btn', onClick: () => copyPath(st && st.dataRoot) }, t('st.copyPath')),
+          h('button', { type: 'button', className: 'vg-btn', onClick: loadStorage }, t('st.refreshStats')),
           h(
             'button',
             {
@@ -1936,19 +3042,19 @@ window.__ModuleLoader__.load({
               onClick: () => {
                 loadStatus({ fresh: true });
                 loadStorage();
-                setStorageMsg('已重新检测依赖');
+                setStorageMsg(t('st.rechecked'));
               },
             },
-            '重新检测依赖'
+            t('st.recheck')
           ),
-          h('button', { type: 'button', className: 'vg-btn', onClick: cleanStorage }, '清理临时文件'),
+          h('button', { type: 'button', className: 'vg-btn', onClick: cleanStorage }, t('st.clean')),
           storageMsg ? h('span', { className: 'vg-muted', role: 'status' }, storageMsg) : null
         ),
         st
           ? h(
               'div',
               { className: 'vg-card' },
-              h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '占用空间 · 合计 ' + fmtBytes(st.totalBytes)),
+              h('div', { style: { fontWeight: 600, marginBottom: 6 } }, t('st.usageTitle', { size: fmtBytes(st.totalBytes) })),
               ['library', 'models', 'venv', 'exports', 'bin'].map((k) => {
                 if (!st.parts || !st.parts[k]) return null;
                 return h(
@@ -1957,75 +3063,80 @@ window.__ModuleLoader__.load({
                   h(
                     'span',
                     { className: 'vg-storage-name' },
-                    { library: '资料库 library', models: 'Whisper 模型 models', venv: '旧版 Python 环境 venv（可删）', exports: '导出 exports', bin: '工具 bin' }[k] || k
+                    { library: t('st.part.library'), models: t('st.part.models'), venv: t('st.part.venv'), exports: t('st.part.exports'), bin: t('st.part.bin') }[k] || k
                   ),
-                  h('span', { className: 'vg-muted' }, st.parts[k].files + ' 个文件 · ' + fmtBytes(st.parts[k].bytes))
+                  h('span', { className: 'vg-muted' }, t('st.partFiles', { files: st.parts[k].files, size: fmtBytes(st.parts[k].bytes) }))
                 );
               }),
               h(
                 'div',
                 { className: 'vg-hint', style: { marginTop: 6 } },
-                '资料库中有 ' +
-                  (st.libraryCount || 0) +
-                  ' 个视频；配置文件 ' +
-                  (st.settingsFile || '') +
-                  (st.settingsExists ? '（' + fmtBytes(st.settingsBytes) + '）' : '（尚未创建，使用默认值）') +
-                  '。'
+                t('st.librarySummary', {
+                  count: st.libraryCount || 0,
+                  file: st.settingsFile || '',
+                  state: st.settingsExists ? t('st.settingsExists', { size: fmtBytes(st.settingsBytes) }) : t('st.settingsMissing'),
+                })
               )
             )
-          : h('div', { className: 'vg-muted' }, '正在读取存储信息...'),
+          : h('div', { className: 'vg-muted' }, t('st.loading')),
         h(
           'div',
           { className: 'vg-card' },
-          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '目录结构'),
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('st.layoutTitle')),
           h(
             'div',
             { className: 'vg-mono-lines' },
-            h('div', null, '（当前数据根）settings.json — 非敏感设置；登录 Cookie 已移至 DSH 凭据库（~/.dsh/.credentials.yaml）'),
-            h('div', null, 'library/<视频ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp'),
-            h('div', null, 'DSH 凭据库 — dsh-vidglean/bilibili 与 dsh-vidglean/youtube-cookies 两条记录；yt-dlp 调用期间才写临时文件'),
-            h('div', null, 'models/ — sherpa-onnx Whisper ONNX 模型（约 360 MB）与 Silero VAD'),
-            h('div', null, 'bin/ — 独立 yt-dlp 二进制（首次使用自动下载，约 23 MB）'),
-            h('div', null, 'venv/ — 旧版 Python 环境（已不再使用，可删除）'),
-            h('div', null, 'exports/ — 任务结果 JSON 快照'),
-            h('div', { className: 'vg-hint' }, '上方「数据目录」显示真实路径；如要迁移数据目录，退出 DSH 后移动整个目录并设置 VIDGLEAN_HOME。')
+            h('div', null, t('st.layout.root')),
+            h('div', null, t('st.layout.library')),
+            h('div', null, t('st.layout.creds')),
+            h('div', null, t('st.layout.models')),
+            h('div', null, t('st.layout.bin')),
+            h('div', null, t('st.layout.venv')),
+            h('div', null, t('st.layout.exports')),
+            h('div', { className: 'vg-hint' }, t('st.layout.hint'))
           )
         ),
         h('div', { className: 'vg-sep' }),
-        h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '本机依赖自检'),
+        h('div', { style: { fontWeight: 600, marginBottom: 6 } }, t('st.depsTitle')),
         env && Object.keys(env).length
           ? h(
               'div',
               { className: 'vg-dep-list' },
-              h('div', null, (env.ffmpeg?.ok ? '✅' : '❌') + ' FFmpeg：' + (env.ffmpeg?.version || env.ffmpeg?.bin || '未安装')),
+              h('div', null, (env.ffmpeg?.ok ? '✅' : '❌') + ' ' + t('st.dep.ffmpeg', { version: env.ffmpeg?.version || env.ffmpeg?.bin || t('st.notInstalled') })),
               h(
                 'div',
                 null,
                 (env.asr?.ok ? '✅' : '❌') +
-                  ' 本地转写（sherpa-onnx Whisper）：' +
-                  (env.asr?.ok ? '已就绪（' + env.asr.model + '）' : env.asr?.native === false ? '缺少 sherpa-onnx-node 原生模块' : '模型未下载（首次转写自动下载 ~360 MB）')
+                  ' ' +
+                  t('st.dep.asr', {
+                    status: env.asr?.ok ? t('st.dep.asrReady', { model: env.asr.model }) : env.asr?.native === false ? t('st.dep.asrNoNative') : t('st.dep.asrNoModel'),
+                  })
               ),
-              h('div', null, (env.ytDlp?.ok ? '✅' : '❌') + ' yt-dlp：' + (env.ytDlp?.ok ? env.ytDlp.version : '未下载（首次使用自动下载 ~23 MB）')),
-              h('div', null, (env.qrcode?.ok ? '✅' : '❌') + ' 二维码渲染：内置 uqr（纯 JS，零额外依赖）'),
-              h('div', null, (env.youtube?.proxy ? '✅' : '⚠️') + ' YouTube 代理：' + (env.youtube?.proxy || '未探测到')),
-              h('div', null, (env.cookie ? '✅' : 'ℹ️') + ' B 站登录：' + (env.cookie ? '已配置 Cookie' : '未登录（公开视频可学习）')),
-              h('div', null, (env.youtube?.cookies ? '✅' : 'ℹ️') + ' YouTube cookies：' + (env.youtube?.cookies ? '已配置' : '未配置')),
-              h('div', null, (status?.model ? '✅' : '⚠️') + ' 当前模型：' + (status?.model ? status.model.provider + ' / ' + status.model.model : '未选择默认模型')),
-              h('div', { style: { opacity: 0.55, marginTop: 6 } }, '数据目录：' + (env.dataRoot || '') + ' · 插件 v' + (status?.version || '?'))
+              h('div', null, (env.ytDlp?.ok ? '✅' : '❌') + ' ' + t('st.dep.ytdlp', { version: env.ytDlp?.ok ? env.ytDlp.version : t('st.dep.ytdlpMissing') })),
+              h('div', null, (env.qrcode?.ok ? '✅' : '❌') + ' ' + t('st.dep.qrcode')),
+              h('div', null, (env.youtube?.proxy ? '✅' : '⚠️') + ' ' + t('st.dep.ytProxy', { proxy: env.youtube?.proxy || t('st.dep.proxyNone') })),
+              h('div', null, (env.cookie ? '✅' : 'ℹ️') + ' ' + t('st.dep.biliLogin', { status: env.cookie ? t('st.dep.biliCookieSet') : t('st.dep.biliNoLogin') })),
+              h(
+                'div',
+                null,
+                (env.youtube?.cookies ? '✅' : 'ℹ️') + ' ' + t('st.dep.ytCookies', { status: env.youtube?.cookies ? t('st.dep.ytCookiesSet') : t('st.dep.ytCookiesUnset') })
+              ),
+              h(
+                'div',
+                null,
+                (status?.model ? '✅' : '⚠️') + ' ' + t('st.dep.model', { model: status?.model ? status.model.provider + ' / ' + status.model.model : t('st.dep.modelNone') })
+              ),
+              h('div', { style: { opacity: 0.55, marginTop: 6 } }, t('st.dep.rootLine', { path: env.dataRoot || '', version: status?.version || '?' }))
             )
-          : h('div', { className: 'vg-muted' }, '检查中...'),
+          : h('div', { className: 'vg-muted' }, t('st.checking')),
         h('div', { className: 'vg-sep' }),
         h(
           'div',
           { className: 'vg-card' },
-          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, '关于本插件'),
-          h('div', { className: 'vg-muted', style: { lineHeight: 1.8 } }, '观笺 · VidGlean v' + (status?.version || '?') + ' · DSH 原生插件 · 多平台视频学习与知识库'),
-          h(
-            'div',
-            { className: 'vg-hint' },
-            '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。'
-          ),
-          h('div', { className: 'vg-hint' }, '文档：README.md（使用）、docs/ARCHITECTURE.md（架构）、docs/PROVENANCE.md（出处）、CHANGELOG.md（变更）。')
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('st.aboutTitle')),
+          h('div', { className: 'vg-muted', style: { lineHeight: 1.8 } }, t('st.aboutLine', { version: status?.version || '?' })),
+          h('div', { className: 'vg-hint' }, t('st.depsLine')),
+          h('div', { className: 'vg-hint' }, t('st.docsLine'))
         )
       );
     }
@@ -2070,8 +3181,8 @@ window.__ModuleLoader__.load({
           h(
             'div',
             null,
-            h('h1', { className: 'vg-title' }, '观笺', h('span', { className: 'vg-ver' }, 'v' + (status?.version || '?'))),
-            h('div', { className: 'vg-sub' }, 'B 站 / YouTube · 视频音频下载 · 字幕或本机语音转写 · AI 总结 · 知识点 · 思维导图 · 闪卡 · 自测 · 带时间戳追问')
+            h('h1', { className: 'vg-title' }, t('app.title'), h('span', { className: 'vg-ver' }, 'v' + (status?.version || '?'))),
+            h('div', { className: 'vg-sub' }, t('app.subtitle'))
           ),
           h(
             'div',
@@ -2081,26 +3192,26 @@ window.__ModuleLoader__.load({
               {
                 type: 'button',
                 className: 'vg-pill' + (status?.account?.bilibili?.loggedIn ? ' ok' : ''),
-                title: '打开 B 站登录设置',
+                title: t('header.biliTitle'),
                 onClick: () => {
                   setSettingsTab('bili');
                   openSettings();
                 },
               },
-              '● B 站：' + (status?.account?.bilibili?.title || '未登录')
+              t('header.biliStatus', { status: status?.account?.bilibili?.title || t('header.notLoggedIn') })
             ),
             h(
               'button',
               {
                 type: 'button',
                 className: 'vg-pill' + (status?.account?.youtube?.cookiesOk ? ' ok' : ''),
-                title: '打开 YouTube 设置',
+                title: t('header.youtubeTitle'),
                 onClick: () => {
                   setSettingsTab('youtube');
                   openSettings();
                 },
               },
-              '● YouTube：' + (status?.account?.youtube?.title || '未配置 cookies')
+              t('header.youtubeStatus', { status: status?.account?.youtube?.title || t('header.youtubeNotConfigured') })
             )
           )
         ),
@@ -2108,15 +3219,15 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'vg-row', style: { marginTop: 10 } },
-              h('button', { type: 'button', className: 'vg-btn', onClick: backFromSettings, style: { display: 'inline' } }, '← 返回资料库'),
-              h('span', { className: 'vg-muted' }, '设置仅影响新任务；正在运行的任务继续用开始时的配置。')
+              h('button', { type: 'button', className: 'vg-btn', onClick: backFromSettings, style: { display: 'inline' } }, t('header.backToLibrary')),
+              h('span', { className: 'vg-muted' }, t('header.settingsHint'))
             )
           : h(
               'div',
               { className: 'vg-row', style: { marginTop: 10 } },
               h('input', {
                 className: 'vg-input',
-                placeholder: '粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...',
+                placeholder: t('header.urlPlaceholder'),
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
                 onKeyDown: (e) => {
@@ -2124,26 +3235,32 @@ window.__ModuleLoader__.load({
                 },
                 disabled: !!busy,
               }),
-              h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? '处理中...' : '一键学习'),
-              h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: '只下载/转写，不调用模型' }, '仅转写'),
-              h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': '打开设置' }, '⚙ 设置'),
+              h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? t('header.processing') : t('header.learn')),
+              h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: t('header.ingestOnlyTitle') }, t('header.ingestOnly')),
+              h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': t('header.settingsAria') }, t('header.settings')),
               h(
                 'button',
-                { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: '导出只读知识包（文本 + manifest，不含媒体/Cookie）' },
-                packBusy ? '打包中…' : '导出知识包'
+                { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: t('header.exportPackTitle') },
+                packBusy ? t('header.packing') : t('header.exportPack')
               )
             ),
         packMsg ? h('div', { className: 'vg-banner', role: 'status' }, packMsg) : null,
         error
-          ? h('div', { className: 'vg-banner err', role: 'alert' }, error, ' ', h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setError('') }, '关闭'))
+          ? h(
+              'div',
+              { className: 'vg-banner err', role: 'alert' },
+              error,
+              ' ',
+              h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setError('') }, t('common.close'))
+            )
           : null,
         busy
           ? h(
               'div',
               { className: 'vg-banner' },
-              '⏳ ' + busy + '  点击这里查看实时日志',
+              t('header.busyBanner', { busy }),
               ' ',
-              h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setTab('progress') }, '查看')
+              h('button', { type: 'button', className: 'vg-link-btn', onClick: () => setTab('progress') }, t('header.view'))
             )
           : null
       );
@@ -2177,18 +3294,18 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-lib-head' },
-          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, '我的资料库（' + library.length + '）'),
+          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
           h(
             'div',
-            { className: 'vg-lib-filter', role: 'tablist', 'aria-label': '按平台筛选资料库' },
+            { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
               const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
               const tabs = [
-                ['all', '全部'],
-                ['bilibili', 'B 站'],
-                ['youtube', 'YouTube'],
+                ['all', t('library.filter.all')],
+                ['bilibili', t('library.filter.bilibili')],
+                ['youtube', t('library.filter.youtube')],
               ];
-              if (hasGeneric) tabs.push(['generic', '其他站点']);
+              if (hasGeneric) tabs.push(['generic', t('library.filter.generic')]);
               return tabs.map(([k, l]) => {
                 const n =
                   k === 'all' ? library.length : library.filter((v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
@@ -2209,13 +3326,13 @@ window.__ModuleLoader__.load({
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': '按学习状态筛选', value: libStatus, onChange: (e) => setLibStatus(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: (e) => setLibStatus(e.target.value) },
             [
-              ['any', '全部状态'],
-              ['done', '已学完'],
-              ['pending', '待生成'],
-              ['untranscribed', '未转写'],
-              ['failed', '失败'],
+              ['any', t('library.status.any')],
+              ['done', t('library.status.done')],
+              ['pending', t('library.status.pending')],
+              ['untranscribed', t('library.status.untranscribed')],
+              ['failed', t('library.status.failed')],
             ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
@@ -2224,13 +3341,13 @@ window.__ModuleLoader__.load({
             h('input', {
               className: 'vg-input vg-lib-search',
               type: 'search',
-              placeholder: '搜索标题 / 作者 / 视频 ID...',
+              placeholder: t('library.searchPlaceholder'),
               value: libQuery,
               onChange: (e) => setLibQuery(e.target.value),
               onKeyDown: (e) => {
                 if (e.key === 'Enter') runKbSearch();
               },
-              'aria-label': '搜索资料库',
+              'aria-label': t('library.searchAria'),
             }),
             h(
               'button',
@@ -2239,16 +3356,16 @@ window.__ModuleLoader__.load({
                 className: 'vg-btn vg-btn-sm',
                 onClick: runKbSearch,
                 disabled: kbSearchBusy || !libQuery.trim(),
-                title: '不只是标题：搜总结、笔记、概念与转写正文',
+                title: t('library.searchTitle'),
               },
-              kbSearchBusy ? '…' : '搜正文'
+              kbSearchBusy ? '…' : t('library.searchBody')
             )
           ),
           h(
             'div',
             { className: 'vg-lib-count' },
-            '显示 ' + visibleLibrary.length + ' / 共 ' + library.length + ' 条' + (libTag ? ' · #' + libTag : ''),
-            filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, '清除全部筛选') : null
+            t('library.showing', { shown: visibleLibrary.length, total: library.length }) + (libTag ? ' · #' + libTag : ''),
+            filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, t('library.clearFilters')) : null
           ),
           kbSearchHits !== null
             ? h(
@@ -2257,8 +3374,8 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'vg-muted' },
-                  '全库正文搜索「' + (kbSearchQ || libQuery) + '」：' + kbSearchHits.length + ' 条命中 ',
-                  h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, '清除')
+                  t('library.kbSearchSummary', { q: kbSearchQ || libQuery, n: kbSearchHits.length }),
+                  h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
                 kbSearchHits.slice(0, 8).map((hit) =>
                   h(
@@ -2283,7 +3400,7 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'vg-lib-list' },
           !library.length
-            ? h('div', { className: 'vg-lib-empty' }, '还没有学习记录。', h('br'), '在上方粘贴 B 站或 YouTube 链接，点「一键学习」。')
+            ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
               ? visibleLibrary.map((v) =>
                   h(
@@ -2309,12 +3426,12 @@ window.__ModuleLoader__.load({
                     h(
                       'div',
                       { className: 'vg-lib-m' },
-                      v.favorite ? h('span', { title: '已收藏' }, '★') : null,
+                      v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
                       h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),
-                      v.hasSummary ? h('span', { className: 'vg-badge' }, '总结') : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, '笔记') : null
+                      v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
+                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null
                     ),
                     v.tags && v.tags.length
                       ? h(
@@ -2343,9 +3460,9 @@ window.__ModuleLoader__.load({
               : h(
                   'div',
                   { className: 'vg-lib-empty' },
-                  '没有符合条件的视频。',
+                  t('library.noMatches'),
                   h('br'),
-                  h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, '清除全部筛选')
+                  h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, t('library.clearFilters'))
                 )
         )
       );
@@ -2396,6 +3513,8 @@ window.__ModuleLoader__.load({
         qr,
         qrMsg,
         qrLeft,
+        jobProgress,
+        dialog,
         setTab,
         setUrl,
         setError,
@@ -2418,6 +3537,7 @@ window.__ModuleLoader__.load({
         loadStatus,
         loadAccount,
         loadStorage,
+        closeDialog,
         openSettings,
         backFromSettings,
         runKbSearch,
@@ -2450,14 +3570,14 @@ window.__ModuleLoader__.load({
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
 
       const tabs = [
-        ['overview', '概览'],
-        ['summary', 'AI 总结'],
-        ['notes', '知识点'],
-        ['mindmap', '思维导图'],
-        ['cards', '闪卡'],
-        ['quiz', '自测'],
-        ['transcript', '原文'],
-        ['ask', '追问'],
+        ['overview', t('tabs.overview')],
+        ['summary', t('tabs.summary')],
+        ['notes', t('tabs.notes')],
+        ['mindmap', t('tabs.mindmap')],
+        ['cards', t('tabs.cards')],
+        ['quiz', t('tabs.quiz')],
+        ['transcript', t('tabs.transcript')],
+        ['ask', t('tabs.ask')],
       ];
       const meta = current?.meta;
 
@@ -2589,7 +3709,7 @@ window.__ModuleLoader__.load({
                   h(
                     'button',
                     { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), onClick: () => setTab('progress'), style: { display: busy ? undefined : 'none' } },
-                    '进度'
+                    t('tabs.progress')
                   )
                 )
               : null,
@@ -2599,7 +3719,7 @@ window.__ModuleLoader__.load({
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'progress'
-                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab })
+                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
                   : h(
                       React.Fragment,
                       null,
@@ -2607,20 +3727,13 @@ window.__ModuleLoader__.load({
                         ? h(
                             'div',
                             { className: 'vg-banner', role: 'status' },
-                            '当前视频不在左侧筛选结果中。 ',
-                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, '回到全部')
+                            t('app.filteredOut'),
+                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, t('app.backToAll'))
                           )
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h(
-                            'div',
-                            { className: 'vg-empty' },
-                            h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'),
-                            '把 B 站或 YouTube 视频变成可学习、可复习的笔记。',
-                            h('br'),
-                            '粘贴链接 → 一键学习 → 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 追问。'
-                          )
+                        ? h('div', { className: 'vg-empty' }, h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'), t('app.emptyLine1'), h('br'), t('app.emptyLine2'))
                         : tab === 'overview'
                           ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
                           : tab === 'summary'
@@ -2641,7 +3754,8 @@ window.__ModuleLoader__.load({
                     )
             )
           )
-        )
+        ),
+        h(ConfirmDialog, { dialog, onClose: closeDialog })
       );
     }
 
@@ -2658,8 +3772,15 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
+        if (ctx.locale && typeof ctx.locale.register === 'function') {
+          ctx.effect(function () {
+            return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });
+          }, 'dsh-vidglean: dictionaries');
+        }
+        bindLocale(ctx && ctx.locale);
+
         ctx.effect(function () {
           const el = document.createElement('style');
           el.setAttribute('data-dsh-vidglean', '1');
@@ -2679,15 +3800,16 @@ window.__ModuleLoader__.load({
               id: PANEL_ID,
               order: 30,
               label: function () {
-                return '观笺';
+                return t('app.title');
               },
+              locale: I18N_NS,
             },
             PanelIcon
           );
         });
 
         ctx.slots.inject('main', function () {
-          return ctx.slots.register({ name: 'main', key: PANEL_ID }, function StudyPage() {
+          return ctx.slots.register({ name: 'main', key: PANEL_ID, locale: I18N_NS }, function StudyPage() {
             return h(StudyApp);
           });
         });

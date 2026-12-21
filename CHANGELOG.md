@@ -2,6 +2,54 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.2.0] - 2026-12-21
+
+0.1.2 之后：把「已知缺口」里的可靠性 / 可见质量欠账清掉——任务持久化与进度条、搜索 / RAG 重做、长视频分块总结、PlatformAdapter 注册表、下载完整性 / 断点续传、durl 回退、客户端 i18n / ConfirmDialog / 主题 token。版本仍为 0.2.x；settings schema 3、library 布局、知识包 schema、凭据 key 均不变，旧数据免迁移可直接读。
+
+### Added
+
+- **任务持久化（重启可恢复）**：`runtime/jobs.js` 把任务记录原子写入 `~/.dsh/vidglean/jobs/<id>.json`（schema 1）；启动时 `recoverJobs()` 把上次 `running` 的任务标为 `interrupted`（`JOB_INTERRUPTED`，**不自动续跑**——下载 / ASR / LLM 不可幂等）并保留日志 / 结果引用；`GET /job` 在内存没有 `result` 时按 `resultRef`（`exports/<id>-<action>.json`）回读。`clearFinishedJobs` 同时删磁盘文件；终态最多保留 50 个（LRU），永不淘汰 running。
+- **进度模型**：job 新增 `progress: { mode: 'indeterminate'|'measured', phase, current?, total?, updatedAt }`；`startJob(action, params, fn)` 的 `fn` 新增第 3 个参数 `setProgress`；`opIngest` 按日志阶段切换阶段名，`opSummary` 在长视频分块时回调 `onProgress({chunk,total})` 产生 measured 进度；`compactJob` / `GET /job` 都带 `progress`。
+- **搜索重做**（`library/knowledge.js` + 新 `shared/text.js`）：中文 CJK bigram（索引含单字）+ 英文按词 + 中英停用词；AND 语义保持；**去掉 summary 8000 / transcript 20000 的静默截断**（全文可搜）；进程内搜索缓存按每个视频 6 个文件的 `mtimeMs+size` 签名失效（写后立即可见）；新增 `clearSearchCache()` / `searchCacheStats()`。`searchLibrary(query,{platform,tag,limit})` 签名与返回形状不变。
+- **RAG**（`ai/ask.js`）：`rankSegments` 改为 BM25-lite（IDF + 长度归一 + 数字加成 + 时间戳 / 邻近加分，k1=1.2 b=0.75）；**零命中不再退回最早片段** → `answerQuestion` 不调 LLM，直接返回 `NO_MATCH_ANSWER`（「视频里没有明显提到相关内容…」）；`citations` 改为**从模型回答里实际出现的 `[mm:ss]` / `[h:mm:ss]` 提取**并映射到转写片段（去重、升序、`{t,end,text}` 旧形状兼容）；新增 `retrieved`（检索到的片段，最多 10 条）与 `citationsFromAnswer()` 导出。
+- **长视频分块总结**（`ai/summarize.js` + 新 `ai/chunks.js` + `prompts.js` 两个新 system prompt）：转写稿超过 52000 字符预算时，按 ≤40000 字符切块（保留时间戳 / 时间范围）→ 逐块摘要 → 用全部分块摘要再生成同一份 7 段 Markdown 总结（map-reduce）；块摘要缓存在 `~/.dsh/vidglean/cache/<id>/chunk-summaries.json`（签名 + promptVersion `summary-chunk-v1` + chunkChars；每块完成即落盘、可续跑、损坏自动当 miss）；`onProgress` 逐块回调；预算内保持原单次调用路径。`summarize(ctx, route, { meta, transcript, signal, sessionId, log?, onProgress? })`。
+- **PlatformAdapter 注册表**（新 `media/adapters.js`）：静态 `BUILTIN_ADAPTERS` = youtube → bilibili → generic（first match wins），每项 `{id,label,matches,resolveId,prepare,capabilities}`；`getAdapter` / `getAdapterById` / `registerAdapter` / `unregisterAdapter`；`pipeline.prepare` 与 `media/ids.resolveIdFromUrl` 都改走注册表（去掉重复的 if 分发），`platformOf` / `labelOf` 仍兼容导出。新增 `needsYoutubeCookies(input)`。
+- **cookie 隔离（隐私）**：`opIngest` 只对 YouTube 任务创建 YouTube cookies 临时文件（`needsYoutubeCookies` 判定）；bilibili / generic 不再写 / 不再传 YouTube cookies。adapter 能力位 `acceptsYoutubeCookies` 同时做防御性剥离（generic / bilibili 的 prepare wrapper 会删掉 `cookies` 选项）。
+- **B 站 durl 回退**：`bili.getDurl` / `pickDurl`（`playurl?fnval=1`）；`getDash` 失败或无音轨时 `ensureMedia` 回退下载单文件到 `audio.m4a`（`keepMedia` 时硬链接 / 复制为 `video.mp4`，用 `library/<id>/.durl-single` 标记复用避免重下）；DASH 正常路径不变。
+- **B 站 ASR 语言自动**：无中文字幕且 `lang === 'zh'` 时改用 `'auto'` 让 Whisper 检测（与 yt-dlp 路径一致）；`pickAsrLang(lang, subs)` 导出。
+- **yt-dlp maxHeight**：`formatArgs` 回退链去掉裸 `/best`，全部限制 `height<=h`；无可用格式映射为 `NO_FORMATS` 并提示调高画质 / 登录；`downloadArgs` 加 `--retries 3 --fragment-retries 3`（保留 yt-dlp 自带 `.part` 续传）。
+- **B 站下载完整性 / 断点续传**：`downloadTo` 写 `<dest>.part` 再 rename；有 `.part` 时发 `Range`（仅 206 且 Content-Range 对齐才 append，200 重下）；核对 Content-Length / 落盘大小（不符 → `DOWNLOAD_INCOMPLETE`）；可重试错误退避重试 2 次（4xx / abort 不重试）；失败保留 `.part` 供下次续传、绝不覆盖已有完整文件；新增 `planDownload` / `partPath` / `isRetryableDownloadError` 导出。
+- **客户端进度条**：`viewProgress` 在任务运行时渲染 `role="progressbar"`（measured 带 aria-valuemin/max/now + 百分比 / 阶段 / 已完成数；indeterminate 带 CSS 动画条）；`state.js` 新 `jobProgress` state，`pollJob` 每次带出 `job.progress`，`runJob` 结束清空。
+- **ConfirmDialog 取代原生弹窗**：新 `src/client/components/confirm-dialog.js`（`role="dialog"` `aria-modal`、Esc 取消、Tab 焦点循环、关闭后恢复焦点、遮罩点击取消）；`state.js` 新 `dialog` state + `confirmDialog(opts): Promise<boolean>` / `closeDialog`；`doDelete` / `biliLogout` / `clearYtCookies` / `cleanStorage` 改用之；`doExport` 的 `alert` 改为页内 `role="status"` 提示（`setPackMsg`）。
+- **扫码 dialog 焦点管理**：`settings/bili.js` 打开二维码时焦点移入、Tab 循环、Esc 关闭、关闭后焦点回到触发按钮。
+- **CSS 主题 token 迁移**：`styles.js` 删除全部 `var(--dsw-alias-*, <字面>)` fallback（0 处）；非 fallback 字面色迁移到 `--dsw-alias-*` 语义 token（alpha 用 `color-mix`），焦点样式用宿主 focus ring；仅保留平台品牌徽标 3 色 + 二维码白底。`views-study` 删除按钮内联色、`markdown.js` 表格边框改 token。
+- **客户端 i18n**：接入 DSH Client `ctx.locale`（`inject: ['slots','locale']`、`ctx.locale.register('dsh-vidglean', {zh,en})`、`ctx.locale.bind`）；新增 zh/en 两套完整字典（zh 与既有文案逐字一致）；客户端可见文案全部改走 `t()`；宿主语言切换（设置 → 通用 → 语言）即时生效。slot 注册带 `locale: 'dsh-vidglean'`。
+- **notes.md 自动同步**：`opSummary` / `opNotes` / `opCards` / `opQuiz` 成功后自动重写 `library/<id>/notes.md`（此前只在 `opExport` 时生成）；`store.writeVideoNotes` 改为原子写并新增 `readVideoNotes`。
+- **发布流程**：新增 `docs/PUBLISHING.md`（版本约定、门禁、bump / tag / Release / npm publish、回滚、清单）；新增 `scripts/release-notes.mjs`（从 CHANGELOG 该版本段 + compare 链接生成 Release notes）；`package.json` 加 `prepublishOnly: npm run check`；`storageInfo` 增 `jobs/`、`cache/` 两类统计。
+
+### Changed
+
+- `runtime/jobs.js` 的 job id 改为 `job-<yyyyMMdd-HHmmss>-<6 hex>`（时间可排序 + 随机后缀，重启后不撞）；`MAX_JOBS` 100 + `MAX_SETTLED` 50 双上限（永不淘汰 running）；`log` 刷盘 500ms 节流 + 终态立即落盘。
+- `GET /jobs` 按 `startedAt` 倒序取 30 条；`POST /jobs/clear` 返回 `{removed}`；`GET /job` 增加 `progress`、`resultRef`。
+- 搜索 / 排序行为变化：无空格中文查询（如「视频学习」）现在能命中（bigram）；纯停用词查询返回空；搜索结果不再受 summary / transcript 截断影响。
+- 客户端 `state.js` 的 useState 槽位 37 → 39（新增 `jobProgress`、`dialog`）；`client.js` 23 个分片（新增 `components/confirm-dialog.js`、`lib/i18n*.js`），172,713 字节。
+- 测试 74 → **166**：新增 `test/host/jobs.test.mjs`（7）、`test/host/rag.test.mjs`（15）、`test/host/search.test.mjs`（8）、`test/host/adapters.test.mjs`（10）、`test/host/media.test.mjs`（31），共 16 个测试文件；扩展 `youtube.test.mjs`、`api.test.mjs`、`client-modules.test.mjs`（23 个客户端用例，含 i18n）。
+
+### Fixed
+
+- B 站无中文字幕时 ASR 不再强制中文（原先 `lang=zh` 直接传给 Whisper）。
+- yt-dlp video 回退 `/best` 可能下载超过设置 maxHeight 的格式。
+- B 站下载中断会留下 0 字节 / 半截文件且重跑从头下；现在断点续传 + 完整性校验 + 重试。
+- 任务重启丢失（状态 / 日志 / 结果）与进度条缺失；原生 `confirm/alert` 弹窗、主题 hardcode 色、扫码 dialog 无焦点管理。
+- 导出 `notes.md` 只在手动 export 时更新，导致笔记 / 闪卡 / 自测后磁盘快照过期。
+- generic 站点此前会拿到 YouTube cookies 文件（隐私越权）；现在只对 YouTube 使用。
+
+### 未验证 / 已知
+
+- 所有改动经本机 `npm run check` 与 CI 6 矩阵；**未做真实联网冒烟**：B 站 durl 回退、真实 yt-dlp 下载重试、长视频分块总结的真实 LLM 调用、真实浏览器里的 locale 切换与对话框交互（以 client 静态测试 + React stub 驱动验证）。
+- `src/client` 仍不纳入 tsc 类型检查（同一闭包分片）。
+- 旧数据无需迁移：jobs / cache 目录首次使用自动创建；settings schema 3 与凭据 key 不变。
+
 ## [0.1.2] - 2026-12-21
 
 0.1.1 之后：先做**结构重构**（行为不变），再**去 Python 化** + **TypeScript 类型门禁**。数据格式不变（settings schema 3 / library 布局）；**不再需要 Python**；新增 3 个运行期 npm 依赖。
