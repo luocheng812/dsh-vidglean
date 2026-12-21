@@ -36,7 +36,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，7,972 行（`src/host` 7,897 + `index.js` 75）；另有 23 个客户端分片 3,772 行、22 个测试文件 245 用例。
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，7,986 行（`src/host` 7,911 + `index.js` 75）；另有 23 个客户端分片 3,772 行、22 个测试文件 245 用例。
 
 ```
 src/host/
@@ -75,7 +75,7 @@ src/host/
 |              | `ai/chunks.js`                                                                                        |                         383 | 长视频分块：字符预算、transcript 签名、分块缓存与 `runChunkMap`。                                                                                                                                                                                                                        |
 | **settings** | `settings/settings.js`                                                                                |                         362 | schema 3 读写、凭据 grant 记录、schema 2 迁移。                                                                                                                                                                                                                                          |
 |              | `settings/validate.js` · `cookie-files.js`                                                            |                     32 · 24 | `POST /settings` 校验；临时 cookies 文件（0600，用后即删）。                                                                                                                                                                                                                             |
-| **runtime**  | `runtime/state.js` · `jobs.js`                                                                        |                    24 · 268 | `ctxRefRef` + `settingsStore` 单例；持久化任务 Map、互斥、进度、恢复与查询函数。                                                                                                                                                                                                         |
+| **runtime**  | `runtime/state.js` · `jobs.js`                                                                        |                    24 · 282 | `ctxRefRef` + `settingsStore` 单例；持久化任务 Map、互斥、进度、恢复与查询函数。                                                                                                                                                                                                         |
 |              | `runtime/environment.js` · `account.js` · `storage.js`                                                |                68 · 42 · 84 | 环境探测缓存、B 站登录态、存储统计。                                                                                                                                                                                                                                                     |
 | **http**     | `http/http.js` · `router.js`                                                                          |                     32 · 63 | JSON/2 MiB body；26 条路由表 + 统一错误边界。                                                                                                                                                                                                                                            |
 |              | `http/routes/*.js`                                                                                    |                      71–130 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                                                                                                      |
@@ -312,7 +312,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 5. **AI**：BM25-lite 无向量 embedding / 无跨视频问答；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：合辑 / 复习状态只是元数据 + 筛选，无间隔重复算法 / 复习队列 / 统计页面；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
 7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证。
-8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位至 v0.3.2（v0.3.3 的 tag/Release 随本次发版创建）；`prepublishOnly` 已加 `pnpm run check`。
+8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位至 v0.3.3；`prepublishOnly` 已加 `pnpm run check`。
 
 ## 13. 关键契约速查
 
