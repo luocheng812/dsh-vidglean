@@ -2,6 +2,16 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.3.3] - 2026-12-22
+
+0.3.2 的 job 剪枝修复仍不够：ubuntu-latest / Node 24 的 CI 依旧 `pruned files=56`。找到真根因并修掉。
+
+### Fixed
+
+- **job 状态与 `finishedAt` 的「半结算」窗口**：`.then` 里先 `job.status = 'done'`，`finishedAt` 却要到 `.finally` 才赋值。当 55 个 job 同时完成，某个 job 的 `settleState → pruneJobs` 会看到别的 job 已 `status='done'` 但 `finishedAt=null`，按 `startedAt` 排序把它们当作最旧项 `dropJob`（从 Map 删除并 rm 文件）；随后那个 job 自己的 `.finally` 仍会跑 `settleState → persistJob`，把已被删掉的文件重新写回（`pruned files=56`）。
+  修法：① `status` 与 `finishedAt` 在同一个 `.then/.catch` 微任务里一起设置；② `pruneJobs` 的 settled 集合只收 `status !== 'running' && finishedAt` 的 job；③ `settleState` 发现 job 已不在 `jobs` Map 时直接 return，不再 persist。
+- **删除与写入的排序（0.3.2 保留）**：`dropJob` / `clearFinishedJobs` 的 `fs.rm` 也排到 `writeChain`，并导出 `flushJobWrites()` 供测试等写链排空（替代固定 20ms sleep）。
+
 ## [0.3.2] - 2026-12-22
 
 0.3.1 的 CI 热修：ubuntu-latest / Node 24 上 `jobs.test.mjs` 的剪枝测试偶发失败（`pruned files=58`）。

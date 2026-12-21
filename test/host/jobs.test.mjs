@@ -125,7 +125,9 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
     ids.push(j.id);
   }
   for (const id of ids) await waitSettled(id);
-  await tick(20);
+  // Deletes are queued on the same write chain as persistence (to prevent a late write from
+  // resurrecting a pruned file). Wait for the chain to drain instead of a fixed sleep.
+  await jm.flushJobWrites();
   const settled = [...jm.jobs.values()].filter((j) => j.status !== 'running').length;
   assert.ok(settled <= 50, 'settled=' + settled);
   assert.ok(jm.jobs.has(blocker.id), 'running job must never be evicted');

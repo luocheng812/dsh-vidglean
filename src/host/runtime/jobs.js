@@ -48,6 +48,10 @@ export function jobRecord(job) {
 }
 
 let writeChain = Promise.resolve();
+/** Wait for all queued job-file writes and deletes to finish (tests and graceful shutdown). */
+export function flushJobWrites() {
+  return writeChain;
+}
 /** Best-effort atomic persistence (serialized so concurrent updates never clobber each other). */
 export function persistJob(job) {
   try {
@@ -63,6 +67,9 @@ export function persistJob(job) {
 }
 
 function settleState(job) {
+  // The job may already have been pruned while its status was being set (a busy runner can
+  // finish many jobs at once). A dropped job must not persist itself back to disk.
+  if (!jobs.has(job.id)) return;
   job.updatedAt = job.finishedAt || nowIso();
   persistJob(job);
   pruneJobs();
@@ -90,7 +97,9 @@ function pruneJobs() {
       if (j.status !== 'running') jobs.delete(j.id);
     }
   }
-  const settled = [...jobs.values()].filter((j) => j.status !== 'running');
+  // A status transition and its finishedAt are set in the same microtask; guard against
+  // pruning a job whose finalizer has not run yet (its late persist would resurrect the file).
+  const settled = [...jobs.values()].filter((j) => j.status !== 'running' && j.finishedAt);
   if (settled.length <= MAX_SETTLED) return;
   settled.sort((a, b) => String(a.finishedAt || a.startedAt).localeCompare(String(b.finishedAt || b.startedAt)));
   for (const j of settled.slice(0, settled.length - MAX_SETTLED)) dropJob(j);
@@ -153,14 +162,15 @@ export function startJob(action, params, fn) {
     .then((result) => {
       job.result = result ?? null;
       job.status = 'done';
+      job.finishedAt = nowIso(); // set together with the status transition (see pruneJobs comment)
     })
     .catch((e) => {
       job.error = { message: String(e?.message || e), code: e?.code || null };
       job.status = signal?.aborted ? 'cancelled' : 'error';
+      job.finishedAt = nowIso();
     })
     .finally(() => {
       clearInterval(logFlush);
-      job.finishedAt = nowIso();
       settleState(job);
     });
   return job;
