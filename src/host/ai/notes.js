@@ -5,6 +5,7 @@ import { parseJsonLoose, normalizeNotes } from './json.js';
 import { repairNotesTimestamps } from './timestamps.js';
 import { StudyError } from '../shared/errors.js';
 
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts} [opts] */
 export async function buildNotes(ctx, route, { meta, transcript, signal, sessionId } = {}) {
   const full = transcriptForPrompt(transcript, 52000);
   const prompt = [metaBlock(meta), '', '【转写稿（带时间戳）】', full, '', '请输出学习笔记 JSON。'].join('\n');

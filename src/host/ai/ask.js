@@ -30,6 +30,7 @@ export function rankSegments(segments, question, limit = 8) {
   return chosen;
 }
 
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { question?: string, plan?: string }} [opts] */
 export async function answerQuestion(ctx, route, { meta, transcript, notes, question, signal, sessionId } = {}) {
   const ranked = rankSegments(transcript?.segments || [], question, 10);
   const context = ranked.map((s) => '[' + clock(s.start) + '] ' + s.text).join('\n');

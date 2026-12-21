@@ -1,17 +1,9 @@
-/** External tool discovery and subprocess helpers: Python/FFmpeg lookup and a cancellable spawn wrapper. */
+/** External tool discovery and subprocess helpers: FFmpeg lookup and a cancellable spawn wrapper. */
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import * as store from '../library/store.js';
-
-export function defaultPython() {
-  if (process.env.VIDGLEAN_PYTHON && existsSync(process.env.VIDGLEAN_PYTHON)) return process.env.VIDGLEAN_PYTHON;
-  const base = store.DATA_ROOT;
-  const cands = [join(base, 'venv', 'Scripts', 'python.exe'), join(base, 'venv', 'bin', 'python')];
-  for (const c of cands) if (existsSync(c)) return c;
-  return 'python';
-}
 
 export function findFfmpeg() {
   if (process.env.VIDGLEAN_FFMPEG && existsSync(process.env.VIDGLEAN_FFMPEG)) return process.env.VIDGLEAN_FFMPEG;
@@ -26,6 +18,12 @@ function ffmpegLocation() {
   return existsSync(ff) ? ff : '';
 }
 
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {{ onLine?: (chunk: string) => void, timeoutMs?: number, cwd?: string, signal?: AbortSignal }} [opts]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string, aborted?: boolean }>}
+ */
 export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}) {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -42,6 +40,7 @@ export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}
     let stdout = '';
     let stderr = '';
     let settled = false;
+    /** @param {{ code: number, stdout: string, stderr: string, aborted?: boolean }} r */
     const finish = (r) => {
       if (settled) return;
       settled = true;

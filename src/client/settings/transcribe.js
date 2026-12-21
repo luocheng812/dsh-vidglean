@@ -8,7 +8,7 @@
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '语音转写模型（faster-whisper，本机 CPU）'),
+          h('label', null, '语音转写模型（sherpa-onnx Whisper，本机 CPU）'),
           h(
             'div',
             { className: 'vg-seg' },

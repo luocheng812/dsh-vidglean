@@ -1,12 +1,13 @@
-/** Cached runtime environment probe (ffmpeg, Python, ASR, yt-dlp, qrcode, proxy, cookies). */
+/** Cached runtime environment probe (ffmpeg, Whisper ASR, yt-dlp, proxy, cookies). */
 import * as store from '../library/store.js';
-import { defaultPython, findFfmpeg, run } from '../media/exec.js';
+import { findFfmpeg, run } from '../media/exec.js';
 import * as yt from '../media/youtube.js';
+import { sherpaAvailable, whisperModelReady } from '../media/whisper.js';
 import { readSecrets } from './state.js';
 import { ENV_TTL_MS } from '../shared/constants.js';
 
 /**
- * Environment probing spawns several Python/FFmpeg processes, so /status must not run it
+ * Environment probing spawns FFmpeg and checks model files, so /status must not run it
  * on every poll. Cache one successful/complete probe for a short TTL and let callers ask
  * for a fresh one (`?fresh=1`, used by the explicit "刷新" button); concurrent requests share
  * the in-flight probe instead of stacking processes.
@@ -37,45 +38,17 @@ export async function environmentCached(settings, { fresh = false } = {}) {
 }
 
 export async function environment(settings) {
-  const py = defaultPython();
   const ff = findFfmpeg();
   let ffOk = false;
-  let pyOk = false;
-  let asrOk = false;
   let ffVersion = '';
-  let pyVersion = '';
   try {
     const r = await run(ff, ['-version'], { timeoutMs: 8000 });
     ffOk = r.code === 0;
     ffVersion = (r.stdout.split('\n')[0] || '').slice(0, 100);
   } catch {}
-  try {
-    const r = await run(py, ['--version'], { timeoutMs: 8000 });
-    pyOk = r.code === 0;
-    pyVersion = (r.stdout || r.stderr || '').trim().slice(0, 60);
-  } catch {}
-  try {
-    if (pyOk) {
-      const r = await run(py, ['-c', 'import faster_whisper'], { timeoutMs: 20000 });
-      asrOk = r.code === 0;
-    }
-  } catch {}
-  let ytDlpOk = false;
-  let ytDlpVersion = '';
-  try {
-    if (pyOk) {
-      const r = await run(py, ['-m', 'yt_dlp', '--version'], { timeoutMs: 20000 });
-      ytDlpOk = r.code === 0;
-      ytDlpVersion = (r.stdout || r.stderr || '').trim().slice(0, 40);
-    }
-  } catch {}
-  let qrOk = false;
-  try {
-    if (pyOk) {
-      const r = await run(py, ['-c', 'import qrcode'], { timeoutMs: 15000 });
-      qrOk = r.code === 0;
-    }
-  } catch {}
+  const model = settings.asrModel || 'small';
+  const asrOk = sherpaAvailable() && whisperModelReady(model);
+  const ytdlp = await yt.probeYtdlp();
   let proxy = '';
   try {
     proxy = await yt.resolveProxy(settings);
@@ -83,10 +56,9 @@ export async function environment(settings) {
   const secrets = await readSecrets();
   return {
     ffmpeg: { ok: ffOk, bin: ff, version: ffVersion },
-    python: { ok: pyOk, bin: py, version: pyVersion },
-    asr: { ok: asrOk, engine: 'faster-whisper', model: settings.asrModel },
-    ytDlp: { ok: ytDlpOk, version: ytDlpVersion },
-    qrcode: { ok: qrOk },
+    asr: { ok: asrOk, engine: 'sherpa-onnx-whisper', model, modelReady: whisperModelReady(model), native: sherpaAvailable() },
+    ytDlp: { ok: ytdlp.ok, version: ytdlp.version, bin: ytdlp.bin, error: ytdlp.error },
+    qrcode: { ok: true, engine: 'uqr' },
     youtube: { proxy, proxyConfigured: Boolean(settings.youtubeProxy), cookies: Boolean(secrets.youtube.content), maxHeight: settings.youtubeMaxHeight || 720 },
     cookie: Boolean(secrets.bilibili.cookie),
     credentialsAvailable: secrets.credentialsAvailable,

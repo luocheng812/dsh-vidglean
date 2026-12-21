@@ -1,10 +1,15 @@
-/** YouTube source: uses yt-dlp (Python helper) for metadata, captions and media. */
+/** YouTube / generic source via the standalone yt-dlp binary (no Python interpreter needed). */
 import { spawn } from 'node:child_process';
-import { abortError, throwIfAborted } from '../shared/abort.js';
+import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { connect } from 'node:net';
+import * as https from 'node:https';
+import * as http from 'node:http';
+import { HttpsProxyAgent } from 'https-proxy-agent';
+import { abortError } from '../shared/abort.js';
+import * as store from '../library/store.js';
 
 export class YouTubeError extends Error {
   constructor(code, message) {
@@ -63,6 +68,7 @@ export function extractUrlId(input) {
   const slug = host.replace(/[^a-z0-9]+/g, '-').slice(0, 28) + '-' + (h >>> 0).toString(36).slice(0, 8);
   return 'web-' + slug;
 }
+
 export function watchUrl(id) {
   return `https://www.youtube.com/watch?v=${id}`;
 }
@@ -97,7 +103,183 @@ export async function resolveProxy(settings = {}) {
   return '';
 }
 
-function runPython(python, args, { timeoutMs = 300000, signal } = {}) {
+/* ------------------------------ yt-dlp binary ------------------------------ */
+
+/**
+ * @typedef {{ proxy?: string, cookies?: string }} NetOpts
+ * @typedef {{ timeoutMs?: number, signal?: AbortSignal, cwd?: string }} RunOpts
+ * @typedef {{ proxy?: string, cookies?: string, outDir?: string, signal?: AbortSignal }} SourceOpts
+ */
+
+/** Pinned yt-dlp release + official standalone assets (no Python runtime required). */
+export const YTDLP_VERSION = '2026.12.12';
+const RELEASE_BASE = `https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/`;
+const BIN_DIR = join(store.DATA_ROOT, 'bin');
+let downloadPromise = null;
+
+/** Asset name for this OS/arch (override with VIDGLEAN_YTDLP_BIN to point at any yt-dlp build). */
+export function ytdlpAssetName(platform = process.platform, arch = process.arch) {
+  if (platform === 'win32') return arch === 'arm64' ? 'yt-dlp_win_arm64.zip' : arch === 'ia32' ? 'yt-dlp_x86.exe' : 'yt-dlp.exe';
+  if (platform === 'darwin') return 'yt-dlp_macos';
+  if (platform === 'linux') return arch === 'arm64' ? 'yt-dlp_linux_aarch64' : arch === 'arm' ? 'yt-dlp_linux_armv7l.zip' : 'yt-dlp_linux';
+  return null;
+}
+
+/** Path of the managed yt-dlp binary under <DATA_ROOT>/bin/yt-dlp(.exe). */
+export function ytdlpPath() {
+  if (process.env.VIDGLEAN_YTDLP_BIN && existsSync(process.env.VIDGLEAN_YTDLP_BIN)) return process.env.VIDGLEAN_YTDLP_BIN;
+  return join(BIN_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+}
+
+async function sha256(file) {
+  const h = createHash('sha256');
+  h.update(await fs.readFile(file));
+  return h.digest('hex');
+}
+
+/**
+ * @param {string} url
+ * @param {string} dest
+ * @param {{ timeoutMs?: number, proxy?: string, signal?: AbortSignal }} [opts]
+ */
+function downloadTo(url, dest, { timeoutMs = 120000, proxy = '', signal } = {}) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    /** @param {Error} [e] */
+    const done = (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (e) reject(e);
+      else resolve(undefined);
+    };
+    /** @type {any} */
+    let agent;
+    if (proxy) {
+      try {
+        agent = new HttpsProxyAgent(proxy);
+      } catch {}
+    }
+    const ac = new AbortController();
+    if (signal) {
+      if (signal.aborted) ac.abort();
+      else signal.addEventListener('abort', () => ac.abort(), { once: true });
+    }
+    /** @type {NodeJS.Timeout} */
+    const timer = setTimeout(() => {
+      ac.abort();
+      done(new Error('download timeout'));
+    }, timeoutMs);
+    // Follow up to 5 redirects (GitHub release assets redirect to the object store).
+    let redirects = 0;
+    const go = async (target) => {
+      const u = new URL(target);
+      const mod = u.protocol === 'http:' ? http : https;
+      /** @type {any} */
+      const res = await new Promise((resolve, reject2) => {
+        const req = mod.get(u, { headers: { 'user-agent': 'dsh-vidglean' }, agent, signal: ac.signal }, resolve);
+        req.on('error', reject2);
+      });
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
+        res.resume();
+        if (++redirects > 5) throw new Error('too many redirects');
+        await go(new URL(res.headers.location, target).toString());
+        return;
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        throw new Error('HTTP ' + res.statusCode);
+      }
+      const fh = await fs.open(dest, 'w');
+      try {
+        for await (const chunk of res) await fh.write(chunk);
+      } finally {
+        await fh.close();
+      }
+    };
+    go(url)
+      .then(() => done())
+      .catch(done);
+  });
+}
+/** Fetch a small text resource (checksum list) through the same proxy/redirect path. */
+async function fetchText(url, { proxy = '', timeoutMs = 30000 } = {}) {
+  /** @type {any} */
+  let agent;
+  if (proxy) {
+    try {
+      agent = new HttpsProxyAgent(proxy);
+    } catch {}
+  }
+  const deadline = Date.now() + timeoutMs;
+  const go = (target, hops) =>
+    new Promise((resolve, reject) => {
+      const u = new URL(target);
+      const mod = u.protocol === 'http:' ? http : https;
+      const req = mod.get(u, { headers: { 'user-agent': 'dsh-vidglean' }, agent }, (res) => {
+        if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && hops < 5) {
+          res.resume();
+          go(new URL(res.headers.location, target).toString(), hops + 1).then(resolve, reject);
+          return;
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => (body += c));
+        res.on('end', () => (res.statusCode === 200 ? resolve(body) : reject(new Error('HTTP ' + res.statusCode))));
+      });
+      req.on('error', reject);
+      req.setTimeout(Math.max(1000, deadline - Date.now()), () => req.destroy(new Error('timeout')));
+    });
+  return go(url, 0);
+}
+/**
+ * Ensure the managed yt-dlp binary is present. Downloads the pinned official
+ * release (sha256-checked against SHA2-256SUMS) on first use; concurrent callers share one download.
+ */
+/** @param {{ log?: (message: string) => void, proxy?: string }} [options] */
+export async function ensureYtdlp({ log = () => {}, proxy = '' } = {}) {
+  const exe = ytdlpPath();
+  if (existsSync(exe)) return exe;
+  if (downloadPromise) return downloadPromise;
+  downloadPromise = (async () => {
+    await fs.mkdir(BIN_DIR, { recursive: true });
+    const asset = ytdlpAssetName();
+    if (!asset) throw new YouTubeError('YTDLP_UNSUPPORTED', '当前平台没有可用的 yt-dlp 构建');
+    log('首次使用：下载 yt-dlp ' + YTDLP_VERSION + '（' + asset + '）...');
+    const tmp = exe + '.part';
+    await downloadTo(RELEASE_BASE + asset, tmp, { proxy });
+    try {
+      // Verify against the pinned release checksum list when the network allows it.
+      const sums = await fetchText(RELEASE_BASE + 'SHA2-256SUMS', { proxy });
+      const line = sums.split('\n').find((l) => l.endsWith('  ' + asset));
+      if (!line) throw new YouTubeError('YTDLP_CHECKSUM', 'yt-dlp 校验清单里找不到 ' + asset);
+      const want = line.split(/\s+/)[0];
+      const got = await sha256(tmp);
+      if (want !== got) throw new YouTubeError('YTDLP_CHECKSUM', 'yt-dlp 下载校验失败：' + asset);
+      log('  yt-dlp SHA-256 校验通过');
+    } catch (e) {
+      try {
+        await fs.rm(tmp, { force: true });
+      } catch {}
+      throw e;
+    }
+    if (asset.endsWith('.zip')) throw new YouTubeError('YTDLP_UNSUPPORTED', '该平台需要解压 yt-dlp zip（未实现）: ' + asset);
+    await fs.rename(tmp, exe);
+    if (process.platform !== 'win32') await fs.chmod(exe, 0o755).catch(() => {});
+    return exe;
+  })().finally(() => {
+    downloadPromise = null;
+  });
+  return downloadPromise;
+}
+
+/** Run the yt-dlp binary with cancellation and a hard timeout; returns { code, stdout, stderr, aborted }. */
+/**
+ * @param {string[]} args
+ * @param {RunOpts} [opts]
+ * @returns {Promise<{ code: number, stdout: string, stderr: string, aborted?: boolean }>}
+ */
+function runYtDlp(args, { timeoutMs = 300000, signal, cwd } = {}) {
   return new Promise((resolve) => {
     if (signal?.aborted) {
       resolve({ code: -1, stdout: '', stderr: '', aborted: true });
@@ -105,20 +287,15 @@ function runPython(python, args, { timeoutMs = 300000, signal } = {}) {
     }
     let child;
     try {
-      child = spawn(python, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+      child = spawn(ytdlpPath(), args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
       resolve({ code: -1, stdout: '', stderr: String(e?.message || e) });
       return;
     }
-    let stdout = '';
-    let stderr = '';
-    let settled = false;
-    const onAbort = () => {
-      try {
-        child.kill();
-      } catch {}
-    };
-    if (signal) signal.addEventListener('abort', onAbort, { once: true });
+    let stdout = '',
+      stderr = '',
+      settled = false;
+    /** @param {{ code: number, stdout: string, stderr: string, aborted?: boolean }} r */
     const finish = (r) => {
       if (settled) return;
       settled = true;
@@ -126,6 +303,12 @@ function runPython(python, args, { timeoutMs = 300000, signal } = {}) {
       if (signal) signal.removeEventListener('abort', onAbort);
       resolve(r);
     };
+    const onAbort = () => {
+      try {
+        child.kill();
+      } catch {}
+    };
+    if (signal) signal.addEventListener('abort', onAbort, { once: true });
     const timer = setTimeout(() => {
       try {
         child.kill();
@@ -133,22 +316,18 @@ function runPython(python, args, { timeoutMs = 300000, signal } = {}) {
     }, timeoutMs);
     child.stdout.on('data', (d) => {
       stdout += d.toString();
+      if (stdout.length > 32 * 1024 * 1024) stdout = stdout.slice(-16 * 1024 * 1024);
     });
     child.stderr.on('data', (d) => {
       stderr += d.toString();
       if (stderr.length > 200000) stderr = stderr.slice(-100000);
     });
-    child.on('error', (e) => {
-      finish({ code: -1, stdout, stderr: String(e?.message || e) });
-    });
-    child.on('close', (c) => {
-      finish({ code: c ?? -1, stdout, stderr, aborted: Boolean(signal?.aborted) });
-    });
+    child.on('error', (e) => finish({ code: -1, stdout, stderr: String(e?.message || e) }));
+    child.on('close', (c) => finish({ code: c ?? -1, stdout, stderr, aborted: Boolean(signal?.aborted) }));
   });
 }
 
-const HELPER = () => join(import.meta.dirname, '..', '..', '..', 'python', 'ytdlp_helper.py');
-
+/** @param {string} raw */
 function friendlyError(raw) {
   const s = String(raw || '');
   if (/Sign in to confirm you.?re not a bot|not a bot/i.test(s))
@@ -163,36 +342,66 @@ function friendlyError(raw) {
   return null;
 }
 
-async function runHelper(cmd, url, { python, proxy, cookies, out, extra = [], timeoutMs = 600000, signal }) {
-  throwIfAborted(signal);
-  const args = [HELPER(), cmd, url, '--out', out];
-  if (proxy) args.push('--proxy', proxy);
-  if (cookies) args.push('--cookies', cookies);
-  for (const e of extra) args.push(e);
-  const r = await runPython(python, args, { timeoutMs, signal });
-  if (r.aborted) throw abortError();
-  let payload = null;
-  try {
-    payload = JSON.parse(await fs.readFile(out, 'utf8'));
-  } catch {}
-  if (payload && payload.ok) return payload;
-  const raw = payload?.error || r.stderr || r.stdout || '';
+/** Common yt-dlp network flags: proxy, cookies, cert toggle. */
+/** @param {NetOpts} [opts] */
+function netArgs({ proxy, cookies } = {}) {
+  const a = [];
+  if (proxy) a.push('--proxy', proxy);
+  if (cookies) a.push('--cookies', cookies);
+  if (process.env.VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES === '1') a.push('--no-check-certificates');
+  return a;
+}
+
+/** @param {string} raw */
+function fail(raw) {
   const fe = friendlyError(raw);
   if (fe) throw fe;
   throw new YouTubeError('YOUTUBE_FAILED', `YouTube 处理失败：${String(raw).replace(/\s+/g, ' ').slice(0, 500)}`);
 }
 
-export async function getMeta(url, { python, proxy, cookies, outDir, signal }) {
-  await fs.mkdir(outDir, { recursive: true });
-  const out = join(outDir, '.yt-meta.json');
+/** Extract yt-dlp -J JSON into the shape the ingest pipeline consumes. */
+/** @param {Record<string, any>} info */
+export function normalizeMeta(info) {
+  if (info.entries) info = info.entries[0] || {};
+  return {
+    id: info.id,
+    extractor: info.extractor || info.extractor_key || '',
+    extractor_key: info.extractor_key || '',
+    title: info.title || info.fulltitle || '',
+    channel: info.channel || info.uploader || '',
+    uploader: info.uploader || '',
+    uploader_id: info.uploader_id || '',
+    duration: info.duration || 0,
+    thumbnail: info.thumbnail || '',
+    description: (info.description || '').slice(0, 4000),
+    upload_date: info.upload_date || '',
+    view_count: info.view_count,
+    like_count: info.like_count,
+    webpage_url: info.webpage_url || '',
+    is_live: Boolean(info.is_live),
+    availability: info.availability,
+    subtitles: Object.keys(info.subtitles || {}).sort(),
+    automatic_captions: Object.keys(info.automatic_captions || {}).sort(),
+    chapters: (info.chapters || []).map((c) => ({ title: c.title, start: c.start_time, end: c.end_time })),
+    has_manual_en: Boolean(info.subtitles && info.subtitles.en),
+  };
+}
+
+/** @param {string} url @param {SourceOpts} [opts] */
+export async function getMeta(url, { proxy, cookies, outDir, signal } = {}) {
+  await ensureYtdlp({ proxy });
+  if (outDir) await fs.mkdir(outDir, { recursive: true });
+  const args = ['-J', '--skip-download', '--no-warnings', '--no-playlist', ...netArgs({ proxy, cookies }), url];
+  const r = await runYtDlp(args, { timeoutMs: 120000, signal, cwd: outDir });
+  if (r.aborted) throw abortError();
+  if (r.code !== 0) fail(r.stderr || r.stdout);
+  let info;
   try {
-    await runHelper('meta', url, { python, proxy, cookies, out, timeoutMs: 120000, signal });
-    return JSON.parse(await fs.readFile(out, 'utf8'));
-  } finally {
-    try {
-      await fs.rm(out, { force: true });
-    } catch {}
+    info = JSON.parse(r.stdout);
+  } catch {
+    fail(r.stdout.slice(0, 400));
   }
+  return normalizeMeta(info);
 }
 
 export function parseJson3(json) {
@@ -223,41 +432,86 @@ export function parseJson3(json) {
   return out;
 }
 
-export async function getCaptions(url, { python, proxy, cookies, outDir, langs = [], signal }) {
+/** Download the best caption track for any of `langs` and return parsed segments. */
+/** @param {string} url @param {SourceOpts & { langs?: string[] }} [opts] */
+export async function getCaptions(url, { proxy, cookies, outDir, langs = [], signal } = {}) {
+  await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
-  const out = join(outDir, '.yt-cap.json');
-  const ordered = [...new Set(langs)].filter(Boolean).join(',');
-  try {
-    const payload = await runHelper('captions', url, { python, proxy, cookies, out, extra: ['--outdir', outDir, '--langs', ordered || 'en'], timeoutMs: 180000, signal });
-    const file = payload.file;
-    const json = JSON.parse(await fs.readFile(file, 'utf8'));
+  const ordered = [...new Set(langs)].filter(Boolean);
+  for (const lang of ordered.length ? ordered : ['en']) {
+    for (const f of await fs.readdir(outDir)) if (/^cap\..*\.json3$/.test(f)) await fs.rm(join(outDir, f), { force: true });
+    const args = [
+      '--skip-download',
+      '--no-warnings',
+      '--no-playlist',
+      '--write-subs',
+      '--write-auto-subs',
+      '--sub-langs',
+      lang,
+      '--sub-format',
+      'json3',
+      ...netArgs({ proxy, cookies }),
+      '-o',
+      join(outDir, 'cap.%(ext)s'),
+      url,
+    ];
+    const r = await runYtDlp(args, { timeoutMs: 180000, signal, cwd: outDir });
+    if (r.aborted) throw abortError();
+    const files = (await fs.readdir(outDir)).filter((f) => /^cap\..*\.json3$/.test(f));
+    if (!files.length) continue;
+    const exact = join(outDir, `cap.${lang}.json3`);
+    const file = existsSync(exact) ? exact : join(outDir, files.sort()[0]);
+    let json;
+    try {
+      json = JSON.parse(await fs.readFile(file, 'utf8'));
+    } catch {
+      continue;
+    }
     const segments = parseJson3(json);
-    if (!segments.length) throw new YouTubeError('YOUTUBE_EMPTY_CAPTIONS', 'YouTube 返回了空字幕');
-    return { lang: payload.lang, segments, file };
-  } finally {
-    try {
-      await fs.rm(out, { force: true });
-    } catch {}
-    try {
-      for (const f of await fs.readdir(outDir)) if (/^cap\..*\.json3$/.test(f)) await fs.rm(join(outDir, f), { force: true });
-    } catch {}
+    if (!segments.length) continue;
+    return { lang, segments, file };
   }
+  throw new YouTubeError('YOUTUBE_EMPTY_CAPTIONS', 'YouTube 返回了空字幕');
 }
 
-export async function download(url, { python, proxy, cookies, outDir, mode = 'audio', maxHeight = 720, ffmpeg = '', timeoutMs = 1200000, signal }) {
-  await fs.mkdir(outDir, { recursive: true });
-  const out = join(outDir, `.yt-dl-${mode}.json`);
-  const extra = ['--outdir', outDir, '--mode', mode];
-  if (mode === 'video') extra.push('--max-height', String(maxHeight));
-  if (ffmpeg) extra.push('--ffmpeg', ffmpeg);
-  try {
-    const payload = await runHelper('download', url, { python, proxy, cookies, out, extra, timeoutMs, signal });
-    return payload.path;
-  } finally {
-    try {
-      await fs.rm(out, { force: true });
-    } catch {}
+function formatArgs(mode, maxHeight) {
+  if (mode === 'audio') return ['-f', 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best', '-o', 'audio.%(ext)s'];
+  const h = Number(maxHeight) || 720;
+  return [
+    '-f',
+    `bestvideo[height<=${h}][ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[height<=${h}][ext=mp4]+bestaudio[ext=m4a]/best[height<=${h}][ext=mp4]/best`,
+    '--merge-output-format',
+    'mp4',
+    '-o',
+    'video.%(ext)s',
+  ];
+}
+
+/** Resolve the downloaded file path from yt-dlp stdout (falls back to the dir scan). */
+function pathFromStdout(stdout) {
+  for (const line of String(stdout).split(/\r?\n/).reverse()) {
+    const m = line.match(/^\[download\] Destination: (.+)$/) || line.match(/^\[Merger\] Merging formats into "(.+)"$/);
+    if (m) return m[1];
   }
+  return null;
+}
+
+/** @param {string} url @param {SourceOpts & { mode?: string, maxHeight?: number, ffmpeg?: string, timeoutMs?: number }} [opts] */
+export async function download(url, { proxy, cookies, outDir, mode = 'audio', maxHeight = 720, ffmpeg = '', timeoutMs = 1200000, signal } = {}) {
+  await ensureYtdlp({ proxy });
+  await fs.mkdir(outDir, { recursive: true });
+  const before = new Set(await fs.readdir(outDir));
+  const args = ['--no-warnings', '--no-playlist', ...netArgs({ proxy, cookies }), ...formatArgs(mode, maxHeight), ...(ffmpeg ? ['--ffmpeg-location', ffmpeg] : []), url];
+  const r = await runYtDlp(args, { timeoutMs, signal, cwd: outDir });
+  if (r.aborted) throw abortError();
+  if (r.code !== 0) fail(r.stderr || r.stdout);
+  const listed = pathFromStdout(r.stdout);
+  if (listed && existsSync(listed)) return listed;
+  const added = (await fs.readdir(outDir)).filter((f) => !before.has(f) && !f.startsWith('.'));
+  const wanted = mode === 'audio' ? /^audio\./i : /^video\./i;
+  const pick = added.find((f) => wanted.test(f));
+  if (pick) return join(outDir, pick);
+  throw new YouTubeError('YOUTUBE_NO_FILE', 'yt-dlp 没有产出媒体文件');
 }
 
 async function looksLikeImage(file) {
@@ -275,24 +529,32 @@ async function looksLikeImage(file) {
   }
 }
 
-export async function getThumbnail(url, { python, proxy, cookies, outDir, signal }) {
+/** Download the video thumbnail as cover.webp via yt-dlp (honours proxy/cookies). */
+/** @param {string} url @param {SourceOpts} [opts] */
+export async function getThumbnail(url, { proxy, cookies, outDir, signal } = {}) {
+  await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
   const out = join(outDir, 'cover.webp');
   if (existsSync(out) && (await looksLikeImage(out))) return out;
   try {
     if (existsSync(out)) await fs.rm(out, { force: true });
-    const args = [HELPER(), 'thumb', url, '--out', out];
-    if (proxy) args.push('--proxy', proxy);
-    if (cookies) args.push('--cookies', cookies);
-    const tr = await runPython(python, args, { timeoutMs: 60000, signal });
-    if (tr.aborted) throw abortError();
-    try {
-      await fs.rm(out + '.json', { force: true });
-    } catch {}
+    const args = [
+      '--no-warnings',
+      '--no-playlist',
+      '--skip-download',
+      '--write-thumbnail',
+      '--convert-thumbnails',
+      'webp',
+      ...netArgs({ proxy, cookies }),
+      '-o',
+      join(outDir, 'cover.%(ext)s'),
+      url,
+    ];
+    const r = await runYtDlp(args, { timeoutMs: 60000, signal, cwd: outDir });
+    if (r.aborted) throw abortError();
     if (existsSync(out) && (await looksLikeImage(out))) return out;
-    try {
-      await fs.rm(out, { force: true });
-    } catch {}
+    const alt = (await fs.readdir(outDir)).find((f) => /^cover\.(jpg|jpeg|png|webp)$/i.test(f));
+    if (alt) return join(outDir, alt);
     return null;
   } catch (e) {
     try {
@@ -301,4 +563,25 @@ export async function getThumbnail(url, { python, proxy, cookies, outDir, signal
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
     return null;
   }
+}
+
+/** Probe yt-dlp availability without downloading (for /status and doctor). */
+export async function probeYtdlp() {
+  const bin = ytdlpPath();
+  if (!existsSync(bin)) return { ok: false, bin, version: '', error: 'yt-dlp 未下载（首次下载或转写时自动获取）' };
+  const r = await runYtDlp(['--version'], { timeoutMs: 15000 });
+  if (r.code !== 0) return { ok: false, bin, version: '', error: (r.stderr || '').trim().slice(0, 200) };
+  return { ok: true, bin, version: (r.stdout || '').trim().slice(0, 40) };
+}
+
+/** Ensure yt-dlp is installed, then report its version (used by the settings connectivity test). */
+export async function ytdlpVersion(proxy = '') {
+  try {
+    await ensureYtdlp({ proxy });
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+  const r = await runYtDlp(['--version'], { timeoutMs: 15000 });
+  if (r.code !== 0) return { ok: false, error: (r.stderr || '').trim().slice(0, 200) };
+  return { ok: true, version: (r.stdout || '').trim().slice(0, 40) };
 }

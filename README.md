@@ -15,34 +15,32 @@ dsh plugin --profile desktop add dsh-vidglean
 
 也可以在 DSH 的 **Plugins**（插件管理）页面用 **Add plugin** 添加本地目录（开发时用）。
 
-### 2. 准备 Python 依赖与 FFmpeg
+### 2. 准备 FFmpeg（唯一系统依赖）
 
-插件运行期需要本机 Python 3.10+、FFmpeg 以及装在独立 venv 里的三个包（装到数据根 `~/.dsh/vidglean/venv`）：
+**不再需要 Python。** 本机只需要 FFmpeg；其余运行时资源由插件在首次使用时自动下载到 `~/.dsh/vidglean/`：
 
 ```powershell
 # FFmpeg（Windows；macOS 用 brew install ffmpeg，Debian/Ubuntu 用 apt install ffmpeg）
 winget install Gyan.FFmpeg
-
-# Python venv（这里以 uv 为例；也可用 python -m venv）
-uv venv ~/.dsh/vidglean/venv
-uv pip install --python ~/.dsh/vidglean/venv/Scripts/python.exe faster-whisper==1.2.1 yt-dlp==2026.12.12 qrcode==8.3.1
 ```
 
-macOS / Linux 下 venv 的 Python 在 `~/.dsh/vidglean/venv/bin/python`。可用环境变量 `VIDGLEAN_PYTHON` 指定任意 Python，用 `VIDGLEAN_FFMPEG` 指定 FFmpeg。
+| 首次使用时自动获取                                  | 位置                                                | 体积    | 说明                                                     |
+| --------------------------------------------------- | --------------------------------------------------- | ------- | -------------------------------------------------------- |
+| yt-dlp 独立二进制（官方 release 2026.12.12）        | `~/.dsh/vidglean/bin/yt-dlp(.exe)`                  | ~23 MB  | 不依赖 Python 解释器；元数据 / 字幕 / 音频 / 视频 / 封面 |
+| Whisper ONNX 模型（sherpa-onnx-whisper-small int8） | `~/.dsh/vidglean/models/sherpa-onnx-whisper-small/` | ~342 MB | 首次无字幕转写时下载，按大小 + SHA-256 校验              |
+| Silero VAD                                          | `~/.dsh/vidglean/models/silero-vad/silero_vad.onnx` | 1.7 MB  | 语音切块（Whisper 单次解码 ≤ 30 s）                      |
 
-Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 MB）；缺模型时 `python/transcribe.py` 会从 hf-mirror.com 下载。
+模型可选 `base` / `small` / `medium`（设置 → 转录）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
-### 为什么需要 Python？
+### 为什么不再需要 Python？
 
-宿主逻辑（工具、HTTP API、AI 调用、数据读写）全在 **Node** 里；只有三件本机能力借了 Python 生态，都是**单次子进程**调用，不常驻、不共享内存、不做服务化：
+本轮起三条本机能力全部改为 Node 原生，`python/` 目录已删除：
 
-1. **无字幕时的语音转写** → `python/transcribe.py`（faster-whisper，Python / CTranslate2 生态；Node 侧没有等价的本地 Whisper 运行时）。首次在 `~/.dsh/vidglean/models/faster-whisper-small` 下载约 464 MB 模型。
-2. **YouTube / generic 站点解析与下载** → `python/ytdlp_helper.py`（yt-dlp 是该领域事实标准，只有 Python 包；YouTube 的签名/格式变化靠它跟进）。元数据、字幕、媒体、封面都走它。
-3. **B 站登录二维码** → `python/qr_svg.py`（qrcode 包；只为了给扫码登录画 SVG，不值得为此引入 npm 依赖）。
+1. **无字幕语音转写** → `media/whisper.js`：`sherpa-onnx-node`（ONNX Runtime 预编译 N-API，无 compiler）+ Whisper ONNX int8 + Silero VAD。与 DSH 官方本地 STT 插件（`dsh-experimental-speech-to-text-sensevoice`）同一套原生运行时；同步解码放在 `media/whisper-worker.js` 子进程里，取消/超时靠 kill。
+2. **YouTube / generic 站点解析下载** → `media/youtube.js` 直接 spawn 官方独立 `yt-dlp` 二进制（`-J`、`--write-subs`、`-f` 等），不再经 `ytdlp_helper.py`。
+3. **B 站登录二维码** → `media/qr.js`：`uqr`（纯 JS，零依赖）直接生成 SVG data URL。
 
-三者通过 `child_process.spawn` 调用（`src/host/media/exec.js` 的 `run` / `media/youtube.js`，都带 timeout + abort signal），数据经临时 JSON 文件或 stdout 交换。
-
-**边界**：如果本机装不上 Python/venv，**有站方字幕的视频仍可走「字幕 → AI」链路**；无字幕转写、yt-dlp 源（YouTube / generic）与扫码二维码不可用（B 站 SESSDATA 粘贴登录不依赖 qrcode）。Node 主进程不背这些依赖，所以 `package.json` 没有运行期 `dependencies`。
+**边界**：第一次无字幕转写需要联网下载 ~342 MB 模型（或提前放好）；没有网络可用 `HF_ENDPOINT` 镜像。`/status` 的环境自检会显示 Whisper 模型是否已就绪、yt-dlp 是否已下载。
 
 ## 快速开始
 
@@ -52,11 +50,11 @@ Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 
 
 ## 支持的数据源
 
-| 平台                    | 链接格式                                                                          | 元数据       | 字幕                                                           | 下载                                                   | AI 学习产物                         |
-| ----------------------- | --------------------------------------------------------------------------------- | ------------ | -------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
-| **B 站**                | 视频链接 / BV 号 / b23.tv 短链，支持分 P                                          | 公开 web API | 站方 CC / AI 字幕（登录可提高命中）                            | DASH → m4a + m4s → ffmpeg 封装 mp4                     | 全部                                |
-| **YouTube**             | watch?v=、youtu.be、shorts、live、11 位 ID                                        | yt-dlp       | 人工字幕 / 自动字幕（json3），无字幕走 ffmpeg + faster-whisper | yt-dlp（mp4 H.264 ≤ 360/480/720/1080p 可选；音频 m4a） | 全部                                |
-| **其他站点（generic）** | 任意 http(s) URL，经 yt-dlp 通用提取器（Vimeo/TED/archive.org/…；不保证全部站点） | yt-dlp       | 仅尝试 json3 字幕，多数会落到本机 Whisper                      | yt-dlp 最佳音视频（best fallback）                     | 全部（需登录/DRM/付费的站点不可用） |
+| 平台                    | 链接格式                                                                          | 元数据       | 字幕                                                                | 下载                                                   | AI 学习产物                         |
+| ----------------------- | --------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------------------- | ------------------------------------------------------ | ----------------------------------- |
+| **B 站**                | 视频链接 / BV 号 / b23.tv 短链，支持分 P                                          | 公开 web API | 站方 CC / AI 字幕（登录可提高命中）                                 | DASH → m4a + m4s → ffmpeg 封装 mp4                     | 全部                                |
+| **YouTube**             | watch?v=、youtu.be、shorts、live、11 位 ID                                        | yt-dlp       | 人工字幕 / 自动字幕（json3），无字幕走 ffmpeg + sherpa-onnx Whisper | yt-dlp（mp4 H.264 ≤ 360/480/720/1080p 可选；音频 m4a） | 全部                                |
+| **其他站点（generic）** | 任意 http(s) URL，经 yt-dlp 通用提取器（Vimeo/TED/archive.org/…；不保证全部站点） | yt-dlp       | 仅尝试 json3 字幕，多数会落到本机 Whisper                           | yt-dlp 最佳音视频（best fallback）                     | 全部（需登录/DRM/付费的站点不可用） |
 
 ## 工具 action（`video_study`）
 
@@ -78,25 +76,27 @@ Whisper small 模型在 `~/.dsh/vidglean/models/faster-whisper-small`（约 464 
   settings.json            # schema 3：非敏感设置（代理、画质、转写、provider/model）
   library/<视频ID>/        # meta.json / transcript.json / summary.json / notes.json / cards.json /
                            # quiz.json / chat.json / notes.md / audio.m4a / video.mp4 / cover.webp
-  models/                  # faster-whisper 模型（约 464 MB）
-  venv/                    # Python 依赖（faster-whisper / yt-dlp / qrcode，约 280 MB）
+  models/                  # sherpa-onnx-whisper-<size>/ 与 silero-vad/（约 360 MB）
+  bin/                     # 独立 yt-dlp 二进制（约 23 MB）
   exports/                 # 任务结果 JSON 快照 + knowledge-pack-<时间>/
+  venv/                    # 旧版 Python 环境，已不再使用（可删）
 ```
 
 - 登录 Cookie（B 站 SESSDATA、YouTube cookies）通过 DSH 凭据库保存（`~/.dsh/.credentials.yaml` 中的 `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies` 两条 grant 记录），不再写入 `settings.json`。
 - YouTube cookies 只在调用 yt-dlp 时写入 `~/.dsh/vidglean/.yt-cookies-*.txt` 临时文件（0600），调用结束后立即删除；异常退出的残留会在下次启动 / 清理临时文件时处理。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
-- Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/python 可执行文件与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
+- Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写会从 hf-mirror.com 下载 Whisper 模型。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`video_study` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
-- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_PYTHON`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（转写模型下载镜像，默认 hf-mirror.com）、`HTTPS_PROXY`/`ALL_PROXY`（yt-dlp 代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
+- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
 ## 依赖
 
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots`，不依赖其他 DSH 插件。
-- **无运行期 `dependencies`**：唯一的 npm peer 依赖是官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供；不再 vendored 副本）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler、无运行期依赖）。
-- **Python venv**（`~/.dsh/vidglean/venv`）：`faster-whisper` 1.2.1、`yt-dlp` 2026.12.12、`qrcode` 8.3.1。 这三项是用户手工安装的示例 pin，代码不做版本校验（只探测能否 import）。
+- **npm 运行期依赖（3 个）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^7.0.5`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
+- **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
+- **TypeScript 类型门禁**：`npm run typecheck`（`tsc -p tsconfig.json`，`allowJs + checkJs + noEmit`）覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不纳入 tsc。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 20.11（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -124,7 +124,8 @@ npm test                # node --test（无需网络）
 npm run test:coverage   # 覆盖率报告
 npm run verify:pack     # npm pack --dry-run 清单校验（不发布）
 npm run build:check     # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-npm run check           # build:check + format:check + lint + test + verify:pack（以上全部）
+npm run typecheck       # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查，覆盖 host / scripts / test）
+npm run check           # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
 
 `test/host/` 覆盖平台识别、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册与视图组件可独立渲染。云端不跑真实下载 / LLM 调用。
@@ -136,10 +137,10 @@ index.js             宿主装配入口：export name/inject/VERSION/apply(ctx)�
 client.js            客户端构建产物（提交，勿手改）
 src/
   host/              宿主（Node）实现，按域分层（依赖只能向下）
-    shared/          abort.js · errors.js · clock.js · constants.js · version.js   零业务依赖
+    shared/          abort.js · errors.js · clock.js · constants.js · version.js · types.js   零业务依赖
     library/         store.js（磁盘布局唯一所有者）· knowledge.js（搜索 / 知识包）
-    media/           exec.js · transcode.js · ingest-bili.js · ingest-ytdlp.js ·
-                     bili.js · youtube.js · platforms.js · ids.js
+    media/           exec.js · transcode.js · whisper.js · whisper-worker.js · ingest-bili.js ·
+                     ingest-ytdlp.js · bili.js · youtube.js · qr.js · platforms.js · ids.js
     ai/              llm.js · prompts.js · json.js · timestamps.js ·
                      summarize.js · notes.js · cards.js · quiz.js · ask.js · markdown.js
     settings/        settings.js · validate.js · cookie-files.js
@@ -155,18 +156,15 @@ src/
     lib/                api.js / format.js / markdown.js    # 纯工具（HTTP、时间/字节格式化、Markdown 渲染）
     views/              views-study.js / views-session.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅）
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
-python/              本机 Python 辅助脚本（单次子进程调用，不经 npm 安装）
-  transcribe.py      faster-whisper 转写（WAV stdlib 解码）
-  ytdlp_helper.py    yt-dlp 元数据/字幕/音视频/封面（UTF-8 JSON 输出）
-  qr_svg.py          B 站登录二维码 → SVG data URL
+tsconfig.json        TypeScript 类型门禁（allowJs + checkJs + noEmit；JS 运行时代码 + JSDoc 标注）
 scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
   verify-pack.mjs    npm pack --dry-run 清单校验
 docs/
-  ARCHITECTURE.md    架构与代码地图（含依赖方向、为什么需要 Python）
+  ARCHITECTURE.md    架构与代码地图（含依赖方向、为什么不再需要 Python）
   PROVENANCE.md      来源与出处、依赖边界
 test/
-  host/              node:test 宿主单测
+  host/              node:test 宿主单测（含 QR / yt-dlp 资产 / Whisper 列表）
   client/            客户端构建一致 / loader 契约 / 渲染 smoke 测试
 locale/              界面文案 en.json / zh.json
 ```
@@ -182,7 +180,7 @@ locale/              界面文案 en.json / zh.json
 - `src/host/http`：传输层（JSON/2 MiB body、24 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`npm run build` 生成根 `client.js`，运行期只加载 `client.js`。
-- `python/`：三条本机 Python 子进程脚本。**如果删掉这个目录，转写、yt-dlp 下载和 B 站扫码都会失效。** 详见「依赖」里的「为什么需要 Python」。
+- `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**
 - `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
 

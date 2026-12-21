@@ -2,9 +2,8 @@
 
 /** Build the error DSH classifies as ABORTED (an Error named AbortError). */
 export function abortError() {
-  const e = new Error('操作已取消');
-  e.name = 'AbortError';
-  e.code = 'ABORTED';
+  /** @type {Error & { code: string }} */
+  const e = Object.assign(new Error('操作已取消'), { name: 'AbortError', code: 'ABORTED' });
   return e;
 }
 

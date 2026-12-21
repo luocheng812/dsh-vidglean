@@ -30,15 +30,25 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## Python runtime dependencies (installed in ~/.dsh/vidglean/venv, not vendored)
+## npm runtime dependencies (installed by npm; not vendored in the tarball)
 
-| Package        | Version    | License      | Purpose                                      |
-| -------------- | ---------- | ------------ | -------------------------------------------- |
-| faster-whisper | 1.2.1      | MIT          | local speech-to-text (CTranslate2)           |
-| yt-dlp         | 2026.12.12 | Unlicense    | YouTube and generic-site download/extraction |
-| qrcode         | 8.3.1      | BSD-3-Clause | render Bilibili login QR to SVG              |
+| Package           | Version | License    | Purpose                                                 |
+| ----------------- | ------- | ---------- | ------------------------------------------------------- |
+| uqr               | 0.1.3   | MIT        | Bilibili login QR → SVG data URL (pure JS, zero deps)   |
+| sherpa-onnx-node  | 1.13.8  | Apache-2.0 | Local Whisper ASR native binding (prebuilt N-API addon) |
+| https-proxy-agent | 7.0.5   | MIT        | Proxy support for the model Range downloader            |
 
-These packages are not redistributed in the npm tarball; they are installed by the user into the data-root venv. Their own license files are in that venv.
+sherpa-onnx-node pulls one platform binary via optionalDependencies (`sherpa-onnx-win-x64` / `sherpa-onnx-linux-x64` / `sherpa-onnx-linux-arm64` / `sherpa-onnx-darwin-x64` / `sherpa-onnx-darwin-arm64` / `sherpa-onnx-win-ia32`), which bundles ONNX Runtime. Their license files ship inside `node_modules`.
+
+## Downloaded at first use (not redistributed)
+
+| Component                       | Version / source                               | License               | Purpose                                   |
+| ------------------------------- | ---------------------------------------------- | --------------------- | ----------------------------------------- |
+| yt-dlp standalone binary        | 2026.12.12, official GitHub release            | Unlicense             | YouTube and generic-site download/extract |
+| sherpa-onnx-whisper-<size> int8 | csukuangfj/sherpa-onnx-whisper                 | MIT (Whisper weights) | Whisper ONNX encoder / decoder / tokens   |
+| silero_vad.onnx                 | csukuangfj/vad, csukuangfj/sherpa-onnx release | MIT                   | Voice activity detection                  |
+
+These are downloaded on first use into the data root (`~/.dsh/vidglean/bin/`, `~/.dsh/vidglean/models/`) and are not part of the npm tarball. yt-dlp is verified against the release `SHA2-256SUMS`; model files are verified against pinned SHA-256 values in `src/host/media/whisper.js`.
 
 ## System tools
 

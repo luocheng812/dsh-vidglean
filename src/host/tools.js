@@ -36,7 +36,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
   const main = defineTool({
     name: 'video_study',
     description: [
-      'VidGlean（观笺）视频学习助手（B 站 / YouTube / 其他 yt-dlp 站点）：把一个视频变成可学习、可复习的笔记。支持：下载视频/音频（B 站 DASH；YouTube 用 yt-dlp）、优先取站方字幕、无字幕时用本机 faster-whisper 语音转写，并生成 AI 总结、知识点笔记（章节+要点+概念+公式）、思维导图、复习闪卡、自测题，以及基于转写稿的带时间戳追问。',
+      'VidGlean（观笺）视频学习助手（B 站 / YouTube / 其他 yt-dlp 站点）：把一个视频变成可学习、可复习的笔记。支持：下载视频/音频（B 站 DASH；YouTube 用 yt-dlp）、优先取站方字幕、无字幕时用本机 sherpa-onnx Whisper 语音转写，并生成 AI 总结、知识点笔记（章节+要点+概念+公式）、思维导图、复习闪卡、自测题，以及基于转写稿的带时间戳追问。',
       '何时用：用户发来 B 站视频链接/BV 号/b23.tv 短链、YouTube 链接（watch、youtu.be、shorts、live），或任意 yt-dlp 支持的站点 URL（Vimeo、TED、archive.org 等）并想总结、学习、整理笔记、提取知识点、做思维导图/闪卡/测验、或针对视频提问。',
       '其他站点：非 B 站/YouTube 的 URL 走通用 yt-dlp 适配器（platform=generic，本地 id 为 web-<host>-<hash>）；不支持需登录/DRM 的站点。',
       '推荐流程：先 action=learn（一条龙：转写+总结+笔记+闪卡+测验），或 action=ingest 只准备素材；再按需 summary/notes/cards/quiz/ask/export。action=list 看本地资料库，action=show 看某个视频已有内容，action=doctor 检查本机依赖（含 yt-dlp 与 YouTube 代理探测）。',
@@ -110,7 +110,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           );
         }
         if (a === 'search') {
-          const hits = await kb.searchLibrary(args.query || args.q || '', { platform: args.platform || '', tag: args.tag || '', limit: 20 });
+          const hits = await kb.searchLibrary(args.query || '', { platform: args.platform || '', tag: args.tag || '', limit: 20 });
           if (!hits.length) return '资料库里没有匹配「' + (args.query || '') + '」的视频。';
           return hits
             .map(

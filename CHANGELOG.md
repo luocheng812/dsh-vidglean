@@ -2,6 +2,31 @@
 
 All notable changes to this plugin are documented here.
 
+## [Unreleased] — 去 Python 化（Node 原生三件套）+ TypeScript 类型门禁
+
+### 去 Python 化
+
+- **不再需要 Python**：删除整个 `python/` 目录（`transcribe.py` / `ytdlp_helper.py` / `qr_svg.py`）；`package.json#files`、CI 的 python job、`verify-pack` 白名单同步移除。
+- **二维码 → 纯 JS**：新增 `src/host/media/qr.js`，用 `uqr@0.1.3`（MIT，零依赖）渲染 B 站登录二维码；`account.js` 的 `biliQr` 接口契约不变（`dataUrl` / `ascii`）。
+- **yt-dlp → Node 直接调用独立二进制**：重写 `media/youtube.js`（不再写临时 JSON / 不再经 Python）。固定 yt-dlp `2026.12.12`，按平台选官方 release 资产（`yt-dlp.exe` / `yt-dlp_linux` / `yt-dlp_macos`），首次使用下载到 `~/.dsh/vidglean/bin/`，按 `SHA2-256SUMS` 校验；元数据 `-J`、字幕 `--write-subs --sub-format json3`、音视频 `-f ... -o`、封面 `--write-thumbnail`；`getMeta` / `getCaptions` / `download` / `getThumbnail` 导出签名去掉了 `python` 参数。
+- **Whisper → sherpa-onnx-node（与 DSH 官方本地 STT 插件同栈）**：新增 `media/whisper.js` + `media/whisper-worker.js`；Whisper ONNX int8 + Silero VAD；模型清单（tiny/base/small/medium/large-v3）带大小与 SHA-256，4 MiB 并发 Range 下载 + 断点续传 + `https-proxy-agent` 支持代理；`asrTranscribe` 改为 spawn worker 子进程（`signal` → `child.kill()`，超时 1h）；导出 `{language,duration,segments}` 契约不变。
+- **环境自检**：`environment()` 去掉 python / qrcode 探针，改为 `asr: { ok, engine: "sherpa-onnx-whisper", model, modelReady, native }`、`ytDlp: { ok, version, bin, error }`、`qrcode: { ok, engine: "uqr" }`；`media/exec.js` 删除 `defaultPython`。
+- **新增运行期 npm 依赖（3 个）**：`uqr@^0.1.3`、`sherpa-onnx-node@^1.13.8`（按平台 optionalDependencies 自动装预编译二进制，无需编译器）、`https-proxy-agent@^7.0.5`。
+- **质量取舍（实测）**：同段 296 s 音频、Whisper small int8：旧 faster-whisper 84 段 vs sherpa 98 段，归一化 bigram Dice 0.69（OpenCC 简繁归一后 0.79）；`@huggingface/transformers` q8 为 0.87 / 0.94，但 node_modules 463 MB + 模型 240 MB（未采用）。复杂中文场景可改用 `medium` 模型（~940 MB）或 `base` / `small` 在设置里切换。
+
+### TypeScript 类型门禁（不迁 TS）
+
+- 官方 dsh-doc 的插件模板是普通 ESM JS，不要求 TypeScript；本项目保持 JS 运行时 + JSDoc 类型，加 `tsconfig.json`（`allowJs` + `checkJs` + `noEmit`，`strict:false`）与 `npm run typecheck`，并进入 `npm run check`（CI 6 个矩阵自动继承）。
+- 覆盖 `index.js`、`src/host/**`、`scripts/**`、`test/**`；`src/client/**` 是同一闭包的分片，不纳入 tsc。
+- 首轮 154 条类型错误清零：补 `Option` bag JSDoc（`exec.run`、`streamCompletion`、`bili.*`、ingest 选项、AI task opts 等）；`src/host/shared/types.js` 提供共享 typedef；修掉 `tools.js` 中 schema 不存在的 `args.q` 与 `transcode.js` 传入的 `run({log})` 遗留选项；`abortError` 用 `Object.assign` 保留类型。
+- 新增 devDependencies：`typescript@^7.1.2`、`@types/node@^20.19.43`。
+
+### 测试与文件
+
+- 新增 `test/host/qr.test.mjs`、`test/host/youtube.test.mjs`、`test/host/whisper.test.mjs`；用例 66 → 74。
+- 实测：`npm run check` 全绿（build:check、format:check、typecheck、lint、74 tests、verify:pack）；yt-dlp 独立二进制真实 `-J` / 字幕 / 音频下载 / 封面；sherpa whisper worker 对 296 s 音频出 98 段（53 s）。
+- 未验证：Linux/macOS 的原生 sherpa-onnx-node 加载与整链路；CI Node 20/22/24 矩阵（本轮本地 Node 26.13.1 实测；Workflow 未改矩阵）；旧 faster-whisper 模型（CTranslate2）与旧 `venv/` 不再被读取，可删。
+
 ## [Unreleased] — 结构重构（不改行为）
 
 0.1.1 之后的仓库结构清理：功能、HTTP API、错误文案与数据格式均不变，版本号仍为 0.1.1。

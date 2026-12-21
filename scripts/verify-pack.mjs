@@ -38,9 +38,6 @@ const required = [
   'index.js',
   'client.js',
   ...hostFiles,
-  'python/transcribe.py',
-  'python/ytdlp_helper.py',
-  'python/qr_svg.py',
   'locale/en.json',
   'locale/zh.json',
   'icon.svg',
@@ -57,7 +54,6 @@ for (const f of required) if (!paths.includes(f)) problems.push('missing from ta
 // No extra files inside directory entries that are shipped wholesale.
 for (const f of paths) {
   if (f.startsWith('src/host/') && !hostFiles.includes(f)) problems.push('unexpected extra file under src/host: ' + f);
-  if (f.startsWith('python/') && !/^python\/(transcribe|ytdlp_helper|qr_svg)\.py$/.test(f)) problems.push('unexpected extra file under python/: ' + f);
 }
 const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots|docs\/design)\//;
 for (const f of paths) if (forbidden.test(f)) problems.push('dev file in tarball: ' + f);

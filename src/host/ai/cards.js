@@ -6,6 +6,7 @@ import { repairListTimestamps } from './timestamps.js';
 import { StudyError } from '../shared/errors.js';
 import { clock } from '../shared/clock.js';
 
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts} [opts] */
 export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId } = {}) {
   const full = transcriptForPrompt(transcript, 42000);
   const outline = notes?.chapters?.map((c) => '- [' + clock(c.start) + '] ' + c.title).join('\n') || '';

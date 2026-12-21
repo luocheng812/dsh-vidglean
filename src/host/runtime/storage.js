@@ -77,6 +77,6 @@ export async function storageInfo(settings) {
     envVar: process.env.VIDGLEAN_HOME ? 'VIDGLEAN_HOME' : null,
     node: process.version,
     pluginVersion: VERSION,
-    layout: '~/.dsh/vidglean/{settings.json, library/<id>/, models/, venv/, exports/}',
+    layout: '~/.dsh/vidglean/{settings.json, library/<id>/, models/, bin/, exports/}',
   };
 }

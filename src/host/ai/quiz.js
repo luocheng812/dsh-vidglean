@@ -5,6 +5,7 @@ import { parseJsonLoose } from './json.js';
 import { repairListTimestamps } from './timestamps.js';
 import { StudyError } from '../shared/errors.js';
 
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts} [opts] */
 export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId } = {}) {
   const full = transcriptForPrompt(transcript, 36000);
   const noteText = notes ? JSON.stringify(notes).slice(0, 16000) : '';

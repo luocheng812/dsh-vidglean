@@ -414,10 +414,9 @@ const STATUS = {
   env: {
     dataRoot: 'C:/data',
     ffmpeg: { ok: true, version: '6' },
-    python: { ok: true, version: '3.12' },
-    asr: { ok: true, model: 'small' },
-    ytDlp: { ok: true, version: '2024' },
-    qrcode: { ok: true },
+    asr: { ok: true, engine: 'sherpa-onnx-whisper', model: 'small', modelReady: true, native: true },
+    ytDlp: { ok: true, version: '2026.12.12' },
+    qrcode: { ok: true, engine: 'uqr' },
     youtube: { proxy: 'http://127.0.0.1:7890', proxyConfigured: true, cookies: true },
     cookie: true,
   },

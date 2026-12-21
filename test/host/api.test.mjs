@@ -74,8 +74,10 @@ async function startServer(creds) {
   };
   mod.apply(ctx);
   const server = http.createServer((req, res) => state.handler(req, res));
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-  const base = 'http://127.0.0.1:' + server.address().port + '/api/vidglean';
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  const base = 'http://127.0.0.1:' + port + '/api/vidglean';
   return { state, server, base };
 }
 const post = async (base, path, body) => {

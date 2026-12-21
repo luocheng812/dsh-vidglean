@@ -23,6 +23,7 @@ function cookieHeader(cookie) {
   return c.includes('=') ? c : `SESSDATA=${c}`;
 }
 
+/** @param {string} url @param {{ cookie?: string, method?: string, timeoutMs?: number, signal?: AbortSignal }} [opts] */
 async function api(url, { cookie = '', method = 'GET', timeoutMs = 20000, signal } = {}) {
   throwIfAborted(signal);
   const headers = { 'user-agent': UA, referer: 'https://www.bilibili.com/', origin: 'https://www.bilibili.com' };
@@ -66,6 +67,7 @@ export function extractPage(text) {
   return m ? Number(m[1]) : 1;
 }
 
+/** @param {string} input @param {{ cookie?: string, timeoutMs?: number, signal?: AbortSignal }} [opts] */
 export async function resolveInput(input, { cookie = '', timeoutMs = 20000, signal } = {}) {
   throwIfAborted(signal);
   const raw = String(input ?? '').trim();
@@ -85,6 +87,7 @@ export async function resolveInput(input, { cookie = '', timeoutMs = 20000, sign
 }
 
 /* ---------- metadata ---------- */
+/** @param {any} ref @param {{ cookie?: string, signal?: AbortSignal }} [opts] */
 export async function getView(ref, { cookie = '', signal } = {}) {
   const q = ref.bvid ? `bvid=${ref.bvid}` : `aid=${ref.aid}`;
   const j = await api(`${API}/x/web-interface/view?${q}`, { cookie, signal });
@@ -137,6 +140,7 @@ export function signWbi(params, mixin) {
   return `${query}&w_rid=${wRid}`;
 }
 
+/** @param {any} view @param {number} cid @param {{ cookie?: string, signal?: AbortSignal }} [opts] */
 export async function getSubtitleList(view, cid, { cookie = '', signal } = {}) {
   throwIfAborted(signal);
   const attempts = [];
@@ -172,6 +176,7 @@ export async function getSubtitleList(view, cid, { cookie = '', signal } = {}) {
   return usable.map((s) => ({ lan: s.lan, lanDoc: s.lan_doc || s.lan, url: s.subtitle_url.startsWith('//') ? 'https:' + s.subtitle_url : s.subtitle_url }));
 }
 
+/** @param {{ url: string, lan?: string, lanDoc?: string }} item @param {{ signal?: AbortSignal }} [opts] */
 export async function fetchSubtitleSegments(item, { signal } = {}) {
   const j = await api(item.url, { signal });
   const body = Array.isArray(j.body) ? j.body : [];
@@ -188,6 +193,7 @@ export async function fetchSubtitleSegments(item, { signal } = {}) {
 }
 
 /* ---------- playurl ---------- */
+/** @param {any} view @param {number} cid @param {{ cookie?: string, qn?: number, signal?: AbortSignal }} [opts] */
 export async function getDash(view, cid, { cookie = '', qn = 80, signal } = {}) {
   const j = await api(`${API}/x/player/playurl?bvid=${view.bvid}&aid=${view.aid}&cid=${cid}&qn=${qn}&fnval=4048&fnver=0&fourk=1`, { cookie, signal });
   if (j.code !== 0 || !j.data?.dash) throw new BiliError('PLAYURL', `拿不到播放流（${j.code} ${j.message || ''}）`);
@@ -280,6 +286,7 @@ export async function qrPoll(key) {
 
 export const MEDIA_HEADERS = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
 
+/** @param {string} url @param {string} dest @param {{ onProgress?: (progress: { got: number, total: number }) => void, signal?: AbortSignal }} [opts] */
 export async function downloadTo(url, dest, { onProgress, signal } = {}) {
   const { createWriteStream } = await import('node:fs');
   const { mkdir, stat } = await import('node:fs/promises');
@@ -291,7 +298,8 @@ export async function downloadTo(url, dest, { onProgress, signal } = {}) {
   if (!res.ok || !res.body) throw new BiliError('DOWNLOAD', `下载失败 HTTP ${res.status}`);
   const total = Number(res.headers.get('content-length')) || 0;
   let got = 0;
-  const nodeStream = Readable.fromWeb(res.body);
+  // Node's web-stream typings are stricter than the runtime (both are WHATWG ReadableStream).
+  const nodeStream = Readable.fromWeb(/** @type {any} */ (res.body));
   nodeStream.on('data', (c) => {
     got += c.length;
     onProgress?.({ got, total });

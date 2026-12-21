@@ -7,7 +7,7 @@ import * as store from '../library/store.js';
 import { throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav } from './transcode.js';
-import { defaultPython, ffmpegLocation } from './exec.js';
+import { ffmpegLocation } from './exec.js';
 
 /* ------------------------------ YouTube ------------------------------ */
 
@@ -27,6 +27,10 @@ function ytCaptionCandidates(meta, lang) {
   return out.filter((l) => manual.includes(l) || auto.includes(l));
 }
 
+/**
+ * @param {string} input
+ * @param {{ platform?: string, proxy?: string, cookies?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
+ */
 export async function prepareYtdlp(
   input,
   { platform = 'youtube', proxy = '', cookies = '', force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, maxHeight = 720, signal } = {}
@@ -50,12 +54,11 @@ export async function prepareYtdlp(
   const dir = store.videoDir(id);
   const prior = await store.getVideo(id);
   const now = new Date().toISOString();
-  const python = defaultPython();
   // Keep a temporary metadata dir until extraction succeeds so a failed
   // (bot check / network) attempt leaves no empty library entry behind.
   const tmpDir = join(store.DATA_ROOT, '.yt-tmp-' + vid);
   await fs.mkdir(tmpDir, { recursive: true });
-  const ytOpts = { python, proxy, cookies, outDir: tmpDir, signal };
+  const ytOpts = { proxy, cookies, outDir: tmpDir, signal };
 
   log('获取 ' + siteLabel + ' 视频信息（yt-dlp）...');
   let info;
@@ -71,7 +74,7 @@ export async function prepareYtdlp(
   throwIfAborted(signal);
   await fs.mkdir(dir, { recursive: true });
   // media/cover/captions all go to the real library dir from here on
-  const libOpts = { python, proxy, cookies, outDir: dir, signal };
+  const libOpts = { proxy, cookies, outDir: dir, signal };
   try {
     await fs.rm(tmpDir, { recursive: true, force: true });
   } catch {}
@@ -163,7 +166,7 @@ export async function prepareYtdlp(
         // language detection when the video has no Chinese captions and no explicit choice.
         const hasZhCaption = (info.subtitles || []).some((l) => /^zh/i.test(l)) || (info.automatic_captions || []).some((l) => /^zh/i.test(l));
         const asrLang = lang === 'zh' && !hasZhCaption ? 'auto' : lang;
-        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal });
+        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
         if (!data.segments || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。已保留下载媒体，可换更小模型/手动导入字幕后重试。');
         }

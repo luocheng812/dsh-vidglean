@@ -122,7 +122,9 @@ function toLegacyV2(s, raw) {
 export function createSettingsStore({ dataRoot, getCredentials, now = () => new Date().toISOString() }) {
   const file = join(dataRoot, 'settings.json');
   const legacyYoutubeFile = join(dataRoot, 'youtube-cookies.txt');
+  /** @type {Promise<any>} */
   let writeChain = Promise.resolve();
+  /** @param {() => Promise<any>} task */
   function queue(task) {
     const run = writeChain.then(task);
     writeChain = run.catch(() => {});

@@ -8,7 +8,7 @@ test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () =
   assert.equal(e.code, 'ABORTED');
   assert.throws(
     () => throwIfAborted(AbortSignal.abort()),
-    (x) => x.name === 'AbortError'
+    (x) => /** @type {any} */ (x).name === 'AbortError'
   );
   throwIfAborted(undefined);
   throwIfAborted(new AbortController().signal);
@@ -34,8 +34,8 @@ test('pipeline.run with a pre-aborted signal never spawns and reports aborted', 
 
 test('asrTranscribe and extractAudioWav reject with AbortError for a pre-aborted signal', async () => {
   const { asrTranscribe, extractAudioWav } = await import('../../src/host/media/transcode.js');
-  await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => e.name === 'AbortError');
-  await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => e.name === 'AbortError');
+  await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => /** @type {any} */ (e).name === 'AbortError');
+  await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => /** @type {any} */ (e).name === 'AbortError');
 });
 
 test('streamCompletion classifies an aborted signal as AbortError rather than LLM_FAILED', async () => {
@@ -49,5 +49,5 @@ test('streamCompletion classifies an aborted signal as AbortError rather than LL
       },
     },
   };
-  await assert.rejects(streamCompletion(ctx, { provider: 'p', model: 'm' }, { system: 's', prompt: 'p', signal: ac.signal }), (e) => e.name === 'AbortError');
+  await assert.rejects(streamCompletion(ctx, { provider: 'p', model: 'm' }, { system: 's', prompt: 'p', signal: ac.signal }), (e) => /** @type {any} */ (e).name === 'AbortError');
 });

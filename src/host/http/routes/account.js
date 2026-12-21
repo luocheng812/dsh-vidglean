@@ -1,9 +1,6 @@
 /** Account endpoints: Bilibili QR/SESSDATA login, logout, YouTube cookies, and the account snapshot. */
-import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
 import * as bili from '../../media/bili.js';
-import { defaultPython, run } from '../../media/exec.js';
-import * as store from '../../library/store.js';
+import { renderQr } from '../../media/qr.js';
 import { accountInfo, invalidateBiliLoginCache } from '../../runtime/account.js';
 import { settingsStore, saveSettings } from '../../runtime/state.js';
 import { json, readBody } from '../http.js';
@@ -86,21 +83,8 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
 export async function biliQr({ req, res, url, settings, ctx }) {
   try {
     const q = await bili.qrGenerate();
-    // Render QR locally with Python qrcode -> data URL; fall back to URL only.
-    const py = defaultPython();
-    const outFile = join(store.DATA_ROOT, '.qr-render.json');
-    await store.ensureRoot();
-    await run(py, [join(import.meta.dirname, '..', '..', '..', '..', 'python', 'qr_svg.py'), '--url', q.url, '--out', outFile], { timeoutMs: 20000 });
-    let dataUrl = '';
-    let ascii = '';
-    try {
-      const j = JSON.parse(await fs.readFile(outFile, 'utf8'));
-      dataUrl = j.dataUrl || '';
-      ascii = j.text || '';
-    } catch {}
-    try {
-      await fs.rm(outFile, { force: true });
-    } catch {}
+    // Pure-JS QR rendering (uqr) — no Python / qrcode package required.
+    const { dataUrl, ascii } = renderQr(q.url);
     json(res, 200, { ok: true, value: { key: q.key, url: q.url, dataUrl, ascii } });
   } catch (e) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });

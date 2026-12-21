@@ -1,7 +1,6 @@
 /** Settings endpoints: validated settings patches and the YouTube connectivity probe. */
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
-import { defaultPython, run } from '../../media/exec.js';
 import * as store from '../../library/store.js';
 import * as yt from '../../media/youtube.js';
 import { HTTP_WRITABLE_SETTINGS } from '../../settings/settings.js';
@@ -15,11 +14,10 @@ import { json, readBody } from '../http.js';
 export async function ytTest({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const proxy = String(body.proxy ?? '').trim() || settings.youtubeProxy || (await yt.resolveProxy(settings));
-  const py = defaultPython();
   try {
-    const r = await run(py, ['-m', 'yt_dlp', '--version'], { timeoutMs: 15000 });
-    if (r.code !== 0) {
-      json(res, 200, { ok: true, value: { ok: false, proxy, message: 'yt-dlp 未安装' } });
+    const v = await yt.ytdlpVersion(proxy);
+    if (!v.ok) {
+      json(res, 200, { ok: true, value: { ok: false, proxy, message: 'yt-dlp 不可用：' + (v.error || '未安装') } });
       return;
     }
     const outDir = join(store.DATA_ROOT, '.yt-test');
@@ -27,7 +25,7 @@ export async function ytTest({ req, res, url, settings, ctx }) {
     const t0 = Date.now();
     const { youtube } = await readSecrets();
     const info = await withTempYoutubeCookies(store.DATA_ROOT, youtube.content, (cookiesFile) =>
-      yt.getMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { python: py, proxy, cookies: cookiesFile, outDir })
+      yt.getMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { proxy, cookies: cookiesFile, outDir })
     );
     await fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
     json(res, 200, { ok: true, value: { ok: true, proxy, ms: Date.now() - t0, title: info.title, duration: info.duration } });

@@ -122,6 +122,7 @@ export async function searchLibrary(query, { platform = '', tag = '', limit = 20
 }
 
 /** Build a portable, read-only knowledge pack (no cookies, no media): manifest + markdown + json. */
+/** @param {string[] | null} ids @param {{ outDir?: string, includeTranscript?: boolean, includeChat?: boolean }} [opts] */
 export async function buildKnowledgePack(ids, { outDir, includeTranscript = false, includeChat = false } = {}) {
   const all = await store.listVideos();
   const chosen = ids && ids.length ? all.filter((v) => ids.includes(v.id)) : all;

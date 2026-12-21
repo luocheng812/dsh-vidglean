@@ -56,7 +56,8 @@ function harness(overrides = {}) {
     },
     ...overrides,
   };
-  return { tool: toolsFor({ current: null }, deps)[0], calls, meta };
+  // The tool surface is typed by defineTool for real DSH contexts; this lightweight harness passes a partial context.
+  return { tool: /** @type {any} */ (toolsFor({ current: null }, deps)[0]), calls, meta };
 }
 
 test('tool schema declares ids array for pack', () => {
@@ -165,7 +166,7 @@ test('execute forwards the caller-owned AbortSignal to operations and rethrows A
       throw e;
     },
   });
-  await assert.rejects(t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: new AbortController().signal }), (e) => e.name === 'AbortError');
+  await assert.rejects(t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: new AbortController().signal }), (e) => /** @type {any} */ (e).name === 'AbortError');
 });
 
 test('execute turns a pre-aborted signal into a rejected AbortError, not an error string', async () => {
@@ -181,5 +182,5 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
       return { id: 'x', meta: {} };
     },
   });
-  await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => e.name === 'AbortError');
+  await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => /** @type {any} */ (e).name === 'AbortError');
 });

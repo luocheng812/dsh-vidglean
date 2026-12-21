@@ -15,6 +15,11 @@ export function currentRoute(ctx, config) {
   return null;
 }
 
+/**
+ * @param {any} ctx
+ * @param {{ provider: string, model: string } | null} route
+ * @param {{ system?: string, prompt?: string, maxTokens?: number, signal?: AbortSignal, sessionId?: string }} [opts]
+ */
 export async function streamCompletion(ctx, route, { system, prompt, maxTokens = 4096, signal, sessionId } = {}) {
   if (!ctx?.llm?.stream) throw new StudyError('NO_LLM', '当前 profile 没有可用的模型服务（ctx.llm）');
   if (!route?.provider || !route?.model) throw new StudyError('NO_MODEL', '还没有可用的默认模型，请先在 DSH 里选一个模型');

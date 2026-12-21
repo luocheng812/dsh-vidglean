@@ -8,7 +8,11 @@ import { throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav, muxAudioVideo } from './transcode.js';
 
-export async function prepareBili(input, { cookie = '', page, force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, signal } = {}) {
+/**
+ * @param {string} input
+ * @param {{ cookie?: string, page?: number, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
+ */
+export async function prepareBili(input, { cookie = '', page, force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, signal, proxy = '' } = {}) {
   throwIfAborted(signal);
   const ref = await bili.resolveInput(input, { cookie, signal });
   const view = await bili.getView(ref, { cookie, signal });
@@ -95,7 +99,7 @@ export async function prepareBili(input, { cookie = '', page, force = false, kee
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
       try {
-        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: lang, log, signal });
+        const data = await asrTranscribe(inputAudio, outJson, { model: asrModel, language: lang, log, signal, proxy });
         if (!Array.isArray(data.segments) || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。可换更小模型后重试。');
         }

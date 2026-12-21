@@ -19,7 +19,7 @@ function walkFiles(dir, out = []) {
 
 test('no legacy name in shipped runtime files', () => {
   const files = [];
-  for (const dir of ['src/host', 'src/client', 'python', 'test', 'locale', 'docs']) walkFiles(join(ROOT, dir), files);
+  for (const dir of ['src/host', 'src/client', 'test', 'locale', 'docs']) walkFiles(join(ROOT, dir), files);
   files.push(join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
   const hits = [];
   for (const f of files) {
@@ -101,7 +101,12 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.equal(pkg.engines.node, '>=20.11');
   assert.ok(!pkg.files.includes('docs/DETAIL.md'));
   assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
-  assert.ok(!pkg.dependencies || Object.keys(pkg.dependencies).length === 0, 'no runtime npm dependencies');
+  // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node), and a proxy agent.
+  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'sherpa-onnx-node', 'uqr']);
+  assert.equal(pkg.dependencies.uqr, '^0.1.3');
+  assert.equal(pkg.dependencies['sherpa-onnx-node'], '^1.13.8');
+  assert.equal(pkg.dependencies['https-proxy-agent'], '^7.0.5');
+  assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '^0.3.0-rc.4');
   assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
   assert.equal(pkg.scripts.release, 'bumpp');
   assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
@@ -110,7 +115,6 @@ test('package metadata is release-ready (version read dynamically)', () => {
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
   assert.ok(arch.includes('shared/abort.js'), 'ARCHITECTURE should document the shared host layer');
   assert.ok(arch.includes('### 2.1 依赖方向'), 'ARCHITECTURE should document dependency direction');
-  assert.ok(arch.includes('为什么需要 Python'), 'ARCHITECTURE should explain why Python is required');
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ci, /windows-latest/, 'CI must run on Windows too');
   assert.match(readFileSync(join(ROOT, 'package.json'), 'utf8'), /eslint \. --max-warnings=0/);

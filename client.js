@@ -1831,7 +1831,7 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, '语音转写模型（faster-whisper，本机 CPU）'),
+          h('label', null, '语音转写模型（sherpa-onnx Whisper，本机 CPU）'),
           h(
             'div',
             { className: 'vg-seg' },
@@ -1957,7 +1957,7 @@ window.__ModuleLoader__.load({
                   h(
                     'span',
                     { className: 'vg-storage-name' },
-                    { library: '资料库 library', models: 'Whisper 模型 models', venv: 'Python 环境 venv', exports: '导出 exports', bin: '工具 bin' }[k] || k
+                    { library: '资料库 library', models: 'Whisper 模型 models', venv: '旧版 Python 环境 venv（可删）', exports: '导出 exports', bin: '工具 bin' }[k] || k
                   ),
                   h('span', { className: 'vg-muted' }, st.parts[k].files + ' 个文件 · ' + fmtBytes(st.parts[k].bytes))
                 );
@@ -1984,8 +1984,9 @@ window.__ModuleLoader__.load({
             h('div', null, '（当前数据根）settings.json — 非敏感设置；登录 Cookie 已移至 DSH 凭据库（~/.dsh/.credentials.yaml）'),
             h('div', null, 'library/<视频ID>/ — meta.json / transcript.json / summary.json / notes.json / cards.json / quiz.json / notes.md / audio.m4a / video.mp4 / cover.webp'),
             h('div', null, 'DSH 凭据库 — dsh-vidglean/bilibili 与 dsh-vidglean/youtube-cookies 两条记录；yt-dlp 调用期间才写临时文件'),
-            h('div', null, 'models/ — faster-whisper 模型（约 480 MB）'),
-            h('div', null, 'venv/ — Python 依赖（faster-whisper / yt-dlp / qrcode）'),
+            h('div', null, 'models/ — sherpa-onnx Whisper ONNX 模型（约 360 MB）与 Silero VAD'),
+            h('div', null, 'bin/ — 独立 yt-dlp 二进制（首次使用自动下载，约 23 MB）'),
+            h('div', null, 'venv/ — 旧版 Python 环境（已不再使用，可删除）'),
             h('div', null, 'exports/ — 任务结果 JSON 快照'),
             h('div', { className: 'vg-hint' }, '上方「数据目录」显示真实路径；如要迁移数据目录，退出 DSH 后移动整个目录并设置 VIDGLEAN_HOME。')
           )
@@ -1997,10 +1998,15 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'vg-dep-list' },
               h('div', null, (env.ffmpeg?.ok ? '✅' : '❌') + ' FFmpeg：' + (env.ffmpeg?.version || env.ffmpeg?.bin || '未安装')),
-              h('div', null, (env.python?.ok ? '✅' : '❌') + ' Python：' + (env.python?.version || env.python?.bin || '未安装')),
-              h('div', null, (env.asr?.ok ? '✅' : '❌') + ' faster-whisper：' + (env.asr?.ok ? '已安装（' + env.asr.model + '）' : '未安装')),
-              h('div', null, (env.ytDlp?.ok ? '✅' : '❌') + ' yt-dlp：' + (env.ytDlp?.ok ? env.ytDlp.version : '未安装（YouTube 需要）')),
-              h('div', null, (env.qrcode?.ok ? '✅' : '❌') + ' qrcode（二维码渲染）：' + (env.qrcode?.ok ? '已安装' : '未安装')),
+              h(
+                'div',
+                null,
+                (env.asr?.ok ? '✅' : '❌') +
+                  ' 本地转写（sherpa-onnx Whisper）：' +
+                  (env.asr?.ok ? '已就绪（' + env.asr.model + '）' : env.asr?.native === false ? '缺少 sherpa-onnx-node 原生模块' : '模型未下载（首次转写自动下载 ~360 MB）')
+              ),
+              h('div', null, (env.ytDlp?.ok ? '✅' : '❌') + ' yt-dlp：' + (env.ytDlp?.ok ? env.ytDlp.version : '未下载（首次使用自动下载 ~23 MB）')),
+              h('div', null, (env.qrcode?.ok ? '✅' : '❌') + ' 二维码渲染：内置 uqr（纯 JS，零额外依赖）'),
               h('div', null, (env.youtube?.proxy ? '✅' : '⚠️') + ' YouTube 代理：' + (env.youtube?.proxy || '未探测到')),
               h('div', null, (env.cookie ? '✅' : 'ℹ️') + ' B 站登录：' + (env.cookie ? '已配置 Cookie' : '未登录（公开视频可学习）')),
               h('div', null, (env.youtube?.cookies ? '✅' : 'ℹ️') + ' YouTube cookies：' + (env.youtube?.cookies ? '已配置' : '未配置')),
@@ -2017,7 +2023,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-hint' },
-            '依赖：DSH 宿主 + FFmpeg + Python（faster-whisper / yt-dlp / qrcode）；不依赖 npm 第三方包；define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。'
+            '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。'
           ),
           h('div', { className: 'vg-hint' }, '文档：README.md（使用）、docs/ARCHITECTURE.md（架构）、docs/PROVENANCE.md（出处）、CHANGELOG.md（变更）。')
         )
