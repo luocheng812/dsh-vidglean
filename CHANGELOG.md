@@ -2,6 +2,46 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.3.0] - 2026-12-21
+
+0.2.0 之后「已知缺口」里的可做项继续清账：长视频的 notes / cards / quiz 也分块（不再只分块 summary）、知识库闭环（复习状态 / 合辑 / 知识包导入）、字幕 VTT/SRT 回退、generic URL 去 utm 归一 + 旧 id 懒别名、缓存与 .part 清理、任务 30 天保留、`src/client` 纳入 tsc。schema / 凭据 key / 知识包 schema 不变，旧数据免迁移。
+
+### Added
+
+- **长视频分块产物**：notes / cards / quiz 超出各自输入预算时改用 map-reduce，不再只用 transcriptForPrompt 的头尾。
+  - notes：逐块 map（40k 字符）→ 1 次 NOTES_SYSTEM reduce（失败回退确定性合并）；chapters 时间序、concepts / formulas / tips / takeaways 去重。
+  - cards：逐块 map（36k）→ 按 q 去重 → 时间序 → 均匀采样 ≤ 40；quiz：逐块 map（30k，带笔记提要）→ 校验字段 → 去重 → ≤ 20。
+  - 每块产物缓存 `cache/<id>/{notes,cards,quiz}-chunks.json`（schema `dsh-vidglean/<kind>-chunks@1` + transcriptSignature + promptVersion + chunkChars）；每块完成即原子落盘，可续跑；quiz 缓存签名额外并入笔记摘要。
+  - 新 prompt：`NOTES_CHUNK_SYSTEM` / `CARDS_CHUNK_SYSTEM` / `QUIZ_CHUNK_SYSTEM`；共用 `chunks.js` 的 `runChunkMap` 与缓存 helper（summarize 也重构为同一 helper，缓存 schema / 行为不变）。
+  - `opNotes` / `opCards` / `opQuiz` 接 `onProgress({chunk,total})` → 进度条 measured（「分块提取知识点 1 / 3」等）。
+- **复习状态**：`meta.review = { state: new|learning|reviewed|mastered, count, lastReviewedAt }`；`store.REVIEW_STATES` / `normalizeReview` / `setReview`；`summaryOf` 与搜索命中带 `state` / `reviewCount` / `lastReviewedAt`（旧数据默认 new / 0 / null）。`POST /video-review {id,state}` → 每次合法调用 count+1 并写 lastReviewedAt。client 概览新增四态按钮组 + 「已复习 N 次 / 上次复习」、资料库按复习状态筛选 + badge。
+- **合辑 / 主题**：client 概览新增合辑 chips 与编辑输入（POST /video-tags {collections}）；资料库新增按合辑筛选 select 与列表 badge（点击即筛）。`searchLibrary(q,{collection})` 支持按合辑过滤；`GET /search` 与 tool `search` 接受 `collection`。
+- **知识包导入**：`importKnowledgePack(dir,{overwrite=false})`：校验 manifest schema（`dsh-vidglean/knowledge-pack@1`）/ item id 必须等于 `safeId` / 目录必须在 `videos/` 内（含 realpath 防符号链接穿越）/ `meta.id` 一致；导入 meta、summary、notes、cards、quiz、可选 chat；默认跳过已存在条目，`overwrite=true` 覆盖知识文件但保留本地 tags/collections/favorite/studiedAt/review/files/transcript 指针（失败时恢复原文件）；不导入 transcript / 本地路径 / cookie。`POST /knowledge-pack-import {dir,overwrite?}`、tool `action=import-pack`、client 设置 → 存储与依赖 的「导入知识包」卡片（含覆盖勾选与计数提示）。
+- **字幕格式回退**：yt-dlp 字幕 `--sub-format json3/vtt/srt/best`；新增 `parseVtt` / `parseSrt` / `parseCueTime`（VTT 标签剥离、roll-up 去重、SRT 逗号毫秒）；`getCaptions` 优先 json3 再 vtt/srt，非 JSON3 字幕源不再只能走 ASR。
+- **generic URL 归一 + 旧 id 别名**：`normalizeGenericUrl` / `extractUrlId` 去掉 `utm_*` / fbclid / gclid 等跟踪参数（其余 query 排序、去 hash）；`extractUrlIdLegacy` / `genericIdCandidates`；generic adapter 的 `resolveId` 若旧 id 目录已存在则返回旧 id（懒别名，不迁移），新条目用归一 id；`meta.url` 存归一 URL（旧条目保持原 URL）。
+- **清理与保留**：`opDelete` 同时删 `cache/<id>/`；`/storage/clean` 现在还会删 `library/<id>/*.part`（无运行中任务时）并返回 `partRemoved`；`pruneJobs()` 新增 30 天龄期淘汰（`MAX_SETTLED_AGE_MS`），仍永不淘汰 running。
+- **客户端类型门禁**：`tsconfig.client.json` + `types/client-globals.d.ts`（React 环境声明）；`npm run typecheck` 现在同时检查 `client.js`；`types/` 与 `tsconfig.client.json` 进 npm 包。
+- **i18n 新 key**：359 → **393**（+34：复习状态、合辑、知识包导入）；zh / en 同键同占位符。
+
+### Changed
+
+- `src/client` 的 `useState` 槽位 39 → 46（libCollection/libReview/collectionEdit/reviewBusy/importDir/importOverwrite/importBusy）；`client.js` 重建为 192,360 bytes / 23 分片。
+- `npm test` 166 → **222**（新增 longvideo 28、kb 14、caption 4、cleanup 4，另扩展现有 client/jobs/search 测试）；测试文件 16 → 20。
+- 文档：`docs/ARCHITECTURE.md` 与 `README.md` 已同步 0.3.0；`docs/PUBLISHING.md` 仍适用。
+
+### Fixed
+
+- **时间戳吸附从未生效**：`ai/timestamps.js` 的 `_contain` 对 Map 用 `.length`（恒 undefined→0），`snapToTranscript` 永远 score 0，notes 的 evidence.quote / cards / quiz 的 quote 吸附一直是空操作；改为 `.size`，现在相似度 ≥ 阈值时真的吸附到转写片段（新增回归测试：中段 quote 还原真实中段时间）。
+- B 站 / YouTube / generic 字幕只有 VTT/SRT 时此前被当作「无字幕」走 ASR（现在解析并采用）。
+- generic URL 带 utm_* 等跟踪参数会生成重复条目（现在归一；旧条目仍可按旧 id 访问）。
+- 删除视频后 `cache/<id>/` 残留、`.part` 残留只能手动删、job 记录永不过期。
+
+### 未验证 / 已知
+
+- 真实联网冒烟本轮做了：B 站 live view / getDash / getDurl（返回 5,050,392 字节，downloadTo 校验通过且文件头为 MP4 ftyp）、yt-dlp live getMeta（YouTube，5 manual / 160 auto 字幕）、真实 LLM 长视频分块总结（合成 53,748 字符 / 4,434 段转写 → 3 块 → 真实产出并落 `cache/<id>/chunk-summaries.json`）、真实 LLM `ask`（带 citations）。
+- 仍未做：真实浏览器里的 locale 切换 / 对话框 / 复习按钮点击（client 测试是 React stub 驱动）；真实网络下 notes / cards / quiz 的分块 LLM 全链路（仅用 mock LLM 测试 + summary 真 LLM）；B 站 durl 多段（durl.length>1）场景；真实 VTT/SRT 字幕的 yt-dlp 下载（只测了 parser 与取 caption 逻辑的单元测试）。
+- `src/client` 的 tsc 是 `strict:false` 的尽力检查（client.js 整体，非 strict）。
+
 ## [0.2.0] - 2026-12-21
 
 0.1.2 之后：把「已知缺口」里的可靠性 / 可见质量欠账清掉——任务持久化与进度条、搜索 / RAG 重做、长视频分块总结、PlatformAdapter 注册表、下载完整性 / 断点续传、durl 回退、客户端 i18n / ConfirmDialog / 主题 token。版本仍为 0.2.x；settings schema 3、library 布局、知识包 schema、凭据 key 均不变，旧数据免迁移可直接读。

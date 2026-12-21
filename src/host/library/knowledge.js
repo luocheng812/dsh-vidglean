@@ -1,6 +1,6 @@
 /** Knowledge-base helpers: tags, search across the library, and portable knowledge packs. */
 import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join, relative, resolve } from 'node:path';
 import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
@@ -24,6 +24,7 @@ export function normTags(v) {
   return out.slice(0, 30);
 }
 export function metaKnowledge(meta) {
+  const review = store.normalizeReview(meta.review);
   return {
     id: meta.id,
     platform: meta.platform || 'bilibili',
@@ -35,6 +36,9 @@ export function metaKnowledge(meta) {
     collections: Array.isArray(meta.collections) ? meta.collections : [],
     favorite: Boolean(meta.favorite),
     studiedAt: meta.studiedAt || null,
+    state: review.state,
+    reviewCount: review.count,
+    lastReviewedAt: review.lastReviewedAt,
     transcriptSource: meta.transcriptSource || null,
     transcriptChars: meta.transcriptChars || 0,
     hasSummary: Boolean(meta.summary),
@@ -136,9 +140,9 @@ async function buildSearchDoc(dir) {
  * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
  * query token must be present (AND). Results keep the metaKnowledge shape plus a snippet.
  * @param {string} query
- * @param {{ platform?: string, tag?: string, limit?: number }} [opts]
+ * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
  */
-export async function searchLibrary(query, { platform = '', tag = '', limit = 20 } = {}) {
+export async function searchLibrary(query, { platform = '', tag = '', collection = '', limit = 20 } = {}) {
   const q = String(query || '').trim();
   const terms = tokenize(q);
   // A non-empty query made only of stopwords/punctuation has nothing to match; an empty query lists all.
@@ -165,6 +169,7 @@ export async function searchLibrary(query, { platform = '', tag = '', limit = 20
     if (platform && (meta.platform || 'bilibili') !== platform) continue;
     const tags = normTags(meta.tags);
     if (tag && !tags.includes(normTag(tag))) continue;
+    if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
     if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
     let snippet = '';
     if (terms.length) {
@@ -267,4 +272,289 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
     'utf8'
   );
   return { dir, manifest };
+}
+
+/** Schema id written by buildKnowledgePack() and accepted by importKnowledgePack(). */
+export const PACK_SCHEMA = 'dsh-vidglean/knowledge-pack@1';
+
+// Keys that must never be copied from an untrusted pack meta (local paths / credentials).
+const PACK_META_BLOCKED = ['files', 'cookie', 'cookies', 'sessdata', 'SESSDATA', 'credentials', 'authorization', 'headers'];
+
+function isPackObject(v) {
+  return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** A pack id is accepted only when it is already in store.safeId normal form (no slashes, no dots, <= 80 chars). */
+function isSafePackId(id) {
+  if (typeof id !== 'string' || !id) return false;
+  try {
+    return store.safeId(id) === id;
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve videos/<id> and prove with path.relative that it stays under videos/ (Windows + POSIX safe). */
+function packItemDir(videosRoot, id) {
+  const dir = resolve(videosRoot, id);
+  const rel = relative(videosRoot, dir);
+  if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('非法的视频 ID（路径穿越已拒绝）：' + id);
+  return dir;
+}
+
+async function readPackText(file) {
+  try {
+    return await fs.readFile(file, 'utf8');
+  } catch (e) {
+    if (e?.code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
+/** Exported summary.md is '# <title>\n\n<summary text>\n'; strip that wrapper heading so text round-trips. */
+function parsePackSummary(markdown, title) {
+  const lines = String(markdown)
+    .replace(/^\uFEFF/, '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n');
+  let i = 0;
+  while (i < lines.length && lines[i].trim() === '') i++;
+  const m = /^#\s+(.+?)\s*$/.exec(lines[i] || '');
+  if (m && String(title || '').trim() && m[1].trim() === String(title).trim()) i++;
+  return lines.slice(i).join('\n').trim();
+}
+
+/** Structural checks for imported notes.json. Returns '' when valid, otherwise a human-readable reason. */
+function validateNotesShape(n) {
+  if (!isPackObject(n)) return 'notes.json 应为对象';
+  if (n.title !== undefined && typeof n.title !== 'string') return 'notes.json.title 应为字符串';
+  if (n.overview !== undefined && typeof n.overview !== 'string') return 'notes.json.overview 应为字符串';
+  for (const k of ['chapters', 'concepts', 'formulas', 'tips', 'takeaways']) {
+    if (n[k] !== undefined && !Array.isArray(n[k])) return 'notes.json.' + k + ' 应为数组';
+  }
+  if (!n.title && !n.overview && !(Array.isArray(n.chapters) && n.chapters.length)) return 'notes.json 缺少 title/overview/chapters';
+  for (const c of n.chapters || []) {
+    if (!isPackObject(c)) return 'notes.json.chapters 条目应为对象';
+    if (c.points !== undefined && !Array.isArray(c.points)) return 'notes.json.chapters.points 应为数组';
+  }
+  return '';
+}
+
+/** Structural checks for imported cards.json. */
+function validateCardsShape(cards) {
+  if (!Array.isArray(cards)) return 'cards.json 应为数组';
+  for (let i = 0; i < cards.length; i++) {
+    const c = cards[i];
+    if (!isPackObject(c) || typeof c.q !== 'string' || !c.q.trim() || typeof c.a !== 'string' || !c.a.trim()) return 'cards.json 第 ' + (i + 1) + ' 项缺少 q/a';
+  }
+  return '';
+}
+
+/** Structural checks for imported quiz.json. */
+function validateQuizShape(quiz) {
+  if (!Array.isArray(quiz)) return 'quiz.json 应为数组';
+  for (let i = 0; i < quiz.length; i++) {
+    const q = quiz[i];
+    if (!isPackObject(q) || typeof q.q !== 'string' || !q.q.trim() || typeof q.answer !== 'string' || !q.answer.trim()) return 'quiz.json 第 ' + (i + 1) + ' 项缺少 q/answer';
+    if (q.options !== undefined && (!Array.isArray(q.options) || q.options.some((o) => typeof o !== 'string'))) return 'quiz.json 第 ' + (i + 1) + ' 项 options 应为字符串数组';
+  }
+  return '';
+}
+
+/** Structural checks for imported chat.json (chat is optional). */
+function validateChatShape(chat) {
+  if (!Array.isArray(chat)) return 'chat.json 应为数组';
+  for (let i = 0; i < chat.length; i++) {
+    const c = chat[i];
+    if (!isPackObject(c) || typeof c.q !== 'string' || typeof c.a !== 'string') return 'chat.json 第 ' + (i + 1) + ' 项缺少 q/a';
+  }
+  return '';
+}
+
+/** Parse one optional JSON pack file; missing files are fine, malformed ones are item errors. */
+async function readPackJsonOptional(file, label) {
+  const text = await readPackText(file);
+  if (text === null) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(label + ' 不是合法 JSON');
+  }
+}
+
+/**
+ * Import a portable knowledge pack produced by buildKnowledgePack() into the local library.
+ *
+ * Reads manifest.json (schema dsh-vidglean/knowledge-pack@1) and each videos/<id>/ bundle:
+ * meta.json (required), summary.md (-> summary.json), notes.json, cards.json, quiz.json, chat.json.
+ * Transcripts, media and cookies are never imported. Existing videos are skipped unless
+ * overwrite=true; an overwrite replaces knowledge artifacts but preserves local user state
+ * (tags/collections merged, favorite/studiedAt/review kept) plus local media/transcript pointers.
+ * Every file is written atomically (tmp + rename) and meta.json is written last, so a partial
+ * failure never makes a half-imported video visible in listVideos().
+ *
+ * @param {string} dir pack directory containing manifest.json and videos/
+ * @param {{ overwrite?: boolean }} [opts]
+ * @returns {Promise<{dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[]}>}
+ */
+export async function importKnowledgePack(dir, { overwrite = false } = {}) {
+  const input = String(dir ?? '').trim();
+  if (!input) throw new Error('缺少知识包目录');
+  const root = resolve(input);
+  let manifest;
+  try {
+    manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
+  } catch (e) {
+    throw new Error('无法读取知识包 manifest.json：' + String(e?.message || e));
+  }
+  if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
+  if (manifest.schema !== PACK_SCHEMA) throw new Error('不支持的知识包 schema：' + String(manifest.schema) + '（需要 ' + PACK_SCHEMA + '）');
+  if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
+  const videosRoot = resolve(root, 'videos');
+  /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
+  const out = { dir: root, total: manifest.items.length, imported: [], skipped: [], errors: [] };
+  for (const item of manifest.items) {
+    const rawId = isPackObject(item) ? item.id : '';
+    const id = typeof rawId === 'string' ? rawId : '';
+    let cleanupDir = '';
+    try {
+      if (!isPackObject(item)) throw new Error('manifest item 应为对象');
+      if (!isSafePackId(id)) throw new Error('非法的视频 ID（含不安全字符或路径穿越）：' + String(rawId));
+      const itemDir = packItemDir(videosRoot, id);
+      // Symlink guard: when videos/ resolves elsewhere or <id> is a link, both real paths must agree.
+      try {
+        const realRoot = await fs.realpath(videosRoot);
+        const realItem = await fs.realpath(itemDir);
+        const rr = relative(realRoot, realItem);
+        if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error('视频目录越界：' + id);
+      } catch (e) {
+        if (e?.message?.startsWith('视频目录越界')) throw e;
+      }
+      let localMeta = null;
+      try {
+        localMeta = JSON.parse(await fs.readFile(join(store.videoDir(id), 'meta.json'), 'utf8'));
+        if (!isPackObject(localMeta)) localMeta = null;
+      } catch {}
+      if (localMeta && !overwrite) {
+        out.skipped.push(id);
+        continue;
+      }
+      const metaText = await readPackText(join(itemDir, 'meta.json'));
+      if (metaText === null) throw new Error('缺少 meta.json');
+      let importedMeta;
+      try {
+        importedMeta = JSON.parse(metaText);
+      } catch {
+        throw new Error('meta.json 不是合法 JSON');
+      }
+      if (!isPackObject(importedMeta)) throw new Error('meta.json 应为对象');
+      if (importedMeta.id !== id) throw new Error('meta.id 与 manifest item.id 不一致');
+      const summaryMd = await readPackText(join(itemDir, 'summary.md'));
+      const summaryText = summaryMd === null ? null : parsePackSummary(summaryMd, importedMeta.title || item.title || '');
+      const notes = await readPackJsonOptional(join(itemDir, 'notes.json'), 'notes.json');
+      if (notes !== null) {
+        const why = validateNotesShape(notes);
+        if (why) throw new Error(why);
+      }
+      const cards = await readPackJsonOptional(join(itemDir, 'cards.json'), 'cards.json');
+      if (cards !== null) {
+        const why = validateCardsShape(cards);
+        if (why) throw new Error(why);
+      }
+      const quiz = await readPackJsonOptional(join(itemDir, 'quiz.json'), 'quiz.json');
+      if (quiz !== null) {
+        const why = validateQuizShape(quiz);
+        if (why) throw new Error(why);
+      }
+      const chat = await readPackJsonOptional(join(itemDir, 'chat.json'), 'chat.json');
+      if (chat !== null) {
+        const why = validateChatShape(chat);
+        if (why) throw new Error(why);
+      }
+      // ---- validation passed: build the merged meta (nothing has been written yet) ----
+      const now = new Date().toISOString();
+      /** @type {any} */
+      const meta = { ...importedMeta };
+      for (const k of PACK_META_BLOCKED) delete meta[k];
+      meta.id = id;
+      if (meta.cover !== undefined && !(typeof meta.cover === 'string' && /^https?:\/\//i.test(meta.cover))) delete meta.cover;
+      if (!meta.platform) meta.platform = item.platform || 'bilibili';
+      if (!meta.title) meta.title = item.title || id;
+      if (typeof meta.url !== 'string') meta.url = typeof item.url === 'string' ? item.url : '';
+      meta.tags = normTags(meta.tags);
+      meta.collections = normTags(meta.collections);
+      meta.favorite = Boolean(meta.favorite);
+      meta.studiedAt = meta.studiedAt || null;
+      meta.review = store.normalizeReview(meta.review);
+      meta.createdAt = meta.createdAt || now;
+      meta.updatedAt = now;
+      meta.error = null;
+      if (localMeta) {
+        // Overwrite: replace knowledge, keep the local user's state + pointers to local media/transcript.
+        meta.tags = normTags([...(Array.isArray(localMeta.tags) ? localMeta.tags : []), ...meta.tags]);
+        meta.collections = normTags([...(Array.isArray(localMeta.collections) ? localMeta.collections : []), ...meta.collections]);
+        meta.favorite = Boolean(localMeta.favorite);
+        meta.studiedAt = localMeta.studiedAt || null;
+        meta.review = store.normalizeReview(localMeta.review);
+        meta.createdAt = localMeta.createdAt || meta.createdAt;
+        for (const k of ['files', 'transcriptSource', 'transcriptChars']) if (k in localMeta) meta[k] = localMeta[k];
+      } else {
+        // A pack carries no media/transcript: do not claim we have a transcript locally.
+        meta.transcriptSource = null;
+        meta.transcriptChars = 0;
+      }
+      if (summaryText) meta.summary = { chars: summaryText.length, createdAt: meta.summary?.createdAt || now };
+      else meta.summary = null;
+      meta.notes = notes ? { title: notes.title || meta.title || id, chapters: Array.isArray(notes.chapters) ? notes.chapters.length : 0 } : null;
+      meta.cardCount = cards ? cards.length : 0;
+      // ---- write artifacts first, meta.json last (atomic per file: tmp + rename) ----
+      const targetDir = store.videoDir(id);
+      if (!localMeta) cleanupDir = targetDir;
+      await fs.mkdir(targetDir, { recursive: true });
+      // Overwrite: keep an in-memory snapshot so a failed write restores the previous artifacts.
+      const snapshot = new Map();
+      if (localMeta) {
+        for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
+          try {
+            snapshot.set(f, await fs.readFile(join(targetDir, f)));
+          } catch {}
+        }
+      }
+      try {
+        if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary.createdAt });
+        else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
+        if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
+        else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
+        if (cards) await store.writeJson(join(targetDir, 'cards.json'), cards);
+        else if (localMeta) await fs.rm(join(targetDir, 'cards.json'), { force: true });
+        if (quiz) await store.writeJson(join(targetDir, 'quiz.json'), quiz);
+        else if (localMeta) await fs.rm(join(targetDir, 'quiz.json'), { force: true });
+        // Chat is the user's own Q&A history: import it when present, otherwise keep the local one.
+        if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
+        if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
+        await store.writeJson(join(targetDir, 'meta.json'), meta);
+      } catch (writeError) {
+        if (localMeta) {
+          for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
+            const prev = snapshot.get(f);
+            try {
+              if (prev) await fs.writeFile(join(targetDir, f), prev);
+              else await fs.rm(join(targetDir, f), { force: true });
+            } catch {}
+          }
+        }
+        throw writeError;
+      }
+      cleanupDir = '';
+      out.imported.push(id);
+    } catch (e) {
+      if (cleanupDir) {
+        try {
+          await fs.rm(cleanupDir, { recursive: true, force: true });
+        } catch {}
+      }
+      out.errors.push({ id, message: String(e?.message || e) });
+    }
+  }
+  return out;
 }

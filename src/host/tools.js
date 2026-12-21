@@ -48,12 +48,15 @@ export function toolsFor(ctxRefArg, deps = {}) {
       action: {
         type: 'string',
         required: true,
-        description: 'learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack',
+        description: 'learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack',
       },
       query: { type: 'string', description: 'action=search 的关键词：跨资料库搜标题/作者/标签/总结/笔记/概念/转写正文' },
       tags: { type: 'string', description: 'action=tag 时的标签（逗号分隔，覆盖该视频标签）' },
       tag: { type: 'string', description: 'action=search 时按标签过滤' },
+      collection: { type: 'string', description: 'action=search 时按合辑过滤' },
       platform: { type: 'string', description: 'action=search 时按平台过滤：bilibili | youtube | generic（其他站点）' },
+      dir: { type: 'string', description: 'action=import-pack 时知识包目录（含 manifest.json 与 videos/）' },
+      overwrite: { type: 'boolean', description: 'action=import-pack 时是否覆盖已存在的本地视频（默认 false：跳过）' },
       includeTranscript: { type: 'boolean', description: 'action=pack 时是否包含逐字稿（默认不含）' },
       includeChat: { type: 'boolean', description: 'action=pack 时是否包含问答记录（默认不含）' },
       url: {
@@ -110,7 +113,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           );
         }
         if (a === 'search') {
-          const hits = await kb.searchLibrary(args.query || '', { platform: args.platform || '', tag: args.tag || '', limit: 20 });
+          const hits = await kb.searchLibrary(args.query || '', { platform: args.platform || '', tag: args.tag || '', collection: args.collection || '', limit: 20 });
           if (!hits.length) return '资料库里没有匹配「' + (args.query || '') + '」的视频。';
           return hits
             .map(
@@ -143,6 +146,12 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const ids = Array.isArray(args.ids) && args.ids.length ? args.ids.map(String) : null;
           const r = await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, { includeTranscript: args.includeTranscript === true, includeChat: args.includeChat === true });
           return '已生成只读知识包：' + r.dir + '（' + r.manifest.count + ' 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）';
+        }
+        if (a === 'import-pack') {
+          if (!args.dir) return '缺少 dir：请提供知识包目录（含 manifest.json 与 videos/）';
+          const r = await (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), { overwrite: args.overwrite === true });
+          const errs = r.errors.length ? '；失败 ' + r.errors.length + ' 项：' + r.errors.map((e) => e.id + '「' + e.message + '」').join('；') : '';
+          return '已导入知识包：' + r.dir + '（共 ' + r.total + ' 个，导入 ' + r.imported.length + ' 个，跳过已存在 ' + r.skipped.length + ' 个' + (errs ? errs : '') + '）';
         }
         if (a === 'delete') {
           const id = await idOf(args);
@@ -201,7 +210,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
               .join('\n\n');
           }
         }
-        return '未知 action：' + a + '。可用：learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack';
+        return '未知 action：' + a + '。可用：learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack';
       } catch (e) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
         if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;

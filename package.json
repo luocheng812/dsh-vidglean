@@ -25,7 +25,9 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "THIRD-PARTY-NOTICES.md"
+    "THIRD-PARTY-NOTICES.md",
+    "tsconfig.client.json",
+    "types"
   ],
   "keywords": [
     "dsh",
@@ -67,7 +69,7 @@
     "release": "bumpp",
     "release:check": "npm run check",
     "build:check": "node scripts/build-client.mjs --check",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "prepublishOnly": "npm run check",
     "release:notes": "node scripts/release-notes.mjs"
   },

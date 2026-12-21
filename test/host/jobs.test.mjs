@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -80,7 +80,7 @@ test('recoverJobs turns persisted running jobs into interrupted and keeps finish
     startedAt: '2026-01-01T00:00:00.000Z',
     finishedAt: null,
   };
-  const done = { ...stale, id: 'job-recover-done', status: 'done', finishedAt: '2026-01-01T00:01:00.000Z' };
+  const done = { ...stale, id: 'job-recover-done', status: 'done', startedAt: new Date().toISOString(), finishedAt: new Date().toISOString() };
   await writeFile(join(jm.JOBS_DIR, 'job-recover-running.json'), JSON.stringify(stale));
   await writeFile(join(jm.JOBS_DIR, 'job-recover-done.json'), JSON.stringify(done));
   await writeFile(join(jm.JOBS_DIR, 'job-corrupt.json'), '{not json');
@@ -144,4 +144,33 @@ test('jobConflict still serializes per-video writes', () => {
   assert.match(jm.jobConflict('summary', { id: 'v-conflict' }) || '', /正在运行|已有任务/);
   assert.equal(jm.jobConflict('summary', { id: 'v-other' }), null);
   j.controller.abort();
+});
+
+test('recoverJobs drops settled jobs older than 30 days (age retention) but keeps fresh ones', async () => {
+  const oldId = 'job-20200101-000000-abcdef';
+  const freshId = 'job-20990101-000000-abcdef';
+  const old = {
+    schema: 1,
+    id: oldId,
+    action: 'summary',
+    params: { id: 'v-old' },
+    status: 'done',
+    logs: [],
+    result: null,
+    resultRef: null,
+    error: null,
+    progress: null,
+    startedAt: '2020-01-01T00:00:00.000Z',
+    finishedAt: '2020-01-01T00:00:01.000Z',
+  };
+  const fresh = { ...old, id: freshId, finishedAt: new Date().toISOString() };
+  await mkdir(jm.JOBS_DIR, { recursive: true });
+  await writeFile(join(jm.JOBS_DIR, oldId + '.json'), JSON.stringify(old));
+  await writeFile(join(jm.JOBS_DIR, freshId + '.json'), JSON.stringify(fresh));
+  await jm.recoverJobs();
+  assert.equal(jm.jobs.has(oldId), false, 'old settled job must be dropped');
+  assert.equal(jm.jobs.has(freshId), true, 'fresh job is kept');
+  // keep JOBS_DIR clean for later assertions about file counts
+  jm.jobs.delete(freshId);
+  await rm(join(jm.JOBS_DIR, freshId + '.json'), { force: true });
 });

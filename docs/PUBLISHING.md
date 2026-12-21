@@ -18,7 +18,7 @@ npm publish --access public                    # 需已 npm login；prepublishOn
 
 ## 1. 版本号与 CHANGELOG 约定
 
-- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.1.x，破坏性变更会升 minor（0.2.0）。
+- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.3.x；破坏性变更会升 minor。
 - `CHANGELOG.md` 用 Keep a Changelog 风格：顶部先写 `## [Unreleased]`，发版时改为 `## [X.Y.Z] - YYYY-MM-DD` 并补一段导语；下面按 `### Added/Changed/Fixed/Removed` 分组。
 - **必须同步的版本串**（`release.test.mjs` 与文档一致性靠人工+断言）：
   1. `package.json` → 由 bumpp 改；

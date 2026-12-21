@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.2.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.3.0 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -69,7 +69,9 @@ winget install Gyan.FFmpeg
 | 阅读   | `list` `show` `doctor`                  | 资料库列表、单条详情、依赖自检                                  |
 | 管理   | `search` `tag` `pack` `export` `delete` | 全库正文搜索、标签、知识包、Markdown、删除                      |
 
-`pack` 可传 `ids`（视频 ID 数组）指定打包范围，默认整个资料库；`includeTranscript` / `includeChat` 控制是否带逐字稿 / 问答记录。
+`pack` 可传 `ids`（视频 ID 数组）指定打包范围，默认整个资料库；`includeTranscript` / `includeChat` 控制是否带逐字稿 / 问答记录。`search` 可加 `collection` 按合辑过滤；`import-pack`（`dir` / `overwrite`）导入之前导出的知识包。
+
+0.3.0 新增：概览里的**复习状态**（未学 / 学习中 / 已复习 / 已掌握，记录复习次数与最近时间）与**合辑**编辑；资料库按复习状态 / 合辑筛选；设置 → 存储与依赖里的**导入知识包**；长视频的 notes / cards / quiz 也会**分块生成**（不再丢中段）；VTT / SRT 字幕回退；generic 链接自动去掉 utm 等跟踪参数。
 
 ## 数据、隐私与外部请求
 
@@ -211,12 +213,12 @@ shared  → node:* only
 
 ## 边界（诚实说明）
 
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、持久倒排索引、跨视频问答。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、持久倒排索引、跨视频问答、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）。
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕仅 json3，多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
 - 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
-- 0.2.0 已知未验证项：真实联网的 durl 回退 / yt-dlp 下载重试 / 长视频真实 LLM 分块 / 真实浏览器 locale 切换；`src/client` 不纳入 tsc。
+- 0.3.0 已知未验证项：真实浏览器里的 locale 切换 / 对话框 / 复习按钮点击（client 为 React stub 测试）；真实 notes/cards/quiz 分块 LLM 全链路（mock 测试）与真实 VTT/SRT 下载；`src/client` 纳入 tsc 但为 strict:false。已做真实联网冒烟：B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask。
 
 ## 许可
 

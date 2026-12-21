@@ -456,11 +456,30 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (39 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 39, 'expected 39 useState slots in src/client/state.js (37 + jobProgress + dialog)');
+test('state slot map is derived from state.js (46 useState slots, no hard-coded indices)', () => {
+  assert.equal(
+    STATE_SLOT_COUNT,
+    46,
+    'expected 46 useState slots in src/client/state.js (39 + libCollection + libReview + collectionEdit + reviewBusy + importDir + importOverwrite + importBusy)'
+  );
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
-  for (const name of ['status', 'library', 'current', 'tab', 'url', 'settings', 'qr']) {
+  for (const name of [
+    'status',
+    'library',
+    'current',
+    'tab',
+    'url',
+    'settings',
+    'qr',
+    'libCollection',
+    'libReview',
+    'collectionEdit',
+    'reviewBusy',
+    'importDir',
+    'importOverwrite',
+    'importBusy',
+  ]) {
     assert.equal(typeof ST[name], 'number', 'missing state slot ' + name);
   }
   assert.ok(ST.status < ST.library && ST.library < ST.current && ST.current < ST.tab);
@@ -1519,5 +1538,227 @@ test('i18n: action closures use t with placeholders for en status/error messages
   await app.render();
   const err = app.hooks.state('error');
   assert.ok(err.includes('boom') && /Failed to save tags/i.test(err), 'en error template: ' + err);
+  app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// v0.3.0 knowledge-base loop: review state, collections UI and knowledge-pack import
+// ---------------------------------------------------------------------------
+
+function kbFetchStub() {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const u = String(url);
+    const method = (init && init.method) || 'GET';
+    let body = null;
+    try {
+      body = init && init.body ? JSON.parse(init.body) : null;
+    } catch {}
+    calls.push({ url: u, method, body });
+    let value = {};
+    if (u.startsWith('api/vidglean/status')) value = STATUS;
+    else if (u === 'api/vidglean/library') value = LIBRARY;
+    else if (u === 'api/vidglean/account') value = ACCOUNT;
+    else if (u === 'api/vidglean/storage') value = STORAGE;
+    else if (u.startsWith('api/vidglean/video?id=')) value = VIDEO;
+    else if (u === 'api/vidglean/video-tags') value = { tags: ['tagA'], collections: ['深度学习'], favorite: true };
+    else if (u === 'api/vidglean/video-review') value = { id: 'v1', state: body.state, count: 3, lastReviewedAt: '2026-12-21T10:00:00.000Z' };
+    else if (u === 'api/vidglean/knowledge-pack-import') value = { dir: '/tmp/kp', total: 3, imported: ['a', 'b'], skipped: ['c'], errors: [] };
+    return { ok: true, status: 200, json: async () => ({ ok: true, value }) };
+  };
+  fetch.calls = calls;
+  return fetch;
+}
+
+test('overview: review state control renders all four states, shows count, and clicking calls POST /video-review', async () => {
+  const fetch = kbFetchStub();
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const video = JSON.parse(JSON.stringify(VIDEO));
+  video.meta.review = { state: 'learning', count: 2, lastReviewedAt: '2026-12-20T08:00:00.000Z' };
+  app.set('current', video);
+  app.set('tab', 'overview');
+  let text = await app.render();
+  assert.ok(text.includes('复习状态'), 'review title shown');
+  assert.ok(text.includes('已复习 2 次'), 'review count shown');
+  assert.ok(text.includes('上次复习：2026-12-20'), 'lastReviewedAt shown');
+  for (const label of ['未学', '学习中', '已复习', '已掌握']) assert.ok(text.includes(label), 'state button ' + label);
+  const seg = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '已掌握')[0];
+  assert.ok(seg, 'mastered button exists');
+  assert.equal(seg.props['aria-pressed'], false);
+  await seg.props.onClick();
+  await app.render();
+  const call = fetch.calls.find((c) => c.url === 'api/vidglean/video-review');
+  assert.ok(call, 'POST video-review issued');
+  assert.equal(call.method, 'POST');
+  assert.deepEqual(call.body, { id: 'v1', state: 'mastered' });
+  assert.equal(app.hooks.state('current').meta.review.state, 'mastered', 'current meta review updated');
+  assert.equal(app.hooks.state('current').meta.review.count, 3);
+  const lib = app.hooks.state('library');
+  assert.equal(lib.find((v) => v.id === 'v1').state, 'mastered', 'library list updated with review state');
+  text = await app.render();
+  assert.ok(text.includes('已复习 3 次'), 'updated count rendered');
+  assert.ok(text.includes('复习状态已更新'), 'success banner shown');
+  const masteredBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '已掌握')[0];
+  assert.equal(masteredBtn.props['aria-pressed'], true, 'active state marked');
+  app.hooks.dispose();
+});
+
+test('overview: collections chips render and the edit input saves through POST /video-tags on Enter', async () => {
+  const fetch = kbFetchStub();
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const video = JSON.parse(JSON.stringify(VIDEO));
+  video.meta.collections = ['论文精读'];
+  app.set('current', video);
+  app.set('collectionEdit', '论文精读');
+  app.set('tab', 'overview');
+  let text = await app.render();
+  assert.ok(text.includes('合辑'), 'collections label rendered');
+  assert.ok(text.includes('论文精读'), 'existing collection chip rendered');
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '编辑合辑')[0];
+  assert.ok(input, 'collection edit input exists');
+  assert.equal(input.props.value, '论文精读');
+  input.props.onChange({ target: { value: '深度学习, 论文精读' } });
+  await app.render();
+  const input2 = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '编辑合辑')[0];
+  await input2.props.onKeyDown({ key: 'Enter' });
+  await app.render();
+  const call = fetch.calls.find((c) => c.url === 'api/vidglean/video-tags');
+  assert.ok(call, 'POST video-tags issued');
+  assert.deepEqual(call.body, { id: 'v1', collections: '深度学习, 论文精读' });
+  assert.deepEqual(app.hooks.state('current').meta.collections, ['深度学习']);
+  assert.equal(app.hooks.state('collectionEdit'), '', 'edit field cleared after save');
+  assert.deepEqual(app.hooks.state('library').find((v) => v.id === 'v1').collections, ['深度学习']);
+  app.hooks.dispose();
+});
+
+test('library: review-state and collection filters narrow the list; review badge and collections render on items', async () => {
+  const lib = LIBRARY.map((v) => ({
+    ...v,
+    collections: v.id === 'v1' ? ['深度学习'] : v.id === 'v2' ? ['英语口语'] : [],
+    state: v.id === 'v1' ? 'mastered' : 'new',
+  }));
+  const fetch = async (url) => {
+    const u = String(url);
+    let value = {};
+    if (u.startsWith('api/vidglean/status')) value = STATUS;
+    else if (u === 'api/vidglean/library') value = lib;
+    return { ok: true, status: 200, json: async () => ({ ok: true, value }) };
+  };
+  const app = createAppHarness({ fetch });
+  let text = await app.render();
+  assert.ok(text.includes('我的资料库（3）'));
+  assert.ok(text.includes('全部复习状态'));
+  assert.ok(text.includes('全部合辑'));
+  assert.ok(text.includes('深度学习') && text.includes('英语口语'), 'collection options rendered');
+  app.set('libReview', 'mastered');
+  text = await app.render();
+  assert.ok(text.includes('显示 1 / 共 3 条'), 'one mastered video');
+  assert.ok(text.includes('示例视频') && !text.includes('英语视频'), 'only mastered video listed');
+  app.set('libReview', 'any');
+  app.set('libCollection', '英语口语');
+  text = await app.render();
+  assert.ok(text.includes('显示 1 / 共 3 条'), 'one video in collection');
+  assert.ok(text.includes('英语视频') && !text.includes('示例视频'), 'only collection video listed');
+  assert.ok(text.includes('合辑：英语口语'), 'active collection shown in count line');
+  app.hooks.state;
+  // clearing filters resets both new filters
+  const clearBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('清除全部筛选'))[0];
+  await clearBtn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('libCollection'), '');
+  assert.equal(app.hooks.state('libReview'), 'any');
+  text = await app.render();
+  assert.ok(text.includes('显示 3 / 共 3 条'));
+  // The review state badge is rendered per item (老视频无 review 默认未学).
+  assert.ok(text.includes('未学') && text.includes('已掌握'));
+  app.hooks.dispose();
+});
+
+test('settings → storage: import knowledge pack UI renders, calls POST /knowledge-pack-import and reports counts', async () => {
+  const fetch = kbFetchStub();
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'storage');
+  let text = await app.render();
+  assert.ok(text.includes('导入知识包'), 'import section title rendered');
+  assert.ok(text.includes('知识包目录'), 'hint mentions the directory');
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '知识包目录')[0];
+  assert.ok(input, 'import directory input exists');
+  input.props.onChange({ target: { value: 'C:/packs/kp-1' } });
+  await app.render();
+  const btn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('导入知识包'))[0];
+  assert.ok(btn, 'import button exists');
+  await btn.props.onClick();
+  await app.render();
+  const call = fetch.calls.find((c) => c.url === 'api/vidglean/knowledge-pack-import');
+  assert.ok(call, 'POST knowledge-pack-import issued');
+  assert.deepEqual(call.body, { dir: 'C:/packs/kp-1', overwrite: false });
+  const msg = app.hooks.state('storageMsg');
+  assert.ok(msg.includes('导入 2 个') && msg.includes('跳过 1 个') && msg.includes('失败 0 个'), 'success message includes counts: ' + msg);
+  // The overwrite checkbox is reflected in the request body.
+  const cb = collectNodes(app.tree, (n) => n.type === 'input' && n.props.type === 'checkbox')[0];
+  assert.ok(cb, 'overwrite checkbox exists');
+  cb.props.onChange({ target: { checked: true } });
+  await app.render();
+  const btn2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('导入知识包'))[0];
+  await btn2.props.onClick();
+  await app.render();
+  const last = fetch.calls.filter((c) => c.url === 'api/vidglean/knowledge-pack-import').pop();
+  assert.equal(last.body.overwrite, true);
+  // Empty dir does not call the API and explains why.
+  await app.hooks.setters[ST.importDir]('');
+  await app.render();
+  const before = fetch.calls.length;
+  const btn3 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('导入知识包'))[0];
+  await btn3.props.onClick();
+  await app.render();
+  assert.equal(fetch.calls.length, before, 'no request for an empty directory');
+  assert.ok(app.hooks.state('storageMsg').includes('请先填写知识包目录'));
+  app.hooks.dispose();
+});
+
+test('i18n: new knowledge-base loop copy is present in en and zh and stays placeholder-consistent', async () => {
+  const { zh, en } = loadDictionaries();
+  for (const key of [
+    'overview.reviewTitle',
+    'overview.reviewState.new',
+    'overview.reviewState.learning',
+    'overview.reviewState.reviewed',
+    'overview.reviewState.mastered',
+    'overview.collectionsLabel',
+    'st.importPackTitle',
+    'st.importPackBtn',
+    'st.importPackDone',
+    'library.reviewFilterAria',
+    'library.collectionFilterAria',
+  ]) {
+    assert.ok(zh[key], 'zh has ' + key);
+    assert.ok(en[key], 'en has ' + key);
+    assert.equal(/[\u4e00-\u9fff]/.test(en[key]), false, 'en is not Chinese for ' + key);
+  }
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  app.locale.setLanguage('en');
+  let text = await app.render();
+  assert.ok(
+    text.includes('Review status') && text.includes('Not started') && text.includes('Mastered') && text.includes('Collections:'),
+    'en overview review/collection copy: ' + text.slice(0, 300)
+  );
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'storage');
+  app.set('storage', STORAGE);
+  text = await app.render();
+  assert.ok(text.includes('Import knowledge pack') && text.includes('Import knowledge pack'), 'en storage import copy');
+  app.locale.setLanguage('zh');
+  text = await app.render();
+  assert.ok(text.includes('导入知识包') && text.includes('覆盖已存在的视频'), 'zh storage import copy returns');
+  app.set('tab', 'overview');
+  text = await app.render();
+  assert.ok(text.includes('复习状态') && text.includes('合辑：'), 'zh overview copy returns');
   app.hooks.dispose();
 });

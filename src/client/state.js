@@ -36,13 +36,20 @@
       const [ytTestMsg, setYtTestMsg] = useState('');
       const [ytTestBusy, setYtTestBusy] = useState(false);
       const [storageMsg, setStorageMsg] = useState('');
+      const [importDir, setImportDir] = useState('');
+      const [importOverwrite, setImportOverwrite] = useState(false);
+      const [importBusy, setImportBusy] = useState(false);
       const [libFilter, setLibFilter] = useState('all');
       const [libStatus, setLibStatus] = useState('any');
       const [libTag, setLibTag] = useState('');
+      const [libCollection, setLibCollection] = useState('');
+      const [libReview, setLibReview] = useState('any');
       const [kbSearchHits, setKbSearchHits] = useState(null);
       const [kbSearchQ, setKbSearchQ] = useState('');
       const [kbSearchBusy, setKbSearchBusy] = useState(false);
       const [tagEdit, setTagEdit] = useState('');
+      const [collectionEdit, setCollectionEdit] = useState('');
+      const [reviewBusy, setReviewBusy] = useState(false);
       const [favBusy, setFavBusy] = useState(false);
       const [packBusy, setPackBusy] = useState(false);
       const [packMsg, setPackMsg] = useState('');
@@ -65,7 +72,7 @@
           setLibrary(await apiGet('library'));
         } catch (e) {}
       }, []);
-      const loadStatus = useCallback(async (opts) => {
+      const loadStatus = useCallback(async (opts = {}) => {
         try {
           // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
           const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
@@ -138,19 +145,21 @@
       }, []);
 
       const videoActions = createVideoActions({
-        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery,
+        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
-        setFlashOpen, setQuizShow, setTagEdit, setPackMsg, setPackBusy, setPartial, setUrl,
+        setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
         setJobProgress, confirmDialog,
       });
       const settingsActions = createSettingsActions({
         settings, ytCookieText, qrTimer, qrTick,
-        loadStatus, loadAccount, loadStorage,
+        loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
         setSettingsMsg, setYtCookieText, setStorageMsg,
+        importDir, importOverwrite, importBusy,
+        setImportDir, setImportOverwrite, setImportBusy,
         confirmDialog,
       });
 
@@ -158,14 +167,15 @@
         // state values
         status, library, current, tab, url, busy, activeJobId, logs, error, flashOpen, quizShow,
         question, askBusy, settings, settingsMsg, settingsTab, account, storage,
-        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
-        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
-        partial, libQuery, qr, qrMsg, qrLeft,
+        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
+        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
+        partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
         jobProgress, dialog,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
-        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
-        setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
+        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
+        setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
+        setImportDir, setImportOverwrite, setImportBusy,
         // refs
         ytFileRef,
         // in-page confirm dialog controller

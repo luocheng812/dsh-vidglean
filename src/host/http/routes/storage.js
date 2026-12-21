@@ -50,7 +50,28 @@ export async function storageClean({ req, res, url, settings, ctx }) {
       await fs.rm(p, { recursive: true, force: true });
     } catch {}
   }
-  json(res, 200, { ok: true, value: { removed, freed, names } });
+  // Incomplete media downloads under library/<id>/*.part: only safe while no jobs run
+  // (the check above). Completed videos keep no .part; these are left for resume and
+  // can otherwise sit forever.
+  let partRemoved = 0;
+  const libNames = await fs.readdir(store.LIB_DIR).catch(() => []);
+  for (const id of libNames) {
+    const dir = join(store.LIB_DIR, id);
+    const files = await fs.readdir(dir).catch(() => []);
+    for (const f of files) {
+      if (!f.endsWith('.part')) continue;
+      const p = join(dir, f);
+      try {
+        const st = await fs.stat(p);
+        freed += st.size;
+        removed += 1;
+        partRemoved += 1;
+        names.push('library/' + id + '/' + f);
+        await fs.rm(p, { force: true });
+      } catch {}
+    }
+  }
+  json(res, 200, { ok: true, value: { removed, freed, names, partRemoved } });
   return;
 }
 

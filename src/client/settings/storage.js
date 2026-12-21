@@ -1,5 +1,5 @@
     function settingsStorage(props) {
-      const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath } = props;
+      const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath, importDir, importOverwrite, importBusy, setImportDir, setImportOverwrite, importKnowledgePack } = props;
       const st = storage;
       const env = status?.env || {};
       return h(
@@ -83,6 +83,36 @@
             h('div', null, t('st.layout.venv')),
             h('div', null, t('st.layout.exports')),
             h('div', { className: 'vg-hint' }, t('st.layout.hint'))
+          )
+        ),
+        h('div', { className: 'vg-sep' }),
+        h(
+          'div',
+          { className: 'vg-card' },
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('st.importPackTitle')),
+          h('div', { className: 'vg-hint', style: { marginBottom: 6 } }, t('st.importPackHint')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h('input', {
+              className: 'vg-input',
+              type: 'text',
+              placeholder: t('st.importPackPlaceholder'),
+              'aria-label': t('st.importPackAria'),
+              value: importDir || '',
+              onChange: (e) => setImportDir(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && !importBusy) importKnowledgePack();
+              },
+              disabled: Boolean(importBusy),
+            }),
+            h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: importKnowledgePack, disabled: Boolean(importBusy) }, importBusy ? t('st.importPackBusy') : t('st.importPackBtn'))
+          ),
+          h(
+            'label',
+            { className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
+            h('input', { type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
+            h('span', null, t('st.importPackOverwrite'))
           )
         ),
         h('div', { className: 'vg-sep' }),

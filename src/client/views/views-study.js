@@ -1,7 +1,7 @@
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
     function viewOverview(props) {
-      const { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite } = props;
+      const { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
       return h(
         'div',
@@ -71,7 +71,72 @@
                 },
                 t('overview.saveTags')
               )
-            )
+            ),
+            h(
+              'div',
+              { className: 'vg-row', style: { marginTop: 8 } },
+              h('span', { className: 'vg-muted' }, t('overview.collectionsLabel')),
+              (meta.collections || []).length
+                ? (meta.collections || []).map((c) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
+                : h('span', { className: 'vg-muted' }, t('overview.noCollections')),
+              h('input', {
+                className: 'vg-input',
+                style: { maxWidth: 260, padding: '4px 8px', fontSize: 11 },
+                placeholder: t('overview.collectionsPlaceholder'),
+                value: collectionEdit,
+                'aria-label': t('overview.collectionsAria'),
+                onChange: (e) => setCollectionEdit(e.target.value),
+                onKeyDown: async (e) => {
+                  if (e.key === 'Enter') {
+                    if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
+                  }
+                },
+              }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'vg-btn vg-btn-sm',
+                  onClick: async () => {
+                    if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
+                  },
+                },
+                t('overview.saveCollections')
+              )
+            ),
+            (() => {
+              const rv = reviewOf(meta.review);
+              return h(
+                'div',
+                { style: { marginTop: 8 } },
+                h(
+                  'div',
+                  { className: 'vg-row' },
+                  h('span', { className: 'vg-muted' }, t('overview.reviewTitle') + t('punct.colon')),
+                  h(
+                    'div',
+                    { className: 'vg-seg', role: 'group', 'aria-label': t('overview.reviewAria') },
+                    REVIEW_STATES.map((s) =>
+                      h(
+                        'button',
+                        {
+                          key: s,
+                          type: 'button',
+                          className: 'vg-seg-btn' + (rv.state === s ? ' on' : ''),
+                          'aria-pressed': rv.state === s,
+                          disabled: Boolean(reviewBusy),
+                          onClick: () => setReviewState(s),
+                        },
+                        t('overview.reviewState.' + s)
+                      )
+                    )
+                  ),
+                  h('span', { className: 'vg-muted' }, rv.count ? t('overview.reviewCount', { n: rv.count }) : t('overview.reviewCountNone')),
+                  rv.lastReviewedAt ? h('span', { className: 'vg-muted' }, t('overview.reviewLast', { date: rv.lastReviewedAt.slice(0, 10) })) : null
+                ),
+                h('div', { className: 'vg-hint' }, t('overview.reviewHint'))
+              );
+            })(),
           )
         ),
         meta.desc ? h('div', { className: 'vg-card', style: { fontSize: 12, opacity: 0.75, whiteSpace: 'pre-wrap' } }, meta.desc.slice(0, 500)) : null,

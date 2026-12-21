@@ -28,7 +28,20 @@
       return n + ' B';
     }
 
-    /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
+    /* review states: canonical order shared by the overview control and library filter */
+const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
+
+/** Normalize a meta.review record (legacy metas have none) -> { state, count, lastReviewedAt }.
+ * Also accepts a library summary (state / reviewCount / lastReviewedAt). */
+function reviewOf(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
+  const rawCount = r.count !== undefined ? r.count : r.reviewCount;
+  const count = Number(rawCount) > 0 ? Math.trunc(Number(rawCount)) : 0;
+  return { state, count, lastReviewedAt: typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null };
+}
+
+/* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
     const SETTINGS_TABS = [
       ['bili', 'settings.tab.bili'],
       ['youtube', 'settings.tab.youtube'],

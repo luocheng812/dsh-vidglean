@@ -1,57 +1,15 @@
 /** AI summary task: one-shot for normal videos, map-reduce with a cached chunk cache for long transcripts. */
-import { promises as fs } from 'node:fs';
-import { join } from 'node:path';
 import { streamCompletion } from './llm.js';
 import { metaBlock, transcriptForPrompt, SUMMARY_SYSTEM, SUMMARY_CHUNK_SYSTEM, SUMMARY_REDUCE_SYSTEM } from './prompts.js';
-import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkHash, chunkTranscript, promptVersion, transcriptNeedsChunking, transcriptSignature } from './chunks.js';
+import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkHash, chunkTranscript, promptVersion, transcriptNeedsChunking, chunkCachePath, runChunkMap } from './chunks.js';
 import { clock } from '../shared/clock.js';
 import { throwIfAborted } from '../shared/abort.js';
-import * as store from '../library/store.js';
 
 export { PROMPT_VERSION, promptVersion } from './chunks.js';
 
 /** File holding one video's cached chunk summaries: <DATA_ROOT>/cache/<id>/chunk-summaries.json. */
 export function chunkSummariesPath(id) {
-  return join(store.DATA_ROOT, 'cache', store.safeId(id), 'chunk-summaries.json');
-}
-
-/**
- * Read the chunk-summary cache; anything unreadable/corrupt/wrong-shaped is treated as a miss.
- * @param {string} file
- * @param {string} signature
- * @param {number} chunkChars
- * @returns {Promise<Map<string, string>>}
- */
-async function readChunkCache(file, signature, chunkChars) {
-  try {
-    const raw = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (!raw || typeof raw !== 'object') return new Map();
-    // 缓存 key：transcript 签名 + promptVersion（+ 分块上限，改上限也会让块边界变化）。
-    if (raw.signature !== signature || raw.promptVersion !== promptVersion || raw.chunkChars !== chunkChars) return new Map();
-    const map = new Map();
-    if (Array.isArray(raw.chunks)) {
-      for (const c of raw.chunks) {
-        if (c && typeof c.hash === 'string' && typeof c.summary === 'string' && c.summary.trim()) map.set(c.hash, c.summary);
-      }
-    }
-    return map;
-  } catch {
-    return new Map();
-  }
-}
-
-/** Best-effort atomic write of the chunk-summary cache; failures never fail the summary itself. */
-async function writeChunkCache(file, { signature, chunkChars, chunks, summaries }) {
-  try {
-    const payload = {
-      schema: 'dsh-vidglean/chunk-summaries@1',
-      promptVersion,
-      signature,
-      chunkChars,
-      chunks: chunks.map((c) => ({ hash: chunkHash(c.text), start: c.start, end: c.end, chars: c.chars, summary: summaries.get(chunkHash(c.text)) || '' })),
-    };
-    await store.atomicWrite(file, JSON.stringify(payload, null, 2));
-  } catch {}
+  return chunkCachePath(id, 'summary');
 }
 
 /** Prompt for one chunk: same video metadata + this chunk's timestamped transcript. */
@@ -131,36 +89,29 @@ export async function summarize(ctx, route, { meta, transcript, signal, sessionI
     return streamCompletion(ctx, route, { system: SUMMARY_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
   }
   const id = meta?.id || sessionId || 'unknown';
-  const file = chunkSummariesPath(id);
-  const signature = transcriptSignature(transcript);
-  const cached = await readChunkCache(file, signature, CHUNK_MAX_CHARS);
-  /** @type {Map<string, string>} */
-  const summaries = new Map();
   const total = chunks.length;
   emitLog('转写稿较长，分 ' + total + ' 块总结（每块 ≤ ' + CHUNK_MAX_CHARS + ' 字符）');
-  for (const chunk of chunks) {
-    throwIfAborted(signal);
-    const hash = chunkHash(chunk.text);
-    let summary = cached.get(hash);
-    if (summary) {
-      emitLog('分块摘要 ' + (chunk.index + 1) + '/' + total + ' 复用缓存');
-    } else {
-      emitLog('分块摘要 ' + (chunk.index + 1) + '/' + total + ' 生成中...');
-      summary = await streamCompletion(ctx, route, {
-        system: SUMMARY_CHUNK_SYSTEM,
-        prompt: chunkPrompt(meta, chunk, total, transcript?.segments?.length || 0),
-        maxTokens: 1600,
-        signal,
-        sessionId,
-      });
-      throwIfAborted(signal);
-    }
-    summaries.set(hash, summary);
-    // 每完成一块就落盘：后续块失败/取消时，已完成的块下次可直接复用。
-    await writeChunkCache(file, { signature, chunkChars: CHUNK_MAX_CHARS, chunks: chunks.slice(0, chunk.index + 1), summaries });
-    throwIfAborted(signal);
-    onProgress?.({ chunk: chunk.index + 1, total });
-  }
+  const { values: summaries } = await runChunkMap({
+    ctx,
+    route,
+    meta,
+    transcript,
+    chunks,
+    kind: 'summary',
+    promptVersion,
+    chunkChars: CHUNK_MAX_CHARS,
+    system: SUMMARY_CHUNK_SYSTEM,
+    maxTokens: 1600,
+    cacheField: 'summary',
+    promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
+    parse: (raw) => raw,
+    label: '分块摘要',
+    cacheId: id,
+    sessionId,
+    signal,
+    log,
+    onProgress,
+  });
   throwIfAborted(signal);
   emitLog('合并 ' + total + ' 块摘要生成最终总结...');
   const prompt = reducePrompt(meta, chunks, summaries, transcript);

@@ -14,11 +14,13 @@ function _bigrams(s) {
   return out;
 }
 function _contain(a, b) {
-  if (!a.length || !b.length) return 0;
+  // a / b are bigram Maps: check their size (not length) so an empty map scores 0 and a full match scores 1.
+  if (!a.size || !b.size) return 0;
   let hit = 0;
   for (const [g, n] of a) {
     if (b.has(g)) hit += Math.min(n, b.get(g));
   }
+  // Dice coefficient over the (unique) bigram sets: 2*|A∩B|/(|A|+|B|), with multiset overlap in hit.
   return (2 * hit) / (a.size + b.size);
 }
 /** Find the transcript segment that best matches a piece of text. */

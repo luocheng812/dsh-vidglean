@@ -2,9 +2,11 @@
     function createSettingsActions(ctx) {
       const {
         settings, ytCookieText, qrTimer, qrTick,
-        loadStatus, loadAccount, loadStorage,
+        loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
         setSettingsMsg, setYtCookieText, setStorageMsg,
+        importDir, importOverwrite, importBusy,
+        setImportBusy,
         confirmDialog,
       } = ctx;
 
@@ -225,6 +227,30 @@
           setStorageMsg(t('error.clean', { message: e.message || e }));
         }
       }
+      async function importKnowledgePack() {
+        const dir = String(importDir || '').trim();
+        if (!dir) {
+          setStorageMsg(t('st.importPackNeedDir'));
+          return;
+        }
+        if (importBusy) return;
+        setImportBusy(true);
+        setStorageMsg('');
+        try {
+          const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
+          let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
+          if (r.errors && r.errors.length) {
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x) => (x.id || '?') + ': ' + x.message).join('; ') });
+          }
+          setStorageMsg(msg);
+          if (typeof refreshLibrary === 'function') await refreshLibrary();
+          await loadStorage();
+        } catch (e) {
+          setStorageMsg(t('error.importPack', { message: e.message || e }));
+        } finally {
+          setImportBusy(false);
+        }
+      }
       async function openFolder(which) {
         try {
           const r = await apiPost('open-folder', { which });
@@ -245,6 +271,6 @@
       return {
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, importYtCookies, saveYtCookieText, onPickYtCookieFile, clearYtCookies,
-        cleanStorage, openFolder, copyPath,
+        cleanStorage, openFolder, copyPath, importKnowledgePack,
       };
     }

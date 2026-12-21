@@ -1,4 +1,4 @@
-/** Per-video read/write endpoints: tags/favourite, knowledge pack, video detail, cover proxy. */
+/** Per-video read/write endpoints: tags/favourite, review state, knowledge pack import/export, video detail, cover proxy. */
 import { promises as fs, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../../library/store.js';
@@ -24,6 +24,54 @@ export async function videoTags({ req, res, url, settings, ctx }) {
   if ('favorite' in body) meta.favorite = body.favorite === true;
   await store.writeMeta(id, meta);
   json(res, 200, { ok: true, value: { id, tags: meta.tags || [], collections: meta.collections || [], favorite: Boolean(meta.favorite) } });
+  return;
+}
+
+/**
+ * POST /video-review { id, state } — record one review interaction.
+ * state must be one of new | learning | reviewed | mastered. Every accepted call increments
+ * review count by 1 and stamps lastReviewedAt; the response echoes the stored review record.
+ */
+export async function videoReview({ req, res, url, settings, ctx }) {
+  const body = await readBody(req);
+  if (!body || typeof body !== 'object') {
+    json(res, 400, { ok: false, error: 'bad body' });
+    return;
+  }
+  const id = String(body.id || '');
+  const state = String(body.state || '');
+  if (!store.REVIEW_STATES.includes(state)) {
+    json(res, 400, { ok: false, error: 'bad state', allowed: store.REVIEW_STATES });
+    return;
+  }
+  const data = await store.getVideo(id);
+  if (!data) {
+    json(res, 404, { ok: false, error: 'not found' });
+    return;
+  }
+  const value = await store.setReview(id, state);
+  if (!value) {
+    json(res, 404, { ok: false, error: 'not found' });
+    return;
+  }
+  json(res, 200, { ok: true, value });
+  return;
+}
+
+/** POST /knowledge-pack-import { dir, overwrite? } — import a portable knowledge pack directory. */
+export async function knowledgePackImport({ req, res, url, settings, ctx }) {
+  const body = await readBody(req);
+  const dir = String(body?.dir || '').trim();
+  if (!dir) {
+    json(res, 400, { ok: false, error: 'missing dir' });
+    return;
+  }
+  try {
+    const value = await kb.importKnowledgePack(dir, { overwrite: body.overwrite === true });
+    json(res, 200, { ok: true, value });
+  } catch (e) {
+    json(res, 400, { ok: false, error: String(e?.message || e) });
+  }
   return;
 }
 

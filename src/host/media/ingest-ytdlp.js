@@ -107,7 +107,9 @@ export async function prepareYtdlp(
     desc: info.description || '',
     stats: { view: info.view_count ?? null, like: info.like_count ?? null },
     pubdate: uploadMs,
-    url,
+    // generic URLs are stored without tracking query params (0.3.0 id normalization); keep legacy
+    // meta.url when ingest landed on a legacy-aliased directory so old links stay stable.
+    url: isYt ? url : prior?.meta?.url && prior.meta.id === id ? prior.meta.url : yt.normalizeGenericUrl(url) || url,
     status: prior?.meta?.status || 'new',
     transcriptSource: prior?.meta?.transcriptSource || null,
     transcriptChars: prior?.meta?.transcriptChars || 0,

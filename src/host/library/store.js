@@ -65,7 +65,43 @@ export async function listVideos() {
   return out;
 }
 
+/** Allowed spaced-repetition / study states for a video (见 POST /video-review). */
+export const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
+
+/**
+ * Normalize the persisted review state. Legacy metas without `review` fall back to
+ * new / 0 / null, so listVideos() and summaryOf() never leak `undefined`.
+ * @param {any} raw
+ */
+export function normalizeReview(raw) {
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+  const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
+  const count = Number.isFinite(Number(r.count)) && Number(r.count) > 0 ? Math.trunc(Number(r.count)) : 0;
+  const lastReviewedAt = typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null;
+  return { state, count, lastReviewedAt };
+}
+
+/**
+ * Record one review interaction: set the state, increment the cumulative review count,
+ * and stamp lastReviewedAt. The count is a tally of explicit review actions (each accepted
+ * call adds one, even when the chosen state is unchanged), not a streak or a score.
+ * @param {string} id
+ * @param {string} state one of REVIEW_STATES
+ */
+export async function setReview(id, state) {
+  if (!REVIEW_STATES.includes(state)) throw new Error('无效的复习状态：' + String(state));
+  const dir = videoDir(id);
+  const meta = await readJson(join(dir, 'meta.json'), null);
+  if (!meta) return null;
+  const prev = normalizeReview(meta.review);
+  const next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
+  meta.review = next;
+  await writeMeta(id, meta);
+  return { id: String(meta.id ?? id), state: next.state, count: next.count, lastReviewedAt: next.lastReviewedAt };
+}
+
 export function summaryOf(meta) {
+  const review = normalizeReview(meta.review);
   return {
     id: meta.id,
     platform: meta.platform || 'bilibili',
@@ -88,6 +124,9 @@ export function summaryOf(meta) {
     collections: Array.isArray(meta.collections) ? meta.collections : [],
     favorite: Boolean(meta.favorite),
     studiedAt: meta.studiedAt || null,
+    state: review.state,
+    reviewCount: review.count,
+    lastReviewedAt: review.lastReviewedAt,
     error: meta.error || null,
   };
 }

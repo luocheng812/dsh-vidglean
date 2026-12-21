@@ -73,8 +73,9 @@ export async function search({ req, res, url, settings, ctx }) {
   const q = url.searchParams.get('q') || '';
   const platform = url.searchParams.get('platform') || '';
   const tag = url.searchParams.get('tag') || '';
+  const collection = url.searchParams.get('collection') || '';
   const rawLimit = Number(url.searchParams.get('limit'));
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 100) : 20;
-  json(res, 200, { ok: true, value: await kb.searchLibrary(q, { platform, tag, limit }) });
+  json(res, 200, { ok: true, value: await kb.searchLibrary(q, { platform, tag, collection, limit }) });
   return;
 }

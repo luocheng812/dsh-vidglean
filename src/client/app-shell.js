@@ -91,10 +91,10 @@
 
     function libraryPane(props) {
       const {
-        library, visibleLibrary, current, libFilter, libStatus, libTag, libQuery,
+        library, visibleLibrary, current, libFilter, libStatus, libTag, libCollection, libReview, libQuery,
         kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
         clearFilters, clearKbSearch, runKbSearch, openVideo,
-        setLibFilter, setLibStatus, setLibTag, setLibQuery,
+        setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
       } = props;
       return h(
         'div',
@@ -146,6 +146,18 @@
             ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
+            'select',
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: (e) => setLibReview(e.target.value) },
+            [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
+          ),
+          h(
+            'select',
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: (e) => setLibCollection(e.target.value) },
+            [['', t('library.collection.all')], ...[...new Set(library.flatMap((v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
+              h('option', { key: k, value: k }, l)
+            )
+          ),
+          h(
             'div',
             { className: 'vg-row', style: { gap: 4 } },
             h('input', {
@@ -174,7 +186,7 @@
           h(
             'div',
             { className: 'vg-lib-count' },
-            t('library.showing', { shown: visibleLibrary.length, total: library.length }) + (libTag ? ' · #' + libTag : ''),
+            t('library.showing', { shown: visibleLibrary.length, total: library.length }) + (libTag ? ' · #' + libTag : '') + (libCollection ? ' · ' + t('library.collection.label', { name: libCollection }) : ''),
             filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, t('library.clearFilters')) : null
           ),
           kbSearchHits !== null
@@ -241,8 +253,31 @@
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),
                       v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null
+                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
+                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOf(v.review).state }, t('overview.reviewState.' + reviewOf(v.review).state))
                     ),
+                    v.collections && v.collections.length
+                      ? h(
+                          'div',
+                          { className: 'vg-lib-tags' },
+                          v.collections.slice(0, 5).map((c) =>
+                            h(
+                              'button',
+                              {
+                                key: c,
+                                type: 'button',
+                                className: 'vg-tag vg-collection-chip',
+                                onClick: (ev) => {
+                                  ev.stopPropagation();
+                                  setLibCollection(c === libCollection ? '' : c);
+                                  setLibQuery('');
+                                },
+                              },
+                              '📁 ' + c
+                            )
+                          )
+                        )
+                      : null,
                     v.tags && v.tags.length
                       ? h(
                           'div',

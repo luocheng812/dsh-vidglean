@@ -1,6 +1,6 @@
-# 架构（VidGlean / 观笺 0.2.0）
+# 架构（VidGlean / 观笺 0.3.0）
 
-> 以 0.2.0 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token。
+> 以 0.3.0 为准。0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc。
 >
 > 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 18 行分发器）。版本号仍为 0.1.1。
 
@@ -36,7 +36,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，≈ 6,440 行（另有 23 个客户端分片 ≈ 3,300 行、16 个测试文件 166 用例）。
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **52 个宿主模块** + 根 `index.js` = 53 个文件，≈ 7,360 行（另有 23 个客户端分片 ≈ 3,710 行、20 个测试文件 222 用例）。
 
 ```
 src/host/
@@ -166,6 +166,8 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - 扩展：`registerAdapter(adapter, { before: 'generic' })`（默认插在 generic 兜底前；`before: 'youtube'` 置顶；`before: null` 追加）；`unregisterAdapter(id)` 只删动态注册。无模块顶层 I/O。
 - 本地 ID：B 站 `<BV>-p<page>`；YouTube `yt-<11位>`；generic `web-<host>-<hash8>`（URL path+search 的 FNV-1a）。
 - **cookie 隔离**：`capabilities.acceptsYoutubeCookies` 仅 youtube 为 true；`needsYoutubeCookies(input)` 供 `opIngest` 决定是否创建 YouTube cookies 临时文件；bilibili / generic 的 prepare wrapper 也会防御性剥离 `cookies`，generic 不再拿到 YouTube cookies。
+- **字幕回退（0.3.0）**：`getCaptions` 用 `--sub-format json3/vtt/srt/best`，`parseVtt` / `parseSrt` / `parseCueTime` 解析非 json3 字幕（优先 json3）。
+- **generic id 归一（0.3.0）**：`normalizeGenericUrl` / `extractUrlId` 去掉 `utm_*` / fbclid / gclid 等跟踪参数并排序其余 query；`extractUrlIdLegacy` / `genericIdCandidates`；generic `resolveId` 先查旧 id 目录（懒别名），`meta.url` 存归一 URL。
 - **诚实边界**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；字幕只认 json3；无 per-site 配置 / per-site 凭据；需登录 / DRM / 付费站点不可用。
 
 ## 6. Ingest 流水线
@@ -194,7 +196,9 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ## 7. AI 层
 
 - **路由**：`currentRoute(ctx, settings)`：settings 的 provider+model → 否则 `ctx.agentDefaultModel.currentSelection()` → 否则 `null`（NO_MODEL）。统一走 `ctx.llm.stream({provider, model, system, messages, maxTokens, sessionId})`，`sessionId='vidglean-<id>'`。
-- **产物**：summary（7 段 Markdown；超 52000 字符预算时分块 map-reduce，块摘要缓存 `cache/<id>/chunk-summaries.json`，`promptVersion=summary-chunk-v1`）；notes（title/overview/chapters[]/concepts/formulas/tips/takeaways，`normalizeNotes` 容错归一，拒绝空笔记，`repairNotesTimestamps` 吸附到转写片段）；cards（12–20，最多存 40）；quiz（8–12）；ask（BM25-lite 检索 + 时间戳引用）。
+- **产物**：summary（7 段 Markdown；超 52000 字符预算时分块 map-reduce，块摘要缓存 `cache/<id>/chunk-summaries.json`，`promptVersion=summary-chunk-v1`）；notes（title/overview/chapters[]/concepts/formulas/tips/takeaways，`normalizeNotes` 容错归一，拒绝空笔记，`repairNotesTimestamps` 吸附到转写片段）；cards（12–20，最多存 40）；quiz（8–12，合并硬上限 20）；ask（BM25-lite 检索 + 时间戳引用）。
+- **长视频分块（0.3.0）**：notes / cards / quiz 也超出各自输入预算（52000 / 42000 / 36000）时 map-reduce；块上限 40000 / 36000 / 30000；缓存 `cache/<id>/{notes,cards,quiz}-chunks.json`（schema `dsh-vidglean/<kind>-chunks@1`、`promptVersion=notes-chunk-v1` 等、签名含 transcriptSignature，quiz 还含 notes digest）；逐块原子落盘、可续跑；notes 一次 reduce（失败回退确定性合并）；cards ≤40、quiz ≤20，去重 + 时间序 + 均匀采样；共用 `chunks.js` 的 `runChunkMap` / `readChunkCache` / `writeChunkCache` / `chunkCachePath`。
+- `timestamps.js` 的 `snapToTranscript` 用 bigram Dice 相似度吸附（0.3.0 修 `_contain` 对 Map 误用 `.length` 导致恒 0 的 bug）。
 - **RAG（`ai/ask.js`）**：`rankSegments` BM25-lite（IDF + 长度归一 + 数字/时间加成；零命中返回 `[]`，不兜底）；`answerQuestion` 零命中不调 LLM、返回 `NO_MATCH_ANSWER`；`citations` 从答案实际出现的 `[mm:ss]` 提取（`citationsFromAnswer`，去重升序，`{t,end,text}`），`retrieved` 为检索片段。
 - **长度预算**：`transcriptForPrompt` 严格 ≤ maxChars（头 88% + 尾 12%）；`parseJsonLoose` 容错解析（去 code fence、去尾逗号）。
 - **导出**：`renderNotesMarkdown(meta, transcript, summary, notes, quiz, cards)`；`transcript=null` 时不输出「五、原文」。`opExport` 写 `notes.md`。
@@ -219,7 +223,8 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 │   └─ audio.m4a / video.m4s / video.mp4 / cover.webp / audio.wav(临时)
 ├─ exports/                 # 任务快照 <safeId>-<action>.json + knowledge-pack-<stamp>/
 ├─ jobs/<id>.json           # 任务持久化（schema 1；重启后 running → interrupted）
-├─ cache/<id>/chunk-summaries.json  # 长视频分块摘要缓存（签名 + promptVersion）
+├─ cache/<id>/chunk-summaries.json  # summary 分块摘要缓存（签名 + promptVersion）
+├─ cache/<id>/{notes,cards,quiz}-chunks.json  # 0.3.0 长视频分块产物缓存
 ├─ .yt-cookies-*.txt        # 仅 yt-dlp 调用期间存在（0600），结束即删
 ├─ models/                  # sherpa-onnx-whisper-<size>/ + silero-vad/
 ├─ bin/                     # yt-dlp 独立二进制（首次自动下载）
@@ -247,7 +252,10 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ## 9. 知识库
 
 - `normTags`：字符串按 `[,，;；]` 切分、去 `#`、去重、≤30 个。
-- `searchLibrary(query,{platform,tag,limit})`：逐条读 meta / notes（含章节、要点、概念、公式、tips、takeaways）/ summary / cards / quiz / transcript，全部词命中的即命中，返回 `metaKnowledge` + snippet；**无索引**。
+- `searchLibrary(query,{platform,tag,collection,limit})`：逐条读 meta / notes（含章节、要点、概念、公式、tips、takeaways）/ summary / cards / quiz / transcript，全部词命中的即命中，返回 `metaKnowledge` + snippet（含 `state` / `reviewCount` / `lastReviewedAt`）；**无索引**。
+- **复习状态**：`meta.review={state:new|learning|reviewed|mastered,count,lastReviewedAt}`；`store.REVIEW_STATES` / `normalizeReview` / `setReview`；`POST /video-review {id,state}`；`summaryOf` 带 `state` / `reviewCount` / `lastReviewedAt`。
+- **合辑**：`meta.collections`（normTags）可在概览编辑（`POST /video-tags {collections}`），资料库可按合辑筛选；`searchLibrary` 支持 `collection`。
+- **知识包导入**：`importKnowledgePack(dir,{overwrite})`（`knowledge.js`）校验 manifest / 安全 id / videos/ 路径（含 realpath 防符号链接），默认跳过已存在，`overwrite` 时保留本地用户状态；HTTP `POST /knowledge-pack-import`、tool `import-pack`。
 - `buildKnowledgePack(ids,{outDir,includeTranscript=false,includeChat=false})`：`exports/knowledge-pack-<ISO>/`；`manifest.json`（`schema:'dsh-vidglean/knowledge-pack@1'`, generator dsh-vidglean, generatorVersion 读 package.json, includes, items[].files 只列实际写入文件）+ README + `videos/<id>/`。
   - `meta.json` 投影：删 `files` 与非 http cover，避免绝对路径泄漏。
   - `notes.md` **现场**用 `renderNotesMarkdown` 生成（不读旧磁盘文件）；默认不含逐字稿/聊天/媒体/Cookie，`includeTranscript` 才带 transcript.json 与「原文」段。
@@ -263,12 +271,14 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
   - `settings/`：`common.js`（settingsHead/settingsTabBar/accountCard）· `bili.js` · `youtube.js` · `transcribe.js` · `storage.js` · `router.js`（`viewSettings` dispatcher；原 `settings-view.js`）。
   - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `npm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `5509F874…54E310`）。
 - 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
-- `StudyApp()` 持有 state（39 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
+- `StudyApp()` 持有 state（46 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
 - 轮询：`pollJob` 1.2 s 一次；每次带出 `job.progress` → `jobProgress`，`runJob` 结束清空；进度页运行中渲染 `role="progressbar"`（measured: aria-valuenow + 百分比；否则 indeterminate 动画条）与「取消任务」按钮（`POST /jobs/cancel`）；2 小时超时；`cancelled` 单独处理。异步回写（ask/tags/favorite/生成）按 id 防护。
 - **对话框**：`state.js` 的 `dialog` + `confirmDialog(opts): Promise<boolean>`；`ConfirmDialog` 是自写 a11y 组件（role=dialog、aria-modal、Esc、Tab 焦点循环、关闭后恢复焦点）。`window.confirm` / `alert` 已全部移除（导出改为页内 role=status 提示）。扫码 dialog 同样有焦点管理。
 - **主题**：`styles.js` 只用 `--dsw-alias-*` 语义 token（无 var fallback 字面）；alpha 用 `color-mix`；焦点用宿主 focus ring；仅平台徽标 3 色 + 二维码白底保留字面。
-- **i18n**：`panel-apply.js` 的 `inject` 含 `'locale'`；`ctx.locale.register('dsh-vidglean', { zh, en })` + `ctx.locale.bind('dsh-vidglean')`；可见文案走 `t()`；slot 注册带 `locale`。宿主语言切换即时生效。
+- **i18n**：`panel-apply.js` 的 `inject` 含 `'locale'`；`ctx.locale.register('dsh-vidglean', { zh, en })`（393 key）+ `ctx.locale.bind('dsh-vidglean')`；可见文案走 `t()`；slot 注册带 `locale`。宿主语言切换即时生效。
+- **知识库 UI（0.3.0）**：概览的复习状态四态按钮 + 复习次数/日期、合辑 chips/编辑、资料库的复习状态/合辑筛选与 badge；设置 → 存储与依赖 的知识包导入卡片（目录、overwrite、计数/错误提示）。
+- **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `npm run typecheck`（strict:false）。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区；进度条 role=progressbar；ConfirmDialog/扫码 dialog 有焦点管理。
 - 测试：`test/client/client-modules.test.mjs` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.mjs` 的 `buildClientSource()` 同时供构建与测试使用。
 
@@ -283,28 +293,30 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 12. 已知缺口 / 后续方向
 
-> 0.2.0 已清掉：任务持久化 / 进度条、搜索截断与 CJK 分词、RAG 零命中兜底与 citations、长视频分块总结、PlatformAdapter 注册表、generic 复用 YouTube cookies、B 站 durl 回退 / ASR 语言 / yt-dlp maxHeight / 下载续传与完整性、notes.md 过期、客户端 i18n / 原生弹窗 / 主题 token / QR 焦点 / 进度条。历史 0.1.1 修复见 CHANGELOG。
+> 0.3.0 已清掉：长视频 notes/cards/quiz 分块、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕回退、generic 去 utm + 旧 id 懒别名、删除清 cache、storage/clean 清 .part、job 30 天保留、`src/client` 纳入 tsc、`snapToTranscript` 恒 0 的 bug。0.2.0 及更早已清掉见 CHANGELOG。
 
-1. **平台**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；字幕只认 json3；**generic id hash 仍含 query**（utm 会生成重复条目，未做别名表）；无 per-site 凭据 / 配置。
-2. **存储**：刻意保留多 JSON 文件真源（不做 knowledge.json）；搜索缓存**仅进程内**（不落盘，重启后首次重建）；无持久倒排索引（>500 条或 p95>200ms 才考虑）；**下载 .part 只在成功/删除/手动清理时消失**（可能占盘）。
-3. **状态**：任务重启后只标 `interrupted` 不续跑；job 终态保留 50 条（没有 30 天时间清理）；长视频分块摘要缓存不随 `opDelete` 清理（目前会留在 cache/<id>/）。
-4. **测试**：node:test 共 160+ 用例，仍**无真实 UI / 真实联网 / LLM 集成测试**（B 站 durl、真实 yt-dlp 下载重试、长视频分块真实 LLM、真实浏览器 locale 切换 / 对话框交互未冒烟）；CI 矩阵 ubuntu + windows × Node 20/22/24。
-5. **素材**：B 站 durl 多段（durl.length>1）只取第一段，未拼接；B 站 playurl 无 durl 回退的完整真实响应未联网验证；yt-dlp `--retries/--fragment-retries` 在本机 pin 版本上未跑真下载。
-6. **AI**：BM25-lite 无向量 embedding / 无跨视频问答；citations 是「答案里出现的时间戳 + 映射段」，**不等同于模型实际推理依据**；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes/cards/quiz 仍用原 transcriptForPrompt 预算（长视频中段仍可能丢），只有 summary 分块。
-7. **知识库**：无主题 / 合辑 / 复习状态 / 双向导入导出；无知识包导入；无持久全文索引（仅内存缓存）。
-8. **客户端**：`src/client` 不纳入 tsc；英文翻译为人工初翻、未做母语校对。
-9. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位（v0.2.0）；`prepublishOnly` 已加 `npm run check`。
+1. **平台**：generic 仍复用 YouTube 的 proxy / maxHeight 设置；无 per-site 凭据 / 配置；B 站 durl 多段（durl.length>1）只取第一段，未拼接。
+2. **存储**：刻意保留多 JSON 文件真源（不做 knowledge.json）；搜索缓存**仅进程内**（不落盘，重启后首次重建）；无持久倒排索引（>500 条或 p95>200ms 才考虑）；无 `Config` 落地（settings.json 仍是唯一非敏感配置）。
+3. **状态**：任务重启后只标 `interrupted` 不续跑；job 终态 50 条 + 30 天龄期双上限；长视频分块缓存随 opDelete 清理，但失败/取消留下的 `.part` 需手动 `storage/clean` 才清。
+4. **测试**：node:test 共 222 用例；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 20/22/24。
+5. **AI**：BM25-lite 无向量 embedding / 无跨视频问答；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
+6. **知识库**：合辑 / 复习状态只是元数据 + 筛选，无间隔重复算法 / 复习队列 / 统计页面；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
+7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证。
+8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404）；GitHub Release + tag 已就位（v0.3.0）；`prepublishOnly` 已加 `npm run check`。
 
 ## 13. 关键契约速查
 
 - 工具：`video_study`（唯一；无旧别名）。HTTP：`/api/vidglean/*`（唯一；无旧前缀）。
 - 环境变量：`VIDGLEAN_HOME` / `VIDGLEAN_FFMPEG` / `VIDGLEAN_YTDLP_BIN` / `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES` / `HF_ENDPOINT`。
-- 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`。
+- 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`（0.3.0 起 hash 去 utm 等跟踪参数；旧 id 懒别名）。
 - settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。
-- 数据根：`~/.dsh/vidglean`（唯一）；新增 `jobs/`（任务记录）与 `cache/`（分块摘要缓存）。
+- 数据根：`~/.dsh/vidglean`（唯一）；`jobs/`（任务记录）与 `cache/<id>/`（summary / notes / cards / quiz 分块缓存）。
+- 复习状态：`meta.review={state,count,lastReviewedAt}`；HTTP `POST /video-review`；知识包导入 `POST /knowledge-pack-import`（tool `import-pack`）。
+- 字幕：`getCaptions` 支持 json3 / vtt / srt；`parseVtt`/`parseSrt`/`parseCueTime`。
+- 类型检查：`tsc -p tsconfig.json`（host/test） + `tsc -p tsconfig.client.json`（client.js，strict:false）。
 - 任务：`progress: {mode, phase, current?, total?}`；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
-- 版本：package.json 0.2.0；`/status.version` 读 package.json。
+- 版本：package.json 0.3.0；`/status.version` 读 package.json。
 - 发布：`npm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs`）→ `npm publish --access public`；发布前 `npm run check`；完整清单见 `docs/PUBLISHING.md`。
-- 构建：`npm run build`（src/client → client.js）；`npm run check` 会先 build 再 format/lint/test/verify:pack。
+- 构建：`npm run build`（src/client → client.js）；`npm run check` 会先 build 再 format/lint/test/verify:pack；`npm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

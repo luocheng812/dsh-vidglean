@@ -5,11 +5,11 @@
      */
     function createVideoActions(ctx) {
       const {
-        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery,
+        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
-        setFlashOpen, setQuizShow, setTagEdit, setPackMsg, setPackBusy, setPartial, setUrl,
+        setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
         setJobProgress, confirmDialog,
       } = ctx;
@@ -29,7 +29,7 @@
         }
         setKbSearchBusy(true);
         try {
-          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20'));
+          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')));
           setKbSearchQ(q);
         } catch (e) {
           setError(t('error.search', { message: e.message || e }));
@@ -51,6 +51,34 @@
         } catch (e) {
           setError(t('error.saveTags', { message: e.message || e }));
           return false;
+        }
+      }
+      async function saveCollectionsFor(id, collections) {
+        try {
+          const r = await apiPost('video-tags', { id, collections });
+          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          return true;
+        } catch (e) {
+          setError(t('error.saveCollections', { message: e.message || e }));
+          return false;
+        }
+      }
+      async function setReviewState(state) {
+        if (!current || reviewBusy) return;
+        const targetId = current.meta.id;
+        setReviewBusy(true);
+        try {
+          const r = await apiPost('video-review', { id: targetId, state });
+          const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
+          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setError('');
+          setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
+        } catch (e) {
+          setError(t('error.review', { message: e.message || e }));
+        } finally {
+          setReviewBusy(false);
         }
       }
       async function toggleFavorite() {
@@ -92,6 +120,7 @@
           setQuizShow({});
           setError('');
           setTagEdit((data.meta.tags || []).join(', '));
+          setCollectionEdit((data.meta.collections || []).join(', '));
           setPackMsg('');
           if (data.notes) setTab('summary');
           else if (data.summary) setTab('summary');
@@ -124,7 +153,7 @@
                 return;
               }
               if (job.status === 'cancelled') {
-                const err = new Error(t('job.cancelled'));
+                const err = /** @type {any} */ (new Error(t('job.cancelled')));
                 err.code = 'CANCELLED';
                 reject(err);
                 return;
@@ -266,7 +295,7 @@
       }
 
       return {
-        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, toggleFavorite,
+        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, pollJob, runJob, cancelJob, doLearn, doTabAction,
         doExport, doDelete, ask,
       };

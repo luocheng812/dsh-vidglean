@@ -62,6 +62,7 @@
       .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
       .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
       .vg-opt.bad{border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
+      .vg-seg-btn:disabled{opacity:.5;cursor:default}
       .vg-seg{display:flex;gap:0;margin:4px 0}
       .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:12px;cursor:pointer}
       .vg-seg-btn:first-child{border-radius:6px 0 0 6px}
@@ -94,6 +95,11 @@
       .vg-lib-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
       .vg-tag{border:none;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-link);font-size:10px;border-radius:999px;padding:1px 6px;cursor:pointer}
       .vg-tag.on{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground)}
+      .vg-collection-chip{background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-review-badge{background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-review-learning{background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);color:var(--dsw-alias-state-business-primary)}
+      .vg-review-reviewed{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);color:var(--dsw-alias-state-success-secondary)}
+      .vg-review-mastered{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 24%, transparent);color:var(--dsw-alias-state-success-secondary)}
       .vg-kb-hits{border-top:1px dashed var(--dsw-alias-border-l1);padding:6px 0;max-height:180px;overflow:auto}
       .vg-kb-hit{display:block;width:100%;text-align:left;border:none;background:transparent;color:inherit;cursor:pointer;padding:4px 2px;border-radius:6px;font-size:11px}
       .vg-kb-hit:hover{background:var(--dsw-alias-bg-layer-1)}

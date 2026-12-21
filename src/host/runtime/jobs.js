@@ -9,6 +9,8 @@ import * as store from '../library/store.js';
 export const jobs = new Map();
 const MAX_SETTLED = 50;
 const MAX_JOBS = 100;
+/** Settled jobs older than this are dropped (file included) — keeps the panel/disk bounded over months. */
+export const MAX_SETTLED_AGE_MS = 30 * 24 * 3600 * 1000;
 const WRITE_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'ask', 'learn', 'export', 'delete']);
 export const JOBS_DIR = join(store.DATA_ROOT, 'jobs');
 
@@ -66,20 +68,29 @@ function settleState(job) {
   pruneJobs();
 }
 
+function dropJob(j) {
+  jobs.delete(j.id);
+  fs.rm(jobFile(j.id), { force: true }).catch(() => {});
+}
+
 function pruneJobs() {
+  // Age-based pruning first: settled jobs older than 30 days go (never running).
+  const cutoff = Date.now() - MAX_SETTLED_AGE_MS;
+  for (const j of [...jobs.values()]) {
+    if (j.status === 'running') continue;
+    const t = Date.parse(String(j.finishedAt || j.startedAt || ''));
+    if (Number.isFinite(t) && t < cutoff) dropJob(j);
+  }
   if (jobs.size >= MAX_JOBS) {
-    for (const [k, j] of jobs) {
+    for (const j of [...jobs.values()]) {
       if (jobs.size < MAX_JOBS) break;
-      if (j.status !== 'running') jobs.delete(k);
+      if (j.status !== 'running') jobs.delete(j.id);
     }
   }
   const settled = [...jobs.values()].filter((j) => j.status !== 'running');
   if (settled.length <= MAX_SETTLED) return;
   settled.sort((a, b) => String(a.finishedAt || a.startedAt).localeCompare(String(b.finishedAt || b.startedAt)));
-  for (const j of settled.slice(0, settled.length - MAX_SETTLED)) {
-    jobs.delete(j.id);
-    fs.rm(jobFile(j.id), { force: true }).catch(() => {});
-  }
+  for (const j of settled.slice(0, settled.length - MAX_SETTLED)) dropJob(j);
 }
 
 /** Create a monotonically unique, sortable job id (date-time + random suffix). */

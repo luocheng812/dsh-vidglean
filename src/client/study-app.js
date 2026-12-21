@@ -8,17 +8,18 @@
       const {
         status, library, current, tab, url, busy, activeJobId, logs, error, flashOpen, quizShow,
         question, askBusy, settings, settingsMsg, settingsTab, account, storage,
-        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag,
-        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, favBusy, packBusy, packMsg,
-        partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog,
+        ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
+        kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
+        partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
         setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
-        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setQuestion,
-        setLibFilter, setLibStatus, setLibTag, setLibQuery, setKbSearchHits, setPartial,
+        setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
+        setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
+        setImportDir, setImportOverwrite, setImportBusy,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
-        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, toggleFavorite,
+        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
-        biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath,
+        biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
       } = state;
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
@@ -45,6 +46,8 @@
       const visibleLibrary = library.filter((v) => {
         if (libFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== libFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
+        if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
+        if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
         if (libTag && !(Array.isArray(v.tags) && v.tags.includes(libTag))) return false;
         if (!q) return true;
         return (
@@ -59,10 +62,12 @@
             .includes(q)
         );
       });
-      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || Boolean(libTag) || Boolean(q);
+      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
       const clearFilters = () => {
         setLibFilter('all');
         setLibStatus('any');
+        setLibReview('any');
+        setLibCollection('');
         setLibTag('');
         setLibQuery('');
         setKbSearchHits(null);
@@ -106,6 +111,13 @@
         cleanStorage,
         openFolder,
         copyPath,
+        importDir,
+        importOverwrite,
+        importBusy,
+        setImportDir,
+        setImportOverwrite,
+        setImportBusy,
+        importKnowledgePack,
       };
 
       return h(
@@ -119,10 +131,10 @@
           'div',
           { className: 'vg-body' },
           h(libraryPane, {
-            library, visibleLibrary, current, libFilter, libStatus, libTag, libQuery,
+            library, visibleLibrary, current, libFilter, libStatus, libTag, libCollection, libReview, libQuery,
             kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
             clearFilters, clearKbSearch, runKbSearch, openVideo,
-            setLibFilter, setLibStatus, setLibTag, setLibQuery,
+            setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
           }),
           h(
             'div',
@@ -168,7 +180,7 @@
                             t('app.emptyLine2')
                           )
                         : tab === 'overview'
-                          ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                          ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                           : tab === 'summary'
                             ? h(viewSummary, { current, meta, busy, doTabAction })
                             : tab === 'notes'
@@ -183,7 +195,7 @@
                                       ? h(viewTranscript, { current, meta })
                                       : tab === 'ask'
                                         ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
-                                        : h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                                        : h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                     )
             )
           ),

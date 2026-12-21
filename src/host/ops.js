@@ -1,6 +1,6 @@
 /** Host operations behind video_study: ingest, summarize, notes, cards, quiz, ask, learn, export, delete. */
 import { promises as fs } from 'node:fs';
-import { relative, isAbsolute } from 'node:path';
+import { relative, isAbsolute, join } from 'node:path';
 import { throwIfAborted } from './shared/abort.js';
 import * as store from './library/store.js';
 import * as pipeline from './pipeline.js';
@@ -120,7 +120,14 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
   const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
   setProgress?.({ mode: 'indeterminate', phase: '提取知识点' });
-  const notes = await buildNotes(ctx, route, { meta: data.meta, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const notes = await buildNotes(ctx, route, {
+    meta: data.meta,
+    transcript: data.transcript,
+    sessionId: 'vidglean-' + params.id,
+    signal,
+    log,
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块提取知识点 ' + chunk + ' / ' + total, current: chunk, total }),
+  });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
   data.meta.notes = { title: notes.title, chapters: notes.chapters.length };
@@ -136,7 +143,15 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
   const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
   setProgress?.({ mode: 'indeterminate', phase: '生成闪卡' });
-  const cards = await buildCards(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const cards = await buildCards(ctx, route, {
+    meta: data.meta,
+    notes: data.notes,
+    transcript: data.transcript,
+    sessionId: 'vidglean-' + params.id,
+    signal,
+    log,
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块生成闪卡 ' + chunk + ' / ' + total, current: chunk, total }),
+  });
   await store.saveCards(params.id, cards);
   data.meta.cardCount = cards.length;
   await store.writeMeta(params.id, data.meta);
@@ -151,7 +166,15 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
   const route = currentRoute(ctx, settings);
   log('生成自测题...');
   setProgress?.({ mode: 'indeterminate', phase: '生成自测题' });
-  const quiz = await buildQuiz(ctx, route, { meta: data.meta, notes: data.notes, transcript: data.transcript, sessionId: 'vidglean-' + params.id, signal });
+  const quiz = await buildQuiz(ctx, route, {
+    meta: data.meta,
+    notes: data.notes,
+    transcript: data.transcript,
+    sessionId: 'vidglean-' + params.id,
+    signal,
+    log,
+    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: '分块生成自测题 ' + chunk + ' / ' + total, current: chunk, total }),
+  });
   await store.writeQuiz(params.id, quiz);
   await syncNotesMarkdown(params.id);
   return { id: params.id, quiz };
@@ -234,5 +257,9 @@ export async function opDelete(params) {
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('bad path');
   await fs.rm(dir, { recursive: true, force: true });
   await store.cleanExportSnapshots(params.id);
+  // Long-video chunk caches are derived data keyed by video id; drop them with the video.
+  try {
+    await fs.rm(join(store.DATA_ROOT, 'cache', store.safeId(params.id)), { recursive: true, force: true });
+  } catch {}
   return { id: params.id, deleted: true };
 }

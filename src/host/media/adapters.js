@@ -100,9 +100,17 @@ export function createBuiltinAdapters({ prepareBili: runPrepareBili = prepareBil
       label: '其他站点',
       matches: (input) => /^https?:\/\//i.test(String(input ?? '')),
       async resolveId(input) {
-        const gid = yt.extractUrlId(input);
-        if (!gid) throw new StudyError('BAD_INPUT', '不是可识别的视频 URL');
-        return gid;
+        const ids = yt.extractUrlId(input) ? yt.genericIdCandidates(input) : [];
+        if (!ids.length) throw new StudyError('BAD_INPUT', '不是可识别的视频 URL');
+        // Lazy alias lookup: an entry created before 0.3.0 may still live under the legacy
+        // id that included tracking query params (utm_* etc.). Prefer an existing dir.
+        if (ids.length > 1) {
+          try {
+            const store = await import('../library/store.js');
+            for (const id of ids) if (await store.getVideo(id)) return id;
+          } catch {}
+        }
+        return ids[0];
       },
       prepare: (input, opts = {}) => runPrepareYtdlp(input, { ...withoutCookies(opts), platform: 'generic' }),
       capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),

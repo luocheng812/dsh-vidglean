@@ -1,0 +1,106 @@
+/** 0.3.0 cleanup/alias regressions: utm-normalized generic ids, cache cleanup on delete, stale .part cleanup. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const dir = await mkdtemp(join(tmpdir(), 'vg-clean-'));
+process.env.VIDGLEAN_HOME = dir;
+const store = await import('../../src/host/library/store.js');
+const { opDelete } = await import('../../src/host/ops.js');
+const { extractUrlId, genericIdCandidates, normalizeGenericUrl, extractUrlIdLegacy } = await import('../../src/host/media/youtube.js');
+const { getAdapter, BUILTIN_ADAPTERS } = await import('../../src/host/media/adapters.js');
+const mod = await import('../../index.js');
+
+test('generic ids drop utm_* tracking params but keep meaningful query params', () => {
+  const clean = 'https://vimeo.com/76979871';
+  const tracked = 'https://vimeo.com/76979871?utm_source=x&utm_medium=y&utm_campaign=z';
+  assert.equal(extractUrlId(tracked), extractUrlId(clean));
+  assert.equal(normalizeGenericUrl(tracked), 'https://vimeo.com/76979871');
+  const withQ = 'https://example.com/watch?b=2&a=1&utm_source=tw';
+  const withQ2 = 'https://example.com/watch?a=1&b=2';
+  assert.equal(extractUrlId(withQ), extractUrlId(withQ2));
+  // very different urls still differ
+  assert.notEqual(extractUrlId('https://vimeo.com/76979872'), extractUrlId(clean));
+  // fbclid is a tracking param too
+  assert.equal(extractUrlId('https://vimeo.com/76979871?fbclid=abc'), extractUrlId(clean));
+});
+
+test('genericIdCandidates returns normalized first and legacy id only when they differ; adapter resolves existing legacy dir', async () => {
+  const url = 'https://vimeo.com/76979871?utm_source=newsletter';
+  const norm = extractUrlId(url);
+  const legacy = extractUrlIdLegacy(url);
+  assert.notEqual(norm, legacy);
+  assert.deepEqual(genericIdCandidates(url), [norm, legacy]);
+  assert.deepEqual(genericIdCandidates('https://vimeo.com/76979871'), [norm]);
+
+  const adapter = getAdapter(url);
+  assert.equal(adapter.id, 'generic');
+  assert.equal(await adapter.resolveId(url), norm, 'no existing dir -> normalized id');
+
+  // Simulate an entry created before 0.3.0 under the legacy id (with tracking query).
+  await mkdir(join(store.LIB_DIR, legacy), { recursive: true });
+  await writeFile(join(store.LIB_DIR, legacy, 'meta.json'), JSON.stringify({ id: legacy, platform: 'generic', title: 'legacy', url }));
+  assert.equal(await adapter.resolveId(url), legacy, 'existing legacy dir wins (lazy alias)');
+  // another URL (no existing dir) still maps to normalized
+  assert.equal(await adapter.resolveId('https://vimeo.com/76979872?utm_source=x'), extractUrlId('https://vimeo.com/76979872'));
+  assert.equal(BUILTIN_ADAPTERS[2].id, 'generic');
+});
+
+test('opDelete removes the per-video cache dir (chunk summaries) as well as the library dir', async () => {
+  const id = 'vid-cache-del';
+  await mkdir(join(store.LIB_DIR, id), { recursive: true });
+  await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'x', platform: 'bilibili' }));
+  await mkdir(join(dir, 'cache', id), { recursive: true });
+  await writeFile(join(dir, 'cache', id, 'chunk-summaries.json'), '{"schema":"x"}');
+  await opDelete({ id });
+  assert.equal((await readdir(store.LIB_DIR)).includes(id), false);
+  const cacheNames = await readdir(join(dir, 'cache')).catch(() => []);
+  assert.equal(cacheNames.includes(id), false, 'cache/<id> must be removed by opDelete');
+});
+
+test('storageClean also removes stale .part downloads but never completed media or the library', async () => {
+  const id = 'vid-part-clean';
+  const vdir = join(store.LIB_DIR, id);
+  await mkdir(vdir, { recursive: true });
+  await writeFile(join(vdir, 'meta.json'), '{"id":"vid-part-clean"}');
+  await writeFile(join(vdir, 'audio.m4a.part'), Buffer.alloc(10, 1));
+  await writeFile(join(vdir, 'video.mp4'), 'complete');
+  const state = { handler: null };
+  const ctx = {
+    get: (name) => (name === 'credentials' ? undefined : undefined),
+    inject(names, cb) {
+      const child = {
+        effect(fn) {
+          fn();
+        },
+        tools: { register: () => () => {} },
+        webServer: { register: (o) => ((state.handler = o.handler), () => {}) },
+      };
+      cb(child);
+    },
+    effect(fn) {
+      fn();
+    },
+  };
+  mod.apply(ctx);
+  const server = http.createServer((req, res) => state.handler(req, res));
+  await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
+  const addr = server.address();
+  const port = typeof addr === 'object' && addr ? addr.port : 0;
+  try {
+    const r = await fetch('http://127.0.0.1:' + port + '/api/vidglean/storage/clean', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+    const out = await r.json();
+    assert.equal(out.ok, true);
+    assert.ok(out.value.partRemoved >= 1, 'partRemoved=' + out.value.partRemoved);
+    const left = await readdir(vdir);
+    assert.equal(left.includes('audio.m4a.part'), false);
+    assert.equal(left.includes('video.mp4'), true);
+    assert.ok((await stat(join(vdir, 'video.mp4'))).size > 0);
+    await readFile(join(vdir, 'meta.json'), 'utf8');
+  } finally {
+    server.close();
+  }
+});

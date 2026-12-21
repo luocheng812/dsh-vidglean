@@ -73,6 +73,7 @@ window.__ModuleLoader__.load({
       .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
       .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
       .vg-opt.bad{border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
+      .vg-seg-btn:disabled{opacity:.5;cursor:default}
       .vg-seg{display:flex;gap:0;margin:4px 0}
       .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:12px;cursor:pointer}
       .vg-seg-btn:first-child{border-radius:6px 0 0 6px}
@@ -105,6 +106,11 @@ window.__ModuleLoader__.load({
       .vg-lib-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
       .vg-tag{border:none;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-link);font-size:10px;border-radius:999px;padding:1px 6px;cursor:pointer}
       .vg-tag.on{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground)}
+      .vg-collection-chip{background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-review-badge{background:color-mix(in srgb, var(--dsw-alias-state-warn-primary) 14%, transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-review-learning{background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 14%, transparent);color:var(--dsw-alias-state-business-primary)}
+      .vg-review-reviewed{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, transparent);color:var(--dsw-alias-state-success-secondary)}
+      .vg-review-mastered{background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 24%, transparent);color:var(--dsw-alias-state-success-secondary)}
       .vg-kb-hits{border-top:1px dashed var(--dsw-alias-border-l1);padding:6px 0;max-height:180px;overflow:auto}
       .vg-kb-hit{display:block;width:100%;text-align:left;border:none;background:transparent;color:inherit;cursor:pointer;padding:4px 2px;border-radius:6px;font-size:11px}
       .vg-kb-hit:hover{background:var(--dsw-alias-bg-layer-1)}
@@ -519,6 +525,40 @@ window.__ModuleLoader__.load({
       'st.depsLine':
         '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。',
       'st.docsLine': '文档：README.md（使用）、docs/ARCHITECTURE.md（架构）、docs/PROVENANCE.md（出处）、CHANGELOG.md（变更）。',
+      'overview.reviewTitle': '复习状态',
+      'overview.reviewState.new': '未学',
+      'overview.reviewState.learning': '学习中',
+      'overview.reviewState.reviewed': '已复习',
+      'overview.reviewState.mastered': '已掌握',
+      'overview.reviewCount': '已复习 {n} 次',
+      'overview.reviewCountNone': '还没有复习记录',
+      'overview.reviewLast': '上次复习：{date}',
+      'overview.reviewHint': '点选状态即记录一次复习（次数 +1，并更新上次复习时间）',
+      'overview.reviewAria': '设置复习状态',
+      'overview.reviewSaved': '复习状态已更新：{state}（第 {n} 次复习）',
+      'error.review': '保存复习状态失败：{message}',
+      'overview.collectionsLabel': '合辑：',
+      'overview.collectionsPlaceholder': '逗号分隔，如：深度学习, 论文精读；回车保存…',
+      'overview.collectionsAria': '编辑合辑',
+      'overview.saveCollections': '保存合辑',
+      'overview.noCollections': '暂无合辑',
+      'error.saveCollections': '保存合辑失败：{message}',
+      'library.collectionFilterAria': '按合辑筛选',
+      'library.collection.all': '全部合辑',
+      'library.collection.label': '合辑：{name}',
+      'library.reviewFilterAria': '按复习状态筛选',
+      'library.review.any': '全部复习状态',
+      'st.importPackTitle': '导入知识包',
+      'st.importPackHint': '粘贴知识包目录（含 manifest.json 与 videos/）。只导入总结、笔记、闪卡、自测等文本，不含逐字稿、媒体与 Cookie；已存在的视频默认跳过。',
+      'st.importPackPlaceholder': '知识包目录，如 ~/.dsh/vidglean/exports/knowledge-pack-…',
+      'st.importPackAria': '知识包目录',
+      'st.importPackBtn': '导入知识包',
+      'st.importPackBusy': '导入中…',
+      'st.importPackOverwrite': '覆盖已存在的视频（保留本地标签、合辑、收藏、复习状态）',
+      'st.importPackNeedDir': '请先填写知识包目录',
+      'st.importPackDone': '知识包导入完成：导入 {imported} 个，跳过 {skipped} 个，失败 {errors} 个',
+      'st.importPackErrors': '失败项：{detail}',
+      'error.importPack': '导入知识包失败：{message}',
       'markdown.jumpTo': '跳到视频 {ts}',
     };
 
@@ -891,6 +931,41 @@ window.__ModuleLoader__.load({
       'st.depsLine':
         'Dependencies: DSH host + FFmpeg; runtime npm dependencies are only uqr · sherpa-onnx-node · https-proxy-agent; the standalone yt-dlp binary and Whisper ONNX model auto-download on first use. define-tool comes from the official @deepseek-ai/dsh-tools peer dependency (MIT).',
       'st.docsLine': 'Docs: README.md (usage), docs/ARCHITECTURE.md (architecture), docs/PROVENANCE.md (provenance), CHANGELOG.md (changelog).',
+      'overview.reviewTitle': 'Review status',
+      'overview.reviewState.new': 'Not started',
+      'overview.reviewState.learning': 'Learning',
+      'overview.reviewState.reviewed': 'Reviewed',
+      'overview.reviewState.mastered': 'Mastered',
+      'overview.reviewCount': 'Reviewed {n} times',
+      'overview.reviewCountNone': 'No review log yet',
+      'overview.reviewLast': 'Last reviewed: {date}',
+      'overview.reviewHint': 'Pick a state to log a review (count +1 and last review time updated)',
+      'overview.reviewAria': 'Set review status',
+      'overview.reviewSaved': 'Review status updated: {state} (review #{n})',
+      'error.review': 'Failed to save review status: {message}',
+      'overview.collectionsLabel': 'Collections:',
+      'overview.collectionsPlaceholder': 'Comma separated, e.g. deep learning, paper reading; press Enter to save…',
+      'overview.collectionsAria': 'Edit collections',
+      'overview.saveCollections': 'Save collections',
+      'overview.noCollections': 'No collections yet',
+      'error.saveCollections': 'Failed to save collections: {message}',
+      'library.collectionFilterAria': 'Filter by collection',
+      'library.collection.all': 'All collections',
+      'library.collection.label': 'Collection: {name}',
+      'library.reviewFilterAria': 'Filter by review status',
+      'library.review.any': 'All review statuses',
+      'st.importPackTitle': 'Import knowledge pack',
+      'st.importPackHint':
+        'Paste a knowledge-pack directory (containing manifest.json and videos/). Only summaries, notes, flashcards and quiz text are imported — never transcripts, media or cookies. Existing videos are skipped by default.',
+      'st.importPackPlaceholder': 'Knowledge-pack directory, e.g. ~/.dsh/vidglean/exports/knowledge-pack-…',
+      'st.importPackAria': 'Knowledge-pack directory',
+      'st.importPackBtn': 'Import knowledge pack',
+      'st.importPackBusy': 'Importing…',
+      'st.importPackOverwrite': 'Overwrite existing videos (keeps local tags, collections, favorite and review status)',
+      'st.importPackNeedDir': 'Enter a knowledge-pack directory first',
+      'st.importPackDone': 'Knowledge pack imported: {imported} imported, {skipped} skipped, {errors} failed',
+      'st.importPackErrors': 'Failed items: {detail}',
+      'error.importPack': 'Failed to import knowledge pack: {message}',
       'markdown.jumpTo': 'Jump to {ts}',
     };
 
@@ -988,6 +1063,19 @@ window.__ModuleLoader__.load({
       if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
       if (n >= 1024) return Math.round(n / 1024) + ' KB';
       return n + ' B';
+    }
+
+    /* review states: canonical order shared by the overview control and library filter */
+    const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
+
+    /** Normalize a meta.review record (legacy metas have none) -> { state, count, lastReviewedAt }.
+     * Also accepts a library summary (state / reviewCount / lastReviewedAt). */
+    function reviewOf(raw) {
+      const r = raw && typeof raw === 'object' ? raw : {};
+      const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
+      const rawCount = r.count !== undefined ? r.count : r.reviewCount;
+      const count = Number(rawCount) > 0 ? Math.trunc(Number(rawCount)) : 0;
+      return { state, count, lastReviewedAt: typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null };
     }
 
     /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
@@ -1131,13 +1219,20 @@ window.__ModuleLoader__.load({
       const [ytTestMsg, setYtTestMsg] = useState('');
       const [ytTestBusy, setYtTestBusy] = useState(false);
       const [storageMsg, setStorageMsg] = useState('');
+      const [importDir, setImportDir] = useState('');
+      const [importOverwrite, setImportOverwrite] = useState(false);
+      const [importBusy, setImportBusy] = useState(false);
       const [libFilter, setLibFilter] = useState('all');
       const [libStatus, setLibStatus] = useState('any');
       const [libTag, setLibTag] = useState('');
+      const [libCollection, setLibCollection] = useState('');
+      const [libReview, setLibReview] = useState('any');
       const [kbSearchHits, setKbSearchHits] = useState(null);
       const [kbSearchQ, setKbSearchQ] = useState('');
       const [kbSearchBusy, setKbSearchBusy] = useState(false);
       const [tagEdit, setTagEdit] = useState('');
+      const [collectionEdit, setCollectionEdit] = useState('');
+      const [reviewBusy, setReviewBusy] = useState(false);
       const [favBusy, setFavBusy] = useState(false);
       const [packBusy, setPackBusy] = useState(false);
       const [packMsg, setPackMsg] = useState('');
@@ -1160,7 +1255,7 @@ window.__ModuleLoader__.load({
           setLibrary(await apiGet('library'));
         } catch (e) {}
       }, []);
-      const loadStatus = useCallback(async (opts) => {
+      const loadStatus = useCallback(async (opts = {}) => {
         try {
           // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
           const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
@@ -1242,6 +1337,8 @@ window.__ModuleLoader__.load({
         question,
         tab,
         libQuery,
+        libCollection,
+        reviewBusy,
         prevTabRef,
         pollRef,
         aliveRef,
@@ -1259,6 +1356,8 @@ window.__ModuleLoader__.load({
         setFlashOpen,
         setQuizShow,
         setTagEdit,
+        setCollectionEdit,
+        setReviewBusy,
         setPackMsg,
         setPackBusy,
         setPartial,
@@ -1281,6 +1380,7 @@ window.__ModuleLoader__.load({
         loadStatus,
         loadAccount,
         loadStorage,
+        refreshLibrary,
         setQr,
         setQrLeft,
         setQrMsg,
@@ -1290,6 +1390,12 @@ window.__ModuleLoader__.load({
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
+        importDir,
+        importOverwrite,
+        importBusy,
+        setImportDir,
+        setImportOverwrite,
+        setImportBusy,
         confirmDialog,
       });
 
@@ -1320,10 +1426,14 @@ window.__ModuleLoader__.load({
         libFilter,
         libStatus,
         libTag,
+        libCollection,
+        libReview,
         kbSearchHits,
         kbSearchQ,
         kbSearchBusy,
         tagEdit,
+        collectionEdit,
+        reviewBusy,
         favBusy,
         packBusy,
         packMsg,
@@ -1332,6 +1442,9 @@ window.__ModuleLoader__.load({
         qr,
         qrMsg,
         qrLeft,
+        importDir,
+        importOverwrite,
+        importBusy,
         jobProgress,
         dialog,
         // setters used by the shell and the extracted views
@@ -1346,13 +1459,19 @@ window.__ModuleLoader__.load({
         setFlashOpen,
         setQuizShow,
         setTagEdit,
+        setCollectionEdit,
         setQuestion,
         setLibFilter,
         setLibStatus,
         setLibTag,
+        setLibCollection,
+        setLibReview,
         setLibQuery,
         setKbSearchHits,
         setPartial,
+        setImportDir,
+        setImportOverwrite,
+        setImportBusy,
         // refs
         ytFileRef,
         // in-page confirm dialog controller
@@ -1384,6 +1503,8 @@ window.__ModuleLoader__.load({
         question,
         tab,
         libQuery,
+        libCollection,
+        reviewBusy,
         prevTabRef,
         pollRef,
         aliveRef,
@@ -1401,6 +1522,8 @@ window.__ModuleLoader__.load({
         setFlashOpen,
         setQuizShow,
         setTagEdit,
+        setCollectionEdit,
+        setReviewBusy,
         setPackMsg,
         setPackBusy,
         setPartial,
@@ -1431,7 +1554,7 @@ window.__ModuleLoader__.load({
         }
         setKbSearchBusy(true);
         try {
-          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20'));
+          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')));
           setKbSearchQ(q);
         } catch (e) {
           setError(t('error.search', { message: e.message || e }));
@@ -1453,6 +1576,34 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setError(t('error.saveTags', { message: e.message || e }));
           return false;
+        }
+      }
+      async function saveCollectionsFor(id, collections) {
+        try {
+          const r = await apiPost('video-tags', { id, collections });
+          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          return true;
+        } catch (e) {
+          setError(t('error.saveCollections', { message: e.message || e }));
+          return false;
+        }
+      }
+      async function setReviewState(state) {
+        if (!current || reviewBusy) return;
+        const targetId = current.meta.id;
+        setReviewBusy(true);
+        try {
+          const r = await apiPost('video-review', { id: targetId, state });
+          const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
+          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setError('');
+          setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
+        } catch (e) {
+          setError(t('error.review', { message: e.message || e }));
+        } finally {
+          setReviewBusy(false);
         }
       }
       async function toggleFavorite() {
@@ -1494,6 +1645,7 @@ window.__ModuleLoader__.load({
           setQuizShow({});
           setError('');
           setTagEdit((data.meta.tags || []).join(', '));
+          setCollectionEdit((data.meta.collections || []).join(', '));
           setPackMsg('');
           if (data.notes) setTab('summary');
           else if (data.summary) setTab('summary');
@@ -1526,7 +1678,7 @@ window.__ModuleLoader__.load({
                 return;
               }
               if (job.status === 'cancelled') {
-                const err = new Error(t('job.cancelled'));
+                const err = /** @type {any} */ (new Error(t('job.cancelled')));
                 err.code = 'CANCELLED';
                 reject(err);
                 return;
@@ -1673,6 +1825,8 @@ window.__ModuleLoader__.load({
         runKbSearch,
         clearKbSearch,
         saveTagsFor,
+        saveCollectionsFor,
+        setReviewState,
         toggleFavorite,
         exportKnowledgePack,
         openVideo,
@@ -1697,6 +1851,7 @@ window.__ModuleLoader__.load({
         loadStatus,
         loadAccount,
         loadStorage,
+        refreshLibrary,
         setQr,
         setQrLeft,
         setQrMsg,
@@ -1706,6 +1861,10 @@ window.__ModuleLoader__.load({
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
+        importDir,
+        importOverwrite,
+        importBusy,
+        setImportBusy,
         confirmDialog,
       } = ctx;
 
@@ -1930,6 +2089,30 @@ window.__ModuleLoader__.load({
           setStorageMsg(t('error.clean', { message: e.message || e }));
         }
       }
+      async function importKnowledgePack() {
+        const dir = String(importDir || '').trim();
+        if (!dir) {
+          setStorageMsg(t('st.importPackNeedDir'));
+          return;
+        }
+        if (importBusy) return;
+        setImportBusy(true);
+        setStorageMsg('');
+        try {
+          const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
+          let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
+          if (r.errors && r.errors.length) {
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x) => (x.id || '?') + ': ' + x.message).join('; ') });
+          }
+          setStorageMsg(msg);
+          if (typeof refreshLibrary === 'function') await refreshLibrary();
+          await loadStorage();
+        } catch (e) {
+          setStorageMsg(t('error.importPack', { message: e.message || e }));
+        } finally {
+          setImportBusy(false);
+        }
+      }
       async function openFolder(which) {
         try {
           const r = await apiPost('open-folder', { which });
@@ -1962,6 +2145,7 @@ window.__ModuleLoader__.load({
         cleanStorage,
         openFolder,
         copyPath,
+        importKnowledgePack,
       };
     }
 
@@ -2103,7 +2287,23 @@ window.__ModuleLoader__.load({
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
     function viewOverview(props) {
-      const { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite } = props;
+      const {
+        meta,
+        busy,
+        doDelete,
+        doExport,
+        doTabAction,
+        favBusy,
+        reviewBusy,
+        saveTagsFor,
+        setTagEdit,
+        tagEdit,
+        toggleFavorite,
+        saveCollectionsFor,
+        setCollectionEdit,
+        collectionEdit,
+        setReviewState,
+      } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
       return h(
         'div',
@@ -2173,7 +2373,72 @@ window.__ModuleLoader__.load({
                 },
                 t('overview.saveTags')
               )
-            )
+            ),
+            h(
+              'div',
+              { className: 'vg-row', style: { marginTop: 8 } },
+              h('span', { className: 'vg-muted' }, t('overview.collectionsLabel')),
+              (meta.collections || []).length
+                ? (meta.collections || []).map((c) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
+                : h('span', { className: 'vg-muted' }, t('overview.noCollections')),
+              h('input', {
+                className: 'vg-input',
+                style: { maxWidth: 260, padding: '4px 8px', fontSize: 11 },
+                placeholder: t('overview.collectionsPlaceholder'),
+                value: collectionEdit,
+                'aria-label': t('overview.collectionsAria'),
+                onChange: (e) => setCollectionEdit(e.target.value),
+                onKeyDown: async (e) => {
+                  if (e.key === 'Enter') {
+                    if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
+                  }
+                },
+              }),
+              h(
+                'button',
+                {
+                  type: 'button',
+                  className: 'vg-btn vg-btn-sm',
+                  onClick: async () => {
+                    if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
+                  },
+                },
+                t('overview.saveCollections')
+              )
+            ),
+            (() => {
+              const rv = reviewOf(meta.review);
+              return h(
+                'div',
+                { style: { marginTop: 8 } },
+                h(
+                  'div',
+                  { className: 'vg-row' },
+                  h('span', { className: 'vg-muted' }, t('overview.reviewTitle') + t('punct.colon')),
+                  h(
+                    'div',
+                    { className: 'vg-seg', role: 'group', 'aria-label': t('overview.reviewAria') },
+                    REVIEW_STATES.map((s) =>
+                      h(
+                        'button',
+                        {
+                          key: s,
+                          type: 'button',
+                          className: 'vg-seg-btn' + (rv.state === s ? ' on' : ''),
+                          'aria-pressed': rv.state === s,
+                          disabled: Boolean(reviewBusy),
+                          onClick: () => setReviewState(s),
+                        },
+                        t('overview.reviewState.' + s)
+                      )
+                    )
+                  ),
+                  h('span', { className: 'vg-muted' }, rv.count ? t('overview.reviewCount', { n: rv.count }) : t('overview.reviewCountNone')),
+                  rv.lastReviewedAt ? h('span', { className: 'vg-muted' }, t('overview.reviewLast', { date: rv.lastReviewedAt.slice(0, 10) })) : null
+                ),
+                h('div', { className: 'vg-hint' }, t('overview.reviewHint'))
+              );
+            })()
           )
         ),
         meta.desc ? h('div', { className: 'vg-card', style: { fontSize: 12, opacity: 0.75, whiteSpace: 'pre-wrap' } }, meta.desc.slice(0, 500)) : null,
@@ -3014,7 +3279,23 @@ window.__ModuleLoader__.load({
     }
 
     function settingsStorage(props) {
-      const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath } = props;
+      const {
+        status,
+        storage,
+        storageMsg,
+        loadStatus,
+        loadStorage,
+        setStorageMsg,
+        cleanStorage,
+        openFolder,
+        copyPath,
+        importDir,
+        importOverwrite,
+        importBusy,
+        setImportDir,
+        setImportOverwrite,
+        importKnowledgePack,
+      } = props;
       const st = storage;
       const env = status?.env || {};
       return h(
@@ -3094,6 +3375,40 @@ window.__ModuleLoader__.load({
             h('div', null, t('st.layout.venv')),
             h('div', null, t('st.layout.exports')),
             h('div', { className: 'vg-hint' }, t('st.layout.hint'))
+          )
+        ),
+        h('div', { className: 'vg-sep' }),
+        h(
+          'div',
+          { className: 'vg-card' },
+          h('div', { style: { fontWeight: 600, marginBottom: 4 } }, t('st.importPackTitle')),
+          h('div', { className: 'vg-hint', style: { marginBottom: 6 } }, t('st.importPackHint')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h('input', {
+              className: 'vg-input',
+              type: 'text',
+              placeholder: t('st.importPackPlaceholder'),
+              'aria-label': t('st.importPackAria'),
+              value: importDir || '',
+              onChange: (e) => setImportDir(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && !importBusy) importKnowledgePack();
+              },
+              disabled: Boolean(importBusy),
+            }),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn vg-btn-primary', onClick: importKnowledgePack, disabled: Boolean(importBusy) },
+              importBusy ? t('st.importPackBusy') : t('st.importPackBtn')
+            )
+          ),
+          h(
+            'label',
+            { className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
+            h('input', { type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
+            h('span', null, t('st.importPackOverwrite'))
           )
         ),
         h('div', { className: 'vg-sep' }),
@@ -3274,6 +3589,8 @@ window.__ModuleLoader__.load({
         libFilter,
         libStatus,
         libTag,
+        libCollection,
+        libReview,
         libQuery,
         kbSearchHits,
         kbSearchQ,
@@ -3286,6 +3603,8 @@ window.__ModuleLoader__.load({
         setLibFilter,
         setLibStatus,
         setLibTag,
+        setLibCollection,
+        setLibReview,
         setLibQuery,
       } = props;
       return h(
@@ -3336,6 +3655,18 @@ window.__ModuleLoader__.load({
             ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
+            'select',
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: (e) => setLibReview(e.target.value) },
+            [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
+          ),
+          h(
+            'select',
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: (e) => setLibCollection(e.target.value) },
+            [['', t('library.collection.all')], ...[...new Set(library.flatMap((v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
+              h('option', { key: k, value: k }, l)
+            )
+          ),
+          h(
             'div',
             { className: 'vg-row', style: { gap: 4 } },
             h('input', {
@@ -3364,7 +3695,9 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-lib-count' },
-            t('library.showing', { shown: visibleLibrary.length, total: library.length }) + (libTag ? ' · #' + libTag : ''),
+            t('library.showing', { shown: visibleLibrary.length, total: library.length }) +
+              (libTag ? ' · #' + libTag : '') +
+              (libCollection ? ' · ' + t('library.collection.label', { name: libCollection }) : ''),
             filtersActive ? h('button', { type: 'button', className: 'vg-link-btn', onClick: clearFilters }, t('library.clearFilters')) : null
           ),
           kbSearchHits !== null
@@ -3431,8 +3764,31 @@ window.__ModuleLoader__.load({
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),
                       v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null
+                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
+                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOf(v.review).state }, t('overview.reviewState.' + reviewOf(v.review).state))
                     ),
+                    v.collections && v.collections.length
+                      ? h(
+                          'div',
+                          { className: 'vg-lib-tags' },
+                          v.collections.slice(0, 5).map((c) =>
+                            h(
+                              'button',
+                              {
+                                key: c,
+                                type: 'button',
+                                className: 'vg-tag vg-collection-chip',
+                                onClick: (ev) => {
+                                  ev.stopPropagation();
+                                  setLibCollection(c === libCollection ? '' : c);
+                                  setLibQuery('');
+                                },
+                              },
+                              '📁 ' + c
+                            )
+                          )
+                        )
+                      : null,
                     v.tags && v.tags.length
                       ? h(
                           'div',
@@ -3501,10 +3857,14 @@ window.__ModuleLoader__.load({
         libFilter,
         libStatus,
         libTag,
+        libCollection,
+        libReview,
         kbSearchHits,
         kbSearchQ,
         kbSearchBusy,
         tagEdit,
+        collectionEdit,
+        reviewBusy,
         favBusy,
         packBusy,
         packMsg,
@@ -3515,6 +3875,9 @@ window.__ModuleLoader__.load({
         qrLeft,
         jobProgress,
         dialog,
+        importDir,
+        importOverwrite,
+        importBusy,
         setTab,
         setUrl,
         setError,
@@ -3526,13 +3889,19 @@ window.__ModuleLoader__.load({
         setFlashOpen,
         setQuizShow,
         setTagEdit,
+        setCollectionEdit,
         setQuestion,
         setLibFilter,
         setLibStatus,
         setLibTag,
+        setLibCollection,
+        setLibReview,
         setLibQuery,
         setKbSearchHits,
         setPartial,
+        setImportDir,
+        setImportOverwrite,
+        setImportBusy,
         ytFileRef,
         loadStatus,
         loadAccount,
@@ -3543,6 +3912,8 @@ window.__ModuleLoader__.load({
         runKbSearch,
         clearKbSearch,
         saveTagsFor,
+        saveCollectionsFor,
+        setReviewState,
         toggleFavorite,
         exportKnowledgePack,
         openVideo,
@@ -3565,6 +3936,7 @@ window.__ModuleLoader__.load({
         cleanStorage,
         openFolder,
         copyPath,
+        importKnowledgePack,
       } = state;
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
@@ -3591,6 +3963,8 @@ window.__ModuleLoader__.load({
       const visibleLibrary = library.filter((v) => {
         if (libFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== libFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
+        if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
+        if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
         if (libTag && !(Array.isArray(v.tags) && v.tags.includes(libTag))) return false;
         if (!q) return true;
         return (
@@ -3605,10 +3979,12 @@ window.__ModuleLoader__.load({
             .includes(q)
         );
       });
-      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || Boolean(libTag) || Boolean(q);
+      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
       const clearFilters = () => {
         setLibFilter('all');
         setLibStatus('any');
+        setLibReview('any');
+        setLibCollection('');
         setLibTag('');
         setLibQuery('');
         setKbSearchHits(null);
@@ -3652,6 +4028,13 @@ window.__ModuleLoader__.load({
         cleanStorage,
         openFolder,
         copyPath,
+        importDir,
+        importOverwrite,
+        importBusy,
+        setImportDir,
+        setImportOverwrite,
+        setImportBusy,
+        importKnowledgePack,
       };
 
       return h(
@@ -3684,6 +4067,8 @@ window.__ModuleLoader__.load({
             libFilter,
             libStatus,
             libTag,
+            libCollection,
+            libReview,
             libQuery,
             kbSearchHits,
             kbSearchQ,
@@ -3696,6 +4081,8 @@ window.__ModuleLoader__.load({
             setLibFilter,
             setLibStatus,
             setLibTag,
+            setLibCollection,
+            setLibReview,
             setLibQuery,
           }),
           h(
@@ -3735,7 +4122,23 @@ window.__ModuleLoader__.load({
                       !current
                         ? h('div', { className: 'vg-empty' }, h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'), t('app.emptyLine1'), h('br'), t('app.emptyLine2'))
                         : tab === 'overview'
-                          ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                          ? h(viewOverview, {
+                              meta,
+                              busy,
+                              doDelete,
+                              doExport,
+                              doTabAction,
+                              favBusy,
+                              reviewBusy,
+                              saveTagsFor,
+                              setTagEdit,
+                              tagEdit,
+                              toggleFavorite,
+                              saveCollectionsFor,
+                              setCollectionEdit,
+                              collectionEdit,
+                              setReviewState,
+                            })
                           : tab === 'summary'
                             ? h(viewSummary, { current, meta, busy, doTabAction })
                             : tab === 'notes'
@@ -3750,7 +4153,23 @@ window.__ModuleLoader__.load({
                                       ? h(viewTranscript, { current, meta })
                                       : tab === 'ask'
                                         ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
-                                        : h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite })
+                                        : h(viewOverview, {
+                                            meta,
+                                            busy,
+                                            doDelete,
+                                            doExport,
+                                            doTabAction,
+                                            favBusy,
+                                            reviewBusy,
+                                            saveTagsFor,
+                                            setTagEdit,
+                                            tagEdit,
+                                            toggleFavorite,
+                                            saveCollectionsFor,
+                                            setCollectionEdit,
+                                            collectionEdit,
+                                            setReviewState,
+                                          })
                     )
             )
           )

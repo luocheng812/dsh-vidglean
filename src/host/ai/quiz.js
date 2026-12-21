@@ -1,28 +1,156 @@
-/** AI quiz task. */
+/** AI quiz task: one-shot for normal videos, map + deterministic merge with a chunk cache for long transcripts. */
 import { streamCompletion } from './llm.js';
-import { metaBlock, transcriptForPrompt, QUIZ_SYSTEM } from './prompts.js';
+import { metaBlock, transcriptForPrompt, QUIZ_SYSTEM, QUIZ_CHUNK_SYSTEM } from './prompts.js';
 import { parseJsonLoose } from './json.js';
 import { repairListTimestamps } from './timestamps.js';
 import { StudyError } from '../shared/errors.js';
+import { throwIfAborted } from '../shared/abort.js';
+import { clock } from '../shared/clock.js';
+import {
+  QUIZ_INPUT_BUDGET,
+  QUIZ_CHUNK_MAX_CHARS,
+  QUIZ_CHUNK_PROMPT_VERSION,
+  chunkTranscript,
+  transcriptNeedsChunking,
+  runChunkMap,
+  chunkCachePath,
+  chunkHash,
+  dedupeBy,
+  dedupeKey,
+  capEvenly,
+} from './chunks.js';
 
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts} [opts] */
-export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId } = {}) {
-  const full = transcriptForPrompt(transcript, 36000);
-  const noteText = notes ? JSON.stringify(notes).slice(0, 16000) : '';
-  const prompt = [metaBlock(meta), noteText ? '【学习笔记】\n' + noteText : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
-  const text = await streamCompletion(ctx, route, { system: QUIZ_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
-  const parsed = parseJsonLoose(text);
-  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.quiz) ? parsed.quiz : null;
-  if (!list) throw new StudyError('BAD_JSON', '模型返回的试题不是合法 JSON 数组');
-  const quiz = list
+/** Hard cap after merging chunk quiz items (evenly sampled so head/middle/tail stay covered). */
+export const MAX_QUIZ_ITEMS = 20;
+
+/** File holding one video's cached per-chunk quiz items: <DATA_ROOT>/cache/<id>/quiz-chunks.json. */
+export function quizChunksPath(id) {
+  return chunkCachePath(id, 'quiz');
+}
+
+/** Normalise one quiz array, keeping the existing field/type constraints. */
+function normalizeQuizList(list) {
+  return list
     .map((q) => ({
-      q: String(q.q ?? '').trim(),
-      type: q.type === 'choice' ? 'choice' : 'short',
-      options: Array.isArray(q.options) ? q.options.map(String) : [],
-      answer: String(q.answer ?? '').trim(),
-      explain: String(q.explain ?? '').trim(),
-      t: Number(q.t ?? 0) || 0,
+      q: String(q?.q ?? '').trim(),
+      type: q?.type === 'choice' ? 'choice' : 'short',
+      options: Array.isArray(q?.options) ? q.options.map(String) : [],
+      answer: String(q?.answer ?? '').trim(),
+      explain: String(q?.explain ?? '').trim(),
+      t: Number(q?.t ?? 0) || 0,
     }))
     .filter((q) => q.q && q.answer);
-  return repairListTimestamps(quiz, transcript, (q) => q.q + ' ' + (q.explain || ''));
+}
+
+/** Parse a model answer into a quiz array; returns null when it is not a JSON array/shape. */
+function parseQuizList(text) {
+  const parsed = parseJsonLoose(text);
+  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.quiz) ? parsed.quiz : null;
+  if (!list) return null;
+  return normalizeQuizList(list);
+}
+
+/** Merge per-chunk quiz items: de-duplicate, order chronologically, cap evenly at MAX_QUIZ_ITEMS. */
+export function mergeChunkQuiz(parts) {
+  const merged = dedupeBy(
+    parts.flatMap((p) => p || []),
+    (q) => dedupeKey(q.q)
+  );
+  const sorted = merged.map((q, i) => ({ q, i })).sort((a, b) => (Number(a.q.t) || 0) - (Number(b.q.t) || 0) || a.i - b.i);
+  return capEvenly(
+    sorted.map((x) => x.q),
+    MAX_QUIZ_ITEMS
+  );
+}
+
+/** Compact global notes digest for the map prompt (budgeted so a chunk prompt stays bounded). */
+function notesDigest(notes, budget = 6000) {
+  if (!notes) return '';
+  let text = '';
+  try {
+    text = JSON.stringify(notes);
+  } catch {
+    return '';
+  }
+  return text.length > budget ? text.slice(0, budget) : text;
+}
+
+/** Prompt for one chunk: metadata + optional notes digest + this chunk's transcript and time range. */
+function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
+  return [
+    metaBlock(meta),
+    notesText ? '【全片笔记提要（仅作参考，题目必须依据本块转写稿）】\n' + notesText + '\n' : '',
+    '【分块信息】第 ' +
+      (chunk.index + 1) +
+      ' / ' +
+      total +
+      ' 块，覆盖时间 [' +
+      clock(chunk.start) +
+      ']–[' +
+      clock(chunk.end) +
+      ']（本块 ' +
+      chunk.segments +
+      ' 段 / 原转写稿共 ' +
+      segmentCount +
+      ' 段）',
+    '',
+    '【本块转写稿（带时间戳）】',
+    chunk.text,
+    '',
+    '请只针对本块输出 quiz JSON 数组。',
+  ].join('\n');
+}
+
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
+export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress } = {}) {
+  throwIfAborted(signal);
+  const emitLog = typeof log === 'function' ? log : () => {};
+  const noteText = notes ? JSON.stringify(notes).slice(0, 16000) : '';
+  // 不超预算：保持历史路径（单次调用 + 笔记节选）。
+  if (!transcriptNeedsChunking(transcript, QUIZ_INPUT_BUDGET)) {
+    const full = transcriptForPrompt(transcript, QUIZ_INPUT_BUDGET);
+    const prompt = [metaBlock(meta), noteText ? '【学习笔记】\n' + noteText : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
+    const text = await streamCompletion(ctx, route, { system: QUIZ_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
+    const quiz = parseQuizList(text);
+    if (!quiz) throw new StudyError('BAD_JSON', '模型返回的试题不是合法 JSON 数组');
+    return repairListTimestamps(quiz, transcript, (q) => q.q + ' ' + (q.explain || ''));
+  }
+  const chunks = chunkTranscript(transcript, { maxChars: QUIZ_CHUNK_MAX_CHARS });
+  if (chunks.length <= 1) {
+    const full = transcriptForPrompt(transcript, QUIZ_INPUT_BUDGET);
+    const prompt = [metaBlock(meta), noteText ? '【学习笔记】\n' + noteText : '', '', '【转写稿节选】', full, '', '请输出 quiz JSON 数组。'].join('\n');
+    const text = await streamCompletion(ctx, route, { system: QUIZ_SYSTEM, prompt, maxTokens: 4096, signal, sessionId });
+    const quiz = parseQuizList(text);
+    if (!quiz) throw new StudyError('BAD_JSON', '模型返回的试题不是合法 JSON 数组');
+    return repairListTimestamps(quiz, transcript, (q) => q.q + ' ' + (q.explain || ''));
+  }
+  const total = chunks.length;
+  const digest = notesDigest(notes);
+  emitLog('转写稿较长，分 ' + total + ' 块出题（每块 ≤ ' + QUIZ_CHUNK_MAX_CHARS + ' 字符）');
+  const { values } = await runChunkMap({
+    ctx,
+    route,
+    meta,
+    transcript,
+    chunks,
+    kind: 'quiz',
+    promptVersion: QUIZ_CHUNK_PROMPT_VERSION,
+    chunkChars: QUIZ_CHUNK_MAX_CHARS,
+    writeSignatureAlias: true,
+    signatureExtra: digest,
+    system: QUIZ_CHUNK_SYSTEM,
+    maxTokens: 4096,
+    promptForChunk: (chunk, all) => chunkPrompt(meta, digest, chunk, all, transcript?.segments?.length || 0),
+    parse: parseQuizList,
+    label: '分块试题',
+    sessionId,
+    signal,
+    log,
+    onProgress,
+  });
+  throwIfAborted(signal);
+  const parts = chunks.map((c) => values.get(chunkHash(c.text)) || []);
+  emitLog('合并 ' + total + ' 块试题...');
+  const merged = mergeChunkQuiz(parts).slice(0, MAX_QUIZ_ITEMS);
+  return repairListTimestamps(merged, transcript, (q) => q.q + ' ' + (q.explain || ''));
 }

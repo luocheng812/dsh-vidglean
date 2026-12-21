@@ -47,7 +47,26 @@ export function isYouTube(input) {
   return Boolean(extractId(input));
 }
 
-/** Stable local id for a generic yt-dlp URL (non-YouTube). */
+/** Tracking query params dropped when hashing a generic URL (utm_*, fbclid, etc.). */
+const TRACKING_PARAMS = /^(utm_[a-z0-9_]+|fbclid|gclid|dclid|msclkid|yclid|mc_cid|mc_eid|igshid|ref|ref_src|spm_id_from|vd_source)$/i;
+
+/** Return a URL with tracking query params removed (and remaining search params sorted for stability). */
+export function normalizeGenericUrl(input) {
+  const s = String(input ?? '').trim();
+  try {
+    const u = new URL(s);
+    const keep = [...u.searchParams].filter(([k]) => !TRACKING_PARAMS.test(k));
+    keep.sort((a, b) => (a[0] + '\u0000' + a[1]).localeCompare(b[0] + '\u0000' + b[1]));
+    u.search = '';
+    for (const [k, v] of keep) u.searchParams.append(k, v);
+    u.hash = '';
+    return u.toString();
+  } catch {
+    return null;
+  }
+}
+
+/** Stable local id for a generic yt-dlp URL (non-YouTube). Query tracking params are dropped. */
 export function extractUrlId(input) {
   const s = String(input ?? '').trim();
   let host = '',
@@ -55,7 +74,10 @@ export function extractUrlId(input) {
   try {
     const u = new URL(s);
     host = u.hostname.replace(/^www\./, '').toLowerCase();
-    path = u.pathname + u.search;
+    const norm = normalizeGenericUrl(s);
+    if (!norm) return null;
+    const nu = new URL(norm);
+    path = nu.pathname + nu.search;
   } catch {
     return null;
   }
@@ -67,6 +89,32 @@ export function extractUrlId(input) {
   }
   const slug = host.replace(/[^a-z0-9]+/g, '-').slice(0, 28) + '-' + (h >>> 0).toString(36).slice(0, 8);
   return 'web-' + slug;
+}
+
+/** Ordered candidate ids for a generic URL: normalized first, then legacy (pre-0.3.0, tracking query included). */
+export function genericIdCandidates(input) {
+  const norm = extractUrlId(input);
+  if (!norm) return [];
+  const legacy = extractUrlIdLegacy(input);
+  return legacy && legacy !== norm ? [norm, legacy] : [norm];
+}
+
+/** Legacy extUrlId hash that included query tracking params (before 0.3.0), for alias lookup only. */
+export function extractUrlIdLegacy(input) {
+  try {
+    const u = new URL(String(input ?? '').trim());
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (!host) return null;
+    const path = u.pathname + u.search;
+    let h = 2166136261;
+    for (let i = 0; i < path.length; i++) {
+      h ^= path.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 'web-' + host.replace(/[^a-z0-9]+/g, '-').slice(0, 28) + '-' + (h >>> 0).toString(36).slice(0, 8);
+  } catch {
+    return null;
+  }
 }
 
 export function watchUrl(id) {
@@ -438,14 +486,104 @@ export function parseJson3(json) {
   return out;
 }
 
+/** Parse a WebVTT/SRT timestamp ("00:01:02.500" / "01:02,500") into seconds. */
+export function parseCueTime(s) {
+  const m = String(s || '')
+    .trim()
+    .match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2})(?:[.,](\d{1,3}))?$/);
+  if (!m) return null;
+  const h = Number(m[1] || 0);
+  const min = Number(m[2]);
+  const sec = Number(m[3]);
+  const ms = Number((m[4] || '0').padEnd(3, '0'));
+  return h * 3600 + min * 60 + sec + ms / 1000;
+}
+
+/** Parse WebVTT/SRT cue text into segments: [{start,end,text}] (timestamps rounded to 2 decimals). */
+export function parseVtt(text) {
+  const src = String(text ?? '')
+    .replace(/^\uFEFF/, '')
+    .replace(/\r/g, '');
+  const blocks = src.split(/\n{2,}/);
+  const segs = [];
+  for (const block of blocks) {
+    const lines = block
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!lines.length) continue;
+    let ti = lines.findIndex((l) => l.includes('-->'));
+    if (ti < 0) continue;
+    const [a, b] = lines[ti].split('-->');
+    const start = parseCueTime(a);
+    // split('-->') leaves a leading space on b; trim before parsing the timestamp token.
+    const end = parseCueTime(
+      String(b || '')
+        .trim()
+        .split(/\s+/)[0]
+    );
+    if (start === null) continue;
+    // Remaining lines are cue text; strip VTT/styling tags and voice markers.
+    const body = lines
+      .slice(ti + 1)
+      .join(' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\{[^}]*\}/g, '')
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!body) continue;
+    const e = end === null ? start + 0.3 : Math.max(end, start + 0.3);
+    segs.push({ start: Math.round(start * 100) / 100, end: Math.round(e * 100) / 100, text: body });
+  }
+  // Drop exact adjacent duplicates and cues that repeat the previous wording with roll-up timing.
+  const out = [];
+  for (const s of segs) {
+    const prev = out[out.length - 1];
+    if (prev && prev.text === s.text && Math.abs(prev.start - s.start) < 0.5) continue;
+    if (prev && prev.text) {
+      // YouTube auto captions (VTT) often repeat previous cue text prefixed to the new line.
+      if (s.text.startsWith(prev.text) && s.text.length > prev.text.length && Math.abs(prev.end - s.start) < 1.5) {
+        const rest = s.text.slice(prev.text.length).trim();
+        if (rest) {
+          out.push({ ...s, text: rest });
+          continue;
+        }
+      }
+    }
+    out.push(s);
+  }
+  return out;
+}
+
+/** SRT is close enough to WebVTT to reuse the same parser (commas in timestamps are accepted). */
+export const parseSrt = parseVtt;
+
+/** Read one downloaded caption file (json3 / vtt / srt / json) into segments. */
+function parseCaptionFile(file, raw) {
+  if (/\.json3?$/i.test(file)) {
+    try {
+      const json = JSON.parse(raw);
+      return parseJson3(json);
+    } catch {
+      return [];
+    }
+  }
+  return parseVtt(raw);
+}
+
 /** Download the best caption track for any of `langs` and return parsed segments. */
 /** @param {string} url @param {SourceOpts & { langs?: string[] }} [opts] */
 export async function getCaptions(url, { proxy, cookies, outDir, langs = [], signal } = {}) {
   await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
   const ordered = [...new Set(langs)].filter(Boolean);
+  const CAPTION_RE = /^cap\..*\.(json3|vtt|srt)$/i;
   for (const lang of ordered.length ? ordered : ['en']) {
-    for (const f of await fs.readdir(outDir)) if (/^cap\..*\.json3$/.test(f)) await fs.rm(join(outDir, f), { force: true });
+    for (const f of await fs.readdir(outDir)) if (CAPTION_RE.test(f)) await fs.rm(join(outDir, f), { force: true });
     const args = [
       '--skip-download',
       '--no-warnings',
@@ -454,8 +592,9 @@ export async function getCaptions(url, { proxy, cookies, outDir, langs = [], sig
       '--write-auto-subs',
       '--sub-langs',
       lang,
+      // Prefer json3; fall back to VTT/SRT for sites whose extractor offers only those formats.
       '--sub-format',
-      'json3',
+      'json3/vtt/srt/best',
       ...netArgs({ proxy, cookies }),
       '-o',
       join(outDir, 'cap.%(ext)s'),
@@ -463,17 +602,23 @@ export async function getCaptions(url, { proxy, cookies, outDir, langs = [], sig
     ];
     const r = await runYtDlp(args, { timeoutMs: 180000, signal, cwd: outDir });
     if (r.aborted) throw abortError();
-    const files = (await fs.readdir(outDir)).filter((f) => /^cap\..*\.json3$/.test(f));
+    const files = (await fs.readdir(outDir)).filter((f) => CAPTION_RE.test(f));
     if (!files.length) continue;
-    const exact = join(outDir, `cap.${lang}.json3`);
-    const file = existsSync(exact) ? exact : join(outDir, files.sort()[0]);
-    let json;
+    // Prefer the exact requested language and the json3 variant when both exist.
+    const pref = ['json3', 'vtt', 'srt'];
+    files.sort((a, b) => {
+      const ea = a.split('.').pop().toLowerCase();
+      const eb = b.split('.').pop().toLowerCase();
+      return pref.indexOf(ea) - pref.indexOf(eb);
+    });
+    const exact = files.find((f) => f === 'cap.' + lang + '.json3') || files.find((f) => f === 'cap.' + lang + '.vtt') || null;
+    const file = exact ? join(outDir, exact) : join(outDir, files[0]);
+    let segments = [];
     try {
-      json = JSON.parse(await fs.readFile(file, 'utf8'));
+      segments = parseCaptionFile(file, await fs.readFile(file, 'utf8'));
     } catch {
       continue;
     }
-    const segments = parseJson3(json);
     if (!segments.length) continue;
     return { lang, segments, file };
   }
