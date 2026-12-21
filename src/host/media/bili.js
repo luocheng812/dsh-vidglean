@@ -1,5 +1,7 @@
 /** Bilibili public web-API client for dsh-vidglean (no external deps). */
 import { createHash } from 'node:crypto';
+import * as http from 'node:http';
+import * as https from 'node:https';
 import { abortError, throwIfAborted } from '../shared/abort.js';
 
 const API = 'https://api.bilibili.com';
@@ -428,6 +430,66 @@ function sleep(ms, signal) {
  * 失败时保留 .part，且绝不触碰已有 dest。
  * @param {string} url @param {{ dest: string, part: string, onProgress?: (progress: { got: number, total: number }) => void, signal?: AbortSignal }} opts
  */
+/**
+ * GET with node:http(s): follows up to 5 redirects and resolves with the final IncomingMessage.
+ * Using node:http (not fetch) makes a truncated body surface as an error on every Node version:
+ * Node 20's fetch ends the WHATWG body silently at EOF (done=true) after a dropped connection.
+ * @param {string} url
+ * @param {Record<string, string>} headers
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<import('node:http').IncomingMessage>}
+ */
+function nodeGet(url, headers, signal) {
+  return new Promise((resolve, reject) => {
+    let redirects = 0;
+    /** @param {string} target */
+    const go = (target) => {
+      let u;
+      try {
+        u = new URL(target);
+      } catch (e) {
+        reject(e);
+        return;
+      }
+      const mod = u.protocol === 'http:' ? http : https;
+      /** @type {import('node:http').ClientRequest} */
+      const req = mod.get(u, { headers }, (res) => {
+        const code = res.statusCode || 0;
+        if (code >= 300 && code < 400 && res.headers.location) {
+          res.resume();
+          if (++redirects > 5) {
+            reject(new Error('too many redirects'));
+            return;
+          }
+          go(new URL(res.headers.location, target).toString());
+          return;
+        }
+        resolve(res);
+      });
+      const onAbort = () => {
+        try {
+          req.destroy();
+        } catch {}
+      };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          reject(abortError());
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      req.on('error', (e) => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+        reject(signal?.aborted ? abortError() : e);
+      });
+      req.on('close', () => {
+        if (signal) signal.removeEventListener('abort', onAbort);
+      });
+    };
+    go(url);
+  });
+}
 async function downloadAttempt(url, { dest, part, onProgress, signal }) {
   const { stat, rename, rm, open } = await import('node:fs/promises');
   let partBytes = 0;
@@ -437,19 +499,25 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
   /** @type {Record<string, string>} */
   const headers = { ...MEDIA_HEADERS };
   if (partBytes > 0) headers.range = `bytes=${partBytes}-`;
+  // Use node:http(s) rather than fetch() here: on Node 20 a truncated chunked
+  // response ends the WHATWG stream silently (done=true), so a broken transfer
+  // could be mistaken for a complete small file. node:http emits 'aborted'/
+  // ECONNRESET via async iteration on every supported Node version.
   let res;
   try {
-    res = await fetch(url, { headers, signal });
+    res = await nodeGet(url, headers, signal);
   } catch (e) {
-    if (signal?.aborted || e?.name === 'AbortError') throw abortError();
-    throw downloadError('DOWNLOAD_NETWORK', `下载中断（${e?.cause?.code || e?.name || e}）`, true);
+    if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
+    const code = e?.code || e?.cause?.code || e?.name || e;
+    throw downloadError('DOWNLOAD_NETWORK', `下载中断（${code}）`, true);
   }
-  const contentLength = Number(res.headers.get('content-length')) || 0;
-  const contentRange = res.headers.get('content-range') || '';
-  const contentEncoding = res.headers.get('content-encoding') || '';
-  if (res.status === 416) {
+  const contentLength = Number(res.headers['content-length']) || 0;
+  const contentRange = String(res.headers['content-range'] || '');
+  const contentEncoding = String(res.headers['content-encoding'] || '');
+  const status = res.statusCode || 0;
+  if (status === 416) {
     try {
-      await res.body?.cancel();
+      res.resume();
     } catch {}
     const plan = planDownload({ partBytes, status: 416, contentRange, contentLength, contentEncoding });
     if (plan.mode === 'complete') {
@@ -460,16 +528,16 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
     await rm(part, { force: true });
     throw downloadError('DOWNLOAD_RANGE', `下载续传范围无效（已有 ${partBytes} 字节），将重新下载`, true);
   }
-  if (!res.ok || !res.body) {
+  if (status < 200 || status >= 300) {
     try {
-      await res.body?.cancel();
+      res.resume();
     } catch {}
-    throw downloadError('DOWNLOAD', `下载失败 HTTP ${res.status}`, RETRYABLE_STATUS.has(res.status));
+    throw downloadError('DOWNLOAD', `下载失败 HTTP ${status}`, RETRYABLE_STATUS.has(status));
   }
-  const plan = planDownload({ partBytes, status: res.status, contentRange, contentLength, contentEncoding });
+  const plan = planDownload({ partBytes, status, contentRange, contentLength, contentEncoding });
   if (plan.mode === 'reject') {
     try {
-      await res.body.cancel();
+      res.resume();
     } catch {}
     if (/^(bad-content-range|range-mismatch|length-mismatch|range-out-of-bounds)$/.test(String(plan.reason || ''))) {
       // 服务端返回的分片与本地 .part 对不上：丢弃 .part 从头再来
@@ -487,7 +555,7 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
   // 不会像 pipeline 那样在源流报错时被立即 destroy 丢掉写缓冲。
   const fh = await open(part, append ? 'a' : 'w');
   try {
-    for await (const chunk of /** @type {any} */ (res.body)) {
+    for await (const chunk of res) {
       if (signal?.aborted) throw abortError();
       const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       await fh.write(buf);
@@ -499,6 +567,9 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
     throw downloadError('DOWNLOAD_INTERRUPTED', `下载中断（已保存 ${got} 字节，可续传）：${e?.code || e?.message || e}`, true);
   } finally {
     await fh.close().catch(() => {});
+  }
+  if (total > 0 && got !== total) {
+    throw downloadError('DOWNLOAD_INCOMPLETE', `下载不完整：期望 ${total} 字节，实际 ${got} 字节（已保留 .part 可续传）`, true);
   }
   const st = await stat(part).catch(() => null);
   const size = st ? st.size : 0;

@@ -43,6 +43,7 @@ All notable changes to this plugin are documented here.
 - 任务重启丢失（状态 / 日志 / 结果）与进度条缺失；原生 `confirm/alert` 弹窗、主题 hardcode 色、扫码 dialog 无焦点管理。
 - 导出 `notes.md` 只在手动 export 时更新，导致笔记 / 闪卡 / 自测后磁盘快照过期。
 - generic 站点此前会拿到 YouTube cookies 文件（隐私越权）；现在只对 YouTube 使用。
+- **Node 20 上下载截断未报错**：Node 20 的 `fetch().body` 在被断开连接后静默结束（`done=true`）而不是抛错，导致断点续传测试与「短读」检测失效（v0.2.0 首次 CI 在 Node 20 的 ubuntu/windows 两个 job 红）。`downloadTo` 改用 `node:http(s)`（`nodeGet`，跟 5 次重定向）读取响应体，截断在 Node 20/22/24 都走 `DOWNLOAD_INTERRUPTED` / `DOWNLOAD_INCOMPLETE`；Node 20 容器内全套 166 测试通过。
 
 ### 未验证 / 已知
 
