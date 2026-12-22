@@ -119,6 +119,8 @@ function searchLockPidAlive(pid) {
 }
 
 const searchLockSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Windows-only transient errors seen while another process removes/replaces the lock file. */
+const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /**
  * Take cache/search-index.lock with O_EXCL ("wx") for one persisted-index write. A lock left by
@@ -142,7 +144,10 @@ async function acquireSearchIndexLock() {
     try {
       fh = await fs.open(file, 'wx');
     } catch (e) {
-      if (e?.code !== 'EEXIST') return null;
+      // Windows reports EPERM/EACCES/EBUSY (not EEXIST) while another process is removing the
+      // lock file or has it briefly open; that is a transient "held" state, not a real failure.
+      // Treat it like EEXIST and retry until the deadline instead of giving up on this write.
+      if (e?.code !== 'EEXIST' && !TRANSIENT_LOCK_CODES.has(e?.code)) return null;
     }
     if (fh) {
       try {
@@ -163,6 +168,12 @@ async function acquireSearchIndexLock() {
       mtimeMs = (await fs.stat(file)).mtimeMs;
     } catch (e) {
       if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
+      if (TRANSIENT_LOCK_CODES.has(e?.code)) {
+        // The holder is mid-remove (Windows EPERM/EACCES/EBUSY): sleep and look again.
+        if (Date.now() >= deadline) return null;
+        await searchLockSleep(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
+        continue;
+      }
       return null;
     }
     let rec = null;
