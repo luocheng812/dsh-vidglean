@@ -247,7 +247,8 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 │   ├─ *.part               # 下载中的断点续传片段（完成后 rename 成目标文件）
 │   └─ audio.m4a / video.m4s / video.mp4 / cover.webp / audio.wav(临时)
 ├─ exports/                 # 任务快照 <safeId>-<action>.json + knowledge-pack-<stamp>/
-├─ jobs/<id>.json           # 任务持久化（schema 1；重启后 running → interrupted）
+├─ jobs/<id>.json           # 任务持久化（schema 1；0.6.0 起白名单动作重启自动续跑，其它 running → interrupted）
+├─ cache/search-index.json  # 0.6.0 持久搜索索引（gzip+base64；签名失效 + 损坏回退）
 ├─ cache/<id>/chunk-summaries.json  # summary 分块摘要缓存（签名 + promptVersion）
 ├─ cache/<id>/{notes,cards,quiz}-chunks.json  # 0.3.0 长视频分块产物缓存
 ├─ .yt-cookies-*.txt        # 仅 yt-dlp 调用期间存在（0600），结束即删
@@ -267,16 +268,18 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ### 8.4 原子写与 ID
 
 - `safeId`：`[^a-zA-Z0-9_-]→_，≤80`，空串抛错；`videoDir(id)` 拒绝空 id（避免等于 LIB_DIR）。
-- `atomicWrite`：临时文件 `<file>.<pid>.<Date.now()>.<rand>.tmp` + rename。`settings` 写串行化；chmod 600。
+- `atomicWrite`：临时文件 `<file>.<pid>.<Date.now()>.<rand>.tmp` + rename（Windows 瞬时 EPERM/EBUSY 重试 ≤6 次，0.5.0 起）。`settings` 写串行化；chmod 600。
+- **跨进程 meta 锁（0.6.0）**：`withMetaLock` 在进程内 promise 队列外再取 `library/<id>/.meta.lock`（`fs.open("wx")` 写 `{pid,ts,token}`，25ms 轮询 / 最长 10s → `META_LOCK_TIMEOUT`；死 pid / >30s / 本进程遗留 pid 视为 stale；finally token 校验 + EPERM 重试释放）。
 - `opDelete` 用 `path.relative(LIB_DIR, dir)` 校验包含关系（不依赖 `\` 分隔符；0.1.0 的 `LIB_DIR + '\\'` 前缀在 POSIX 上恒 false 导致删除必失败，已修并有跨平台测试）。
 - `listVideos()` 只读每目录 meta 返回 `summaryOf(meta)`；列表按 updatedAt 降序。**0.5.0 起** meta.json 存在但解析失败时不再静默跳过：返回 `id/title=目录名、invalid:true、metaError` 的占位 summary 并 `console.warn` 一次（client 资料库列表显示「meta 损坏」徽章）。
-- 搜索为进程内缓存（`mtimeMs+size` 签名，**不落盘**）；无持久倒排索引（按 0.2 设计稿，>500 条或 p95>200ms 再考虑）；无 `knowledge.json` 唯一真源（刻意保留多文件真源）。
+- 搜索：**0.6.0 起**持久索引 `cache/search-index.json`（外层 `{schema: search-index@1, version, savedAt, encoding: gzip+base64}`；entry `{n,s,m,t,k}` = name / 6 文件签名 / meta / 全文 / token 数组）。冷启动读一次；按 `size+mtimeMs+ctimeMs+ino` 签名逐条失效；删除 prune；损坏/版本不符/坏 gzip → 安全回退重建；`store.atomicWrite` 串行写盘；`searchCacheStats()` → `{size,builds,loads,saves}`；`forgetSearchVideo(id)` 由 opDelete 调用。**不是** posting-list 倒排 / 向量索引（仍是每视频 token 数组快照）；无 `knowledge.json` 唯一真源（刻意保留多文件真源）。
 - 任务记录与下载 `.part` 会在数据根累积：终态任务保留 50 条（30 天以上未清）；`.part` 只在成功/删除/手动清理时消失。
 
 ## 9. 知识库
 
 - `normTags`：字符串按 `[,，;；]` 切分、去 `#`、去重、≤30 个。
-- `searchLibrary(query,{platform,tag,collection,limit})`：逐条读 meta / notes（含章节、要点、概念、公式、tips、takeaways）/ summary / cards / quiz / transcript，全部词命中的即命中，返回 `metaKnowledge` + snippet（含 `state` / `reviewCount` / `lastReviewedAt`）；**无索引**。
+- `searchLibrary(query,{platform,tag,collection,limit})`：逐条读 meta / notes（含章节、要点、概念、公式、tips、takeaways）/ summary / cards / quiz / transcript，全部词命中的即命中，返回 `metaKnowledge` + snippet（含 `state` / `reviewCount` / `lastReviewedAt`）；**0.6.0 起**走持久索引缓存（见 §8.4），并新增 `searchLibraryScored`（IDF 加权部分匹配，供跨视频问答召回）。
+- **跨视频问答（0.6.0）**：`vidglean(action="ask")` 无 id / `action="ask-all"` / `POST /ask-all` → `opAskAll` → `retrieveCrossSources`（`searchLibraryScored` topK → `rankSegments` 段级 BM25；topK 默认 4、每视频 ≤4 段、上下文 ≤12000 字）→ `buildCrossPrompt`（来源 `#1..#n`，要求 `[#n mm:ss]` 引用）→ `answerAcrossVideos` → `parseCrossCitations`（只认已检索来源且在段内/30s 容差）。无匹配 → `NO_CROSS_MATCH_ANSWER` 不调 LLM；跨视频 `chat.json` 不写（无归属）。
 - **复习状态**：`meta.review={state:new|learning|reviewed|mastered,count,lastReviewedAt}`；`store.REVIEW_STATES` / `normalizeReview` / `setReview`；`POST /video-review {id,state}`；`summaryOf` 带 `state` / `reviewCount` / `lastReviewedAt`。
 - **合辑**：`meta.collections`（normTags）可在概览编辑（`POST /video-tags {collections}`），资料库可按合辑筛选；`searchLibrary` 支持 `collection`。
 - **知识包导入**：`importKnowledgePack(dir,{overwrite})`（`knowledge.js`）校验 manifest / 安全 id / videos/ 路径（含 realpath 防符号链接），默认跳过已存在，`overwrite` 时保留本地用户状态；HTTP `POST /knowledge-pack-import`、tool `import-pack`。
