@@ -75,6 +75,10 @@ test('storageClean also removes stale .part downloads but never completed media 
   await writeFile(join(vdir, 'cap.en.json3'), '{"events":[]}');
   await writeFile(join(vdir, 'cap.zh-Hans.vtt'), 'WEBVTT');
   await writeFile(join(vdir, 'cap-keep.txt'), 'not a caption file');
+  // Crash leftovers from multi-part durl concat (0.6.0).
+  await mkdir(join(vdir, '.durl-parts'), { recursive: true });
+  await writeFile(join(vdir, '.durl-parts', 'part1.m4s'), 'x');
+  await writeFile(join(vdir, '.durl-parts', 'merged.mp4'), 'y');
   const state = { handler: null };
   const ctx = {
     get: (name) => (name === 'credentials' ? undefined : undefined),
@@ -103,11 +107,13 @@ test('storageClean also removes stale .part downloads but never completed media 
     assert.equal(out.ok, true);
     assert.ok(out.value.partRemoved >= 1, `partRemoved=${out.value.partRemoved}`);
     assert.ok(out.value.captionRemoved >= 2, `captionRemoved=${out.value.captionRemoved}`);
+    assert.ok(out.value.durlPartsRemoved >= 1, `durlPartsRemoved=${out.value.durlPartsRemoved}`);
     const left = await readdir(vdir);
     assert.equal(left.includes('audio.m4a.part'), false);
     assert.equal(left.includes('cap.en.json3'), false);
     assert.equal(left.includes('cap.zh-Hans.vtt'), false);
     assert.equal(left.includes('cap-keep.txt'), true, 'non-caption files are untouched');
+    assert.equal(left.includes('.durl-parts'), false, 'durl concat crash leftovers are cleaned');
     assert.equal(left.includes('video.mp4'), true);
     assert.ok((await stat(join(vdir, 'video.mp4'))).size > 0);
     await readFile(join(vdir, 'meta.json'), 'utf8');

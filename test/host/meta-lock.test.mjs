@@ -2,7 +2,7 @@
 // stale-snapshot protection (v0.3.1). Hermetic: temp VIDGLEAN_HOME before host imports.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, readdir, utimes } from 'node:fs/promises';
 import { existsSync as existsSyncCompatLocal } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
@@ -289,7 +289,7 @@ test('atomicWrite/renameWithRetry: transient Windows EPERM on rename is retried 
   assert.equal(existsSyncCompatLocal(src2), false, 'temp file cleaned after giving up');
 });
 
-/* ---------- cross-process meta lock (v0.5.1): file lock inside library/<id>/.meta.lock ---------- */
+/* ---------- cross-process meta lock (0.6.0): file lock inside library/<id>/.meta.lock ---------- */
 
 /** Spawn an idle child and return its pid; caller must kill it in a finally block. */
 async function liveChild() {
@@ -432,4 +432,48 @@ test('listVideos/storage ignore the lock: a video directory with only meta.json 
   assert.ok(listed.some((v) => v.id === id));
   assert.equal(existsSyncCompatLocal(lockFileOf(id)), false);
   assert.deepEqual((await readdir(join(store.LIB_DIR, id))).sort(), ['meta.json']);
+});
+
+test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins forever', async () => {
+  const id = 'ml-file-poison';
+  await seed(id);
+  const lock = lockFileOf(id);
+  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
+  const prevStale = process.env.VIDGLEAN_META_LOCK_STALE_MS;
+  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '400';
+  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '10';
+  process.env.VIDGLEAN_META_LOCK_STALE_MS = '50';
+  try {
+    for (const [label, body] of [
+      ['empty', ''],
+      ['garbage', 'not json'],
+      ['partial-token', '{"pid":'],
+    ]) {
+      await writeFile(lock, body, 'utf8');
+      const old = new Date(Date.now() - 1000);
+      await utimes(lock, old, old);
+      const t0 = Date.now();
+      await store.patchMeta(id, { [label]: true });
+      assert.ok(Date.now() - t0 < 2000, `${label} lock must be cleaned, not spun on`);
+      assert.equal((await readMeta(id))[label], true);
+    }
+    // Fresh broken lock that is NOT yet stale must still time out (not delete a writer's lock).
+    process.env.VIDGLEAN_META_LOCK_STALE_MS = '60000';
+    await writeFile(lock, '', 'utf8');
+    await assert.rejects(
+      () => store.patchMeta(id, { freshBroken: true }),
+      (e) => /** @type {any} */ (e)?.code === 'META_LOCK_TIMEOUT'
+    );
+  } finally {
+    for (const [k, v] of [
+      ['VIDGLEAN_META_LOCK_WAIT_MS', prevWait],
+      ['VIDGLEAN_META_LOCK_RETRY_MS', prevRetry],
+      ['VIDGLEAN_META_LOCK_STALE_MS', prevStale],
+    ]) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+    await rm(lock, { force: true }).catch(() => {});
+  }
 });

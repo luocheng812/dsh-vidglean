@@ -279,9 +279,11 @@
           } else if (!currentRef.current) {
             setTab('overview');
           }
-        } else if (!jobRef.current && !currentRef.current) {
-          // A failed learn with no video loaded leaves nothing to return to on the
-          // progress tab: fall back to the empty overview with the error banner.
+        } else if (!jobRef.current) {
+          // A failed/cancelled learn leaves nothing to watch on the progress tab. Fall
+          // back to the overview whether or not a video is loaded: with a video already
+          // open the progress tab is hidden (busy is cleared), so leaving tab='progress'
+          // would strand the user on an invisible tab that is the only aria-selected one.
           setTab('overview');
         }
       }

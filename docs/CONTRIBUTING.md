@@ -1,6 +1,6 @@
 # 参与贡献（CONTRIBUTING）
 
-> 适用于 dsh-vidglean（观笺）0.4.x。先读 [README.md](../README.md)（使用）、[ARCHITECTURE.md](ARCHITECTURE.md)（分层、数据流与边界）和 [PUBLISHING.md](PUBLISHING.md)（发版）。本文讲本地怎么跑、改代码要守什么、怎么测、怎么提交。
+> 适用于 dsh-vidglean（观笺）0.6.x。先读 [README.md](../README.md)（使用）、[ARCHITECTURE.md](ARCHITECTURE.md)（分层、数据流与边界）和 [PUBLISHING.md](PUBLISHING.md)（发版）。本文讲本地怎么跑、改代码要守什么、怎么测、怎么提交。
 > 0.4.0 有两处容易绊人的变化：Agent 工具名是 `vidglean`（旧名不再注册）；**只能用 pnpm**（0.4.1 起 `pnpm run check` 的第一步 `pnpm run verify:pnpm` 只认 pnpm；0.4.0 的 `preinstall` 守卫已移除）。
 
 ## 0. 30 秒上手
@@ -70,7 +70,7 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 | `pnpm run docs:counts`                     | 打印 host/client 文件数、行数、测试数、路由数（`--json` 可给脚本用；`scripts/docs-counts.mjs`） | 改过 `src/**`、`test/**` 后重算 [ARCHITECTURE.md](ARCHITECTURE.md) 的数字     |
 | `pnpm run verify:pnpm`                     | `node scripts/check-pnpm.mjs`：只认 pnpm                                                        | `check` 第一步；失败→用 `pnpm run` 而非 npm/yarn 启动脚本                     |
 | `pnpm run check`                           | `verify:pnpm → build:check → format:check → typecheck → lint → test → verify:pack`              | **提交前必跑**；CI、prepublishOnly、bumpp 也跑它                              |
-| `pnpm run release`                         | bumpp：bump `package.json` → 再跑 check → commit + `vX.Y.Z` tag（不 push）                      | 维护者发版；流程见 [PUBLISHING.md](PUBLISHING.md)                             |
+| `pnpm run release`                         | bumpp：bump `package.json` → 再跑 check → commit + `vX.Y.Z` tag（不 push）                      | 只在用户确认的里程碑发版（0.6.0 起不再每轮 bump；见 PUBLISHING §1）           |
 | `pnpm run release:notes -- --out notes.md` | 从 `CHANGELOG.md` 当前版本段生成 UTF-8 Release notes 到文件（别用 `>` 重定向）                  | 建 Release 前                                                                 |
 
 - `pnpm run check` 先 `verify:pnpm`，再 `build:check`（只读、**不会替你重建** `client.js`）：本地改完客户端要自己 `pnpm run build` 并提交产物。改文档只跑 `format:check` 与相关测试也行，但合并前请全量 `pnpm run check`。
@@ -209,7 +209,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 | 性能预算        | `test/host/perf.test.mjs`                     | 120 条合成库的宽松预算（如 `listVideos` < 4s、warm search < 1s），并断言顺序 / 缓存复用 / 并发上限；见 [PERFORMANCE.md](PERFORMANCE.md)。                                                                                                                            |
 | 回归保护        | 各文件内                                      | 每个修过的 bug 都应有一个会先失败、修后通过的用例。                                                                                                                                                                                                                  |
 
-测试数量持续增长（0.6.0 实测 482 条 / 31 个文件；不要写死数字，以 `pnpm test` 输出为准）。
+测试数量持续增长（0.6.0 实测 485 条 / 31 个文件；不要写死数字，以 `pnpm test` 输出为准）。
 
 ### 7.2 怎么加一个测试
 

@@ -106,7 +106,9 @@ winget install Gyan.FFmpeg
 
 ## 版本与发布
 
-版本号以 `package.json` 为唯一来源，也用 `package.json#version` 显示在插件 UI 与 `/status.version`。发版用 [bumpp](https://github.com/antfu/bumpp)：
+版本号以 `package.json` 为唯一来源，也用 `package.json#version` 显示在插件 UI 与 `/status.version`。**发版节奏（0.6.0 起）**：不再每轮收尾就 bump；日常改动记在 `CHANGELOG.md` 顶部 `[Unreleased]` 段，只有有意义的里程碑且用户确认后才发版（见 [docs/PUBLISHING.md](docs/PUBLISHING.md) §1）。已发布 tag 保留不动。
+
+发版用 [bumpp](https://github.com/antfu/bumpp)（当前 10.4.1；12.x 试过已回退）：
 
 ```bash
 pnpm run release       # bumpp：选择版本号 → 改 package.json → 提交 → 打 v<version> tag（不 push）
@@ -161,7 +163,7 @@ src/
     runtime/         state.js · jobs.js · environment.js · account.js · storage.js
     http/            http.js · router.js · routes/{status,library,storage,account,settings,jobs}.js
     pipeline.js      21 行的 ingest 分发器：PlatformAdapter 注册表（getAdapter → adapter.prepare）
-    ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/learn/export/delete
+    ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/ask-all/learn/export/delete
     tools.js         vidglean 工具定义（defineTool schema + action 分发）
     format.js        vidglean 文本结果格式化
   client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.mjs 拼接
@@ -193,11 +195,11 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、26 条路由表 + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、27 条路由表含 `POST /ask-all` + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**
-- `scripts/`、`test/`、`docs/`：开发用，不进 npm 包（`files` 白名单只放运行时文件）。
+- `scripts/`、`test/` 与 `docs/` 的大部分是开发用，不进 npm 包；仅 `docs/ARCHITECTURE.md` / `docs/PUBLISHING.md` / `docs/PROVENANCE.md` 随包（见 `files` 白名单）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
 
 依赖方向（单向，无环；`test/host/release.test.mjs` 有断言守住）：
@@ -225,7 +227,7 @@ shared  → node:* only
 
 - 0.6.0 已做：持久搜索索引（`cache/search-index.json`）、跨视频问答（`vidglean(action="ask")` 不带 id 或 `action="ask-all"`、`POST /ask-all`）、多进程 meta 文件锁、job 重启自动续跑（summary/notes/cards/quiz/export）、B 站 durl 多段拼接、per-site generic 代理/画质、a11y 专项（tablist/aria/方向键/闪回 aria-expanded/label）。
 - 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、向量 embedding / 真倒排 posting list（现为每视频 token 数组全量快照）、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）、真实浏览器 E2E。
-- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
+- generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（0.6.0 起；代理留空回退 YouTube 代理或自动探测；画质默认 720，**不**跟随 YouTube 的 youtubeMaxHeight）；**不再共享 cookies**。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
 - 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。

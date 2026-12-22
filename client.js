@@ -471,7 +471,7 @@ window.__ModuleLoader__.load({
       'yt.qualityLabel': '下载画质（仅影响 mp4，不影响字幕与转写）',
       'yt.saveSettings': '保存 YouTube 设置',
       'yt.genericTitle': '其他站点（generic / yt-dlp）',
-      'yt.genericHint': '非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；留空或默认时沿用 YouTube 的设置。',
+      'yt.genericHint': '非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；代理留空时沿用 YouTube 代理或自动探测，画质默认 720（独立，不跟随 YouTube 画质）。',
       'yt.genericProxyLabel': '其他站点代理地址（可选）',
       'yt.genericProxyPlaceholder': '留空沿用 YouTube 代理或自动探测；也可填 http://127.0.0.1:7890',
       'yt.genericProxyHint': '只对 generic 适配器站点生效；B 站与 YouTube 不使用此代理。',
@@ -904,7 +904,8 @@ window.__ModuleLoader__.load({
       'yt.qualityLabel': 'Download quality (affects mp4 only, not captions or transcription)',
       'yt.saveSettings': 'Save YouTube settings',
       'yt.genericTitle': 'Other sites (generic / yt-dlp)',
-      'yt.genericHint': 'Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. Empty or default values fall back to the YouTube settings.',
+      'yt.genericHint':
+        'Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. An empty proxy falls back to the YouTube proxy or auto-detection; quality defaults to 720 (independent of YouTube).',
       'yt.genericProxyLabel': 'Proxy for other sites (optional)',
       'yt.genericProxyPlaceholder': 'Blank reuses the YouTube proxy or auto-detection; e.g. http://127.0.0.1:7890',
       'yt.genericProxyHint': 'Only used for generic adapter sites; Bilibili and YouTube ignore this proxy.',
@@ -1966,9 +1967,11 @@ window.__ModuleLoader__.load({
           } else if (!currentRef.current) {
             setTab('overview');
           }
-        } else if (!jobRef.current && !currentRef.current) {
-          // A failed learn with no video loaded leaves nothing to return to on the
-          // progress tab: fall back to the empty overview with the error banner.
+        } else if (!jobRef.current) {
+          // A failed/cancelled learn leaves nothing to watch on the progress tab. Fall
+          // back to the overview whether or not a video is loaded: with a video already
+          // open the progress tab is hidden (busy is cleared), so leaving tab='progress'
+          // would strand the user on an invisible tab that is the only aria-selected one.
           setTab('overview');
         }
       }

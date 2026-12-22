@@ -19,8 +19,15 @@ npm publish --access public                    # 需已 npm login；prepublishOn
 
 ## 1. 版本号与 CHANGELOG 约定
 
-- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.4.x；破坏性变更会升 minor。
-- `CHANGELOG.md` 用 Keep a Changelog 风格：顶部先写 `## [Unreleased]`，发版时改为 `## [X.Y.Z] - YYYY-MM-DD` 并补一段导语；下面按 `### Added/Changed/Fixed/Removed` 分组。
+### 发版节奏（0.6.0 起）
+
+- **不再「每轮做完就 bump」**：0.1.0 → 0.6.0 曾在约 40 小时内按批次连发 12 个 tag（含 10 分钟连发 3 个），用户已明确要求改节奏。
+- **平时**：改动 + 测试直接进 `main`（commit message 带类型即可）；CHANGELOG 只写顶部 `## [Unreleased]` 段；不改版本号、不打 tag、不建 Release。**不要每轮都 bump。**
+- **只在有意义的里程碑、且用户确认后才发版**：把 `[Unreleased]` 改成 `[X.Y.Z] - YYYY-MM-DD`，同步版本文档，再走本清单 §3 的 bump / tag / CI / Release。
+- **已发布的 tag / Release 不回改、不删除**（v0.1.0–v0.6.0 保留原样；不为了合并版本重写历史）。
+
+- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.6.0；破坏性变更会升 minor。
+- `CHANGELOG.md` 用 Keep a Changelog 风格：**日常改动先记在顶部 `## [Unreleased]` 段，不因此升版本**；发版时把该段改成 `## [X.Y.Z] - YYYY-MM-DD` 并补一段导语；下面按 `### Added/Changed/Fixed/Removed` 分组。
 - **必须同步的版本串**（`release.test.mjs` 与文档一致性靠人工+断言）：
   1. `package.json` → 由 bumpp 改；
   2. `pnpm-lock.yaml`：**没有 root 版本字段，bumpp 不改**（`bump.config.mjs` 的 `files` 只含 `package.json`）；
@@ -46,8 +53,8 @@ pnpm run check
 1. **冻结**：`git status` 干净，`main` 与 `origin/main` 同步。
 2. **写 CHANGELOG**：把 `[Unreleased]` 改成 `[X.Y.Z] - 日期`；写清 breaking/迁移/新增依赖/未验证项。
 3. **改版本文档**：README 顶部、`docs/ARCHITECTURE.md` 三处（见 §1）；**先提交**（`docs: record vX.Y.Z`）。
-4. **bump**：`pnpm run release`（bumpp 12.3.0，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
-5. **把 tag 指向最终 commit**：如果 docs 改动在 bump 之前就提交了，tag 已经指向最终版；若你在 bump 之后还有改动（如补文档），重新 `git tag -f -a vX.Y.Z -m "…" <final>` 并 `git push origin vX.Y.Z --force`（0.1.2 就因 docs 提交在 bump 之后，重打过三次 tag——**以后先改 docs 再 bump 可避免**）。
+4. **bump**：`pnpm run release`（bumpp 10.4.1，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
+5. **确认 tag 指向最终 commit**：先改 docs 再 bump，tag 才会直接指向最终版（0.1.2 曾因 docs 提交在 bump 之后重打过三次 tag）。**tag 一旦推送就不回改**（与 §1「已发布 tag 不回改」一致）：若推送后才发现漏了文档，发下个 patch，不要 `git tag -f` / force push 已发布的 tag。只有**本地未推**的 tag 才允许重打。
 6. **推送**：`git push --follow-tags origin main`（或 `git push origin main && git push origin vX.Y.Z`）。
 7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个 job success（用 GitHub API `actions/runs`）。
 8. **GitHub Release**：`node scripts/release-notes.mjs --out notes.md` 生成 UTF-8 notes（从 CHANGELOG 该版本段 + compare 链接；Windows 上别用 `>` 重定向，PowerShell 会写 UTF-16LE 带 NUL），再 `gh release create vX.Y.Z --title "vX.Y.Z — <一句话>" --notes-file notes.md`；核对 `gh release view vX.Y.Z --json tagName,isDraft,isPrerelease`。**不是 draft、不是 prerelease** 才是正式发布。
@@ -60,16 +67,16 @@ pnpm run check
 - `pnpm pack`（或 `pnpm pack --dry-run`）看 tarball 清单；`verify-pack.mjs` 用临时目录真实打包并自动校验。
 - 若发错：**已发布的 npm 版本不可回退**（只能 deprecate 或发下一个 patch），GitHub Release 可编辑或删；tag 移动仅限未推送前的本地。
 - 回滚代码：`git revert <bump commit>`，不要强推 main。
-- 发布前建议在 **临时 clone** 试一次 `pnpm run release`（bumpp 历史踩过 `{version}` → `%s` 占位符坑；`release.test.mjs` 已守；bumpp 12.3.0 已在临时 clone 实测 patch → commit `chore(release): v0.5.1` → tag 流程通过）。**临时 clone 里要先 `pnpm install --frozen-lockfile`**。
-- **bumpp 12 升级注意**：bumpp 12 依赖 `unconfig`/`verkit` 会重新解析 peer 图；用 `pnpm add -D bumpp@^12.3.0` 首次可能报 `ERR_PNPM_PEER_DEP_ISSUES`（@deepseek-ai/dsh-tools 的 peer 缺声明）。本轮用 `pnpm add -D bumpp@^12.3.0 --config.strict-peer-dependencies=false` 生成新 lockfile 后，`pnpm install --frozen-lockfile` 恢复通过（lockfile 内的 dsh-tools peer suffix 变简）。`pnpm peers check` 现在「satisfied，只有 declaration warnings」（dsh-tools 的 peer 未在本项目 package.json 声明，属既有状态）。
+- 发布前建议在 **临时 clone** 试一次 `pnpm run release`（bumpp 历史踩过 `{version}` → `%s` 占位符坑；`release.test.mjs` 已守）。**临时 clone 里要先 `pnpm install --frozen-lockfile`**。
+- **bumpp 12 升级未成功（0.6.0 尝试，已回退）**：`pnpm add -D bumpp@^12.3.0 --config.strict-peer-dependencies=false` 可装上，临时 clone 里 patch → commit → tag 也能跑通；但重解析 peer 图后 `@deepseek-ai/dsh-tools` 丢失 `@deepseek-ai/dsh-scope` 链接（`import` 失败）。已还原到 10.4.1。以后再试：升完必须验证 `import('@deepseek-ai/dsh-tools')` 仍 OK 且 `pnpm install --frozen-lockfile` 通过。
 
 ## 5. 发版核对清单（勾）
 
 - [ ] `git status` 干净；`main == origin/main`
-- [ ] `CHANGELOG.md` 顶部是 `## [X.Y.Z] - YYYY-MM-DD`，无 `[Unreleased]` 残留条目
+- [ ] `CHANGELOG.md` 顶部是 `## [X.Y.Z] - YYYY-MM-DD`（发版时把 `[Unreleased]` 段并进本次条目，不留未发布的 Unreleased 段）
 - [ ] README / ARCHITECTURE / package.json 三处版本一致（pnpm-lock 无 root 版本）；`pnpm-lock.yaml` 已随依赖变更更新
 - [ ] `pnpm run check` 全绿（build:check / format / typecheck / lint / test / verify:pack）
-- [ ] CI 9 job：6 矩阵（ubuntu/windows × 22/24/26）+ coverage 门禁 success
+- [ ] CI 7 个 job：6 矩阵（ubuntu/windows × 22/24/26）+ coverage 门禁 success
 - [ ] tag 是 annotated 且指向 `main` 最新 commit；`gh release view` 非 draft 非 prerelease
 - [ ] Release notes 含「新增/修复/未验证」
 - [ ] 若要发 npm：`npm whoami` 已登录；`npm publish --access public` 后 `npm view dsh-vidglean version` 一致
@@ -77,4 +84,4 @@ pnpm run check
 ## 6. 与 DSH 运行态的关系
 
 - 本机 DSH 用 **profile 链接安装**（profile 的 `package.json` 中 `dsh-vidglean` 指向本仓库目录的 link 安装）。
-- 改仓库文件后：`plugin_manager set_plugin(target:'include:dsh-vidglean', enabled:true)` 会触发插件重载（recompose）。**但 host 模块已加载进进程时热替换并不保证生效**——0.4.x 未验证客户端的 HMR 行为；遇到不生效就**完全退出并重开 DSH**（见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §10）。之后用 `vidglean(action=doctor)` / `list_bundles` 验证。
+- 改仓库文件后：`plugin_manager set_plugin(target:'include:dsh-vidglean', enabled:true)` 会触发插件重载（recompose）。**但 host 模块已加载进进程时热替换并不保证生效**——客户端的 HMR 行为未验证；遇到不生效就**完全退出并重开 DSH**（见 [TROUBLESHOOTING.md](TROUBLESHOOTING.md) §10）。之后用 `vidglean(action=doctor)` / `list_bundles` 验证。

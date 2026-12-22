@@ -1,6 +1,6 @@
 # 安全（SECURITY）
 
-> 适用于 dsh-vidglean（观笺）0.4.x。本文说明威胁模型、凭据怎么处理、路径与外部输入的安全边界，以及怎么报告漏洞。实现细节以源码与 [ARCHITECTURE.md](ARCHITECTURE.md) §8 / §11 为准。
+> 适用于 dsh-vidglean（观笺）0.6.x。本文说明威胁模型、凭据怎么处理、路径与外部输入的安全边界，以及怎么报告漏洞。实现细节以源码与 [ARCHITECTURE.md](ARCHITECTURE.md) §8 / §11 为准。
 > 一句话：**这是一个本地单用户 DSH 插件，不是面向公网的多租户服务**。它的安全边界依赖 DSH Web 本身的访问控制与运行账户的隔离。
 
 ## 1. 威胁模型
@@ -53,7 +53,7 @@
   | `dsh-vidglean/bilibili`        | `{ version: 1, cookie, uid, uname, savedAt }` | B 站 Cookie 串（当前只保留登录所需项）      |
   | `dsh-vidglean/youtube-cookies` | `{ version: 1, content, savedAt }`            | 用户粘贴 / 选择的 Netscape cookies.txt 全文 |
 
-- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
+- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
 - `POST /settings` 有**白名单**（`HTTP_WRITABLE_SETTINGS`），Cookie / 文件路径之类的键直接被 400 拒绝（`BAD_SETTING`）：「登录 Cookie 请用扫码或专用导入接口」。登录入口只有：B 站扫码 / SESSDATA（`POST /bili-qr` / `/bili-sessdata`）、YouTube cookies（`POST /youtube-cookies`）或设置面板里的对应表单。
 - 凭据服务不可用时：写入抛 `CREDENTIALS_UNAVAILABLE`，不假装保存成功；读取只返回空（不会回退到不安全存储）。旧的 schema 2 明文（`settings.json` 里的 `cookie` / `youtube.cookiesPath`）启动时一次性迁入凭据库并把 settings 重写为 schema 3；**凭据服务不可用时迁移记为 blocked，旧明文保留原样以免丢失**，并在 `/status` / `/storage` 的 `credentials.migration` 里如实显示；此时旧字段仍是唯一持有者，用户应修好 credentials 服务后重试迁移，或手工清除旧字段（见 §2.4）。
 - 旧版本用户主目录下的 `youtube-cookies.txt`：迁移时读入凭据库，若路径就是这份遗留文件则删除；不再有「填 cookies.txt 路径」的持久设置（旧字段仅作迁移输入）。
@@ -85,7 +85,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 ## 3. 网络与 TLS
 
 - **B 站**：直接 `fetch` / `node:https` 打 `api.bilibili.com`、`passport.bilibili.com` 等；只带用户配置的 B 站 Cookie + 固定 UA / referer。**不走**用户设置的 `youtubeProxy`（该代理只用于 YouTube / generic 的 yt-dlp 与模型 / yt-dlp 下载）。B 站该部分不受 `HTTPS_PROXY` 影响；需要代理访问 B 站时要在 OS / 进程环境层解决（当前实现无 B 站专用代理设置，见 §8 已知缺口）。
-- **YouTube / generic**：yt-dlp 子进程接受 `--proxy`；代理来源：设置 `youtubeProxy` → 环境 `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` / `all_proxy` → 自动探测本机常见端口（7890 / 7897 / 10809 / 1080，仅 `127.0.0.1` TCP 探活）。代理 URL 在 `POST /settings` 校验格式。
+- **YouTube / generic**：yt-dlp 子进程接受 `--proxy`；代理来源：generic 优先 `genericProxy` → 然后按 YouTube 的 `youtubeProxy` → 环境 `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` / `all_proxy` → 自动探测本机常见端口（7890 / 7897 / 10809 / 1080，仅 `127.0.0.1` TCP 探活）。代理 URL 在 `POST /settings` 校验格式。
 - **yt-dlp 二进制下载**：从 yt-dlp 官方 GitHub release 固定版本（`YTDLP_VERSION`）下载到 `bin/`，并拉 `SHA2-256SUMS` 做 SHA-256 比对；校验清单缺失或不匹配抛 `YTDLP_CHECKSUM` 并删除 `.part`。下载走同一代理（`HttpsProxyAgent`），重定向最多 5 次，超时可取消。可用 `VIDGLEAN_YTDLP_BIN` 指向你自己信任的 yt-dlp 二进制——插件会直接执行它，**如果你指到恶意二进制，那是你自己的选择**。
 - **Whisper 模型 / VAD 下载**：从 Hugging Face（或 `HF_ENDPOINT` 指定的镜像）下载到 `models/`；每个文件按 pinned 的**大小 + SHA-256** 校验，失败删掉临时文件并抛错（模型文件校验失败 / `ASR_FAILED`）。`HF_ENDPOINT` 是信任边界：镜像由你指定，插件只保证校验和一致。
 - **TLS**：Node 自带 `fetch` / https 默认校验证书；模型下载用 `https-proxy-agent`。yt-dlp 调用默认校验证书；环境变量 `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1` 会给 yt-dlp 加 `--no-check-certificates`——**仅限你明确信任的网络 / 代理调试，不要长期开着**，也不要写进文档示例之外的配置。
@@ -100,7 +100,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 - `store.safeId(id)`：把任意字符串里的非 `[a-zA-Z0-9_-]` 字符换成 `_`，截断到 80 字符；空结果抛错。所有磁盘目录名 / 快照文件名的 id 都必须先过它。
 - `store.videoDir(id)` = `join(LIB_DIR, safeId(id))`；空 id / 归一后为空直接抛错，永不会解析到 `LIB_DIR` 本身。
 - 本地 id 的生成规则：B 站 `<BV…>-p<page>`；YouTube `yt-<11位id>`；generic `web-<host>-<hash>`（去掉 utm 等跟踪参数再哈希）。它们天然满足 safeId 形式；旧目录（旧 hash 别名）按已有目录优先返回。
-- 写入：`atomicWrite` 先写同目录下的 `<file>.<pid>.<ts>.<rand>.tmp` 再 `rename`；跨进程并发没有锁（见 §8），但同进程用每视频内存写锁（`withMetaLock`）串行化 `meta.json` 写。
+- 写入：`atomicWrite` 先写同目录下的 `<file>.<pid>.<ts>.<rand>.tmp` 再 `rename`；`meta.json` 在 0.6.0 起有**跨进程文件锁**（`library/<id>/.meta.lock`，见 §8），其它产物文件（summary/notes/cards/quiz/chat）仍由进程内队列串行、无跨进程锁。
 - **不要用字符串前缀校验路径**：Windows 用 `\` 而 POSIX 用 `/`。本仓库统一用 `path.relative` + `isAbsolute`，两侧都成立。
 
 ### 4.2 删除（opDelete）与导出快照
@@ -179,13 +179,13 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 1. **同源 API 无额外鉴权**：`/api/vidglean/*` 依赖 DSH Web 的访问控制。任何能访问该 Web 源的页面 / 用户（在浏览器同源内）都能调 API——包括读资料库、改设置、导入知识包。**别把 DSH Web 暴露到公网**；若要共享，换独立用户 / 独立实例。
 2. **前端无 CSP 自管**：插件不设置 CSP，也没有独立页面；CSP 由 DSH 宿主决定。如宿主没开严格 CSP，残余 XSS 风险主要来自同页的其它来源，而非本插件（插件不用 innerHTML / eval）。
-3. **无多进程锁**：`withMetaLock` 是进程内内存队列；如果同一个数据根被两个 DSH 进程 / 两份插件同时写入，meta 可能互相覆盖；job 队列也是进程内的（重启后 running → interrupted，不续跑）。不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
+3. **多进程只护 `meta.json`**：0.6.0 起 `withMetaLock` 除进程内队列外还取 `library/<id>/.meta.lock`（`wx` 独占 + stale 清理 + `META_LOCK_TIMEOUT`）。**但** 其它产物（summary/notes/cards/quiz/chat）与 `importKnowledgePack` 的 meta 直写路径仍非跨进程写入；job 队列也是进程内的（重启时白名单自动续跑，没有进程归属检查）。不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
 4. **B 站非官方 API**：随时可能变 / 风控（-352）/ 要求登录；cookie 会随请求发给 api.bilibili.com（你的登录态）；不保证长期可用。
 5. **yt-dlp 是第三方**：它能访问任意站点、执行站点的下载器逻辑、读你给它的 cookies 文件；其解析漏洞 / 站点风控不在本插件控制内。cookies 只用于 YouTube、且写临时文件 0600 后即删，但 yt-dlp 进程存续期间能看到该文件。签名 / 校验只覆盖「下载到的 yt-dlp 二进制与官方校验和一致」，不审计其源码。
 6. **本地数据是明文**：`library/`、`exports/`、`jobs/`、`cache/`、`settings.json` 都是本机明文（`settings.json` 尽量 chmod 0600，Windows 依目录 ACL）；凭据以 DSH 凭据库的加密 / 权限为准（非本插件实现）。磁盘加密 / OS 账户是你的责任。
 7. **无速率限制 / 配额**：同源 API 不限制调用频率、LLM 调用次数、下载量；依赖 DSH / 你的自控。
 8. **`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`** 会关闭 yt-dlp 的证书校验；调试后请关闭。
-9. **代理信任**：你配的 `youtubeProxy` 能看到 YouTube 流量与 cookies 写入时的临时文件路径（本地）；选可信代理。
+9. **代理信任**：你配的 `youtubeProxy` / `genericProxy` 能看到对应流量与 cookies 写入时的临时文件路径（本地）；选可信代理。
 10. **本地文件权限 / 多用户**：同机器其他用户若可读你的主目录，就能读 `settings.json` / `library/`（凭据在 DSH 的凭据库里另有保护）。务必让主目录权限不向其他本地用户开放。
 11. **错误消息 / 日志**：可能带第三方返回的文本（截断到几百字符）或本机路径；贴 issue 前自己脱敏。
 12. **导出 / 知识包**：虽然剥离了绝对路径和凭据，但正文是用户自己的学习内容，分享前请自行确认隐私。
@@ -195,7 +195,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 - 请用 GitHub Issues 报告：`https://github.com/luocheng812/dsh-vidglean/issues`（见 `package.json#bugs.url`）。**不要在公开 issue 里贴可利用细节 / PoC / Cookie / token**。
 - 如果问题可能导致凭据泄露、任意文件读 / 写 / 删、代码执行等严重后果：请先在 issue 里只写一句概要并注明「需要私下沟通」，或通过维护者 GitHub 主页的联系方式私下联系；等修复并发布新版本后再公开细节。
 - 报告请尽量包含：影响版本（`package.json` 的 version 或 `vidglean(action=doctor)` / `/status` 返回的 version）、平台与 Node / pnpm 版本、复现步骤（脱敏）、期望与实际结果、相关日志（**去掉 Cookie / SESSDATA / API key / 本机绝对路径**）、是否已公开。
-- 支持范围：当前 0.4.x 主线。上游问题（B 站接口、yt-dlp、sherpa-onnx、DSH 本体、LLM provider）请同时反馈给对应上游；本插件会尽力记录与规避。
+- 支持范围：当前 0.6.x 主线。上游问题（B 站接口、yt-dlp、sherpa-onnx、DSH 本体、LLM provider）请同时反馈给对应上游；本插件会尽力记录与规避。
 - 我们会在一周内确认收到，尽力评估并修复；修复后会在 `CHANGELOG.md` / Release notes 里注明（必要时致谢报告者，除非你希望匿名）。
 
 ## 10. 相关文档

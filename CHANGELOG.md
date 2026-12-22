@@ -2,6 +2,19 @@
 
 All notable changes to this plugin are documented here.
 
+## [Unreleased]
+
+### Changed
+
+- **发版节奏改慢**：不再每轮收尾就 bump / 打 tag / 建 Release；日常改动先记在本 `[Unreleased]` 段，只有有意义的里程碑且用户确认后才发版（见 [docs/PUBLISHING.md](docs/PUBLISHING.md) §1「发版节奏」）。已发布 tag 保留不动。
+
+### Fixed
+
+- **空/损坏的 `.meta.lock` 永久自旋**：`store.js` 的锁循环在解析失败（`rec=null`）时 `sameLock` 恒 false，跳过 deadline 检查 → 该视频的 meta 写永久卡死。现在无 pid/无 token 的坏锁按 mtime 判 stale 删除；写锁内容失败会删掉零字节锁；补 3 种坏锁 + 未过期坏锁超时回归。
+- **搜索索引冷启动竞态**：两个并发 `searchLibrary` 冷启动会各自重建全量索引（builds 翻倍、旧快照可能回写）。`searchIndexLoaded` 改为读盘真正完成后再置 true；补并发冷启动测试（builds 不增、loads 各一次）。
+- **`doLearn` 失败/取消后卡在隐藏 progress tab**：已有 current 时失败只回退 overview 的条件限定 `!current`，导致 9 个 tab 只有隐藏的 progress 被选中。现在失败/取消时只要无 job 接管就回 overview；补 client 回归。
+- 文档纠偏：`docs/PUBLISHING.md` 去掉对 bumpp 12.3.0 的成功描述（0.6.0 尝试后已回退到 10.4.1）、CI 9 job → 7 job；`docs/ARCHITECTURE.md` §12 同样标注 bumpp 12 回退；`test/host/release.test.mjs` 断言文案回到 bumpp 10。
+
 ## [0.6.0] - 2026-12-22
 
 「遗留清账」：上一轮回复里列出的「未做」项逐条实现或给出真实结论。**无 Breaking API 变化**（新增 action/路由/设置字段均为向后兼容）。
@@ -21,7 +34,7 @@ All notable changes to this plugin are documented here.
 ### Tests / 工程
 
 - 测试 393 → **482**（31 文件）：`transcode.test.mjs`（新 16）、`search-index.test.mjs`（新 6）、`ask-all.test.mjs`（新 12）；whisper +9、ingest-bili +13、media +4、client +12、jobs +9、meta-lock +6、settings +2、ops +1 等。
-- 覆盖率：transcode.js **35.96→100% line**（branch 86.05）；whisper.js **77.24→98.87%**；全量 **93.10% line / 78.66% branch / 88.08% funcs**。
+- 覆盖率：transcode.js **35.96→100% line**（branch 86.05）；whisper.js **77.24→98.87%**；全量 **93.12% line / 78.84% branch / 87.88% funcs**（a11y/残余审计修复后的实测）。
 - 真实 smoke（临时脚本不进 repo）：ffmpeg `extractAudioWav`/`muxAudioVideo` 成功；native `transcribeWav` 30s 真实音频 + small 模型 → 5.9s、11 段、语言 zh；durl 多段两段 1s 合成视频 concat → 2.02s 含 h264+aac（含空格/单引号/中文路径）。
 - GitHub：启用 vulnerability alerts + automated security fixes；`main` branch protection（7 个 required checks：6 矩阵 + coverage；strict、禁 force push/删除、要求 conversation resolution）。
 - **bumpp 12 尝试失败并回退**：`pnpm add -D bumpp@^12.3.0` 触发 `ERR_PNPM_PEER_DEP_ISSUES`；用 `--config.strict-peer-dependencies=false` 可装上（临时 clone 里 patch→commit→tag 流程通过），但重新解析 peer 图后 `@deepseek-ai/dsh-tools` 丢失 `@deepseek-ai/dsh-scope` 链接（import 失败）。已还原 package.json/lockfile/node_modules；bumpp 保持 10.4.1。

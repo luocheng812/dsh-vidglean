@@ -56,12 +56,30 @@ export async function storageClean({ req, res, url, settings, ctx }) {
       await fs.rm(p, { recursive: true, force: true });
     } catch {}
   }
+  // Crash leftovers of multi-part durl concat (0.6.0): library/<id>/.durl-parts/.
+  // Only safe while no jobs run (the check above); next multi-part download also replaces it.
+  let durlPartsRemoved = 0;
+  const libNames = await fs.readdir(store.LIB_DIR).catch(() => []);
+  for (const id of libNames) {
+    const dir = join(store.LIB_DIR, id);
+    const partsDir = join(dir, '.durl-parts');
+    const exists = await fs
+      .stat(partsDir)
+      .then(() => true)
+      .catch(() => false);
+    if (!exists) continue;
+    const s = await dirStats(partsDir);
+    freed += s.bytes;
+    removed += s.files || 1;
+    durlPartsRemoved += 1;
+    names.push(`library/${id}/.durl-parts`);
+    await fs.rm(partsDir, { recursive: true, force: true });
+  }
   // Incomplete media downloads under library/<id>/*.part: only safe while no jobs run
   // (the check above). Completed videos keep no .part; these are left for resume and
   // can otherwise sit forever.
   let partRemoved = 0;
   let captionRemoved = 0;
-  const libNames = await fs.readdir(store.LIB_DIR).catch(() => []);
   for (const id of libNames) {
     const dir = join(store.LIB_DIR, id);
     const files = await fs.readdir(dir).catch(() => []);
@@ -82,7 +100,7 @@ export async function storageClean({ req, res, url, settings, ctx }) {
       } catch {}
     }
   }
-  json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved } });
+  json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved, durlPartsRemoved } });
 }
 
 export async function storage({ req, res, url, settings, ctx }) {

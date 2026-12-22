@@ -233,3 +233,18 @@ test('searchLibraryScored ranks partial token matches by IDF and returns matched
   const filtered = await kb.searchLibraryScored(q, { platform: 'youtube' });
   assert.deepEqual(filtered, []);
 });
+
+test('concurrent cold-start searches share one disk load instead of rebuilding twice', async () => {
+  await seedVideo({ id: 'cold-1', title: '并发冷启动' });
+  await seedVideo({ id: 'cold-2', title: '第二个视频' });
+  await kb.searchLibrary('并发'); // warm + persist the index
+  const before = kb.searchCacheStats();
+  kb.clearSearchCache(); // simulate restart: in-memory cache gone, index on disk
+  const [r1, r2, r3] = await Promise.all([kb.searchLibrary('并发'), kb.searchLibrary('第二个'), kb.searchLibrary('视频')]);
+  assert.ok(r1.length >= 1 && r2.length >= 1 && r3.length >= 1);
+  const s = kb.searchCacheStats();
+  assert.equal(s.builds, before.builds, 'entries restored from disk must not be rebuilt');
+  assert.equal(s.loads - before.loads, 2, 'both entries were loaded once, not twice');
+  const persisted = await readPersisted();
+  assert.equal(persisted.entries.length, 2);
+});

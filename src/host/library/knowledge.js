@@ -214,7 +214,9 @@ async function loadSearchIndex() {
     return;
   }
   searchIndexLoad = (async () => {
-    searchIndexLoaded = true;
+    // Do NOT flip searchIndexLoaded until the load has actually finished: two concurrent
+    // searches on a cold cache must both await this promise, not treat the cache as ready
+    // while entries are still being parsed (which made the second search rebuild everything).
     let parsed;
     try {
       parsed = JSON.parse(await fs.readFile(SEARCH_INDEX_FILE, 'utf8'));
@@ -260,6 +262,7 @@ async function loadSearchIndex() {
   })();
   try {
     await searchIndexLoad;
+    searchIndexLoaded = true;
   } finally {
     searchIndexLoad = null;
   }

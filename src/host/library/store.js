@@ -122,16 +122,24 @@ async function acquireMetaFileLock(dir) {
   const token = randomUUID();
   const deadline = Date.now() + cfg.waitMs;
   for (;;) {
+    let fh = null;
     try {
-      const fh = await fs.open(file, 'wx');
-      try {
-        await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
-      } finally {
-        await fh.close();
-      }
-      return { file, token };
+      fh = await fs.open(file, 'wx');
     } catch (e) {
       if (e?.code !== 'EEXIST') throw e;
+    }
+    if (fh) {
+      // Write the lock record before returning. If the write fails we must not leave a
+      // zero-byte lock behind (it would look alive to other waiters until staleMs passes).
+      try {
+        await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
+        await fh.close();
+        return { file, token };
+      } catch (e) {
+        await fh.close().catch(() => {});
+        await fs.rm(file, { force: true }).catch(() => {});
+        throw e;
+      }
     }
     // Someone holds the lock (or is in the tiny window between open and write).
     let raw = null;
@@ -147,22 +155,32 @@ async function acquireMetaFileLock(dir) {
     try {
       rec = JSON.parse(raw);
     } catch {}
-    const pid = Number.isInteger(rec?.pid) ? rec.pid : null;
-    const ts = Number.isFinite(Number(rec?.ts)) ? Number(rec.ts) : null;
-    const age = Date.now() - (ts ?? mtimeMs);
+    // A truncated/empty/garbage lock file (crash between open and write) has no pid to
+    // probe: fall back to the file mtime and remove it once it is older than staleMs.
+    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
+    const pid = recOk ? rec.pid : null;
+    const age = recOk ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
     // A lock with our own pid is a leftover from a previous crashed run that happened to
     // reuse the pid: our in-process queue is FIFO, so no live task of ours can still hold it.
-    const alive = pid === null ? true : pid === process.pid || pidAlive(pid);
-    if (!alive || pid === process.pid || age > cfg.staleMs) {
+    const alive = recOk ? pid === process.pid || pidAlive(pid) : false;
+    const stale = !recOk ? age > cfg.staleMs : !alive || pid === process.pid || age > cfg.staleMs;
+    if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter
-      // acquired after the stale holder released (token/mtime must still match what we saw).
-      let again = null;
+      // acquired after the stale holder released (content/token/mtime must still match).
+      let againRaw = null;
       try {
-        again = JSON.parse(await fs.readFile(file, 'utf8'));
+        againRaw = await fs.readFile(file, 'utf8');
       } catch {}
-      const sameLock = again && again.token === rec?.token && again.pid === rec?.pid && Number(again.ts) === Number(rec?.ts);
+      let sameLock = false;
+      try {
+        if (recOk) {
+          const again = JSON.parse(againRaw ?? '');
+          sameLock = Boolean(again) && again.token === rec.token && again.pid === rec.pid && Number(again.ts) === Number(rec.ts);
+        } else {
+          sameLock = againRaw === raw;
+        }
+      } catch {}
       if (sameLock) await fs.rm(file, { force: true }).catch(() => {});
-      continue;
     }
     if (Date.now() >= deadline) throw lockTimeoutError();
     await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));

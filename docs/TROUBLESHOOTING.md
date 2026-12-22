@@ -1,6 +1,6 @@
 # 排错（TROUBLESHOOTING）
 
-> 适用于 dsh-vidglean（观笺）0.4.x。先做「30 秒定位」，再按主题查；错误码速查在 §13。架构与安全边界见 [ARCHITECTURE.md](ARCHITECTURE.md) / [SECURITY.md](SECURITY.md)。
+> 适用于 dsh-vidglean（观笺）0.6.x。先做「30 秒定位」，再按主题查；错误码速查在 §13。架构与安全边界见 [ARCHITECTURE.md](ARCHITECTURE.md) / [SECURITY.md](SECURITY.md)。
 
 ## 0. 30 秒定位
 
@@ -52,17 +52,17 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 没有字幕（或用户选了本机转写）时，用 sherpa-onnx-node 在本机跑 Whisper。模型首次使用时下载到 `<DATA_ROOT>/models/sherpa-onnx-whisper-<model>/`（encoder / decoder / tokens）+ `models/silero-vad/silero_vad.onnx`；每个文件按 **大小 + SHA-256** 校验。
 
-| 现象                                              | 原因                                                                    | 处理                                                                                                                                                       |
-| ------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `不支持的转写模型：<name>`（普通 Error，无 code） | 设置里的 `asrModel` 不在 `tiny/base/small/medium/large-v3` 清单里       | 「设置 → 转写与模型」选 `base` / `small`（默认）/ `medium`（面板只列这三个）；API 还接受 `tiny` / `large-v3`。`NO_MODEL` 是 LLM 无默认模型的错误，见 §6。  |
-| 首次转写卡在「下载模型」很久                      | 模型大（small 约 360 MiB）且走 Hugging Face 慢                          | 用 `HF_ENDPOINT` 指定镜像（如 `https://hf-mirror.com`），然后**重启 DSH**；或设置可用的 YouTube 代理（模型下载会走设置的 `youtubeProxy` / 探测到的代理）。 |
-| 下载报 `HTTP 404/403/5xx` / 超时                  | 网络不通、镜像不对、代理不可用                                          | 检查网络 / `HF_ENDPOINT` 拼写 / 代理；重试。下载支持 Range 分块与重试，失败会删 `.part` 后重来。                                                           |
-| `模型文件校验失败：<file>（sha256 不匹配）`       | 下载内容被改 / 截断，或镜像文件与 pinned 校验不一致                     | 自动删掉坏文件；重试（换网络 / 换镜像）。不要手工改校验值。                                                                                                |
-| `ASR_UNAVAILABLE`                                 | `sherpa-onnx-node` 原生模块加载失败（平台无预编译、安装不完整）         | `pnpm install --frozen-lockfile`（必要时 `pnpm rebuild`），确认 pnpm 安装完整；该模块走 optionalDependencies。**别用 npm install**。                       |
-| `ASR_EMPTY`                                       | 转写没返回文字：真的没语音、音频格式异常、或太长                        | 已保留下载的媒体；换更小模型（如 base）试；或先手动提供字幕 / 确认视频有语音。                                                                             |
-| `ASR_FAILED`                                      | worker 非零退出、ffmpeg 抽 WAV 失败、或超过 1 小时超时                  | 先确认 FFmpeg（§1）；看 job 日志里 worker 的 stderr 尾部；极长视频可分段或调低模型。                                                                       |
-| 转写语言不对                                      | `language` 设置是提示而非强约束                                         | 「设置 → 转写与模型」改语言 `zh` / `en` / `auto` / `ja` / `ko`（默认 zh）；字幕优先按语言匹配，无字幕时作为 Whisper 提示。                                 |
-| VAD 下载失败                                      | `HF_ENDPOINT` 只覆盖模型，不覆盖 Silero VAD（仍从 `huggingface.co` 拉） | 给 Silero 下载留可达的网络 / 代理；或手动放好 `models/silero-vad/silero_vad.onnx`（须与 pinned 大小 / sha256 一致）。                                      |
+| 现象                                              | 原因                                                                                     | 处理                                                                                                                                                       |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `不支持的转写模型：<name>`（普通 Error，无 code） | 设置里的 `asrModel` 不在 `tiny/base/small/medium/large-v3` 清单里                        | 「设置 → 转写与模型」选 `base` / `small`（默认）/ `medium`（面板只列这三个）；API 还接受 `tiny` / `large-v3`。`NO_MODEL` 是 LLM 无默认模型的错误，见 §6。  |
+| 首次转写卡在「下载模型」很久                      | 模型大（small 约 360 MiB）且走 Hugging Face 慢                                           | 用 `HF_ENDPOINT` 指定镜像（如 `https://hf-mirror.com`），然后**重启 DSH**；或设置可用的 YouTube 代理（模型下载会走设置的 `youtubeProxy` / 探测到的代理）。 |
+| 下载报 `HTTP 404/403/5xx` / 超时                  | 网络不通、镜像不对、代理不可用                                                           | 检查网络 / `HF_ENDPOINT` 拼写 / 代理；重试。下载支持 Range 分块与重试，失败会删 `.part` 后重来。                                                           |
+| `模型文件校验失败：<file>（sha256 不匹配）`       | 下载内容被改 / 截断，或镜像文件与 pinned 校验不一致                                      | 自动删掉坏文件；重试（换网络 / 换镜像）。不要手工改校验值。                                                                                                |
+| `ASR_UNAVAILABLE`                                 | `sherpa-onnx-node` 原生模块加载失败（平台无预编译、安装不完整）                          | `pnpm install --frozen-lockfile`（必要时 `pnpm rebuild`），确认 pnpm 安装完整；该模块走 optionalDependencies。**别用 npm install**。                       |
+| `ASR_EMPTY`                                       | 转写没返回文字：真的没语音、音频格式异常、或太长                                         | 已保留下载的媒体；换更小模型（如 base）试；或先手动提供字幕 / 确认视频有语音。                                                                             |
+| `ASR_FAILED`                                      | worker 非零退出、ffmpeg 抽 WAV 失败、或超过 1 小时超时                                   | 先确认 FFmpeg（§1）；看 job 日志里 worker 的 stderr 尾部；极长视频可分段或调低模型。                                                                       |
+| 转写语言不对                                      | `language` 设置是提示而非强约束                                                          | 「设置 → 转写与模型」改语言 `zh` / `en` / `auto` / `ja` / `ko`（默认 zh）；字幕优先按语言匹配，无字幕时作为 Whisper 提示。                                 |
+| VAD 下载失败                                      | 网络或代理不可达；0.6.0 起 `HF_ENDPOINT` 也覆盖 Silero VAD（`vadUrl()` 同走 `hfBase()`） | 给 Silero 下载留可达的网络 / 代理或设 `HF_ENDPOINT`；也可手动放好 `models/silero-vad/silero_vad.onnx`（须与 pinned 大小 / sha256 一致）。                  |
 
 ## 4. 代理与网络
 
@@ -112,25 +112,25 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 ## 7. 任务：中断、取消、冲突、超时
 
-- 任务在内存队列里跑（`runtime/jobs.js`），状态：`running` → `done` / `error` / `cancelled`；进程重启后 `running` 的会变 `interrupted`（**不续跑**）。
+- 任务在内存队列里跑（`runtime/jobs.js`），状态：`running` → `done` / `error` / `cancelled`。**0.6.0 起**：重启时白名单动作（`summary` / `notes` / `cards` / `quiz` / `export`）会**自动续跑**（原 id，日志追加「重启后自动恢复」）；其它（`ask` / `ingest` / `learn` / `delete`）仍变 `interrupted`，需重新提交。
 - 取消：面板的取消按钮 / `POST /jobs/cancel` —— cooperative abort：signal 透传到下载 / 子进程 / LLM（ffmpeg、yt-dlp、Whisper worker 会 kill）。工具侧抛 `ABORTED`。
 - 冲突：同一视频 / 同一输入 URL 的写操作互斥（`JOB_CONFLICT`，HTTP 409）；别的视频可以并行。删除遇到该视频有运行中任务也会被拒（`JOB_CONFLICT`）。
 - 客户端轮询 1.2s 一次，超过 **2 小时** 报超时（`job.timeout`），但后端任务可能还在跑。
 
-| 现象                                                    | 原因                                            | 处理                                                                                |
-| ------------------------------------------------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `JOB_CONFLICT` / 提示「该视频还有任务正在运行」         | 同一视频 / URL 已有任务；或删除时该视频在跑     | 等它结束或先取消；看 `GET /jobs` 列表。                                             |
-| `JOB_INTERRUPTED`「插件进程重启，任务中断；可重新提交」 | DSH / 插件重启时任务还在 running                | **不续跑**；重新提交即可（长视频分块 cache 可按签名命中已完成块）。                 |
-| 点取消后还显示 running / 又出结果                       | 取消是协作式的，正在收尾                        | 等状态变 `cancelled`；之后可能残留 `.part` / 缓存，可「存储 → 清理临时文件」。      |
-| 取消后有残留文件                                        | 中断的下载 / 临时文件                           | `POST /storage/clean`（无运行中任务时）清 `.part`、`.yt-cookies-*` 等；不会删成品。 |
-| 面板报「任务等待超时（超过 2 小时）」                   | 前端 `pollJob` 2 小时上限                       | 后端可能仍在跑：看 `GET /jobs` / `GET /job?id=…`；完成后再 `show` / `list` 看结果。 |
-| 关掉面板 / 切走后任务「失败」                           | 轮询被取消（`job.panelClosed`），后端任务仍在跑 | 回到列表重新看该视频，或等它完成后 `show`。                                         |
-| 报 `BODY_TOO_LARGE`（HTTP 413）                         | 请求体超过 2 MiB                                | 缩小请求体；正常操作不会触发。                                                      |
-| `BAD_INPUT`                                             | 链接 / 参数不合法（如不支持的 URL、空 id）      | 看 message；检查 URL 是否是 B 站视频 / YouTube / 支持的站点。                       |
-| 直播链接报 `YOUTUBE_LIVE` / `SITE_LIVE`                 | 正在直播不支持录制                              | 等直播结束用录播链接。                                                              |
-| `UNSUPPORTED_URL`                                       | 不在 yt-dlp 支持列表 / 需登录的站点             | 换支持的站点；这类站点当前不支持。                                                  |
-| `NO_FORMATS`                                            | 画质上限下没有可用格式                          | 设置 → YouTube → 最高画质调高（360/480/720/1080）；也可能是登录 / 地区限制。        |
-| `YOUTUBE_NO_FILE`                                       | yt-dlp 说完成但找不到输出文件                   | 重试；查代理 / 磁盘 / 权限；看 job 日志。                                           |
+| 现象                                                    | 原因                                                           | 处理                                                                                                             |
+| ------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `JOB_CONFLICT` / 提示「该视频还有任务正在运行」         | 同一视频 / URL 已有任务；或删除时该视频在跑                    | 等它结束或先取消；看 `GET /jobs` 列表。                                                                          |
+| `JOB_INTERRUPTED`「插件进程重启，任务中断；可重新提交」 | DSH / 插件重启时任务还在 running（非白名单动作，或续跑前失败） | 白名单 `summary/notes/cards/quiz/export` 已自动续跑；其余重新提交即可（长视频分块 cache 可按签名命中已完成块）。 |
+| 点取消后还显示 running / 又出结果                       | 取消是协作式的，正在收尾                                       | 等状态变 `cancelled`；之后可能残留 `.part` / 缓存，可「存储 → 清理临时文件」。                                   |
+| 取消后有残留文件                                        | 中断的下载 / 临时文件                                          | `POST /storage/clean`（无运行中任务时）清 `.part`、`.yt-cookies-*` 等；不会删成品。                              |
+| 面板报「任务等待超时（超过 2 小时）」                   | 前端 `pollJob` 2 小时上限                                      | 后端可能仍在跑：看 `GET /jobs` / `GET /job?id=…`；完成后再 `show` / `list` 看结果。                              |
+| 关掉面板 / 切走后任务「失败」                           | 轮询被取消（`job.panelClosed`），后端任务仍在跑                | 回到列表重新看该视频，或等它完成后 `show`。                                                                      |
+| 报 `BODY_TOO_LARGE`（HTTP 413）                         | 请求体超过 2 MiB                                               | 缩小请求体；正常操作不会触发。                                                                                   |
+| `BAD_INPUT`                                             | 链接 / 参数不合法（如不支持的 URL、空 id）                     | 看 message；检查 URL 是否是 B 站视频 / YouTube / 支持的站点。                                                    |
+| 直播链接报 `YOUTUBE_LIVE` / `SITE_LIVE`                 | 正在直播不支持录制                                             | 等直播结束用录播链接。                                                                                           |
+| `UNSUPPORTED_URL`                                       | 不在 yt-dlp 支持列表 / 需登录的站点                            | 换支持的站点；这类站点当前不支持。                                                                               |
+| `NO_FORMATS`                                            | 画质上限下没有可用格式                                         | 设置 → YouTube → 最高画质调高（360/480/720/1080）；也可能是登录 / 地区限制。                                     |
+| `YOUTUBE_NO_FILE`                                       | yt-dlp 说完成但找不到输出文件                                  | 重试；查代理 / 磁盘 / 权限；看 job 日志。                                                                        |
 
 ## 8. 磁盘、清理与保留
 
@@ -157,7 +157,7 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 | 设了环境变量但没生效      | 只对当前 shell 生效，DSH 未继承                                                                           | 设为用户 / 系统环境变量后**完全重启 DSH**；或在启动 DSH 的环境里设。PowerShell 示例：`$env:HF_ENDPOINT='https://hf-mirror.com'`（仅当前会话）；持久化用 `[Environment]::SetEnvironmentVariable('HF_ENDPOINT','https://hf-mirror.com','User')` 后重启 DSH。 |
 | 端口被占 / `EADDRINUSE`   | **本插件不监听端口**：API 挂在 DSH 的 `webServer` 上（前缀 `/api/vidglean`）；端口冲突来自 DSH 本体或代理 | 查 DSH 的 webServer 端口与运行日志；本插件没有可调端口。自动探测代理端口（7890/7897/10809/1080）若被别的服务占，见 §4。                                                                                                                                    |
 | 打开文件夹没反应          | `open-folder` 调 `explorer.exe` / `open` / `xdg-open`                                                     | 手动打开 `dataRoot`（`doctor` 有路径）；Linux 需要图形会话。                                                                                                                                                                                               |
-| 关于页面 / 文档说错版本   | 版本号源在 `package.json`                                                                                 | `doctor` / `/status` 返回 `version`；当前 0.4.0。                                                                                                                                                                                                          |
+| 关于页面 / 文档说错版本   | 版本号源在 `package.json`                                                                                 | `doctor` / `/status` 返回 `version`；当前 0.6.0。                                                                                                                                                                                                          |
 
 ## 10. 插件不加载 / 重启 / 升级
 
@@ -202,16 +202,18 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 ### 13.1 通用 / 任务 / HTTP
 
-| code                         | 含义                                                  | 处理                                                                                        |
-| ---------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `BAD_INPUT`                  | 输入不合法（链接 / 参数 / 空 id / 不支持的 URL 形状） | 看 message；检查 URL 与参数。                                                               |
-| `ABORTED`                    | 用户取消 / signal 中止                                | 正常取消，不是故障；需要结果就重新提交。                                                    |
-| `JOB_CONFLICT`（HTTP 409）   | 同一视频 / URL 有运行中任务；或删除时该视频有任务     | 等它结束或先取消（§7）。                                                                    |
-| `JOB_INTERRUPTED`            | 进程重启导致任务中断                                  | 不续跑；重新提交。                                                                          |
-| `BODY_TOO_LARGE`（HTTP 413） | 请求体 > 2 MiB                                        | 缩小请求体。                                                                                |
-| `BAD_SETTING`（HTTP 400）    | 设置键不在白名单（如 Cookie）或值非法                 | 用对应入口（B 站 / YouTube 登录），设置页允许的键见 [ARCHITECTURE.md](ARCHITECTURE.md) §8。 |
-| `CREDENTIALS_UNAVAILABLE`    | DSH 凭据服务不可用                                    | 升级 / 重启 DSH；legacy 明文保留不丢（迁移 blocked）。                                      |
-| `ERROR`                      | 未分类兜底                                            | 看 message 与 job 日志。                                                                    |
+| code                         | 含义                                                                        | 处理                                                                                        |
+| ---------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `BAD_INPUT`                  | 输入不合法（链接 / 参数 / 空 id / 不支持的 URL 形状）                       | 看 message；检查 URL 与参数。                                                               |
+| `ABORTED`                    | 用户取消 / signal 中止                                                      | 正常取消，不是故障；需要结果就重新提交。                                                    |
+| `JOB_CONFLICT`（HTTP 409）   | 同一视频 / URL 有运行中任务；或删除时该视频有任务                           | 等它结束或先取消（§7）。                                                                    |
+| `JOB_INTERRUPTED`            | 进程重启导致任务中断（0.6.0 起 `summary/notes/cards/quiz/export` 自动续跑） | 非白名单动作重新提交；白名单接看 `GET /jobs` 是否 running。                                 |
+| `META_LOCK_TIMEOUT`          | 等 `meta.json` 的跨进程文件锁超过 10s（另一进程一直持锁）                   | 稍后重试；确认没有僵死 DSH 进程；仍卡可删 `library/<id>/.meta.lock`（确认无进程在写）。     |
+| `NO_CROSS_MATCH_ANSWER`      | 跨视频问答没检索到任何匹配片段（不是错误，不调用 LLM）                      | 换更具体的关键词，或先用 `search` 看库里有什么。                                            |
+| `BODY_TOO_LARGE`（HTTP 413） | 请求体 > 2 MiB                                                              | 缩小请求体。                                                                                |
+| `BAD_SETTING`（HTTP 400）    | 设置键不在白名单（如 Cookie）或值非法                                       | 用对应入口（B 站 / YouTube 登录），设置页允许的键见 [ARCHITECTURE.md](ARCHITECTURE.md) §8。 |
+| `CREDENTIALS_UNAVAILABLE`    | DSH 凭据服务不可用                                                          | 升级 / 重启 DSH；legacy 明文保留不丢（迁移 blocked）。                                      |
+| `ERROR`                      | 未分类兜底                                                                  | 看 message 与 job 日志。                                                                    |
 
 ### 13.2 LLM（`StudyError`）
 

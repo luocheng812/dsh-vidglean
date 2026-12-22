@@ -230,7 +230,7 @@ test('pruneJobs MAX_JOBS branch also removes on-disk job files (no orphans) (0.4
   for (const n of await readdir(jm.JOBS_DIR).catch(() => [])) await rm(join(jm.JOBS_DIR, n), { force: true });
 });
 
-/* ---------- restart auto-resume (v0.5.1): whitelisted safe jobs re-enqueue under the same id ---------- */
+/* ---------- restart auto-resume (0.6.0): whitelisted safe jobs re-enqueue under the same id ---------- */
 
 /** Persist a `status: running` job record in JOBS_DIR (as left by a crashed host). */
 async function runningFixture(id, action, params, extra = {}) {

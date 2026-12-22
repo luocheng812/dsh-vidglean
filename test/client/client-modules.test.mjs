@@ -1916,6 +1916,35 @@ test('doLearn: a failed learn with no current video returns to the overview inst
   app.hooks.dispose();
 });
 
+test('doLearn: a failed learn with a video already loaded also leaves the hidden progress tab', async () => {
+  const app = createAppHarness({
+    fetch: async (url) => {
+      const u = String(url);
+      if (u === 'api/vidglean/jobs') {
+        return { ok: true, status: 200, json: async () => ({ ok: false, error: '该视频还有任务正在运行', code: 'JOB_CONFLICT' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: baseApiValue(u) }) };
+    },
+  });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('url', 'https://example.com/watch?v=1');
+  await app.render();
+  const learn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '一键学习')[0];
+  assert.ok(learn, 'learn button exists');
+  await learn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview', 'failed learn with a current video does not stay on the hidden progress tab');
+  assert.ok(!String(app.hooks.state('busy')), 'busy cleared after the failed learn');
+  // The tablist must still have a visible, focusable selected tab.
+  const tabs = collectNodes(app.tree, (n) => n.props && n.props.role === 'tab');
+  assert.ok(
+    tabs.some((x) => x.props['aria-selected'] === true && x.props.tabIndex === 0),
+    'a selectable tab stays reachable'
+  );
+  app.hooks.dispose();
+});
+
 test('progress view: the back-to-overview button is shown even when no current video is loaded', async () => {
   const app = createAppHarness();
   await app.render();
