@@ -25,6 +25,8 @@ export const CLIENT_ORDER = [
   'settings-actions.js',
   'components/confirm-dialog.js',
   'views/views-study.js',
+  'views/views-home.js',
+  'views/views-player.js',
   'views/views-session.js',
   'settings/common.js',
   'settings/bili.js',

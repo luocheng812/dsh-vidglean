@@ -25,6 +25,7 @@
         youtubeMaxHeight: 720,
         genericProxy: '',
         genericMaxHeight: 720,
+        youtubeBrowser: '',
         asrModel: 'small',
         language: 'zh',
         keepMedia: true,
@@ -66,11 +67,15 @@
       const [askAllResult, setAskAllResult] = useState(null);
       const [askAllBusy, setAskAllBusy] = useState(false);
       const [askAllOpen, setAskAllOpen] = useState(false);
+      const [home, setHome] = useState(null);
+      const [seek, setSeek] = useState(null);
+      const [homeAll, setHomeAll] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const mediaRef = useRef(null);
       const dialogResolveRef = useRef(null);
       // Latest-value refs for async callbacks: a closure from an earlier render
       // must not act on a video the user has already moved away from.
@@ -93,15 +98,27 @@
       // One in-flight tag/collection save at a time (Enter and button share it).
       const tagSaveRef = useRef(false);
       currentRef.current = current;
+      // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
+      activePlayer = current && current.meta ? { id: current.meta.id, seek: (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
       settingsRef.current = settings;
 
+      const loadHome = useCallback(async () => {
+        try {
+          const data = await apiGet('knowledge-home');
+          setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+        } catch (e) {
+          // Older hosts without /knowledge-home still show the library fallback home.
+          setHome((prev) => (prev && typeof prev === 'object' ? prev : {}));
+        }
+      }, []);
       const refreshLibrary = useCallback(async () => {
         try {
           setLibrary(await apiGet('library'));
         } catch (e) {}
+        loadHome();
       }, []);
       const loadStatus = useCallback(async (opts = {}) => {
         try {
@@ -118,6 +135,7 @@
             if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
             if (!dirty.genericProxy) next.genericProxy = s.settings.genericProxy || '';
             if (!dirty.genericMaxHeight) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
+            if (!dirty.youtubeBrowser) next.youtubeBrowser = s.settings.youtubeBrowser || '';
             if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
             if (!dirty.language) next.language = s.settings.language;
             if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
@@ -130,7 +148,7 @@
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
-      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
       const editSettings = useCallback((updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -197,11 +215,24 @@
         };
       }, []);
 
+      // Seek the mounted <video>/<audio> when a timestamp chip is clicked while it is playing.
+      useEffect(() => {
+        const el = mediaRef.current;
+        if (!el || !seek || typeof el.currentTime !== 'number') return;
+        try {
+          el.currentTime = Math.max(0, Number(seek.sec) || 0);
+          if (typeof el.play === 'function') {
+            const p = el.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (e) {}
+      }, [seek]);
+
       const videoActions = createVideoActions({
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef,
         currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
-        refreshLibrary, loadStatus, loadAccount, loadStorage,
+        refreshLibrary, loadHome, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
@@ -312,18 +343,18 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
-        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen,
+        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setAskAllResult, setAskAllOpen,
+        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setAskAllResult, setAskAllOpen, setSeek, setHomeAll,
         // refs
-        ytFileRef,
+        ytFileRef, mediaRef,
         // in-page confirm dialog controller
         confirmDialog, closeDialog,
         // data loaders
-        loadStatus, loadAccount, loadStorage,
+        loadStatus, loadAccount, loadStorage, loadHome,
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,

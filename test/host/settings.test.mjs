@@ -209,3 +209,48 @@ test('0.6.0 validateSettingsPatch accepts generic fields and rejects bad values'
   assert.match(validateSettingsPatch({ genericMaxHeight: 999 }), /genericMaxHeight/);
   assert.match(validateSettingsPatch({ genericMaxHeight: '720' }), /genericMaxHeight/);
 });
+
+test('youtubeBrowser: choices validation, schema 3 round-trip and legacy-schema fallback', async () => {
+  const { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } = await import('../../src/host/settings/validate.js');
+  const { HTTP_WRITABLE_SETTINGS, DEFAULT_SETTINGS, SETTINGS_KEYS, youtubeCookieSource } = await import('../../src/host/settings/settings.js');
+  assert.deepEqual([...YOUTUBE_BROWSER_CHOICES], ['chrome', 'edge', 'firefox', 'brave', 'chromium', 'opera', 'vivaldi']);
+  assert.equal(DEFAULT_SETTINGS.youtubeBrowser, '');
+  assert.ok(SETTINGS_KEYS.includes('youtubeBrowser'));
+  assert.ok(HTTP_WRITABLE_SETTINGS.includes('youtubeBrowser'));
+  assert.equal(validateSettingsPatch({ youtubeBrowser: '' }), null, 'empty string means no browser');
+  for (const b of YOUTUBE_BROWSER_CHOICES) assert.equal(validateSettingsPatch({ youtubeBrowser: b }), null, b);
+  assert.equal(validateSettingsPatch({ youtubeBrowser: 'safari' }), 'youtubeBrowser 不支持：safari');
+  assert.equal(validateSettingsPatch({ youtubeBrowser: 'Chrome' }), 'youtubeBrowser 不支持：Chrome');
+  assert.match(validateSettingsPatch({ youtubeBrowser: 123 }), /youtubeBrowser 必须是字符串/);
+  assert.match(validateSettingsPatch({ youtubeBrowser: true }), /youtubeBrowser 必须是字符串/);
+  const dir = await makeTempDir();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => fakeCreds() });
+  assert.equal((await store.loadSettings()).youtubeBrowser, '');
+  await store.saveSettings({ youtubeBrowser: 'brave', youtubeProxy: 'http://127.0.0.1:7890', youtubeMaxHeight: 480 });
+  const loaded = await store.loadSettings();
+  assert.equal(loaded.youtubeBrowser, 'brave');
+  assert.equal(loaded.youtubeProxy, 'http://127.0.0.1:7890');
+  assert.equal(loaded.youtubeMaxHeight, 480);
+  const raw = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  assert.equal(raw.schema, 3);
+  assert.equal(raw.youtube.browser, 'brave');
+  assert.equal(raw.youtube.maxHeight, 480);
+  assert.equal(raw.youtube.proxy, 'http://127.0.0.1:7890');
+  // Switching back to '' clears the saved browser; an unknown stored value normalizes to ''.
+  await store.saveSettings({ youtubeBrowser: '' });
+  assert.equal((await store.loadSettings()).youtubeBrowser, '');
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ schema: 3, youtube: { proxy: 'http://x:1', maxHeight: 720, browser: 'netscape' } }));
+  assert.equal((await store.loadSettings()).youtubeBrowser, '');
+  // Legacy schema 2 documents can carry youtube.browser too; migration keeps it in the v3 doc.
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ ...LEGACY, youtube: { ...LEGACY.youtube, browser: 'firefox' } }));
+  const migrated = await store.ensureMigrated();
+  assert.equal(migrated.status, 'migrated');
+  const v3 = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  assert.equal(v3.youtube.browser, 'firefox');
+  assert.equal((await store.loadSettings()).youtubeBrowser, 'firefox');
+  // Shared cookie-source helper: cookies file wins, then browser, then no login.
+  assert.deepEqual(youtubeCookieSource({ youtubeBrowser: 'edge' }, { youtube: { content: 'c' } }), { mode: 'cookies', browser: 'edge', cookiesContent: 'c' });
+  assert.deepEqual(youtubeCookieSource({ youtubeBrowser: 'edge' }, { youtube: { content: '' } }), { mode: 'browser', browser: 'edge', cookiesContent: '' });
+  assert.deepEqual(youtubeCookieSource({}, undefined), { mode: 'none', browser: '', cookiesContent: '' });
+  assert.deepEqual(youtubeCookieSource({ youtubeBrowser: 'netscape' }, {}), { mode: 'none', browser: '', cookiesContent: '' });
+});

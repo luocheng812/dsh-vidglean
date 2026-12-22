@@ -3,16 +3,23 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../../library/store.js';
 import * as yt from '../../media/youtube.js';
-import { HTTP_WRITABLE_SETTINGS } from '../../settings/settings.js';
+import { HTTP_WRITABLE_SETTINGS, youtubeCookieSource } from '../../settings/settings.js';
 import { withTempYoutubeCookies } from '../../settings/cookie-files.js';
 import { loadSettings, saveSettings, readSecrets } from '../../runtime/state.js';
 import { invalidateEnvironmentCache } from '../../runtime/environment.js';
 import { invalidateBiliLoginCache } from '../../runtime/account.js';
-import { validateSettingsPatch } from '../../settings/validate.js';
+import { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } from '../../settings/validate.js';
 import { json, readBody } from '../http.js';
 
 export async function ytTest({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
+  // Explicit body.browser wins for this probe; otherwise use the saved choice. Invalid → 400.
+  const requestedBrowser = body.browser !== undefined && body.browser !== null ? body.browser : currentSettings.youtubeBrowser || '';
+  if (typeof requestedBrowser !== 'string' || (requestedBrowser !== '' && !YOUTUBE_BROWSER_CHOICES.includes(requestedBrowser))) {
+    json(res, 400, { ok: false, error: `youtubeBrowser 不支持：${String(requestedBrowser)}`, code: 'BAD_SETTING' });
+    return;
+  }
+  const browser = requestedBrowser;
   // Explicit body.proxy always wins. Otherwise a probe for other sites (platform: 'generic') uses
   // genericProxy → youtubeProxy → auto-detection, matching ingestSiteSettings(); a plain YouTube
   // probe keeps youtubeProxy → auto-detection (and never sends the generic-specific proxy).
@@ -22,23 +29,31 @@ export async function ytTest({ req, res, url, settings: currentSettings, ctx }) 
     ? String(currentSettings.genericProxy || '').trim() || currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings))
     : currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings));
   const proxy = explicit || configured;
+  /** @type {'cookies' | 'browser' | 'none'} */
+  let mode = browser ? 'browser' : 'none';
   try {
     const v = await yt.ytdlpVersion(proxy);
     if (!v.ok) {
-      json(res, 200, { ok: true, value: { ok: false, proxy, message: `yt-dlp 不可用：${v.error || '未安装'}` } });
+      json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: `yt-dlp 不可用：${v.error || '未安装'}` } });
       return;
     }
     const outDir = join(store.DATA_ROOT, '.yt-test');
     await fs.mkdir(outDir, { recursive: true });
     const t0 = Date.now();
     const { youtube } = await readSecrets();
-    const info = await withTempYoutubeCookies(store.DATA_ROOT, youtube.content, (cookiesFile) =>
-      yt.getMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { proxy, cookies: cookiesFile, outDir })
+    const source = youtubeCookieSource(currentSettings, { youtube });
+    mode = source.cookiesContent ? 'cookies' : browser ? 'browser' : 'none';
+    // Cookies file (when present) wins inside netArgs; browser is still forwarded for the probe.
+    const info = await withTempYoutubeCookies(store.DATA_ROOT, source.cookiesContent, (cookiesFile) =>
+      yt.getMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { proxy, cookies: cookiesFile, browser, outDir })
     );
     await fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
-    json(res, 200, { ok: true, value: { ok: true, proxy, ms: Date.now() - t0, title: info.title, duration: info.duration } });
+    json(res, 200, {
+      ok: true,
+      value: { ok: true, proxy, browser, mode, ms: Date.now() - t0, title: info.title, duration: info.duration },
+    });
   } catch (e) {
-    json(res, 200, { ok: true, value: { ok: false, proxy, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
+    json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
   }
 }
 
@@ -67,6 +82,7 @@ export async function settings({ req, res, url, settings: currentSettings, ctx }
       hasYoutubeCookies: Boolean(secrets.youtube.content),
       youtubeProxy: next.youtubeProxy || '',
       youtubeMaxHeight: next.youtubeMaxHeight || 720,
+      youtubeBrowser: next.youtubeBrowser || '',
       genericProxy: next.genericProxy || '',
       genericMaxHeight: next.genericMaxHeight || 720,
       asrModel: next.asrModel,

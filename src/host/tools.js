@@ -76,7 +76,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
       '何时用：用户发来 B 站视频链接/BV 号/b23.tv 短链、YouTube 链接（watch、youtu.be、shorts、live），或任意 yt-dlp 支持的站点 URL（Vimeo、TED、archive.org 等）并想总结、学习、整理笔记、提取知识点、做思维导图/闪卡/测验、或针对视频提问。',
       '其他站点：非 B 站/YouTube 的 URL 走通用 yt-dlp 适配器（platform=generic，本地 id 为 web-<host>-<hash>）；不支持需登录/DRM 的站点。',
       '推荐流程：先 action=learn（一条龙：转写+总结+笔记+闪卡+测验），或 action=ingest 只准备素材；再按需 summary/notes/cards/quiz/ask/export。action=list 看本地资料库，action=show 看某个视频已有内容，action=doctor 检查本机依赖（含 yt-dlp 与 YouTube 代理探测）。',
-      'YouTube 说明：本机自动探测本地代理（如 Clash 127.0.0.1:7890）；若 YouTube 要求验证（not a bot）请在插件设置里导入 cookies.txt 或换代理节点。',
+      'YouTube 说明：多数公开视频不登录也能学；本机自动探测本地代理（如 Clash 127.0.0.1:7890）。若 YouTube 要求验证（not a bot），请先在插件设置 → YouTube 选择「从浏览器读取」 cookies，仍不行再导入 cookies.txt 或换代理节点。',
       '登录凭据：B 站扫码/SESSDATA 与 YouTube cookies 通过 DSH 凭据库保存（设置 → 观笺），也可通过浏览器面板导入。YouTube cookies 只在调用 yt-dlp 时写入临时文件并在结束后删除。',
       '输出会带 [mm:ss] 时间戳，可点击链接回看原片。',
     ].join('\n'),

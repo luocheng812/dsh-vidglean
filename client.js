@@ -173,6 +173,34 @@ window.__ModuleLoader__.load({
       .vg-askall-source{padding:2px 0}
       .vg-askall .vg-a{font-size:12px}
       .vg-askall .vg-q{font-size:12px}
+      .vg-home{padding:14px 20px 34px;overflow:auto;flex:1;min-height:0}
+      .vg-home-head{margin-bottom:10px}
+      .vg-home-title{margin:0 0 4px;font-size:18px;font-weight:650}
+      .vg-home-sub{margin:2px 0;font-size:13px;opacity:.62;line-height:1.7}
+      .vg-stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;margin:10px 0 16px}
+      .vg-stat{padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);border-radius:10px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-stat-n{font-size:20px;font-weight:650;line-height:1.2}
+      .vg-stat-l{font-size:11px;opacity:.6;margin-top:2px}
+      .vg-home-sec{margin:16px 0 0;padding-top:12px;border-top:1px solid var(--dsw-alias-border-l1)}
+      .vg-home-sec-h{margin:0 0 4px;font-size:14px;font-weight:650}
+      .vg-home-list{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+      .vg-queue-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1);flex-wrap:wrap}
+      .vg-queue-main{min-width:0;flex:1}
+      .vg-queue-title{font-size:13px;font-weight:600;text-align:left;padding:0;border:0;background:none;color:inherit;cursor:pointer}
+      .vg-queue-side{display:flex;align-items:center;gap:8px;flex:none}
+      .vg-home-meta{display:flex;flex-wrap:wrap;gap:6px;font-size:11px;opacity:.65;margin-top:2px;align-items:center}
+      .vg-recent-item{padding:6px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-concept{padding:8px 10px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-concept-term{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .vg-concept-meaning{font-size:12px;opacity:.72;line-height:1.6;margin-top:2px;white-space:pre-wrap;word-break:break-word}
+      .vg-concept-src{font-size:11px;padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);cursor:pointer;text-align:left}
+      .vg-home-more{margin-top:6px;padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);cursor:pointer;font-size:12px}
+      .vg-lib-home{font-size:11px;padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);cursor:pointer;white-space:nowrap}
+      .vg-player-bar{flex:none;padding:8px 24px 10px;border-bottom:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1)}
+      .vg-player{display:block;max-height:220px;border-radius:8px;background:var(--dsw-alias-bg-base)}
+      .vg-player-meta{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:11px}
+      .vg-player-time{font-family:ui-monospace,Consolas,monospace;color:var(--dsw-alias-state-business-primary)}
+      .vg-link-btn .vg-home-more:focus-visible,.vg-queue-title:focus-visible,.vg-concept-src:focus-visible,.vg-lib-home:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
     `;
 
@@ -192,7 +220,7 @@ window.__ModuleLoader__.load({
       'header.youtubeTitle': '打开 YouTube 设置',
       'header.youtubeStatus': '● YouTube：{status}',
       'header.youtubeConfigured': '已配置 cookies',
-      'header.youtubeNotConfigured': '未配置 cookies',
+      'header.youtubeNotConfigured': '免登录可学',
       'header.backToLibrary': '← 返回资料库',
       'header.settingsHint': '设置仅影响新任务；正在运行的任务继续用开始时的配置。',
       'header.urlPlaceholder': '粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...',
@@ -444,7 +472,7 @@ window.__ModuleLoader__.load({
       'account.yt.titleOn': '已配置 YouTube cookies',
       'account.yt.titleOff': '未配置 YouTube cookies',
       'account.yt.subOn': 'cookies 保存在 DSH 凭据库中（{size}），仅本机使用，不会上传；yt-dlp 调用时写入临时文件并在结束后删除。',
-      'account.yt.subOff': '未登录时多数公开视频可正常下载；若遇到「确认不是机器人」再导入 cookies.txt。',
+      'account.yt.subOff': '多数公开视频不用登录也能学；若遇到「确认不是机器人」或私有/会员视频，可在下方选择「从浏览器读取」或导入 cookies.txt。',
       'account.refresh': '刷新',
       'bili.panelAria': 'B 站设置',
       'bili.refreshQr': '刷新二维码',
@@ -618,6 +646,47 @@ window.__ModuleLoader__.load({
       'error.code.noLlm': '当前 profile 没有可用的模型服务。',
       'error.code.noModel': '还没有可用的默认模型，请先在 DSH 里选一个模型。',
       'jobs.interrupted': '上次任务因插件重启而中断，可重新提交。',
+      'home.title': '知识库首页',
+      'home.stat.videos': '视频',
+      'home.stat.cards': '闪卡',
+      'home.stat.quiz': '自测题',
+      'home.stat.chapters': '章节',
+      'home.stat.concepts': '概念',
+      'home.stat.reviews': '复习次数',
+      'home.queueTitle': '今日复习',
+      'home.queueHint': '按学习状态与最近复习时间排序的静态清单，不是 SM-2 间隔重复。',
+      'home.queueEmpty': '还没有可复习的闪卡或自测题。',
+      'home.reason.new': '新学',
+      'home.reason.due': '待复习',
+      'home.reason.stale': '该回顾了',
+      'home.cardsN': '{n} 张卡',
+      'home.quizN': '{n} 道题',
+      'home.reviewNow': '去复习',
+      'home.recentTitle': '最近学习',
+      'home.conceptTitle': '概念索引',
+      'home.conceptHint': '跨视频汇总的知识点；点来源可回到对应笔记。',
+      'home.crossVideos': '跨 {n} 个视频',
+      'home.fromVideo': '来源：{title}',
+      'home.showAll': '展开全部（{n}）',
+      'home.showLess': '收起',
+      'home.open': '知识库首页',
+      'home.emptyHint': '在上方粘贴 B 站或 YouTube 链接，点「学习」开始。',
+      'player.label': '视频播放器',
+      'player.audioLabel': '音频播放器',
+      'player.hint': '点击正文里的时间戳可直接跳到对应进度。',
+      'yt.freeHint': '多数公开视频不用登录也能学：粘贴链接直接点「学习」即可。只有遇到「确认不是机器人」、私有或会员视频时，才需要读取浏览器里的 YouTube 登录态。',
+      'yt.browserLabel': '从浏览器读取 YouTube 登录态',
+      'yt.browserNone': '不使用（仅公开视频）',
+      'yt.browserHint':
+        '由 yt-dlp 直接读取本机所选浏览器的 YouTube Cookie，不上传、不写入插件数据。Chrome / Edge 运行时可能锁住 Cookie 数据库：请先完全退出该浏览器再试；失败可换 Firefox，或导入 cookies.txt（两者都有时以 cookies.txt 为准）。',
+      'yt.browserTestBtn': '读取该浏览器并测试',
+      'yt.testOkBrowser': '已从 {browser} 读取 cookies：YouTube 可访问（{ms} ms）：{title}',
+      'error.code.cookieDbLocked': '读取浏览器 Cookie 数据库失败：浏览器正在运行占用了数据库。请完全退出该浏览器（含后台托盘）后重试，或换 Firefox，或导入 cookies.txt。',
+      'error.code.cookieDecrypt': '读取浏览器 Cookie 失败：Cookie 加密（DPAPI）无法解密。请换 Firefox，或导入 cookies.txt。',
+      'error.code.cookieDbMissing': '找不到该浏览器的 Cookie 数据库：可能未安装这个浏览器，或还没打开过它。请换一个已登录过 YouTube 的浏览器，或导入 cookies.txt。',
+      'error.code.youtubeBot': 'YouTube 要求确认不是机器人：请到「设置 → YouTube」选择浏览器读取 cookies，或导入 cookies.txt，或更换代理节点。',
+      'error.code.youtubePrivate': '这是私有视频，需要登录后才有权限：请从浏览器读取 cookies 或导入 cookies.txt。',
+      'error.code.youtubeMembers': '会员专属视频，需要加入频道会员的账号 cookies。',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -636,7 +705,7 @@ window.__ModuleLoader__.load({
       'header.youtubeTitle': 'Open YouTube settings',
       'header.youtubeStatus': '● YouTube: {status}',
       'header.youtubeConfigured': 'cookies configured',
-      'header.youtubeNotConfigured': 'cookies not configured',
+      'header.youtubeNotConfigured': 'works without login',
       'header.backToLibrary': '← Back to library',
       'header.settingsHint': 'Settings only affect new jobs; running jobs keep the configuration they started with.',
       'header.urlPlaceholder': 'Paste a Bilibili / YouTube link, or any yt-dlp-supported site URL (Vimeo, TED, etc.)...',
@@ -891,7 +960,8 @@ window.__ModuleLoader__.load({
       'account.yt.titleOff': 'YouTube cookies not configured',
       'account.yt.subOn':
         'Cookies are kept in the DSH credential store ({size}), used locally only and never uploaded; they are written to a temp file for yt-dlp and deleted afterwards.',
-      'account.yt.subOff': 'Most public videos download without signing in; import cookies.txt if you hit a "confirm you\'re not a robot" prompt.',
+      'account.yt.subOff':
+        'Most public videos work without signing in; for bot checks or private/members-only videos, pick a browser under Read YouTube sign-in from a browser or import cookies.txt.',
       'account.refresh': 'Refresh',
       'bili.panelAria': 'Bilibili settings',
       'bili.refreshQr': 'Refresh QR code',
@@ -1073,6 +1143,51 @@ window.__ModuleLoader__.load({
       'error.code.noLlm': 'No model service is available in this profile.',
       'error.code.noModel': 'No default model is available. Choose a model in DSH first.',
       'jobs.interrupted': 'The previous task was interrupted by a plugin restart; you can resubmit it.',
+      'home.title': 'Knowledge home',
+      'home.stat.videos': 'Videos',
+      'home.stat.cards': 'Flashcards',
+      'home.stat.quiz': 'Quiz questions',
+      'home.stat.chapters': 'Chapters',
+      'home.stat.concepts': 'Concepts',
+      'home.stat.reviews': 'Reviews',
+      'home.queueTitle': "Today's review",
+      'home.queueHint': 'A static list ordered by review state and last review time — not SM-2 spaced repetition.',
+      'home.queueEmpty': 'No flashcards or quiz questions to review yet.',
+      'home.reason.new': 'New',
+      'home.reason.due': 'Due',
+      'home.reason.stale': 'Stale',
+      'home.cardsN': '{n} cards',
+      'home.quizN': '{n} questions',
+      'home.reviewNow': 'Review',
+      'home.recentTitle': 'Recently updated',
+      'home.conceptTitle': 'Concept index',
+      'home.conceptHint': 'Concepts collected across your videos; open the source to jump to its notes.',
+      'home.crossVideos': 'In {n} videos',
+      'home.fromVideo': 'Source: {title}',
+      'home.showAll': 'Show all ({n})',
+      'home.showLess': 'Show less',
+      'home.open': 'Knowledge home',
+      'home.emptyHint': 'Paste a Bilibili or YouTube link above and click Learn to start.',
+      'player.label': 'Video player',
+      'player.audioLabel': 'Audio player',
+      'player.hint': 'Click a timestamp in the text to jump straight to that point.',
+      'yt.freeHint':
+        "Most public videos work without signing in: paste a link and click Learn. Only bot checks, private or members-only videos need your browser's YouTube sign-in.",
+      'yt.browserLabel': 'Read YouTube sign-in from a browser',
+      'yt.browserNone': 'None (public videos only)',
+      'yt.browserHint':
+        'yt-dlp reads YouTube cookies directly from the chosen local browser; nothing is uploaded or stored by the plugin. Chrome / Edge can lock the cookie database while running: quit the browser completely and retry, or switch to Firefox or import cookies.txt (a cookies.txt file wins when both exist).',
+      'yt.browserTestBtn': 'Test with this browser',
+      'yt.testOkBrowser': 'Cookies read from {browser}; YouTube reachable ({ms} ms): {title}',
+      'error.code.cookieDbLocked':
+        "Could not read the browser's cookie database: the browser is running and holds a lock. Quit it completely (including tray/background) and retry, switch to Firefox, or import cookies.txt.",
+      'error.code.cookieDecrypt': "Could not read the browser's cookies: the cookie encryption (DPAPI) could not be decrypted. Try Firefox, or import cookies.txt.",
+      'error.code.cookieDbMissing':
+        "Could not find this browser's cookie database: it may not be installed or was never opened. Pick a browser you have signed in to YouTube with, or import cookies.txt.",
+      'error.code.youtubeBot':
+        'YouTube asked to confirm you are not a bot. In Settings → YouTube choose a browser to read cookies from, or import cookies.txt, or change the proxy.',
+      'error.code.youtubePrivate': 'This is a private video and requires sign-in: read cookies from a browser or import cookies.txt.',
+      'error.code.youtubeMembers': 'Members-only video: it needs cookies from an account with a channel membership.',
     };
 
     /* ---------------- client i18n ----------------
@@ -1158,6 +1273,12 @@ window.__ModuleLoader__.load({
       JOB_INTERRUPTED: 'error.code.jobInterrupted',
       NO_LLM: 'error.code.noLlm',
       NO_MODEL: 'error.code.noModel',
+      YOUTUBE_COOKIE_DB_LOCKED: 'error.code.cookieDbLocked',
+      YOUTUBE_COOKIE_DECRYPT: 'error.code.cookieDecrypt',
+      YOUTUBE_COOKIE_DB_MISSING: 'error.code.cookieDbMissing',
+      YOUTUBE_BOT: 'error.code.youtubeBot',
+      YOUTUBE_PRIVATE: 'error.code.youtubePrivate',
+      YOUTUBE_MEMBERS: 'error.code.youtubeMembers',
     };
     /** Localize a caught error: known host error codes use the dictionary; otherwise keep the message. */
     function errorText(e) {
@@ -1224,7 +1345,18 @@ window.__ModuleLoader__.load({
       } catch (e) {}
       return true;
     }
+    /* The study view mounts an in-page player when the current video has local media.
+     * state.js registers the active player here on every render so timestamp chips can
+     * seek it; a player-less video (imported pack, media removed) still opens the source URL. */
+    let activePlayer = null;
+
     function openAt(meta, sec) {
+      const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
+      const hasMedia = Boolean(f && (f.mp4 || f.video || f.audio));
+      if (hasMedia && activePlayer && activePlayer.id && activePlayer.id === meta.id) {
+        activePlayer.seek(sec);
+        return;
+      }
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
       try {
@@ -1383,6 +1515,7 @@ window.__ModuleLoader__.load({
         youtubeMaxHeight: 720,
         genericProxy: '',
         genericMaxHeight: 720,
+        youtubeBrowser: '',
         asrModel: 'small',
         language: 'zh',
         keepMedia: true,
@@ -1424,11 +1557,15 @@ window.__ModuleLoader__.load({
       const [askAllResult, setAskAllResult] = useState(null);
       const [askAllBusy, setAskAllBusy] = useState(false);
       const [askAllOpen, setAskAllOpen] = useState(false);
+      const [home, setHome] = useState(null);
+      const [seek, setSeek] = useState(null);
+      const [homeAll, setHomeAll] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const mediaRef = useRef(null);
       const dialogResolveRef = useRef(null);
       // Latest-value refs for async callbacks: a closure from an earlier render
       // must not act on a video the user has already moved away from.
@@ -1451,15 +1588,27 @@ window.__ModuleLoader__.load({
       // One in-flight tag/collection save at a time (Enter and button share it).
       const tagSaveRef = useRef(false);
       currentRef.current = current;
+      // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
+      activePlayer = current && current.meta ? { id: current.meta.id, seek: (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
       settingsRef.current = settings;
 
+      const loadHome = useCallback(async () => {
+        try {
+          const data = await apiGet('knowledge-home');
+          setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+        } catch (e) {
+          // Older hosts without /knowledge-home still show the library fallback home.
+          setHome((prev) => (prev && typeof prev === 'object' ? prev : {}));
+        }
+      }, []);
       const refreshLibrary = useCallback(async () => {
         try {
           setLibrary(await apiGet('library'));
         } catch (e) {}
+        loadHome();
       }, []);
       const loadStatus = useCallback(async (opts = {}) => {
         try {
@@ -1476,6 +1625,7 @@ window.__ModuleLoader__.load({
             if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
             if (!dirty.genericProxy) next.genericProxy = s.settings.genericProxy || '';
             if (!dirty.genericMaxHeight) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
+            if (!dirty.youtubeBrowser) next.youtubeBrowser = s.settings.youtubeBrowser || '';
             if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
             if (!dirty.language) next.language = s.settings.language;
             if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
@@ -1488,7 +1638,7 @@ window.__ModuleLoader__.load({
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
-      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
       const editSettings = useCallback((updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -1555,6 +1705,19 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
+      // Seek the mounted <video>/<audio> when a timestamp chip is clicked while it is playing.
+      useEffect(() => {
+        const el = mediaRef.current;
+        if (!el || !seek || typeof el.currentTime !== 'number') return;
+        try {
+          el.currentTime = Math.max(0, Number(seek.sec) || 0);
+          if (typeof el.play === 'function') {
+            const p = el.play();
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          }
+        } catch (e) {}
+      }, [seek]);
+
       const videoActions = createVideoActions({
         url,
         current,
@@ -1578,6 +1741,7 @@ window.__ModuleLoader__.load({
         searchSeqRef,
         tagSaveRef,
         refreshLibrary,
+        loadHome,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -1791,6 +1955,9 @@ window.__ModuleLoader__.load({
         askAllResult,
         askAllBusy,
         askAllOpen,
+        home,
+        seek,
+        homeAll,
         // setters used by the shell and the extracted views
         setTab,
         setUrl,
@@ -1820,8 +1987,11 @@ window.__ModuleLoader__.load({
         setAskAllQ,
         setAskAllResult,
         setAskAllOpen,
+        setSeek,
+        setHomeAll,
         // refs
         ytFileRef,
+        mediaRef,
         // in-page confirm dialog controller
         confirmDialog,
         closeDialog,
@@ -1829,6 +1999,7 @@ window.__ModuleLoader__.load({
         loadStatus,
         loadAccount,
         loadStorage,
+        loadHome,
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
@@ -1868,6 +2039,7 @@ window.__ModuleLoader__.load({
         searchSeqRef,
         tagSaveRef,
         refreshLibrary,
+        loadHome,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -2017,6 +2189,23 @@ window.__ModuleLoader__.load({
       const backFromSettings = () => {
         setTab(prevTabRef.current || 'overview');
       };
+
+      /** Return to the knowledge home (no selected video) and refresh its stats. */
+      function openHome() {
+        openSeqRef.current++;
+        currentRef.current = null;
+        setCurrent(null);
+        setError('');
+        if (tab === 'settings' || tab === 'progress') setTab('overview');
+        if (typeof loadHome === 'function') loadHome();
+      }
+
+      /** Open a video from the home page and land on the requested study tab. */
+      async function openFromHome(id, toTab) {
+        const data = await openVideo(id);
+        if (data && toTab) setTab(toTab);
+        return data;
+      }
 
       async function openVideo(id) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
@@ -2258,6 +2447,8 @@ window.__ModuleLoader__.load({
       return {
         openSettings,
         backFromSettings,
+        openHome,
+        openFromHome,
         runKbSearch,
         clearKbSearch,
         saveTagsFor,
@@ -2409,9 +2600,15 @@ window.__ModuleLoader__.load({
         setYtTestMsg(t('yt.connTesting'));
         setYtTestBusy(true);
         try {
-          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '' });
-          if (r.ok) setYtTestMsg(t('yt.testOk', { ms: r.ms, title: (r.title || '').slice(0, 60) }));
-          else setYtTestMsg(t('yt.testFail', { message: r.message || t('error.unknownError') }));
+          const browser = settings.youtubeBrowser || '';
+          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser });
+          if (r.ok) {
+            const title = (r.title || '').slice(0, 60);
+            setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
+          } else {
+            const local = r.code && HOST_ERROR_KEYS[r.code] ? t(HOST_ERROR_KEYS[r.code]) : '';
+            setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
+          }
         } catch (e) {
           setYtTestMsg(t('error.ytTest', { message: errorText(e) }));
         } finally {
@@ -2448,6 +2645,7 @@ window.__ModuleLoader__.load({
         const saved = {
           youtubeProxy: settings.youtubeProxy,
           youtubeMaxHeight: settings.youtubeMaxHeight,
+          youtubeBrowser: settings.youtubeBrowser || '',
           genericProxy: settings.genericProxy || '',
           genericMaxHeight: settings.genericMaxHeight || 720,
         };
@@ -3208,6 +3406,199 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ---------------- knowledge home: stats, review queue, concepts, recent ---------------- */
+    // Tolerate older hosts / partial payloads: every field is read through a tiny guard.
+    function homeCount(v) {
+      const n = Number(v);
+      return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+    }
+    function homeObj(v) {
+      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+    }
+    function homeList(v) {
+      return Array.isArray(v) ? v : [];
+    }
+    function homeStateText(state) {
+      return t('overview.reviewState.' + (REVIEW_STATES.includes(state) ? state : 'new'));
+    }
+
+    // The home page is the default view when no video is selected: it is the
+    // "what should I study now?" answer. Everything is derived from GET /knowledge-home
+    // (static queue, not SM-2) and never filters the sidebar library.
+    function viewHome(props) {
+      const { home, library, openVideo, openFromHome, homeAll, setHomeAll } = props;
+      const hh = homeObj(home);
+      const stats = homeObj(hh.stats);
+      const queue = homeList(hh.queue);
+      const concepts = homeList(hh.concepts);
+      const recent = homeList(hh.recent);
+      const libCount = homeList(library).length;
+      const statItems = [
+        ['videos', 'home.stat.videos'],
+        ['cards', 'home.stat.cards'],
+        ['quiz', 'home.stat.quiz'],
+        ['chapters', 'home.stat.chapters'],
+        ['concepts', 'home.stat.concepts'],
+        ['reviewCount', 'home.stat.reviews'],
+      ];
+      const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
+      const goReview = (it) => {
+        const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
+        if (typeof openFromHome === 'function') openFromHome(it.id, target);
+        else openVideo(it.id);
+      };
+
+      return h(
+        'div',
+        { className: 'vg-home' },
+        h(
+          'div',
+          { className: 'vg-home-head' },
+          h('h2', { className: 'vg-home-title' }, t('home.title')),
+          h('p', { className: 'vg-home-sub' }, t('app.emptyLine1')),
+          libCount ? null : h('p', { className: 'vg-home-sub' }, t('app.emptyLine2'), ' ', t('home.emptyHint'))
+        ),
+        h(
+          'div',
+          { className: 'vg-stat-grid', 'aria-label': t('home.title') },
+          statItems.map(([k, lk]) =>
+            h('div', { key: k, className: 'vg-stat' }, h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))), h('div', { className: 'vg-stat-l' }, t(lk)))
+          )
+        ),
+        libCount
+          ? h(
+              'div',
+              { className: 'vg-home-sec' },
+              h('h3', { className: 'vg-home-sec-h' }, t('home.queueTitle')),
+              h('div', { className: 'vg-hint' }, t('home.queueHint')),
+              queue.length
+                ? h(
+                    'ul',
+                    { className: 'vg-home-list' },
+                    queue.map((it) =>
+                      h(
+                        'li',
+                        { key: it.id, className: 'vg-queue-item' },
+                        h(
+                          'div',
+                          { className: 'vg-queue-main' },
+                          h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                          h(
+                            'div',
+                            { className: 'vg-home-meta' },
+                            h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
+                            h('span', null, homeStateText(it.state)),
+                            h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
+                            h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                          )
+                        ),
+                        h(
+                          'div',
+                          { className: 'vg-queue-side' },
+                          h('span', { className: 'vg-badge' }, t('home.reason.' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due'))),
+                          h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => goReview(it) }, t('home.reviewNow'))
+                        )
+                      )
+                    )
+                  )
+                : h('div', { className: 'vg-muted' }, t('home.queueEmpty'))
+            )
+          : null,
+        libCount && concepts.length
+          ? h(
+              'div',
+              { className: 'vg-home-sec' },
+              h('h3', { className: 'vg-home-sec-h' }, t('home.conceptTitle')),
+              h('div', { className: 'vg-hint' }, t('home.conceptHint')),
+              h(
+                'ul',
+                { className: 'vg-home-list' },
+                shownConcepts.map((c) =>
+                  h(
+                    'li',
+                    { key: c.term + '|' + c.id, className: 'vg-concept' },
+                    h(
+                      'div',
+                      { className: 'vg-concept-term' },
+                      h('strong', null, c.term),
+                      homeCount(c.credits) > 1 ? h('span', { className: 'vg-badge' }, t('home.crossVideos', { n: homeCount(c.credits) })) : null
+                    ),
+                    c.meaning ? h('div', { className: 'vg-concept-meaning' }, c.meaning) : null,
+                    h('button', { type: 'button', className: 'vg-link-btn vg-concept-src', onClick: () => openVideo(c.id) }, t('home.fromVideo', { title: c.title || c.id }))
+                  )
+                )
+              ),
+              concepts.length > 12
+                ? h(
+                    'button',
+                    { type: 'button', className: 'vg-link-btn vg-home-more', 'aria-expanded': Boolean(homeAll), onClick: () => setHomeAll(!homeAll) },
+                    homeAll ? t('home.showLess') : t('home.showAll', { n: concepts.length })
+                  )
+                : null
+            )
+          : null,
+        libCount && recent.length
+          ? h(
+              'div',
+              { className: 'vg-home-sec' },
+              h('h3', { className: 'vg-home-sec-h' }, t('home.recentTitle')),
+              h(
+                'ul',
+                { className: 'vg-home-list' },
+                recent.map((it) =>
+                  h(
+                    'li',
+                    { key: it.id, className: 'vg-recent-item' },
+                    h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                    h(
+                      'div',
+                      { className: 'vg-home-meta' },
+                      h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
+                      h('span', null, homeStateText(it.state)),
+                      h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
+                      h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                    )
+                  )
+                )
+              )
+            )
+          : null
+      );
+    }
+
+    /* ---------------- in-page media player ----------------
+     * Renders local media from GET /media (Range-capable). It is a pure view: the
+     * media ref and seek effect live in state.js (hooks are only allowed there).
+     * Timestamp chips call openAt -> activePlayer.seek -> state.seek -> effect here.
+     */
+    function mediaKind(meta) {
+      const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
+      if (!f) return '';
+      if (f.mp4 || f.video) return 'video';
+      if (f.audio) return 'audio';
+      return '';
+    }
+
+    function playerBar(props) {
+      const { meta, mediaRef, seek } = props;
+      const kind = mediaKind(meta);
+      if (!kind) return null;
+      const src = API + '/media?id=' + encodeURIComponent(meta.id) + '&kind=' + kind;
+      const active = seek && seek.id === meta.id ? seek.sec : null;
+      const common = { ref: mediaRef, controls: true, preload: 'metadata', className: 'vg-player', src, style: { width: '100%' } };
+      return h(
+        'div',
+        { className: 'vg-player-bar' },
+        kind === 'video' ? h('video', { ...common, 'aria-label': t('player.label') }) : h('audio', { ...common, 'aria-label': t('player.audioLabel') }),
+        h(
+          'div',
+          { className: 'vg-player-meta' },
+          h('span', { className: 'vg-player-time' }, active !== null ? '[' + clock(active) + ']' : ''),
+          h('span', { className: 'vg-hint' }, t('player.hint'))
+        )
+      );
+    }
+
     function viewTranscript(props) {
       const { current, meta } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
@@ -3626,6 +4017,42 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
+        h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.freeHint')),
+        h(
+          'div',
+          { className: 'vg-field' },
+          h('label', { htmlFor: 'vg-yt-browser' }, t('yt.browserLabel')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h(
+              'select',
+              {
+                id: 'vg-yt-browser',
+                className: 'vg-input',
+                value: settings.youtubeBrowser || '',
+                onChange: (e) => setSettings((s) => ({ ...s, youtubeBrowser: e.target.value })),
+              },
+              [
+                ['', t('yt.browserNone')],
+                ['chrome', 'Chrome'],
+                ['edge', 'Edge'],
+                ['firefox', 'Firefox'],
+                ['brave', 'Brave'],
+                ['chromium', 'Chromium'],
+                ['opera', 'Opera'],
+                ['vivaldi', 'Vivaldi'],
+              ].map(([k, l]) => h('option', { key: k, value: k }, l))
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy },
+              ytTestBusy ? t('yt.testing') : settings.youtubeBrowser ? t('yt.browserTestBtn') : t('yt.testBtn')
+            )
+          ),
+          h('div', { className: 'vg-hint' }, t('yt.browserHint')),
+          ytTestMsg ? h('div', { className: 'vg-muted', role: 'status' }, ytTestMsg) : null
+        ),
         h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.whyNoQr')),
         h(
           'div',
@@ -3688,13 +4115,7 @@ window.__ModuleLoader__.load({
             value: settings.youtubeProxy || '',
             onChange: (e) => setSettings((s) => ({ ...s, youtubeProxy: e.target.value })),
           }),
-          h('div', { className: 'vg-hint' }, envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone')),
-          h(
-            'div',
-            { className: 'vg-row', style: { marginTop: 8 } },
-            h('button', { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy }, ytTestBusy ? t('yt.testing') : t('yt.testBtn')),
-            ytTestMsg ? h('span', { className: 'vg-muted', role: 'status' }, ytTestMsg) : null
-          )
+          h('div', { className: 'vg-hint' }, envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone'))
         ),
         h(
           'div',
@@ -4231,6 +4652,7 @@ window.__ModuleLoader__.load({
         clearKbSearch,
         runKbSearch,
         openVideo,
+        openHome,
         setLibFilter,
         setLibStatus,
         setLibTag,
@@ -4252,7 +4674,12 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-lib-head' },
-          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
+          h(
+            'div',
+            { className: 'vg-row', style: { justifyContent: 'space-between' } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
+            current ? h('button', { type: 'button', className: 'vg-link-btn vg-lib-home', onClick: openHome }, t('home.open')) : null
+          ),
           h(
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
@@ -4620,6 +5047,9 @@ window.__ModuleLoader__.load({
         askAllResult,
         askAllBusy,
         askAllOpen,
+        home,
+        seek,
+        homeAll,
         setTab,
         setUrl,
         setError,
@@ -4645,6 +5075,8 @@ window.__ModuleLoader__.load({
         setImportOverwrite,
         setImportBusy,
         setAskAllQ,
+        setHomeAll,
+        mediaRef,
         ytFileRef,
         loadStatus,
         loadAccount,
@@ -4660,6 +5092,8 @@ window.__ModuleLoader__.load({
         toggleFavorite,
         exportKnowledgePack,
         openVideo,
+        openHome,
+        openFromHome,
         cancelJob,
         doLearn,
         doTabAction,
@@ -4834,6 +5268,7 @@ window.__ModuleLoader__.load({
             clearKbSearch,
             runKbSearch,
             openVideo,
+            openHome,
             setLibFilter,
             setLibStatus,
             setLibTag,
@@ -4854,14 +5289,19 @@ window.__ModuleLoader__.load({
             { className: 'vg-main' },
             current && tab !== 'settings'
               ? h(
-                  'div',
-                  { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
-                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
+                  React.Fragment,
+                  null,
                   h(
-                    'button',
-                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
-                    t('tabs.progress')
-                  )
+                    'div',
+                    { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
+                    tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
+                    h(
+                      'button',
+                      { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
+                      t('tabs.progress')
+                    )
+                  ),
+                  tab === 'progress' ? null : h(playerBar, { meta, mediaRef, seek })
                 )
               : null,
             h(
@@ -4884,7 +5324,7 @@ window.__ModuleLoader__.load({
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h('div', { className: 'vg-empty' }, h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'), t('app.emptyLine1'), h('br'), t('app.emptyLine2'))
+                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll })
                         : tab === 'overview'
                           ? h(viewOverview, {
                               meta,

@@ -4,6 +4,12 @@
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
+### 三个一眼能看到的亮点
+
+- **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习是按学习状态与最近复习时间排序的**静态清单，不是 SM-2 间隔重复**。
+- **站内播放器**：选中视频后在 tabs 下方直接播放本机媒体（`<video>` / 仅音频时 `<audio>`，走支持 `Range` 的 `GET /media`）；点正文 / 笔记 / 闪卡 / 自测 / 引用里的**时间戳**就在原位跳进度（不再跳走到 B 站 / YouTube 开新标签）；没有本地媒体的知识包仍回退到 `window.open` 原片 `?t=`。资料库标题行有「知识库首页」可随时返回。
+- **YouTube 少登录一步**：多数公开视频**不用登录就能学**（直接粘贴链接 → 学习）。只有遇到「确认不是机器人」/ 私有 / 会员视频时，才在 设置 → YouTube 选一个本机浏览器（Chrome / Edge / Firefox / Brave / Chromium / Opera / Vivaldi）→「读取该浏览器并测试」/ 保存，由 yt-dlp `--cookies-from-browser` 直接读取登录态（插件不落盘、不上传）；失败可完全退出浏览器再试、换 Firefox，或继续用 cookies.txt（两者都有时以 cookies.txt 为准）。
+
 ## 安装
 
 ### 1. 安装插件
@@ -49,6 +55,8 @@ winget install Gyan.FFmpeg
 1. 侧边栏点「**观笺**」→ 粘贴 B 站 / YouTube / 其他站点链接 → 「一键学习」。
 2. 或对 Agent 说：「帮我总结这个视频 <链接>」，Agent 会调用 `vidglean(action=learn, url=...)`。
 3. 结果在 `~/.dsh/vidglean/library/<id>/`；面板可按平台筛选、搜索、查看、导出 `notes.md` / 知识包。
+4. 没选视频时就是**知识库首页**（统计 / 今日复习 / 概念索引 / 最近更新）；选中视频后可在 tabs 下方**站内播放**，点任何时间戳直接跳进度。
+5. YouTube 免登录先试；需要登录时才到 设置 → YouTube 选浏览器读取登录态（见上）。
 
 ## 支持的数据源
 
@@ -78,7 +86,7 @@ winget install Gyan.FFmpeg
 - **Agent**：`vidglean(action="ask-all", question="…", topK?=4, perVideo?=4, platform?/tag?/collection?)`；或 `action="ask"` 不带 `id` / `url`（同义）。
 - **HTTP**：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` → 普通 job（`GET /job?id=` 取 `progress` / `logs` / `result: {text, citations, sources, retrieved}`，`POST /jobs/cancel` 取消；只读、不参与 `JOB_CONFLICT`、不写 exports 快照、重启后不自动续跑）。同步 `POST /ask-all {question, …}` 仍保留兼容（请求断开即中止，返回 `{ok, value, logs}`）。
 - **刷新接回**：面板挂载时 `GET /jobs` 查最近 `running` 的 job 并用 `pollJob` 接回（busy / 进度 / 日志）；重启后 `interrupted` 的 job 给一次提示。
-- **错误本地化**：EN 界面按 host 的稳定 `code` 映射（`JOB_CONFLICT` / `META_LOCK_TIMEOUT` / `BAD_SETTING` / `BODY_TOO_LARGE` / `JOB_INTERRUPTED` / `NO_LLM` / `NO_MODEL`），无 `code` 时回退 host message。
+- **错误本地化**：EN 界面按 host 的稳定 `code` 映射（`JOB_CONFLICT` / `META_LOCK_TIMEOUT` / `BAD_SETTING` / `BODY_TOO_LARGE` / `JOB_INTERRUPTED` / `NO_LLM` / `NO_MODEL`，以及 YouTube 的 `YOUTUBE_COOKIE_DB_LOCKED` / `YOUTUBE_COOKIE_DECRYPT` / `YOUTUBE_COOKIE_DB_MISSING` / `YOUTUBE_BOT` / `YOUTUBE_PRIVATE` / `YOUTUBE_MEMBERS`），无 `code` 时回退 host message。
 - **数据源 / 筛选**：删掉最后一条 generic 视频后，资料库的 generic 平台筛选自动回退到「全部」（不会留一个空 tab）。
 
 0.3.0 新增：概览里的**复习状态**（未学 / 学习中 / 已复习 / 已掌握，记录复习次数与最近时间）与**合辑**编辑；资料库按复习状态 / 合辑筛选；设置 → 存储与依赖里的**导入知识包**；长视频的 notes / cards / quiz 也会**分块生成**（不再丢中段）；VTT / SRT 字幕回退；generic 链接自动去掉 utm 等跟踪参数。
@@ -98,6 +106,7 @@ winget install Gyan.FFmpeg
 
 - 登录 Cookie（B 站 SESSDATA、YouTube cookies）通过 DSH 凭据库保存（`~/.dsh/.credentials.yaml` 中的 `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies` 两条 grant 记录），不再写入 `settings.json`。
 - YouTube cookies 只在调用 yt-dlp 时写入 `~/.dsh/vidglean/.yt-cookies-*.txt` 临时文件（0600），调用结束后立即删除；异常退出的残留会在下次启动 / 清理临时文件时处理。
+- 「从浏览器读取 YouTube 登录态」由 yt-dlp 以 `--cookies-from-browser <browser>` 直接读本机浏览器的 Cookie 数据库，插件自身不复制、不写入、不上传 Cookie 值（只在设置里保存浏览器名 `youtubeBrowser`）；该方式可能因浏览器正在运行锁住数据库（Chrome / Edge 常见）或 DPAPI 解密失败而报错，提示完全退出浏览器 / 换 Firefox / 仍不行就导入 cookies.txt。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写默认从 `https://huggingface.co` 下载 Whisper 模型（可用 `HF_ENDPOINT` 改镜像，如 `https://hf-mirror.com`）。除此之外插件没有自己的云端服务、遥测或统计。
@@ -205,7 +214,7 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、27 条路由表含 `POST /ask-all` + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、29 条路由表含 `POST /ask-all`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**

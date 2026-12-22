@@ -37,7 +37,7 @@ function walk(dir, filter, out = []) {
  */
 function readI18nKeys(root, locale) {
   const src = readFileSync(join(root, 'src/client/lib', `i18n-${locale}.js`), 'utf8');
-  return [...src.matchAll(/^\s*"([^"]+)"\s*:/gm)].map((m) => m[1]);
+  return [...src.matchAll(/"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"\s*:/g)].map((m) => m[1]);
 }
 
 /**

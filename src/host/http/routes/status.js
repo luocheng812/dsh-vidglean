@@ -32,7 +32,7 @@ export async function status({ req, res, url, settings, ctx }) {
       ? '登录已失效'
       : '未登录';
   const ytCookieOk = Boolean(hasYoutubeCookies);
-  const ytTitle = ytCookieOk ? '已配置 cookies' : '未配置 cookies';
+  const ytTitle = ytCookieOk ? '已配置 cookies' : '未登录（多数公开视频可学）';
   json(res, 200, {
     ok: true,
     value: {
@@ -43,6 +43,7 @@ export async function status({ req, res, url, settings, ctx }) {
         hasYoutubeCookies,
         youtubeProxy: settings.youtubeProxy || '',
         youtubeMaxHeight: settings.youtubeMaxHeight || 720,
+        youtubeBrowser: settings.youtubeBrowser || '',
         genericProxy: settings.genericProxy || '',
         genericMaxHeight: settings.genericMaxHeight || 720,
         asrModel: settings.asrModel,
@@ -56,7 +57,7 @@ export async function status({ req, res, url, settings, ctx }) {
           uid: accNow?.bilibili?.mid || settings.biliUid || '',
           uname: accNow?.bilibili?.uname || settings.biliUname || '',
         },
-        youtube: { cookiesConfigured: hasYoutubeCookies, cookiesOk: ytCookieOk, title: ytTitle },
+        youtube: { cookiesConfigured: hasYoutubeCookies, cookiesOk: ytCookieOk, title: ytTitle, browser: settings.youtubeBrowser || '' },
       },
       credentials: { available: secrets.credentialsAvailable, migration: secrets.migration },
       env: envNow,

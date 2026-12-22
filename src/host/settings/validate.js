@@ -3,6 +3,8 @@
 export const ASR_MODELS = new Set(['tiny', 'base', 'small', 'medium', 'large-v3']);
 export const SETTING_LANGS = new Set(['zh', 'en', 'auto', 'ja', 'ko']);
 export const MAX_HEIGHT_CHOICES = new Set([360, 480, 720, 1080]);
+/** Browsers yt-dlp can read cookies from (`--cookies-from-browser`); '' means no browser source. */
+export const YOUTUBE_BROWSER_CHOICES = ['chrome', 'edge', 'firefox', 'brave', 'chromium', 'opera', 'vivaldi'];
 /** Validate POST /settings values; returns a user-facing error message or null. */
 export function validateSettingsPatch(body) {
   if (body == null || typeof body !== 'object' || Array.isArray(body)) return '设置内容必须是 JSON 对象';
@@ -24,6 +26,8 @@ export function validateSettingsPatch(body) {
     } else if (k === 'youtubeProxy' || k === 'genericProxy') {
       const t = v.trim();
       if (t && !/^(https?|socks5h?|socks4a?):\/\/[^\s]+$/i.test(t)) return `${k} 需要形如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890 的地址`;
+    } else if (k === 'youtubeBrowser') {
+      if (v !== '' && !YOUTUBE_BROWSER_CHOICES.includes(v)) return `youtubeBrowser 不支持：${v}`;
     } else if (k === 'provider' || k === 'model') {
       if (v.trim() && /\s/.test(v.trim())) return `${k} 不能包含空白字符`;
     }

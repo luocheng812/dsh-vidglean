@@ -56,7 +56,18 @@
       } catch (e) {}
       return true;
     }
+    /* The study view mounts an in-page player when the current video has local media.
+     * state.js registers the active player here on every render so timestamp chips can
+     * seek it; a player-less video (imported pack, media removed) still opens the source URL. */
+    let activePlayer = null;
+
     function openAt(meta, sec) {
+      const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
+      const hasMedia = Boolean(f && (f.mp4 || f.video || f.audio));
+      if (hasMedia && activePlayer && activePlayer.id && activePlayer.id === meta.id) {
+        activePlayer.seek(sec);
+        return;
+      }
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
       try {

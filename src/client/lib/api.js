@@ -29,6 +29,12 @@
       JOB_INTERRUPTED: 'error.code.jobInterrupted',
       NO_LLM: 'error.code.noLlm',
       NO_MODEL: 'error.code.noModel',
+      YOUTUBE_COOKIE_DB_LOCKED: 'error.code.cookieDbLocked',
+      YOUTUBE_COOKIE_DECRYPT: 'error.code.cookieDecrypt',
+      YOUTUBE_COOKIE_DB_MISSING: 'error.code.cookieDbMissing',
+      YOUTUBE_BOT: 'error.code.youtubeBot',
+      YOUTUBE_PRIVATE: 'error.code.youtubePrivate',
+      YOUTUBE_MEMBERS: 'error.code.youtubeMembers',
     };
     /** Localize a caught error: known host error codes use the dictionary; otherwise keep the message. */
     function errorText(e) {

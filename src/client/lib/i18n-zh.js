@@ -14,7 +14,7 @@
       "header.youtubeTitle": "打开 YouTube 设置",
       "header.youtubeStatus": "● YouTube：{status}",
       "header.youtubeConfigured": "已配置 cookies",
-      "header.youtubeNotConfigured": "未配置 cookies",
+      "header.youtubeNotConfigured": "免登录可学",
       "header.backToLibrary": "← 返回资料库",
       "header.settingsHint": "设置仅影响新任务；正在运行的任务继续用开始时的配置。",
       "header.urlPlaceholder": "粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...",
@@ -266,7 +266,7 @@
       "account.yt.titleOn": "已配置 YouTube cookies",
       "account.yt.titleOff": "未配置 YouTube cookies",
       "account.yt.subOn": "cookies 保存在 DSH 凭据库中（{size}），仅本机使用，不会上传；yt-dlp 调用时写入临时文件并在结束后删除。",
-      "account.yt.subOff": "未登录时多数公开视频可正常下载；若遇到「确认不是机器人」再导入 cookies.txt。",
+      "account.yt.subOff": "多数公开视频不用登录也能学；若遇到「确认不是机器人」或私有/会员视频，可在下方选择「从浏览器读取」或导入 cookies.txt。",
       "account.refresh": "刷新",
       "bili.panelAria": "B 站设置",
       "bili.refreshQr": "刷新二维码",
@@ -438,5 +438,13 @@
       "error.code.jobInterrupted": "插件进程重启，任务中断；可重新提交。",
       "error.code.noLlm": "当前 profile 没有可用的模型服务。",
       "error.code.noModel": "还没有可用的默认模型，请先在 DSH 里选一个模型。",
-      "jobs.interrupted": "上次任务因插件重启而中断，可重新提交。"
+      "jobs.interrupted": "上次任务因插件重启而中断，可重新提交。",
+      "home.title": "知识库首页", "home.stat.videos": "视频", "home.stat.cards": "闪卡", "home.stat.quiz": "自测题", "home.stat.chapters": "章节", "home.stat.concepts": "概念", "home.stat.reviews": "复习次数", "home.queueTitle": "今日复习", "home.queueHint": "按学习状态与最近复习时间排序的静态清单，不是 SM-2 间隔重复。",
+      "home.queueEmpty": "还没有可复习的闪卡或自测题。", "home.reason.new": "新学", "home.reason.due": "待复习", "home.reason.stale": "该回顾了", "home.cardsN": "{n} 张卡", "home.quizN": "{n} 道题", "home.reviewNow": "去复习", "home.recentTitle": "最近学习", "home.conceptTitle": "概念索引", "home.conceptHint": "跨视频汇总的知识点；点来源可回到对应笔记。",
+      "home.crossVideos": "跨 {n} 个视频", "home.fromVideo": "来源：{title}", "home.showAll": "展开全部（{n}）", "home.showLess": "收起", "home.open": "知识库首页", "home.emptyHint": "在上方粘贴 B 站或 YouTube 链接，点「学习」开始。", "player.label": "视频播放器", "player.audioLabel": "音频播放器", "player.hint": "点击正文里的时间戳可直接跳到对应进度。",
+      "yt.freeHint": "多数公开视频不用登录也能学：粘贴链接直接点「学习」即可。只有遇到「确认不是机器人」、私有或会员视频时，才需要读取浏览器里的 YouTube 登录态。", "yt.browserLabel": "从浏览器读取 YouTube 登录态", "yt.browserNone": "不使用（仅公开视频）",
+      "yt.browserHint": "由 yt-dlp 直接读取本机所选浏览器的 YouTube Cookie，不上传、不写入插件数据。Chrome / Edge 运行时可能锁住 Cookie 数据库：请先完全退出该浏览器再试；失败可换 Firefox，或导入 cookies.txt（两者都有时以 cookies.txt 为准）。", "yt.browserTestBtn": "读取该浏览器并测试", "yt.testOkBrowser": "已从 {browser} 读取 cookies：YouTube 可访问（{ms} ms）：{title}",
+      "error.code.cookieDbLocked": "读取浏览器 Cookie 数据库失败：浏览器正在运行占用了数据库。请完全退出该浏览器（含后台托盘）后重试，或换 Firefox，或导入 cookies.txt。", "error.code.cookieDecrypt": "读取浏览器 Cookie 失败：Cookie 加密（DPAPI）无法解密。请换 Firefox，或导入 cookies.txt。",
+      "error.code.cookieDbMissing": "找不到该浏览器的 Cookie 数据库：可能未安装这个浏览器，或还没打开过它。请换一个已登录过 YouTube 的浏览器，或导入 cookies.txt。", "error.code.youtubeBot": "YouTube 要求确认不是机器人：请到「设置 → YouTube」选择浏览器读取 cookies，或导入 cookies.txt，或更换代理节点。", "error.code.youtubePrivate": "这是私有视频，需要登录后才有权限：请从浏览器读取 cookies 或导入 cookies.txt。",
+      "error.code.youtubeMembers": "会员专属视频，需要加入频道会员的账号 cookies。"
     };

@@ -102,3 +102,48 @@ test('friendlyError maps missing formats to NO_FORMATS with maxHeight advice', (
   assert.match(e2.message, /≤1080p/);
   assert.equal(yt.friendlyError('some other failure', 720), null);
 });
+
+test('netArgs and downloadArgs pass --cookies-from-browser only when no cookies file is given', () => {
+  const browserArgs = yt.netArgs({ browser: 'chrome' });
+  assert.equal(browserArgs[browserArgs.indexOf('--cookies-from-browser') + 1], 'chrome');
+  assert.equal(browserArgs.includes('--cookies'), false);
+  // An explicit cookies file wins; the browser is not passed alongside it.
+  const cookieWins = yt.netArgs({ cookies: 'c.txt', browser: 'chrome' });
+  assert.equal(cookieWins[cookieWins.indexOf('--cookies') + 1], 'c.txt');
+  assert.equal(cookieWins.includes('--cookies-from-browser'), false);
+  assert.deepEqual(yt.netArgs({}), []);
+  assert.equal(yt.netArgs({ browser: '' }).length, 0);
+  // downloadArgs forwards browser through netArgs, proxied or not.
+  const args = yt.downloadArgs('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { browser: 'firefox', proxy: 'http://127.0.0.1:7890' });
+  assert.equal(args[args.indexOf('--cookies-from-browser') + 1], 'firefox');
+  assert.equal(args[args.indexOf('--proxy') + 1], 'http://127.0.0.1:7890');
+  assert.equal(args.includes('--cookies'), false);
+  const both = yt.downloadArgs('https://www.youtube.com/watch?v=dQw4w9WgXcQ', { browser: 'firefox', cookies: 'c.txt' });
+  assert.equal(both[both.indexOf('--cookies') + 1], 'c.txt');
+  assert.equal(both.includes('--cookies-from-browser'), false);
+});
+
+test('friendlyError maps browser cookie read failures to actionable Chinese messages', () => {
+  const locked = yt.friendlyError('ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info');
+  assert.equal(locked.code, 'YOUTUBE_COOKIE_DB_LOCKED');
+  assert.match(locked.message, /退出/);
+  assert.match(locked.message, /cookies\.txt/);
+  assert.match(locked.message, /Edge|Firefox/);
+  const locked2 = yt.friendlyError('ERROR: failed to copy chrome cookie database');
+  assert.equal(locked2.code, 'YOUTUBE_COOKIE_DB_LOCKED');
+  const decrypt = yt.friendlyError('ERROR: Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info');
+  assert.equal(decrypt.code, 'YOUTUBE_COOKIE_DECRYPT');
+  assert.match(decrypt.message, /DPAPI/);
+  assert.match(decrypt.message, /cookies\.txt/);
+  const missing = yt.friendlyError('ERROR: could not find edge cookies database in "C:\\Users\\x\\AppData\\Local\\Microsoft\\Edge\\User Data"');
+  assert.equal(missing.code, 'YOUTUBE_COOKIE_DB_MISSING');
+  assert.match(missing.message, /没安装|配置文件/);
+  const missing2 = yt.friendlyError('ERROR: cookies database not found');
+  assert.equal(missing2.code, 'YOUTUBE_COOKIE_DB_MISSING');
+  // The bot-check message now suggests the browser-cookie shortcut first and keeps the code stable.
+  const bot = yt.friendlyError('ERROR: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser');
+  assert.equal(bot.code, 'YOUTUBE_BOT');
+  assert.match(bot.message, /从浏览器读取/);
+  assert.ok(bot.message.indexOf('从浏览器读取') < bot.message.indexOf('cookies.txt'), 'browser shortcut comes before manual cookies.txt');
+  assert.ok(bot.message.length <= 300);
+});

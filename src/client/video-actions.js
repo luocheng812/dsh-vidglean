@@ -7,7 +7,7 @@
       const {
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
-        refreshLibrary, loadStatus, loadAccount, loadStorage,
+        refreshLibrary, loadHome, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
@@ -133,6 +133,23 @@
       const backFromSettings = () => {
         setTab(prevTabRef.current || 'overview');
       };
+
+      /** Return to the knowledge home (no selected video) and refresh its stats. */
+      function openHome() {
+        openSeqRef.current++;
+        currentRef.current = null;
+        setCurrent(null);
+        setError('');
+        if (tab === 'settings' || tab === 'progress') setTab('overview');
+        if (typeof loadHome === 'function') loadHome();
+      }
+
+      /** Open a video from the home page and land on the requested study tab. */
+      async function openFromHome(id, toTab) {
+        const data = await openVideo(id);
+        if (data && toTab) setTab(toTab);
+        return data;
+      }
 
       async function openVideo(id) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
@@ -372,7 +389,7 @@
       }
 
       return {
-        openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
+        openSettings, backFromSettings, openHome, openFromHome, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, pollJob, runJob, cancelJob, doLearn, doTabAction,
         doExport, doDelete, ask,
       };

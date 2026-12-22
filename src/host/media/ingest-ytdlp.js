@@ -29,12 +29,12 @@ function ytCaptionCandidates(meta, lang) {
 
 /**
  * @param {string} input
- * @param {{ platform?: string, proxy?: string, cookies?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
+ * @param {{ platform?: string, proxy?: string, cookies?: string, browser?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
  * @param {{ getMeta?: typeof yt.getMeta, getThumbnail?: typeof yt.getThumbnail, getCaptions?: typeof yt.getCaptions, download?: typeof yt.download, extractId?: typeof yt.extractId, extractUrlId?: typeof yt.extractUrlId, watchUrl?: typeof yt.watchUrl, normalizeGenericUrl?: typeof yt.normalizeGenericUrl, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, ffmpegLocation?: typeof ffmpegLocation }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
  */
 export async function prepareYtdlp(
   input,
-  { platform = 'youtube', proxy = '', cookies = '', force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, maxHeight = 720, signal } = {},
+  { platform = 'youtube', proxy = '', cookies = '', browser = '', force = false, keepMedia = true, asrModel = 'small', lang = 'zh', log = () => {}, maxHeight = 720, signal } = {},
   deps = {}
 ) {
   throwIfAborted(signal);
@@ -52,6 +52,8 @@ export async function prepareYtdlp(
   const extractWavFn = deps.extractAudioWav || extractAudioWav;
   const ffmpegLocationFn = deps.ffmpegLocation || ffmpegLocation;
   const isYt = platform === 'youtube';
+  // Browser cookie extraction only applies to YouTube; generic yt-dlp sites must never inherit it.
+  const browserArg = isYt ? browser : '';
   let vid, url, id;
   if (isYt) {
     vid = ytDeps.extractId(input);
@@ -73,7 +75,7 @@ export async function prepareYtdlp(
   // (bot check / network) attempt leaves no empty library entry behind.
   const tmpDir = join(store.DATA_ROOT, `.yt-tmp-${vid}`);
   await fs.mkdir(tmpDir, { recursive: true });
-  const ytOpts = { proxy, cookies, outDir: tmpDir, signal };
+  const ytOpts = { proxy, cookies, browser: browserArg, outDir: tmpDir, signal };
 
   log(`获取 ${siteLabel} 视频信息（yt-dlp）...`);
   let info;
@@ -89,7 +91,7 @@ export async function prepareYtdlp(
   throwIfAborted(signal);
   await fs.mkdir(dir, { recursive: true });
   // media/cover/captions all go to the real library dir from here on
-  const libOpts = { proxy, cookies, outDir: dir, signal };
+  const libOpts = { proxy, cookies, browser: browserArg, outDir: dir, signal };
   try {
     await fs.rm(tmpDir, { recursive: true, force: true });
   } catch {}

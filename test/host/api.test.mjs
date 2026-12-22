@@ -117,9 +117,10 @@ test('/settings rejects secret fields and never writes cookies into settings.jso
     assert.equal(bad.json.code, 'BAD_SETTING');
     const bad2 = await post(base, '/settings', { youtubeCookies: 'sneak' });
     assert.equal(bad2.status, 400);
-    const good = await post(base, '/settings', { youtubeProxy: 'http://127.0.0.1:7890', language: 'en', asrModel: 'base' });
+    const good = await post(base, '/settings', { youtubeProxy: 'http://127.0.0.1:7890', language: 'en', asrModel: 'base', youtubeBrowser: 'chrome' });
     assert.equal(good.status, 200);
     assert.equal(good.json.value.youtubeProxy, 'http://127.0.0.1:7890');
+    assert.equal(good.json.value.youtubeBrowser, 'chrome');
     assert.equal(good.json.value.hasCookie, false);
     assert.equal(good.json.value.hasYoutubeCookies, false);
     const raw = await readFile(join(dir, 'settings.json'), 'utf8');
@@ -129,6 +130,7 @@ test('/settings rejects secret fields and never writes cookies into settings.jso
     const doc = JSON.parse(raw);
     assert.equal(doc.bili.cookie, undefined);
     assert.equal(doc.youtube.cookiesPath, undefined);
+    assert.equal(doc.youtube.browser, 'chrome', 'youtubeBrowser is persisted under youtube.browser');
   } finally {
     server.close();
   }
@@ -246,6 +248,8 @@ test('/settings validates value types and ranges before persisting', async () =>
       { keepMedia: 'yes' },
       { youtubeProxy: 'not a proxy' },
       { youtubeProxy: 123 },
+      { youtubeBrowser: 'safari' },
+      { youtubeBrowser: 5 },
       { provider: 'has space' },
       { model: 'x'.repeat(3000) },
     ]) {
@@ -255,10 +259,13 @@ test('/settings validates value types and ranges before persisting', async () =>
     }
     const after = await readFile(join(dir, 'settings.json'), 'utf8').catch(() => null);
     assert.equal(after, before, 'invalid patches must not be persisted');
-    const ok = await post(base, '/settings', { youtubeMaxHeight: 1080, asrModel: 'medium', language: 'auto', keepMedia: false });
+    const ok = await post(base, '/settings', { youtubeMaxHeight: 1080, asrModel: 'medium', language: 'auto', keepMedia: false, youtubeBrowser: 'firefox' });
     assert.equal(ok.status, 200);
     assert.equal(ok.json.value.youtubeMaxHeight, 1080);
     assert.equal(ok.json.value.keepMedia, false);
+    assert.equal(ok.json.value.youtubeBrowser, 'firefox');
+    const saved = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+    assert.equal(saved.youtube.browser, 'firefox');
   } finally {
     server.close();
   }
@@ -337,6 +344,8 @@ test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job
   assert.equal(typeof validateSettingsPatch({}), 'object');
   assert.match(validateSettingsPatch({ youtubeMaxHeight: 1 }), /360/);
   assert.equal(validateSettingsPatch({ youtubeMaxHeight: 720 }), null);
+  assert.equal(validateSettingsPatch({ youtubeBrowser: 'vivaldi' }), null);
+  assert.equal(validateSettingsPatch({ youtubeBrowser: 'safari' }), 'youtubeBrowser 不支持：safari');
 });
 
 test('jobConflict serializes mutating jobs per video and blocks delete while a job runs', async () => {

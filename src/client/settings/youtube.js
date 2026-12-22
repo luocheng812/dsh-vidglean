@@ -5,6 +5,42 @@
         'div',
         { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
+        h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.freeHint')),
+        h(
+          'div',
+          { className: 'vg-field' },
+          h('label', { htmlFor: 'vg-yt-browser' }, t('yt.browserLabel')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h(
+              'select',
+              {
+                id: 'vg-yt-browser',
+                className: 'vg-input',
+                value: settings.youtubeBrowser || '',
+                onChange: (e) => setSettings((s) => ({ ...s, youtubeBrowser: e.target.value })),
+              },
+              [
+                ['', t('yt.browserNone')],
+                ['chrome', 'Chrome'],
+                ['edge', 'Edge'],
+                ['firefox', 'Firefox'],
+                ['brave', 'Brave'],
+                ['chromium', 'Chromium'],
+                ['opera', 'Opera'],
+                ['vivaldi', 'Vivaldi'],
+              ].map(([k, l]) => h('option', { key: k, value: k }, l))
+            ),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy },
+              ytTestBusy ? t('yt.testing') : settings.youtubeBrowser ? t('yt.browserTestBtn') : t('yt.testBtn')
+            )
+          ),
+          h('div', { className: 'vg-hint' }, t('yt.browserHint')),
+          ytTestMsg ? h('div', { className: 'vg-muted', role: 'status' }, ytTestMsg) : null
+        ),
         h(
           'div',
           { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } },
@@ -76,12 +112,6 @@
             { className: 'vg-hint' },
             envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone')
           ),
-          h(
-            'div',
-            { className: 'vg-row', style: { marginTop: 8 } },
-            h('button', { type: 'button', className: 'vg-btn', onClick: testYoutube, disabled: ytTestBusy }, ytTestBusy ? t('yt.testing') : t('yt.testBtn')),
-            ytTestMsg ? h('span', { className: 'vg-muted', role: 'status' }, ytTestMsg) : null
-          )
         ),
         h(
           'div',

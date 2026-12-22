@@ -14,7 +14,7 @@
       "header.youtubeTitle": "Open YouTube settings",
       "header.youtubeStatus": "● YouTube: {status}",
       "header.youtubeConfigured": "cookies configured",
-      "header.youtubeNotConfigured": "cookies not configured",
+      "header.youtubeNotConfigured": "works without login",
       "header.backToLibrary": "← Back to library",
       "header.settingsHint": "Settings only affect new jobs; running jobs keep the configuration they started with.",
       "header.urlPlaceholder": "Paste a Bilibili / YouTube link, or any yt-dlp-supported site URL (Vimeo, TED, etc.)...",
@@ -266,7 +266,7 @@
       "account.yt.titleOn": "YouTube cookies configured",
       "account.yt.titleOff": "YouTube cookies not configured",
       "account.yt.subOn": "Cookies are kept in the DSH credential store ({size}), used locally only and never uploaded; they are written to a temp file for yt-dlp and deleted afterwards.",
-      "account.yt.subOff": "Most public videos download without signing in; import cookies.txt if you hit a \"confirm you're not a robot\" prompt.",
+      "account.yt.subOff": "Most public videos work without signing in; for bot checks or private/members-only videos, pick a browser under Read YouTube sign-in from a browser or import cookies.txt.",
       "account.refresh": "Refresh",
       "bili.panelAria": "Bilibili settings",
       "bili.refreshQr": "Refresh QR code",
@@ -438,5 +438,10 @@
       "error.code.jobInterrupted": "The plugin process restarted and the task was interrupted; you can resubmit it.",
       "error.code.noLlm": "No model service is available in this profile.",
       "error.code.noModel": "No default model is available. Choose a model in DSH first.",
-      "jobs.interrupted": "The previous task was interrupted by a plugin restart; you can resubmit it."
+      "jobs.interrupted": "The previous task was interrupted by a plugin restart; you can resubmit it.",
+      "home.title": "Knowledge home", "home.stat.videos": "Videos", "home.stat.cards": "Flashcards", "home.stat.quiz": "Quiz questions", "home.stat.chapters": "Chapters", "home.stat.concepts": "Concepts", "home.stat.reviews": "Reviews", "home.queueTitle": "Today's review",
+      "home.queueHint": "A static list ordered by review state and last review time — not SM-2 spaced repetition.", "home.queueEmpty": "No flashcards or quiz questions to review yet.", "home.reason.new": "New", "home.reason.due": "Due", "home.reason.stale": "Stale", "home.cardsN": "{n} cards", "home.quizN": "{n} questions", "home.reviewNow": "Review",
+      "home.recentTitle": "Recently updated", "home.conceptTitle": "Concept index", "home.conceptHint": "Concepts collected across your videos; open the source to jump to its notes.", "home.crossVideos": "In {n} videos", "home.fromVideo": "Source: {title}", "home.showAll": "Show all ({n})", "home.showLess": "Show less", "home.open": "Knowledge home",
+      "home.emptyHint": "Paste a Bilibili or YouTube link above and click Learn to start.", "player.label": "Video player", "player.audioLabel": "Audio player", "player.hint": "Click a timestamp in the text to jump straight to that point.", "yt.freeHint": "Most public videos work without signing in: paste a link and click Learn. Only bot checks, private or members-only videos need your browser's YouTube sign-in.", "yt.browserLabel": "Read YouTube sign-in from a browser", "yt.browserNone": "None (public videos only)", "yt.browserHint": "yt-dlp reads YouTube cookies directly from the chosen local browser; nothing is uploaded or stored by the plugin. Chrome / Edge can lock the cookie database while running: quit the browser completely and retry, or switch to Firefox or import cookies.txt (a cookies.txt file wins when both exist).",
+      "yt.browserTestBtn": "Test with this browser", "yt.testOkBrowser": "Cookies read from {browser}; YouTube reachable ({ms} ms): {title}", "error.code.cookieDbLocked": "Could not read the browser's cookie database: the browser is running and holds a lock. Quit it completely (including tray/background) and retry, switch to Firefox, or import cookies.txt.", "error.code.cookieDecrypt": "Could not read the browser's cookies: the cookie encryption (DPAPI) could not be decrypted. Try Firefox, or import cookies.txt.", "error.code.cookieDbMissing": "Could not find this browser's cookie database: it may not be installed or was never opened. Pick a browser you have signed in to YouTube with, or import cookies.txt.", "error.code.youtubeBot": "YouTube asked to confirm you are not a bot. In Settings → YouTube choose a browser to read cookies from, or import cookies.txt, or change the proxy.", "error.code.youtubePrivate": "This is a private video and requires sign-in: read cookies from a browser or import cookies.txt.", "error.code.youtubeMembers": "Members-only video: it needs cookies from an account with a channel membership."
     };

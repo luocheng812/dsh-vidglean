@@ -8,17 +8,20 @@ import * as storageRoutes from './routes/storage.js';
 import * as accountRoutes from './routes/account.js';
 import * as settingsRoutes from './routes/settings.js';
 import * as jobRoutes from './routes/jobs.js';
+import * as homeRoutes from './routes/home.js';
 
 const ROUTES = {
   'GET /': statusRoutes.status,
   'GET /status': statusRoutes.status,
   'GET /library': statusRoutes.library,
+  'GET /knowledge-home': homeRoutes.knowledgeHome,
   'GET /search': statusRoutes.search,
   'POST /video-tags': libraryRoutes.videoTags,
   'POST /video-review': libraryRoutes.videoReview,
   'POST /knowledge-pack': libraryRoutes.knowledgePack,
   'POST /knowledge-pack-import': libraryRoutes.knowledgePackImport,
   'GET /video': libraryRoutes.video,
+  'GET /media': libraryRoutes.media,
   'GET /cover': libraryRoutes.cover,
   'POST /open-folder': storageRoutes.openFolder,
   'POST /storage/clean': storageRoutes.storageClean,

@@ -241,6 +241,67 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
   assert.equal(saved.transcript.language, 'en');
 });
 
+test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites', async () => {
+  /** @type {Record<string, any[]>} */
+  const seen = { yt: [], generic: [] };
+  const ytDeps = makeDeps({
+    getMeta: async (url, opts) => {
+      seen.yt.push({ kind: 'meta', opts });
+      return infoOf({ subtitles: ['en'] });
+    },
+    getThumbnail: async (url, opts) => {
+      seen.yt.push({ kind: 'thumb', opts });
+      return null;
+    },
+    getCaptions: async (url, opts) => {
+      seen.yt.push({ kind: 'captions', opts });
+      return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
+    },
+  });
+  await prepareYtdlp('https://www.youtube.com/watch?v=br0wserTst1', { keepMedia: false, browser: 'chrome', lang: 'en' }, ytDeps);
+  assert.deepEqual(
+    seen.yt.map((c) => c.kind),
+    ['meta', 'thumb', 'captions']
+  );
+  for (const call of seen.yt) assert.equal(call.opts.browser, 'chrome', `${call.kind} should receive the YouTube browser`);
+  // keepMedia=true also forwards browser to the video download.
+  /** @type {any[]} */
+  const downloads = [];
+  const dlDeps = makeDeps({
+    getMeta: async () => infoOf({ subtitles: ['en'], automatic_captions: ['en'] }),
+    getCaptions: async () => ({ lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] }),
+    getThumbnail: async () => null,
+    download: async (_url, opts) => {
+      downloads.push(opts);
+      return '/fake/media.mp4';
+    },
+  });
+  await prepareYtdlp('https://www.youtube.com/watch?v=br0wserTst2', { keepMedia: true, browser: 'firefox', lang: 'en' }, dlDeps);
+  assert.ok(downloads.length >= 1);
+  for (const opts of downloads) assert.equal(opts.browser, 'firefox');
+  // Generic sites must never receive the YouTube browser cookie source.
+  const genericDeps = makeDeps({
+    getMeta: async (url, opts) => {
+      seen.generic.push({ kind: 'meta', opts });
+      return infoOf({ extractor: 'vimeo', subtitles: ['en'] });
+    },
+    getThumbnail: async (url, opts) => {
+      seen.generic.push({ kind: 'thumb', opts });
+      return null;
+    },
+    getCaptions: async (url, opts) => {
+      seen.generic.push({ kind: 'captions', opts });
+      return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
+    },
+  });
+  await prepareYtdlp('https://vimeo.com/987654321', { platform: 'generic', keepMedia: false, browser: 'chrome' }, genericDeps);
+  assert.deepEqual(
+    seen.generic.map((c) => c.kind),
+    ['meta', 'thumb', 'captions']
+  );
+  for (const call of seen.generic) assert.equal(call.opts.browser, '', 'generic sites never inherit youtubeBrowser');
+});
+
 test('prepareYtdlp: generic 已有 legacy meta.url 时保留旧链接，并保留用户状态', async () => {
   const input = 'https://vimeo.com/123456789?utm_source=legacy';
   const id = yt.extractUrlId(input);

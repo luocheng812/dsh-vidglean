@@ -64,6 +64,7 @@ export async function environment(settings) {
       proxyConfigured: Boolean(settings.youtubeProxy),
       cookies: Boolean(secrets.youtube.content),
       maxHeight: settings.youtubeMaxHeight || 720,
+      browser: settings.youtubeBrowser || '',
       // Per-site network settings for generic yt-dlp sites (same fallback order as ingest/yt-test):
       // genericProxy (when set) → YouTube proxy / auto-detected proxy, genericMaxHeight (default 720).
       genericProxy: String(settings.genericProxy || '').trim() || proxy,

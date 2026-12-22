@@ -154,9 +154,9 @@ export async function resolveProxy(settings = {}) {
 /* ------------------------------ yt-dlp binary ------------------------------ */
 
 /**
- * @typedef {{ proxy?: string, cookies?: string }} NetOpts
+ * @typedef {{ proxy?: string, cookies?: string, browser?: string }} NetOpts
  * @typedef {{ timeoutMs?: number, signal?: AbortSignal, cwd?: string }} RunOpts
- * @typedef {{ proxy?: string, cookies?: string, outDir?: string, signal?: AbortSignal }} SourceOpts
+ * @typedef {{ proxy?: string, cookies?: string, browser?: string, outDir?: string, signal?: AbortSignal }} SourceOpts
  */
 
 /** Pinned yt-dlp release + official standalone assets (no Python runtime required). */
@@ -378,11 +378,34 @@ function runYtDlp(args, { timeoutMs = 300000, signal, cwd } = {}) {
 /** @param {string} raw @param {number} [maxHeight] */
 export function friendlyError(raw, maxHeight) {
   const s = String(raw || '');
+  if (/could not copy.*cookie.*database|failed to copy.*cookie/i.test(s))
+    return new YouTubeError(
+      'YOUTUBE_COOKIE_DB_LOCKED',
+      '读取浏览器 Cookie 数据库失败：浏览器正在运行占用了数据库（Chrome/Edge 常见）。请先完全退出该浏览器（含后台托盘）再点重试；或换用 Edge / Firefox，或仍不行就在「设置 → YouTube」手动导入 cookies.txt。'
+    );
+  if (/failed to decrypt.*dpapi|decrypt.*cookie/i.test(s))
+    return new YouTubeError(
+      'YOUTUBE_COOKIE_DECRYPT',
+      '读取浏览器 Cookie 失败：Chrome/Edge 的 Cookie 加密（DPAPI）无法解密。请改试其它浏览器（如 Firefox），或在「设置 → YouTube」手动导入 cookies.txt。'
+    );
+  if (/could not find .*cookies database|cookies database.*not found/i.test(s))
+    return new YouTubeError(
+      'YOUTUBE_COOKIE_DB_MISSING',
+      '找不到该浏览器的 Cookie 数据库：可能没安装这个浏览器，或还没打开过它（没有配置文件）。请换一个已安装并登录过 YouTube 的浏览器，或在「设置 → YouTube」手动导入 cookies.txt。'
+    );
   if (/Sign in to confirm you.?re not a bot|not a bot/i.test(s))
-    return new YouTubeError('YOUTUBE_BOT', 'YouTube 要求确认不是机器人。请在「设置 → YouTube」粘贴 Netscape cookies.txt 全文，或更换代理节点后重试。');
+    return new YouTubeError(
+      'YOUTUBE_BOT',
+      'YouTube 要求确认不是机器人（常见于网络被风控）。请先在「设置 → YouTube → 从浏览器读取」选择浏览器读取 cookies 后重试；仍不行就在「设置 → YouTube」手动导入 cookies.txt，或更换代理节点后再试。多数公开视频不登录也能学。'
+    );
   if (/Video unavailable|This video is unavailable/i.test(s)) return new YouTubeError('YOUTUBE_UNAVAILABLE', '这个 YouTube 视频不可用（可能已删除、私有或地区限制）');
-  if (/Private video/i.test(s)) return new YouTubeError('YOUTUBE_PRIVATE', '这是私有视频，需要登录后才有权限');
-  if (/members-only|Join this channel/i.test(s)) return new YouTubeError('YOUTUBE_MEMBERS', '会员专属视频，需要加入频道会员的账号 Cookie');
+  if (/Private video/i.test(s))
+    return new YouTubeError('YOUTUBE_PRIVATE', '这是私有视频，需要登录后才有权限。请先在「设置 → YouTube → 从浏览器读取」读取已登录账号的 cookies，或手动导入 cookies.txt。');
+  if (/members-only|Join this channel/i.test(s))
+    return new YouTubeError(
+      'YOUTUBE_MEMBERS',
+      '会员专属视频，需要加入频道会员的账号 Cookie。请先在「设置 → YouTube → 从浏览器读取」读取已登录账号的 cookies，或手动导入 cookies.txt。'
+    );
   if (/timed out|Timeout|ETIMEDOUT|ECONNRESET|Connection reset|Failed to resolve/i.test(s))
     return new YouTubeError('YOUTUBE_NETWORK', '连不上 YouTube。请检查本机代理（设置 → YouTube → 代理地址）是否可用。');
   if (/Unsupported URL/i.test(s)) return new YouTubeError('UNSUPPORTED_URL', '这个链接不在 yt-dlp 支持的站点列表中（该站点可能需登录或尚未适配）。');
@@ -396,12 +419,15 @@ export function friendlyError(raw, maxHeight) {
   return null;
 }
 
-/** Common yt-dlp network flags: proxy, cookies, cert toggle. */
+/** Common yt-dlp network flags: proxy, cookies / cookies-from-browser, cert toggle. */
 /** @param {NetOpts} [opts] */
-function netArgs({ proxy, cookies } = {}) {
+export function netArgs({ proxy, cookies, browser } = {}) {
   const a = [];
   if (proxy) a.push('--proxy', proxy);
+  // An explicitly imported cookies file is the most deterministic login source, so it wins.
+  // Only when no cookies file is given do we ask yt-dlp to read cookies from a local browser.
   if (cookies) a.push('--cookies', cookies);
+  else if (browser) a.push('--cookies-from-browser', browser);
   if (process.env.VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES === '1') a.push('--no-check-certificates');
   return a;
 }
@@ -442,10 +468,10 @@ export function normalizeMeta(rawInfo) {
 }
 
 /** @param {string} url @param {SourceOpts} [opts] */
-export async function getMeta(url, { proxy, cookies, outDir, signal } = {}) {
+export async function getMeta(url, { proxy, cookies, browser, outDir, signal } = {}) {
   await ensureYtdlp({ proxy });
   if (outDir) await fs.mkdir(outDir, { recursive: true });
-  const args = ['-J', '--skip-download', '--no-warnings', '--no-playlist', ...netArgs({ proxy, cookies }), url];
+  const args = ['-J', '--skip-download', '--no-warnings', '--no-playlist', ...netArgs({ proxy, cookies, browser }), url];
   const r = await runYtDlp(args, { timeoutMs: 120000, signal, cwd: outDir });
   if (r.aborted) throw abortError();
   if (r.code !== 0) fail(r.stderr || r.stdout);
@@ -628,7 +654,7 @@ export async function cleanupCaptionFiles(outDir) {
 
 /** Download the best caption track for any of `langs` and return parsed segments. */
 /** @param {string} url @param {SourceOpts & { langs?: string[] }} [opts] */
-export async function getCaptions(url, { proxy, cookies, outDir, langs = [], signal } = {}) {
+export async function getCaptions(url, { proxy, cookies, browser, outDir, langs = [], signal } = {}) {
   try {
     await ensureYtdlp({ proxy });
     await fs.mkdir(outDir, { recursive: true });
@@ -647,7 +673,7 @@ export async function getCaptions(url, { proxy, cookies, outDir, langs = [], sig
         // Prefer json3; fall back to VTT/SRT for sites whose extractor offers only those formats.
         '--sub-format',
         'json3/vtt/srt/best',
-        ...netArgs({ proxy, cookies }),
+        ...netArgs({ proxy, cookies, browser }),
         '-o',
         join(outDir, 'cap.%(ext)s'),
         url,
@@ -717,10 +743,10 @@ function pathFromStdout(stdout) {
 
 /**
  * 纯函数：构造 yt-dlp 下载参数（含重试参数，保留 yt-dlp 自己的 .part 续传，不加 --no-part）。
- * @param {string} url @param {{ proxy?: string, cookies?: string, mode?: string, maxHeight?: number, ffmpeg?: string }} [opts]
+ * @param {string} url @param {{ proxy?: string, cookies?: string, browser?: string, mode?: string, maxHeight?: number, ffmpeg?: string }} [opts]
  * @returns {string[]}
  */
-export function downloadArgs(url, { proxy, cookies, mode = 'audio', maxHeight = 720, ffmpeg = '' } = {}) {
+export function downloadArgs(url, { proxy, cookies, browser, mode = 'audio', maxHeight = 720, ffmpeg = '' } = {}) {
   return [
     '--no-warnings',
     '--no-playlist',
@@ -728,7 +754,7 @@ export function downloadArgs(url, { proxy, cookies, mode = 'audio', maxHeight = 
     '3',
     '--fragment-retries',
     '3',
-    ...netArgs({ proxy, cookies }),
+    ...netArgs({ proxy, cookies, browser }),
     ...formatArgs(mode, maxHeight),
     ...(ffmpeg ? ['--ffmpeg-location', ffmpeg] : []),
     url,
@@ -736,11 +762,11 @@ export function downloadArgs(url, { proxy, cookies, mode = 'audio', maxHeight = 
 }
 
 /** @param {string} url @param {SourceOpts & { mode?: string, maxHeight?: number, ffmpeg?: string, timeoutMs?: number }} [opts] */
-export async function download(url, { proxy, cookies, outDir, mode = 'audio', maxHeight = 720, ffmpeg = '', timeoutMs = 1200000, signal } = {}) {
+export async function download(url, { proxy, cookies, browser, outDir, mode = 'audio', maxHeight = 720, ffmpeg = '', timeoutMs = 1200000, signal } = {}) {
   await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
   const before = new Set(await fs.readdir(outDir));
-  const args = downloadArgs(url, { proxy, cookies, mode, maxHeight, ffmpeg });
+  const args = downloadArgs(url, { proxy, cookies, browser, mode, maxHeight, ffmpeg });
   const r = await runYtDlp(args, { timeoutMs, signal, cwd: outDir });
   if (r.aborted) throw abortError();
   if (r.code !== 0) fail(r.stderr || r.stdout, maxHeight);
@@ -777,7 +803,7 @@ async function looksLikeImage(file) {
 
 /** Download the video thumbnail as cover.webp via yt-dlp (honours proxy/cookies). */
 /** @param {string} url @param {SourceOpts} [opts] */
-export async function getThumbnail(url, { proxy, cookies, outDir, signal } = {}) {
+export async function getThumbnail(url, { proxy, cookies, browser, outDir, signal } = {}) {
   await ensureYtdlp({ proxy });
   await fs.mkdir(outDir, { recursive: true });
   const out = join(outDir, 'cover.webp');
@@ -791,7 +817,7 @@ export async function getThumbnail(url, { proxy, cookies, outDir, signal } = {})
       '--write-thumbnail',
       '--convert-thumbnails',
       'webp',
-      ...netArgs({ proxy, cookies }),
+      ...netArgs({ proxy, cookies, browser }),
       '-o',
       join(outDir, 'cover.%(ext)s'),
       url,

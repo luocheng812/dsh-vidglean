@@ -53,7 +53,7 @@
   | `dsh-vidglean/bilibili`        | `{ version: 1, cookie, uid, uname, savedAt }` | B 站 Cookie 串（当前只保留登录所需项）      |
   | `dsh-vidglean/youtube-cookies` | `{ version: 1, content, savedAt }`            | 用户粘贴 / 选择的 Netscape cookies.txt 全文 |
 
-- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
+- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`youtubeBrowser`（浏览器名，非凭据）、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
 - `POST /settings` 有**白名单**（`HTTP_WRITABLE_SETTINGS`），Cookie / 文件路径之类的键直接被 400 拒绝（`BAD_SETTING`）：「登录 Cookie 请用扫码或专用导入接口」。登录入口只有：B 站扫码 / SESSDATA（`POST /bili-qr` / `/bili-sessdata`）、YouTube cookies（`POST /youtube-cookies`）或设置面板里的对应表单。
 - 凭据服务不可用时：写入抛 `CREDENTIALS_UNAVAILABLE`，不假装保存成功；读取只返回空（不会回退到不安全存储）。旧的 schema 2 明文（`settings.json` 里的 `cookie` / `youtube.cookiesPath`）启动时一次性迁入凭据库并把 settings 重写为 schema 3；**凭据服务不可用时迁移记为 blocked，旧明文保留原样以免丢失**，并在 `/status` / `/storage` 的 `credentials.migration` 里如实显示；此时旧字段仍是唯一持有者，用户应修好 credentials 服务后重试迁移，或手工清除旧字段（见 §2.4）。
 - 旧版本用户主目录下的 `youtube-cookies.txt`：迁移时读入凭据库，若路径就是这份遗留文件则删除；不再有「填 cookies.txt 路径」的持久设置（旧字段仅作迁移输入）。
@@ -67,6 +67,13 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 - **只对 YouTube 用**：`opIngest` 只有在平台是 `youtube`（或 URL 明确是 YouTube）时才把 `secrets.youtube.content` 交给适配层；B 站与 generic 站点拿不到 YouTube cookies（`capabilities.acceptsYoutubeCookies` 为 false；`needsYoutubeCookies(input)` 守门）。B 站 Cookie 只走 B 站 API 的 self-hosted 请求；不会传给 yt-dlp。
 - 崩溃 / 断电残留：启动时 `settingsStore.cleanupStaleTempCookies()` 删除 **mtime 超过 24 小时** 的 `.yt-cookies-` 文件；`POST /storage/clean` 在有运行中任务时拒绝，否则清掉这些临时文件与 `library/**/*.part`（不动 library 成品 / 模型 / 设置 / 凭据）。
 - **不进**：`settings.json`、`meta.json`、`summary.json`、知识包（导出 / 导入都不带 cookie）、`notes.md`、`exports/` 快照、job 记录（job 的 `params` 只有 action 参数，没有 Cookie）、日志 / 错误消息。发给 LLM 的 prompt 只是视频标题 / 简介 / 转写 / 笔记，不含 Cookie。
+
+### 2.2b 从本机浏览器读取 YouTube 登录态（`youtubeBrowser`）
+
+- 设置 → YouTube 可选择一个本机浏览器（`''|chrome|edge|firefox|brave|chromium|opera|vivaldi`），**只保存浏览器名** `settings.youtubeBrowser`（非敏感、无 Cookie 值）；也可一边选浏览器一边点「读取该浏览器并测试」（`POST /yt-test {proxy, browser}`）。
+- 真正读取由 yt-dlp 完成：`netArgs()` 在没有 cookies 文件时加 `--cookies-from-browser <browser>`，yt-dlp 子进程自己访问本机浏览器 Cookie 数据库；**插件不复制、不解析、不落盘、不上传** 浏览器 Cookie 值，也不经 `/status`、`/account` 返回它们。若同时配置了 cookies.txt，cookies 文件优先（`youtubeCookieSource`）。
+- 已知边界：Chrome / Edge 运行时可能锁住 Cookie 数据库（`YOUTUBE_COOKIE_DB_LOCKED`），Windows 上可能 DPAPI 解密失败（`YOUTUBE_COOKIE_DECRYPT`），或找不到数据库（`YOUTUBE_COOKIE_DB_MISSING`）；提示完全退出该浏览器（含后台托盘）/ 换 Firefox / 仍不行就手动导入 cookies.txt。该方式不提供超出浏览器自身安全模型（本机用户可读）的保护；共享机器请用独立系统账户或改用 cookies.txt。
+- 若浏览器正被 yt-dlp 读取，插件不缓存也不记录 Cookie 内容；错误消息只带错误码与指引，不带 Cookie 值。
 
 ### 2.3 凭据在代码里怎么流动
 
@@ -161,7 +168,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
   | `dsh-vidglean/bilibili`        | `{ version: 1, cookie, uid, uname, savedAt }` | B 站 Cookie 串（当前只保留登录所需项）      |
   | `dsh-vidglean/youtube-cookies` | `{ version: 1, content, savedAt }`            | 用户粘贴 / 选择的 Netscape cookies.txt 全文 |
 
-- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
+- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`youtubeBrowser`（浏览器名，非凭据）、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
 - `POST /settings` 有**白名单**（`HTTP_WRITABLE_SETTINGS`），Cookie / 文件路径之类的键直接被 400 拒绝（`BAD_SETTING`）：「登录 Cookie 请用扫码或专用导入接口」。登录入口只有：B 站扫码 / SESSDATA（`POST /bili-qr` / `/bili-sessdata`）、YouTube cookies（`POST /youtube-cookies`）或设置面板里的对应表单。
 - 凭据服务不可用时：写入抛 `CREDENTIALS_UNAVAILABLE`，不假装保存成功；读取只返回空（不会回退到不安全存储）。旧的 schema 2 明文（`settings.json` 里的 `cookie` / `youtube.cookiesPath`）启动时一次性迁入凭据库并把 settings 重写为 schema 3；**凭据服务不可用时迁移记为 blocked，旧明文保留原样以免丢失**，并在 `/status` / `/storage` 的 `credentials.migration` 里如实显示；此时旧字段仍是唯一持有者，用户应修好 credentials 服务后重试迁移，或手工清除旧字段（见 §2.4）。
 - 旧版本用户主目录下的 `youtube-cookies.txt`：迁移时读入凭据库，若路径就是这份遗留文件则删除；不再有「填 cookies.txt 路径」的持久设置（旧字段仅作迁移输入）。
@@ -175,6 +182,13 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 - **只对 YouTube 用**：`opIngest` 只有在平台是 `youtube`（或 URL 明确是 YouTube）时才把 `secrets.youtube.content` 交给适配层；B 站与 generic 站点拿不到 YouTube cookies（`capabilities.acceptsYoutubeCookies` 为 false；`needsYoutubeCookies(input)` 守门）。B 站 Cookie 只走 B 站 API 的 self-hosted 请求；不会传给 yt-dlp。
 - 崩溃 / 断电残留：启动时 `settingsStore.cleanupStaleTempCookies()` 删除 **mtime 超过 24 小时** 的 `.yt-cookies-` 文件；`POST /storage/clean` 在有运行中任务时拒绝，否则清掉这些临时文件与 `library/**/*.part`（不动 library 成品 / 模型 / 设置 / 凭据）。
 - **不进**：`settings.json`、`meta.json`、`summary.json`、知识包（导出 / 导入都不带 cookie）、`notes.md`、`exports/` 快照、job 记录（job 的 `params` 只有 action 参数，没有 Cookie）、日志 / 错误消息。发给 LLM 的 prompt 只是视频标题 / 简介 / 转写 / 笔记，不含 Cookie。
+
+### 2.2b 从本机浏览器读取 YouTube 登录态（`youtubeBrowser`）
+
+- 设置 → YouTube 可选择一个本机浏览器（`''|chrome|edge|firefox|brave|chromium|opera|vivaldi`），**只保存浏览器名** `settings.youtubeBrowser`（非敏感、无 Cookie 值）；也可一边选浏览器一边点「读取该浏览器并测试」（`POST /yt-test {proxy, browser}`）。
+- 真正读取由 yt-dlp 完成：`netArgs()` 在没有 cookies 文件时加 `--cookies-from-browser <browser>`，yt-dlp 子进程自己访问本机浏览器 Cookie 数据库；**插件不复制、不解析、不落盘、不上传** 浏览器 Cookie 值，也不经 `/status`、`/account` 返回它们。若同时配置了 cookies.txt，cookies 文件优先（`youtubeCookieSource`）。
+- 已知边界：Chrome / Edge 运行时可能锁住 Cookie 数据库（`YOUTUBE_COOKIE_DB_LOCKED`），Windows 上可能 DPAPI 解密失败（`YOUTUBE_COOKIE_DECRYPT`），或找不到数据库（`YOUTUBE_COOKIE_DB_MISSING`）；提示完全退出该浏览器（含后台托盘）/ 换 Firefox / 仍不行就手动导入 cookies.txt。该方式不提供超出浏览器自身安全模型（本机用户可读）的保护；共享机器请用独立系统账户或改用 cookies.txt。
+- 若浏览器正被 yt-dlp 读取，插件不缓存也不记录 Cookie 内容；错误消息只带错误码与指引，不带 Cookie 值。
 
 ### 2.3 凭据在代码里怎么流动
 

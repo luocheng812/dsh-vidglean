@@ -111,9 +111,15 @@
         setYtTestMsg(t('yt.connTesting'));
         setYtTestBusy(true);
         try {
-          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '' });
-          if (r.ok) setYtTestMsg(t('yt.testOk', { ms: r.ms, title: (r.title || '').slice(0, 60) }));
-          else setYtTestMsg(t('yt.testFail', { message: r.message || t('error.unknownError') }));
+          const browser = settings.youtubeBrowser || '';
+          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser });
+          if (r.ok) {
+            const title = (r.title || '').slice(0, 60);
+            setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
+          } else {
+            const local = r.code && HOST_ERROR_KEYS[r.code] ? t(HOST_ERROR_KEYS[r.code]) : '';
+            setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
+          }
         } catch (e) {
           setYtTestMsg(t('error.ytTest', { message: errorText(e) }));
         } finally {
@@ -147,7 +153,7 @@
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
-        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight, genericProxy: settings.genericProxy || '', genericMaxHeight: settings.genericMaxHeight || 720 };
+        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight, youtubeBrowser: settings.youtubeBrowser || '', genericProxy: settings.genericProxy || '', genericMaxHeight: settings.genericMaxHeight || 720 };
         try {
           await apiPost('settings', saved);
           clearDirtyIfSaved(saved);

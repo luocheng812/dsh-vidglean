@@ -39,5 +39,5 @@
 - **没有持久倒排索引**：0.6.0 起搜索索引落盘到 `cache/search-index.json`（gzip+base64，按 6 文件 `size+mtimeMs+ctimeMs+ino` 签名逐条失效）；重启后首次搜索读盘，未变视频不重建（`searchCacheStats().loads` 计数）。仍是每视频 token 数组的全量快照，不是 posting list；体积随全库正文线性增长（>500 条或 p95 >200ms 时再考虑真倒排/向量，见 ARCHITECTURE §12）。
 - **`listVideos` 仍 O(N) 读全部 meta.json**：已并发，但没有索引文件；N 上千时仍会线性增长。
 - **媒体/转写/AI 是外部耗时**（yt-dlp、FFmpeg、Whisper、LLM），不在本基准内，也不是本项目的瓶颈；长视频分块串行调用 LLM（每块可续跑）。
-- **客户端**是单 bundle `client.js`（~226 KB，231,924 字节）无 code-splitting；`src/client` 的 50 个 useState 槽位是一次渲染的固定成本，当前未做 React 重渲染 profiling。
+- **客户端**是单 bundle `client.js`（~256 KB，255,626 字节）无 code-splitting；`src/client` 的 53 个 useState 槽位是一次渲染的固定成本，当前未做 React 重渲染 profiling。
 - **测试里的数字是宽松预算**（避免 CI runner 抖动造成假红），不代表绝对值承诺；真实数字以 `pnpm run bench` 为准。

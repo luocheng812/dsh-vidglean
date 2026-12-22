@@ -11,14 +11,14 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
-        askAllQ, askAllResult, askAllBusy, askAllOpen,
+        askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll,
         setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ,
+        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setHomeAll, mediaRef,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
-        exportKnowledgePack, openVideo, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
+        exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
         askAll, openAskAll, closeAskAll,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
@@ -145,7 +145,7 @@
           h(libraryPane, {
             library, visibleLibrary, current, libFilter: activeFilter, libStatus, libTag, libCollection, libReview, libQuery,
             kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
-            clearFilters, clearKbSearch, runKbSearch, openVideo,
+            clearFilters, clearKbSearch, runKbSearch, openVideo, openHome,
             setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
             askAllQ, askAllResult, askAllBusy, askAllOpen, setAskAllQ, askAll, openAskAll, closeAskAll,
           }),
@@ -154,14 +154,19 @@
             { className: 'vg-main' },
             current && tab !== 'settings'
               ? h(
-                  'div',
-                  { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
-                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
+                  React.Fragment,
+                  null,
                   h(
-                    'button',
-                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
-                    t('tabs.progress')
-                  )
+                    'div',
+                    { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
+                    tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
+                    h(
+                      'button',
+                      { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
+                      t('tabs.progress')
+                    )
+                  ),
+                  tab === 'progress' ? null : h(playerBar, { meta, mediaRef, seek })
                 )
               : null,
             h(
@@ -184,14 +189,7 @@
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h(
-                            'div',
-                            { className: 'vg-empty' },
-                            h('div', { style: { fontSize: 40, marginBottom: 8 } }, '📺'),
-                            t('app.emptyLine1'),
-                            h('br'),
-                            t('app.emptyLine2')
-                          )
+                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll })
                         : tab === 'overview'
                           ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                           : tab === 'summary'

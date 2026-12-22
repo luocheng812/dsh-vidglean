@@ -560,6 +560,46 @@ test('0.6.0 opIngest selects per-site proxy/maxHeight from the detected adapter,
   });
 });
 
+test('opIngest passes settings.youtubeBrowser for YouTube only and never for other adapters', async () => {
+  const id = 'yt-dQw4w9WgXcQ';
+  /** @type {any[]} */
+  const prepared = [];
+  const ytLike = {
+    id: 'ops-test-youtube',
+    label: 'Ops Test YouTube',
+    matches: (input) => /youtube\.com\/watch\?v=/.test(String(input ?? '')),
+    resolveId: async () => id,
+    async prepare(input, opts) {
+      prepared.push({ input, opts });
+      await store.saveTranscript(id, TRANSCRIPT);
+      return store.writeMeta(id, metaFor(id, { platform: 'youtube', url: input }));
+    },
+    capabilities: Object.freeze({ usesCookies: true, acceptsYoutubeCookies: true, cookieKind: 'youtube' }),
+  };
+  registerAdapter(ytLike, { before: 'youtube' });
+  try {
+    const settings = { ...SETTINGS, youtubeBrowser: 'chrome' };
+    const out = await ops.opIngest({ input: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', keepMedia: false }, runOpts(fakeCtx('unused'), { settings }));
+    assert.equal(out.id, id);
+    assert.equal(prepared.length, 1);
+    assert.equal(prepared[0].opts.browser, 'chrome', 'YouTube ingest forwards settings.youtubeBrowser');
+    assert.equal(prepared[0].opts.cookies, '', 'no cookies file -> empty string, never a stale temp path');
+    // Missing youtubeBrowser on an old settings object falls back to empty string.
+    prepared.length = 0;
+    await ops.opIngest({ input: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', keepMedia: false }, runOpts(fakeCtx('unused'), { settings: { ...SETTINGS } }));
+    assert.equal(prepared[0].opts.browser, '');
+  } finally {
+    unregisterAdapter('ops-test-youtube');
+  }
+  // A non-YouTube adapter (ops-test-site) must not receive the YouTube browser setting.
+  await withLearnAdapter('ops-browser-generic', async (prepared2) => {
+    const settings = { ...SETTINGS, youtubeBrowser: 'chrome' };
+    await ops.opIngest({ input: 'ops-test://browser', keepMedia: false }, runOpts(fakeCtx('unused'), { settings }));
+    assert.equal(prepared2.length, 1);
+    assert.equal(prepared2[0].opts.browser, '', 'non-YouTube adapters never inherit youtubeBrowser');
+  });
+});
+
 test('opLearn ingests through the adapter then runs summary, notes, cards and quiz, persisting every artifact', async () => {
   const id = 'ops-learn-ok';
   await withLearnAdapter(id, async (prepared) => {

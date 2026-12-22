@@ -116,7 +116,7 @@
       const {
         library, visibleLibrary, current, libFilter, libStatus, libTag, libCollection, libReview, libQuery,
         kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
-        clearFilters, clearKbSearch, runKbSearch, openVideo,
+        clearFilters, clearKbSearch, runKbSearch, openVideo, openHome,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
         askAllQ, askAllResult, askAllBusy, askAllOpen, setAskAllQ, askAll, openAskAll, closeAskAll,
       } = props;
@@ -126,7 +126,12 @@
         h(
           'div',
           { className: 'vg-lib-head' },
-          h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
+          h(
+            'div',
+            { className: 'vg-row', style: { justifyContent: 'space-between' } },
+            h('div', { style: { fontSize: 12, fontWeight: 600, opacity: 0.7 } }, t('library.title', { n: library.length })),
+            current ? h('button', { type: 'button', className: 'vg-link-btn vg-lib-home', onClick: openHome }, t('home.open')) : null
+          ),
           h(
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },

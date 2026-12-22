@@ -454,8 +454,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (50 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 50, 'expected 50 useState slots in src/client/state.js (46 + askAllQ + askAllResult + askAllBusy + askAllOpen)');
+test('state slot map is derived from state.js (53 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 53, 'expected 53 useState slots in src/client/state.js (50 + home + seek + homeAll)');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -2736,10 +2736,13 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
   assert.equal(ts.props.tabIndex, 0, 'transcript timestamp is tabbable');
   let prevented = 0;
   ts.props.onKeyDown({ key: 'Enter', preventDefault: () => prevented++ });
-  assert.equal(opened.length, 1, 'Enter opens the source at the timestamp');
+  assert.equal(app.hooks.state('seek').id, 'v1', 'Enter seeks the in-page player to the timestamp');
+  assert.equal(app.hooks.state('seek').sec, 0, 'seek second is passed through');
+  assert.equal(opened.length, 0, 'a local-media video plays in-page instead of opening a new tab');
   assert.equal(prevented, 1, 'Enter default is prevented');
   ts.props.onKeyDown({ key: ' ', preventDefault() {} });
-  assert.equal(opened.length, 2, 'Space activates the timestamp too');
+  assert.equal(app.hooks.state('seek').id, 'v1', 'Space activates the timestamp too');
+  assert.equal(opened.length, 0, 'no external window for a local-media video');
   // notes view has several timestamp chips; every one must expose a keyboard path.
   app.set('tab', 'notes');
   await app.render();
@@ -2763,12 +2766,21 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
   assert.ok(cardToggle && collectNodes(cardToggle, (n) => n === cardTs).length === 0, 'card timestamp is not inside the toggle button');
   assert.equal(nestedInteractive(app.tree).length, 0, 'no interactive control nests another');
   cardTs.props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
-  assert.equal(opened.length, 3, 'card timestamp Enter opens the source');
+  assert.equal(app.hooks.state('seek').id, 'v1', 'card timestamp Enter seeks the in-page player');
   cardTs.props.onClick();
-  assert.equal(opened.length, 4, 'card timestamp click opens the source');
+  assert.equal(app.hooks.state('seek').id, 'v1', 'card timestamp click seeks the in-page player');
+  assert.equal(opened.length, 0, 'no external window was opened for the local media video');
   await app.render();
   const toggleAfter = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'))[0];
   assert.equal(toggleAfter.props['aria-expanded'], true, 'timestamp activation does not flip the flashcard');
+  // A video without local media (e.g. an imported knowledge pack) still opens the source URL.
+  app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, files: {} } });
+  app.set('tab', 'transcript');
+  await app.render();
+  const fallbackTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
+  assert.ok(fallbackTs, 'transcript timestamp exists without local media');
+  fallbackTs.props.onKeyDown({ key: 'Enter', preventDefault() {} });
+  assert.equal(opened.length, 1, 'without local media a timestamp falls back to window.open');
   app.hooks.dispose();
 });
 
@@ -2784,7 +2796,9 @@ test('A11 a11y: citation timestamps in the ask view are keyboard operable', asyn
   assert.equal(ts.props.role, 'button');
   assert.equal(ts.props.tabIndex, 0);
   ts.props.onKeyDown({ key: 'Enter', preventDefault() {} });
-  assert.equal(opened.length, 1, 'citation timestamp Enter opens source');
+  assert.equal(app.hooks.state('seek').id, 'v1', 'citation timestamp Enter seeks the in-page player');
+  assert.equal(app.hooks.state('seek').sec, 1, 'citation timestamp second is passed through');
+  assert.equal(opened.length, 0, 'citation timestamp does not open a new window for local media');
   app.hooks.dispose();
 });
 
@@ -3500,5 +3514,185 @@ test('P1-C ASR models: tiny and large-v3 are offered, selecting persists, and an
   const custom = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === 'custom-whisper')[0];
   assert.ok(custom, 'an unknown persisted model stays visible instead of hiding the current setting');
   assert.equal(custom.props['aria-pressed'], true);
+  app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// UX feedback: knowledge home, in-page player, YouTube browser cookies
+// ---------------------------------------------------------------------------
+
+const HOME_FIXTURE = {
+  stats: { videos: 3, reviewed: 1, learning: 1, mastered: 1, reviewCount: 9, cards: 64, quiz: 33, chapters: 18, concepts: 20, chat: 3, favorites: 2, collections: 4 },
+  queue: [
+    {
+      id: 'v1',
+      title: '示例视频',
+      platform: 'bilibili',
+      duration: 125,
+      state: 'learning',
+      reviewCount: 2,
+      lastReviewedAt: '2026-12-20T00:00:00.000Z',
+      cardCount: 18,
+      quiz: 11,
+      reason: 'due',
+    },
+    { id: 'v2', title: '英语视频', platform: 'youtube', duration: 61, state: 'new', reviewCount: 0, lastReviewedAt: null, cardCount: 23, quiz: 12, reason: 'new' },
+  ],
+  concepts: Array.from({ length: 13 }, (_, i) => ({
+    term: `术语${i + 1}`,
+    meaning: `含义${i + 1}`,
+    t: i,
+    id: i === 0 ? 'v1' : 'v2',
+    title: i === 0 ? '示例视频' : '英语视频',
+    platform: i === 0 ? 'bilibili' : 'youtube',
+    credits: i === 0 ? 2 : 1,
+  })),
+  recent: [{ id: 'v1', title: '示例视频', platform: 'bilibili', duration: 125, state: 'learning', cardCount: 18, quiz: 11 }],
+};
+
+test('knowledge home: renders stats, the static review queue, concept index and recent videos', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/knowledge-home') return HOME_FIXTURE;
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  const text = await app.render();
+  assert.ok(text.includes('知识库首页'), 'the home page is the default view with no selected video');
+  assert.ok(text.includes('把 B 站或 YouTube 视频变成可学习、可复习的笔记。'), 'hero copy preserved');
+  const stats = collectNodes(app.tree, (n) => classHas(n, 'vg-stat'));
+  assert.equal(stats.length, 6, 'six stat tiles');
+  assert.ok(text.includes('今日复习'));
+  assert.ok(text.includes('不是 SM-2 间隔重复'), 'the static-list semantics are stated explicitly');
+  assert.ok(text.includes('新学') && text.includes('待复习'), 'queue reasons localized');
+  // Clicking the review button jumps straight to the cards tab.
+  const reviewBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '去复习')[0];
+  assert.ok(reviewBtn, 'a review button exists');
+  await reviewBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v1');
+  assert.equal(app.hooks.state('tab'), 'cards', 'goReview lands on the cards tab');
+  // Back to home from the library sidebar link.
+  app.set('tab', 'overview');
+  await app.render();
+  const homeBtn = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-lib-home'))[0];
+  assert.ok(homeBtn, 'a knowledge-home link appears while a video is open');
+  homeBtn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('current'), null, 'openHome clears the selected video');
+  assert.ok((await app.render()).includes('知识库首页'), 'home returns');
+  // Concept index: 12 shown by default, show all expands to 13.
+  const conceptsShown = collectNodes(app.tree, (n) => classHas(n, 'vg-concept'));
+  assert.equal(conceptsShown.length, 12, 'concepts are capped at 12 until expanded');
+  assert.ok(text.includes('跨 2 个视频'), 'cross-video concept credit badge');
+  const more = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-home-more'))[0];
+  assert.ok(more && more.props['aria-expanded'] === false);
+  more.props.onClick();
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-concept')).length, 13, 'show-all reveals every concept');
+  const srcBtn = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-concept-src'))[0];
+  assert.ok(srcBtn, 'a concept source link exists');
+  await srcBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v1', 'concept source opens its video');
+  app.hooks.dispose();
+});
+
+test('knowledge home: tolerates a missing/empty payload and an empty library', async () => {
+  const app = createAppHarness();
+  let text = await app.render();
+  assert.ok(text.includes('把 B 站或 YouTube 视频变成可学习、可复习的笔记。'), 'home still renders with an older host returning {}');
+  assert.ok(text.includes('还没有可复习的闪卡或自测题。'), 'empty queue hint shown');
+  assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-stat')).length, 6, 'stat tiles still render with zero values');
+  assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-concept')).length, 0, 'no concept section without data');
+  app.set('library', []);
+  text = await app.render();
+  assert.ok(text.includes('知识库首页') && text.includes('在上方粘贴 B 站或 YouTube 链接'), 'empty-library hint is shown');
+  assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-home-sec')).length, 0, 'no queue/concepts/recent sections without a library');
+  app.hooks.dispose();
+});
+
+test('in-page player: local media renders a <video>/<audio> from /media and timestamps seek it', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'transcript');
+  await app.render();
+  const video = collectNodes(app.tree, (n) => n.type === 'video');
+  assert.equal(video.length, 1, 'a local mp4 shows the in-page video element');
+  assert.equal(video[0].props.src, 'api/vidglean/media?id=v1&kind=video');
+  assert.equal(video[0].props.controls, true);
+  assert.ok(classHas(video[0], 'vg-player'));
+  // Audio-only video renders an <audio> pointing at kind=audio.
+  app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, files: { audio: '/tmp/v1.m4a' } } });
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.type === 'video').length, 0, 'no video element for audio-only media');
+  const audio = collectNodes(app.tree, (n) => n.type === 'audio');
+  assert.equal(audio.length, 1);
+  assert.equal(audio[0].props.src, 'api/vidglean/media?id=v1&kind=audio');
+  // No local media: no player at all (imported knowledge packs).
+  app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, files: {} } });
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.type === 'video' || n.type === 'audio').length, 0, 'no player without local media');
+  app.hooks.dispose();
+});
+
+test('YouTube settings: browser cookie source select, browser test and save round-trip', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/yt-test') return { ok: true, ms: 123, title: 'Never Gonna Give You Up', browser: 'chrome', mode: 'browser', proxy: '' };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const sel = collectNodes(app.tree, (n) => n.type === 'select' && n.props.id === 'vg-yt-browser')[0];
+  assert.ok(sel, 'browser select exists');
+  assert.equal(sel.props.value, '', 'defaults to no browser');
+  assert.deepEqual(
+    collectNodes(sel, (n) => n.type === 'option').map((o) => o.props.value),
+    ['', 'chrome', 'edge', 'firefox', 'brave', 'chromium', 'opera', 'vivaldi'],
+    'all host-allowed browsers are offered'
+  );
+  const labels = collectNodes(app.tree, (n) => n.type === 'label' && n.props.htmlFor === 'vg-yt-browser');
+  assert.equal(labels.length, 1, 'the browser select has a real label');
+  let text = await app.render();
+  assert.ok(text.includes('多数公开视频不用登录也能学'), 'the no-login-first hint is shown');
+  sel.props.onChange({ target: { value: 'chrome' } });
+  await app.render();
+  assert.equal(app.hooks.state('settings').youtubeBrowser, 'chrome');
+  text = await app.render();
+  const testBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('读取该浏览器并测试'))[0];
+  assert.ok(testBtn, 'browser test button appears once a browser is chosen');
+  await testBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  const post = fetch.calls.find((c) => c.url === 'api/vidglean/yt-test');
+  assert.ok(post, 'yt-test POST issued');
+  assert.deepEqual(post.body, { proxy: '', browser: 'chrome' }, 'browser is forwarded to the host probe');
+  text = await app.render();
+  assert.ok(text.includes('已从 chrome 读取 cookies'), 'browser test result rendered');
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '保存 YouTube 设置')[0];
+  await saveBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  const savePost = fetch.calls.find((c) => c.url === 'api/vidglean/settings' && c.method === 'POST');
+  assert.equal(savePost.body.youtubeBrowser, 'chrome', 'saving persists youtubeBrowser');
+  app.hooks.dispose();
+});
+
+test('YouTube settings: loadStatus adopts youtubeBrowser unless the draft is dirty', async () => {
+  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? { ...STATUS, settings: { ...STATUS.settings, youtubeBrowser: 'firefox' } } : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  assert.equal(app.hooks.state('settings').youtubeBrowser, 'firefox', 'saved browser is adopted from status');
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const sel = collectNodes(app.tree, (n) => n.type === 'select' && n.props.id === 'vg-yt-browser')[0];
+  assert.equal(sel.props.value, 'firefox');
   app.hooks.dispose();
 });

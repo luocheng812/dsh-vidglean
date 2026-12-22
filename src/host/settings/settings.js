@@ -15,6 +15,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { TEMP_COOKIE_PREFIX } from './cookie-files.js';
+import { YOUTUBE_BROWSER_CHOICES } from './validate.js';
 
 export const SETTINGS_SCHEMA = 3;
 export const CREDENTIAL_KEYS = Object.freeze({
@@ -29,6 +30,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   model: '',
   youtubeProxy: '',
   youtubeMaxHeight: 720,
+  youtubeBrowser: '',
   genericProxy: '',
   genericMaxHeight: 720,
   biliUid: '',
@@ -46,6 +48,7 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
   'model',
   'youtubeProxy',
   'youtubeMaxHeight',
+  'youtubeBrowser',
   'genericProxy',
   'genericMaxHeight',
 ]);
@@ -65,6 +68,24 @@ function asNumber(v, fallback) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
+function asYoutubeBrowser(v) {
+  return typeof v === 'string' && YOUTUBE_BROWSER_CHOICES.includes(v) ? v : '';
+}
+
+/**
+ * Decide how YouTube requests authenticate: an explicitly imported cookies file is the most
+ * deterministic source and always wins; otherwise use the configured browser cookie source;
+ * otherwise run without login (most public videos still work).
+ * @param {any} settings
+ * @param {any} secrets
+ * @returns {{ mode: 'cookies' | 'browser' | 'none', browser: string, cookiesContent: string }}
+ */
+export function youtubeCookieSource(settings, secrets) {
+  const browser = asYoutubeBrowser(settings?.youtubeBrowser || '');
+  const cookiesContent = asString(secrets?.youtube?.content);
+  const mode = cookiesContent ? 'cookies' : browser ? 'browser' : 'none';
+  return { mode, browser, cookiesContent };
+}
 
 /** Normalize either the current schema 3 or legacy schema 2 document. */
 export function normalizeSettings(raw) {
@@ -78,6 +99,7 @@ export function normalizeSettings(raw) {
       model: asString(raw.model),
       youtubeProxy: asString(raw.youtube?.proxy),
       youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
       genericProxy: asString(raw.generic?.proxy),
       genericMaxHeight: asNumber(raw.generic?.maxHeight, d.genericMaxHeight),
       biliUid: asString(raw.bili?.uid),
@@ -93,6 +115,7 @@ export function normalizeSettings(raw) {
       model: asString(raw.model),
       youtubeProxy: asString(raw.youtube?.proxy),
       youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
       biliUid: asString(raw.bili?.uid),
       biliUname: asString(raw.bili?.nickname),
     };
@@ -113,7 +136,7 @@ function toV3(s, raw) {
   return {
     schema: SETTINGS_SCHEMA,
     bili: { uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
-    youtube: { proxy: s.youtubeProxy || '', maxHeight: s.youtubeMaxHeight || 720 },
+    youtube: { proxy: s.youtubeProxy || '', maxHeight: s.youtubeMaxHeight || 720, browser: asYoutubeBrowser(s.youtubeBrowser) },
     generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
     provider: s.provider || '',
@@ -127,7 +150,12 @@ function toLegacyV2(s, raw) {
   return {
     schema: 2,
     bili: { cookie: legacy.biliCookie, uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
-    youtube: { proxy: s.youtubeProxy || '', cookiesPath: legacy.youtubeCookiesPath, maxHeight: s.youtubeMaxHeight || 720 },
+    youtube: {
+      proxy: s.youtubeProxy || '',
+      cookiesPath: legacy.youtubeCookiesPath,
+      maxHeight: s.youtubeMaxHeight || 720,
+      browser: asYoutubeBrowser(s.youtubeBrowser),
+    },
     generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
     provider: s.provider || '',

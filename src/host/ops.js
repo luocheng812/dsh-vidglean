@@ -15,6 +15,7 @@ import { renderNotesMarkdown } from './ai/markdown.js';
 import * as yt from './media/youtube.js';
 import { needsYoutubeCookies, getAdapter } from './media/adapters.js';
 import { withTempYoutubeCookies } from './settings/cookie-files.js';
+import { youtubeCookieSource } from './settings/settings.js';
 import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
 
@@ -104,7 +105,10 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
   const maxHeight = site.maxHeight;
   const secrets = await readSecrets();
   // Only real YouTube jobs get the YouTube cookies file; generic sites and Bilibili never do.
-  const ytCookies = needsYoutubeCookies(input) ? secrets.youtube.content : '';
+  const ytSource = needsYoutubeCookies(input) ? youtubeCookieSource(settings, secrets) : { mode: 'none', browser: '', cookiesContent: '' };
+  const ytCookies = ytSource.cookiesContent;
+  // Browser cookie extraction is likewise YouTube-only; cookies file (when present) takes priority in netArgs.
+  const ytBrowser = ytSource.browser;
   try {
     return await withTempYoutubeCookies(store.DATA_ROOT, ytCookies, async (cookiesFile) => {
       const meta = await pipeline.prepare(input, {
@@ -117,6 +121,7 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
         log: stageLog,
         proxy,
         cookies: cookiesFile,
+        browser: ytBrowser,
         maxHeight,
         signal,
       });

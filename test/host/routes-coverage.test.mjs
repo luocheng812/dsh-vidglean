@@ -202,6 +202,7 @@ test('GET /status returns version, env probe, settings and unconfigured account;
     assert.equal(v.model, null);
     assert.equal(v.settings.youtubeProxy, 'http://127.0.0.1:7890');
     assert.equal(v.settings.youtubeMaxHeight, 720);
+    assert.equal(v.settings.youtubeBrowser, '', 'GET /status surfaces youtubeBrowser (default empty)');
     assert.equal(v.settings.asrModel, 'small');
     assert.equal(v.account.bilibili.loggedIn, false);
     assert.equal(v.account.bilibili.title, '未登录');
@@ -209,7 +210,8 @@ test('GET /status returns version, env probe, settings and unconfigured account;
     assert.equal(v.account.bilibili.uname, '');
     assert.equal(v.account.youtube.cookiesConfigured, false);
     assert.equal(v.account.youtube.cookiesOk, false);
-    assert.equal(v.account.youtube.title, '未配置 cookies');
+    assert.equal(v.account.youtube.title, '未登录（多数公开视频可学）');
+    assert.equal(v.account.youtube.browser, '');
     assert.equal(v.env.ffmpeg.ok, true);
     assert.match(v.env.ffmpeg.version, /^ffmpeg version/);
     assert.equal(v.env.ytDlp.ok, true);
@@ -243,7 +245,7 @@ test('GET /status renders Bilibili login title variants, profile fallbacks and Y
   });
   bind(creds);
   await resetSettings();
-  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', biliUid: '999', biliUname: 'Saved' });
+  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', biliUid: '999', biliUname: 'Saved', youtubeBrowser: 'edge' });
   await cleanLibrary();
   const urls = [];
   /** @type {{ isLogin: boolean, uname?: string, mid?: number }} */
@@ -264,6 +266,8 @@ test('GET /status renders Bilibili login title variants, profile fallbacks and Y
       assert.equal(v.account.youtube.cookiesConfigured, true);
       assert.equal(v.account.youtube.cookiesOk, true);
       assert.equal(v.account.youtube.title, '已配置 cookies');
+      assert.equal(v.account.youtube.browser, 'edge');
+      assert.equal(v.settings.youtubeBrowser, 'edge');
       assert.equal(v.settings.hasCookie, true);
       assert.equal(v.settings.hasYoutubeCookies, true);
       assert.equal(v.env.cookie, true);
@@ -369,11 +373,16 @@ test('POST /settings persists writable fields, reports credential flags and reje
   assert.equal(invalid.status, 400);
   assert.equal(invalid.json.code, 'BAD_SETTING');
   assert.match(invalid.json.error, /youtubeMaxHeight/);
+  const badBrowser = await apiPost('/settings', { youtubeBrowser: 'safari' });
+  assert.equal(badBrowser.status, 400);
+  assert.equal(badBrowser.json.code, 'BAD_SETTING');
+  assert.match(badBrowser.json.error, /youtubeBrowser 不支持：safari/);
   const ok = await apiPost('/settings', {
     provider: 'prov',
     model: 'mdl',
     youtubeProxy: 'http://127.0.0.1:7890',
     youtubeMaxHeight: 1080,
+    youtubeBrowser: 'firefox',
     asrModel: 'tiny',
     language: 'en',
     keepMedia: false,
@@ -383,6 +392,7 @@ test('POST /settings persists writable fields, reports credential flags and reje
   assert.equal(ok.json.value.model, 'mdl');
   assert.equal(ok.json.value.youtubeProxy, 'http://127.0.0.1:7890');
   assert.equal(ok.json.value.youtubeMaxHeight, 1080);
+  assert.equal(ok.json.value.youtubeBrowser, 'firefox');
   assert.equal(ok.json.value.asrModel, 'tiny');
   assert.equal(ok.json.value.language, 'en');
   assert.equal(ok.json.value.keepMedia, false);
@@ -391,6 +401,7 @@ test('POST /settings persists writable fields, reports credential flags and reje
   const saved = await loadSettings();
   assert.equal(saved.model, 'mdl');
   assert.equal(saved.youtubeMaxHeight, 1080);
+  assert.equal(saved.youtubeBrowser, 'firefox');
 });
 
 test('POST /yt-test reports yt-dlp success, unavailability and metadata errors without the network', async () => {
@@ -538,6 +549,87 @@ test('POST /yt-test picks genericProxy for platform:generic and youtubeProxy oth
   } finally {
     await rm(join(HOME, '.yt-test'), { recursive: true, force: true });
     await resetSettings();
+  }
+});
+
+test('POST /yt-test passes browser to yt-dlp, prefers explicit body.browser, reports mode and rejects invalid values', async () => {
+  const cookieText = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tsecret-row\n';
+  const cookieCreds = {
+    [CREDENTIAL_KEYS.youtubeCookies]: { kind: 'grant', payload: { version: 1, content: cookieText, savedAt: '2026-01-01T00:00:00.000Z' } },
+  };
+  bind();
+  await resetSettings();
+  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', youtubeBrowser: 'edge' });
+  const metaArgs = (calls) => {
+    const metaCall = calls.find((c) => c.args.includes('-J'));
+    assert.ok(metaCall, 'yt-dlp -J was invoked');
+    return metaCall.args;
+  };
+  try {
+    // Saved browser is used when the body has no browser (no cookies file -> browser mode).
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', {});
+      assert.equal(r.status, 200);
+      assert.equal(r.json.value.ok, true);
+      assert.equal(r.json.value.browser, 'edge');
+      assert.equal(r.json.value.mode, 'browser');
+      const args = metaArgs(calls);
+      assert.equal(args[args.indexOf('--cookies-from-browser') + 1], 'edge');
+      assert.equal(args.includes('--cookies'), false);
+    });
+    // Explicit body.browser overrides the saved one; an empty string explicitly disables browser cookies.
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { browser: 'chrome' });
+      assert.equal(r.json.value.browser, 'chrome');
+      assert.equal(r.json.value.mode, 'browser');
+      const args = metaArgs(calls);
+      assert.equal(args[args.indexOf('--cookies-from-browser') + 1], 'chrome');
+    });
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { browser: '' });
+      assert.equal(r.json.value.browser, '');
+      assert.equal(r.json.value.mode, 'none');
+      const args = metaArgs(calls);
+      assert.equal(args.includes('--cookies-from-browser'), false);
+    });
+    // Invalid browser is a 400 BAD_SETTING and never reaches yt-dlp.
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { browser: 'safari' });
+      assert.equal(r.status, 400);
+      assert.equal(r.json.ok, false);
+      assert.equal(r.json.code, 'BAD_SETTING');
+      assert.match(r.json.error, /youtubeBrowser 不支持：safari/);
+      assert.equal(
+        calls.some((c) => c.args.includes('-J')),
+        false
+      );
+    });
+    // A stored cookies file wins over browser inside netArgs, while the browser still reaches getMeta.
+    bind(fakeCreds(cookieCreds));
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', {});
+      assert.equal(r.json.value.ok, true);
+      assert.equal(r.json.value.browser, 'edge');
+      assert.equal(r.json.value.mode, 'cookies');
+      const args = metaArgs(calls);
+      assert.equal(args[args.indexOf('--cookies') + 1].includes('yt-cookies'), true);
+      assert.equal(args.includes('--cookies-from-browser'), false);
+    });
+    // Metadata failure keeps the browser/mode hints and maps browser cookie read failures to a friendly code.
+    bind();
+    await withFakeSpawn(spawnPlan({ meta: { code: 1, stderr: 'ERROR: Could not copy Chrome cookie database.' } }), async () => {
+      const r = await apiPost('/yt-test', { browser: 'chrome' });
+      assert.equal(r.status, 200);
+      assert.equal(r.json.value.ok, false);
+      assert.equal(r.json.value.code, 'YOUTUBE_COOKIE_DB_LOCKED');
+      assert.equal(r.json.value.browser, 'chrome');
+      assert.equal(r.json.value.mode, 'browser');
+      assert.match(r.json.value.message, /退出/);
+    });
+  } finally {
+    await rm(join(HOME, '.yt-test'), { recursive: true, force: true });
+    await resetSettings();
+    bind();
   }
 });
 
@@ -1096,7 +1188,7 @@ test('GET /account reports Bilibili cookie state, login cache fallback and YouTu
   });
   bind(creds);
   await resetSettings();
-  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890' });
+  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', youtubeBrowser: 'firefox' });
   await withFetch(
     async (url) => {
       if (url.includes('/x/web-interface/nav')) return jsonResponse({ code: 0, data: { isLogin: true, uname: 'LiveName', mid: 77 } });
@@ -1115,6 +1207,7 @@ test('GET /account reports Bilibili cookie state, login cache fallback and YouTu
       assert.equal(v.youtube.cookies.bytes, 5);
       assert.equal(v.youtube.proxy, 'http://127.0.0.1:7890');
       assert.equal(v.youtube.maxHeight, 720);
+      assert.equal(v.youtube.browser, 'firefox');
       assert.equal(v.credentialsAvailable, true);
       assert.equal(JSON.stringify(v).includes('SESSDATA='), false, 'cookie value never leaves the host');
       // The warm login cache answers again without touching the network.

@@ -145,7 +145,7 @@
 | Hermetic test                | 每个测试文件在 import 宿主模块**之前**把 `VIDGLEAN_HOME` 指到 `mkdtemp` 临时目录；不碰真实数据根 / 网络 / 真实 LLM。                                                                                         |
 | node:test                    | 测试框架（内置）；断言用 `node:assert/strict`；`pnpm test` = `node --test`。                                                                                                                                 |
 | 性能预算                     | `test/host/perf.test.mjs` 的宽松上限（120 条合成库：listVideos < 4s、warm search < 1s 等）；不是性能承诺。                                                                                                   |
-| 构建（build）                | `pnpm run build`：按 `CLIENT_ORDER` 把 `src/client/**` 23 个分片拼成根 `client.js` 并 Prettier。`build:check` 只读校验。**不要手改 `client.js`**。                                                           |
+| 构建（build）                | `pnpm run build`：按 `CLIENT_ORDER` 把 `src/client/**` 25 个分片拼成根 `client.js` 并 Prettier。`build:check` 只读校验。**不要手改 `client.js`**。                                                           |
 | `CLIENT_ORDER`               | `scripts/build-client.mjs` 里显式的分片拼接顺序；新增分片必须登记。                                                                                                                                          |
 | `pnpm run check`             | 全门禁：build:check → format:check → typecheck → lint → test → verify:pack。                                                                                                                                 |
 | `verify:pack`                | 在临时目录 `pnpm pack` 并核对 tarball 的脚本 / 白名单 / 无本机路径。                                                                                                                                         |

@@ -35,7 +35,7 @@ export async function accountInfo(settings, { fresh = false } = {}) {
   } catch {}
   return {
     bilibili: { ...biliInfo, configured: Boolean(secrets.bilibili.cookie) },
-    youtube: { cookies: ytCookies, proxy, maxHeight: settings.youtubeMaxHeight || 720 },
+    youtube: { cookies: ytCookies, proxy, maxHeight: settings.youtubeMaxHeight || 720, browser: settings.youtubeBrowser || '' },
     credentialsAvailable: secrets.credentialsAvailable,
     migration: secrets.migration,
   };

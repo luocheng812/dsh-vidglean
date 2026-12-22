@@ -19,11 +19,14 @@ export async function youtubeCookies({ req, res, url, settings, ctx }) {
     return;
   }
   if (content.length < 20) {
-    json(res, 400, { ok: false, error: 'cookies 内容太短，请粘贴 Netscape cookies.txt 全文' });
+    json(res, 400, { ok: false, error: 'cookies 内容太短。请优先在「设置 → YouTube」一键从浏览器读取；仍不行再粘贴 Netscape cookies.txt 全文' });
     return;
   }
   if (!/# Netscape HTTP Cookie File/i.test(content) && !/\tyoutube\.com\t/i.test(content)) {
-    json(res, 400, { ok: false, error: '这看起来不是 YouTube 的 Netscape cookies.txt 文件（需带 # Netscape HTTP Cookie File 头）' });
+    json(res, 400, {
+      ok: false,
+      error: '这看起来不是 YouTube 的 Netscape cookies.txt 文件（需带 # Netscape HTTP Cookie File 头）。请优先在「设置 → YouTube」一键从浏览器读取，仍不行再手动粘贴',
+    });
     return;
   }
   const cookieRows = content
@@ -32,7 +35,10 @@ export async function youtubeCookies({ req, res, url, settings, ctx }) {
     .map((l) => l.split('\t'));
   const validRows = cookieRows.filter((c) => c.length >= 7 && /(^|\.)(youtube\.com|google\.com)$/.test(c[0]));
   if (!validRows.length) {
-    json(res, 400, { ok: false, error: 'cookies.txt 里没有找到 youtube.com / google.com 的 7 列 Netscape Cookie 行' });
+    json(res, 400, {
+      ok: false,
+      error: 'cookies.txt 里没有找到 youtube.com / google.com 的 7 列 Netscape Cookie 行。请优先在「设置 → YouTube」一键从浏览器读取，仍不行再手动粘贴',
+    });
     return;
   }
   await settingsStore.setYoutubeCookies(content);
