@@ -285,31 +285,36 @@ async function withLockEnv(overrides, fn) {
 
 test('search-index write lock: a lock held by another live pid blocks the save until released', async () => {
   assert.equal(LOCK, join(CACHE, 'search-index.lock'));
+  // Generous wait budget: the default 2 s can be exhausted on a loaded Windows runner when the
+  // test's own sleep(150)+rm(LOCK) is delayed, which made this test flake on windows-latest 22.x
+  // (save skipped -> snapshot not written after release).
   const child = await liveChild();
   try {
-    const { id, dir } = await seedVideo({ id: 'lock-wait', title: '锁等待', summary: { text: 'oldlocktoken' } });
-    assert.equal((await kb.searchLibrary('oldlocktoken')).length, 1);
-    const before = await readFile(kb.SEARCH_INDEX_FILE, 'utf8');
-    await writeFile(LOCK, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other' }), 'utf8');
-    // Force a rebuild (signature change) so the next search must persist a new index.
-    await writeFile(join(dir, 'summary.json'), JSON.stringify({ text: 'newlockwaittoken with more bytes' }));
-    let settled = false;
-    const pending = kb.searchLibrary('newlockwaittoken').then((hits) => {
-      settled = true;
-      return hits;
+    await withLockEnv({ VIDGLEAN_SEARCH_LOCK_WAIT_MS: 20000, VIDGLEAN_SEARCH_LOCK_RETRY_MS: 10 }, async () => {
+      const { id, dir } = await seedVideo({ id: 'lock-wait', title: '锁等待', summary: { text: 'oldlocktoken' } });
+      assert.equal((await kb.searchLibrary('oldlocktoken')).length, 1);
+      const before = await readFile(kb.SEARCH_INDEX_FILE, 'utf8');
+      await writeFile(LOCK, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other' }), 'utf8');
+      // Force a rebuild (signature change) so the next search must persist a new index.
+      await writeFile(join(dir, 'summary.json'), JSON.stringify({ text: 'newlockwaittoken with more bytes' }));
+      let settled = false;
+      const pending = kb.searchLibrary('newlockwaittoken').then((hits) => {
+        settled = true;
+        return hits;
+      });
+      await sleep(150);
+      assert.equal(settled, false, 'the save must wait while another live pid holds the lock');
+      assert.equal(await readFile(kb.SEARCH_INDEX_FILE, 'utf8'), before, 'the index is untouched while the lock is held');
+      await rm(LOCK, { force: true }); // the other process releases
+      const hits = await pending;
+      assert.equal(hits.length, 1);
+      assert.equal(hits[0].id, id);
+      assert.ok(
+        (await readPersisted()).entries.some((e) => e.t.includes('newlockwaittoken')),
+        'after release the new snapshot is written'
+      );
+      assert.equal(existsSync(LOCK), false, 'our lock file is removed after the write');
     });
-    await sleep(150);
-    assert.equal(settled, false, 'the save must wait while another live pid holds the lock');
-    assert.equal(await readFile(kb.SEARCH_INDEX_FILE, 'utf8'), before, 'the index is untouched while the lock is held');
-    await rm(LOCK, { force: true }); // the other process releases
-    const hits = await pending;
-    assert.equal(hits.length, 1);
-    assert.equal(hits[0].id, id);
-    assert.ok(
-      (await readPersisted()).entries.some((e) => e.t.includes('newlockwaittoken')),
-      'after release the new snapshot is written'
-    );
-    assert.equal(existsSync(LOCK), false, 'our lock file is removed after the write');
   } finally {
     child.kill();
     await rm(LOCK, { force: true }).catch(() => {});
