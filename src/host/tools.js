@@ -90,6 +90,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
       id: { type: 'string', description: '本地视频 ID（B 站如 BV1xxxx-p1；YouTube 如 yt-dQw4w9WgXcQ），可由 list/show/ingest 返回' },
       question: { type: 'string', description: 'action=ask 时针对单个视频（带 id/url）的问题；ask 不带 id/url 或 action=ask-all 时跨资料库多个视频检索并带来源引用回答' },
       topK: { type: 'integer', description: 'action=ask-all（或 ask 不带 id/url）时最多参考几个视频，默认 4（1-8）' },
+      perVideo: { type: 'integer', description: 'action=ask-all（或 ask 不带 id/url）时每个视频最多检索几段转写稿片段，默认 4（1-8）' },
       page: { type: 'integer', description: 'B 站分 P 序号，默认 1（YouTube 忽略）' },
       force: { type: 'boolean', description: '强制重新转写或重新生成' },
       keepMedia: { type: 'boolean', description: '是否保留 video.mp4 / audio.m4a（默认保留）' },
@@ -178,7 +179,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
             const question = String(args.question ?? '').trim();
             if (!question) return '缺少 question：请提供要跨资料库提问的问题';
             const res = await op.askAll(
-              { question, topK: args.topK, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
+              { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
               { settings, log, ctx: ctxRef, signal }
             );
             return formatAskAll(args.question, res);
@@ -191,7 +192,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const question = String(args.question ?? '').trim();
           if (!question) return '缺少 question：请提供要跨资料库提问的问题';
           const res = await op.askAll(
-            { question, topK: args.topK, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
+            { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
             { settings, log, ctx: ctxRef, signal }
           );
           return formatAskAll(args.question, res);

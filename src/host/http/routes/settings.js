@@ -13,7 +13,15 @@ import { json, readBody } from '../http.js';
 
 export async function ytTest({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
-  const proxy = String(body.proxy ?? '').trim() || currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings));
+  // Explicit body.proxy always wins. Otherwise a probe for other sites (platform: 'generic') uses
+  // genericProxy → youtubeProxy → auto-detection, matching ingestSiteSettings(); a plain YouTube
+  // probe keeps youtubeProxy → auto-detection (and never sends the generic-specific proxy).
+  const explicit = String(body.proxy ?? '').trim();
+  const isGeneric = body.platform === 'generic';
+  const configured = isGeneric
+    ? String(currentSettings.genericProxy || '').trim() || currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings))
+    : currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings));
+  const proxy = explicit || configured;
   try {
     const v = await yt.ytdlpVersion(proxy);
     if (!v.ok) {

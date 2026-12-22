@@ -454,12 +454,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (46 useState slots, no hard-coded indices)', () => {
-  assert.equal(
-    STATE_SLOT_COUNT,
-    46,
-    'expected 46 useState slots in src/client/state.js (39 + libCollection + libReview + collectionEdit + reviewBusy + importDir + importOverwrite + importBusy)'
-  );
+test('state slot map is derived from state.js (50 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 50, 'expected 50 useState slots in src/client/state.js (46 + askAllQ + askAllResult + askAllBusy + askAllOpen)');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -3089,5 +3085,291 @@ test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height con
   assert.equal(post.body.genericMaxHeight, 480);
   assert.equal(post.body.youtubeProxy, '', 'youtubeProxy still sent');
   assert.equal(post.body.youtubeMaxHeight, 720, 'youtubeMaxHeight still sent');
+  app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// P1-C: cross-video Q&A, GET /jobs re-attachment, filter fallback, EN errors, ASR models
+// ---------------------------------------------------------------------------
+
+const ASK_ALL_RESULT = {
+  text: '两个视频都提到了主题。 [#1 01:30] 还给出了步骤。 [#2 00:10]',
+  citations: [
+    { label: 1, id: 'v1', title: '示例视频', t: 90, end: 100, text: '片段一' },
+    { label: 2, id: 'v2', title: '英语视频', t: 10, end: 20, text: '片段二' },
+  ],
+  sources: [
+    { label: 1, id: 'v1', title: '示例视频', author: '作者甲', duration: 125, platform: 'bilibili', score: 3, segments: [{ start: 90, end: 100, text: '片段一' }] },
+    { label: 2, id: 'v2', title: '英语视频', author: 'Author B', duration: 61, platform: 'youtube', score: 2, segments: [{ start: 10, end: 20, text: '片段二' }] },
+  ],
+  retrieved: 2,
+};
+
+test('P1-C ask-all: entry is available without a current video, submits POST /jobs ask-all, shows answer + citations + sources and opens the video', async () => {
+  const windowOpen = [];
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return { id: 'j-aa', action: 'ask-all', status: 'running' };
+    if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', action: 'ask-all', status: 'done', logs: [], params: { question: '共同主题' }, result: ASK_ALL_RESULT };
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch, windowOpen: (url) => windowOpen.push(url) });
+  let text = await app.render();
+  assert.equal(app.hooks.state('current'), null, 'no video is open');
+  const openBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('全库提问'))[0];
+  assert.ok(openBtn, 'Ask all trigger renders without a current video');
+  assert.equal(openBtn.props['aria-expanded'], false);
+  openBtn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('askAllOpen'), true);
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '向整个资料库提问...')[0];
+  assert.ok(input, 'ask-all input has an accessible name');
+  assert.ok(collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '提问').length >= 1, 'submit button exists');
+  input.props.onChange({ target: { value: '共同主题' } });
+  await app.render();
+  const pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
+  const pending = pane.props.askAll();
+  await new Promise((r) => setImmediate(r));
+  await pending;
+  await app.render();
+  const post = fetch.calls.find((c) => c.url === 'api/vidglean/jobs' && c.method === 'POST');
+  assert.ok(post, 'ask-all job was posted');
+  assert.deepEqual(post.body, { action: 'ask-all', question: '共同主题' });
+  assert.equal(app.hooks.state('askAllResult').text, ASK_ALL_RESULT.text);
+  assert.equal(app.hooks.state('askAllQ'), '', 'question input is cleared after a successful result');
+  text = await app.render();
+  assert.ok(text.includes('两个视频都提到了主题'), 'answer text rendered');
+  assert.ok(text.includes('依据片段（2）'), 'citation count rendered');
+  assert.ok(text.includes('[#1 01:30] 示例视频'), 'citation carries source label, timestamp and title');
+  assert.ok(text.includes('[#2 00:10] 英语视频'));
+  assert.ok(text.includes('来源视频（2）'), 'sources summary rendered');
+  assert.ok(text.includes('#1 示例视频') && text.includes('#2 英语视频'), 'source rows rendered');
+  // Clicking a citation opens that source video (and only that video).
+  const citeBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('[#1 01:30]'))[0];
+  assert.ok(citeBtn, 'citation is a button');
+  await citeBtn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v1', 'citation opens the source video');
+  app.hooks.dispose();
+});
+
+test('P1-C ask-all: empty questions and IME Enter do not submit; busy guards duplicate submits', async () => {
+  const pending = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return pending.promise;
+    if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', status: 'done', logs: [], result: ASK_ALL_RESULT };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  let pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
+  await pane.props.askAll(); // empty question
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'empty question does not POST');
+  app.set('askAllQ', '问题');
+  app.set('askAllOpen', true);
+  await app.render();
+  pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '向整个资料库提问...')[0];
+  assert.ok(input, 'ask-all input rendered when the panel is open');
+  input.props.onKeyDown({ key: 'Enter', isComposing: true });
+  await app.render();
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'IME Enter does not submit');
+  const p1 = pane.props.askAll();
+  const p2 = pane.props.askAll();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 1, 'only one ask-all POST while busy');
+  pending.resolve({ id: 'j-aa', status: 'running' });
+  await Promise.all([p1, p2]);
+  await app.render();
+  assert.equal(app.hooks.state('askAllBusy'), false);
+  assert.equal(app.hooks.state('busy'), '', 'shared busy is cleared after the job settles');
+  app.hooks.dispose();
+});
+
+test('P1-C ask-all: a job-level JOB_CONFLICT from POST /jobs is shown in English and no Chinese leaks', async () => {
+  const fetch = async (url) => {
+    const u = String(url);
+    if (u === 'api/vidglean/jobs') return { ok: true, status: 409, json: async () => ({ ok: false, error: '该视频已有任务在运行', code: 'JOB_CONFLICT' }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, value: baseApiValue(u) }) };
+  };
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.locale.setLanguage('en');
+  await app.render();
+  app.set('askAllQ', 'question');
+  await app.render();
+  const pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
+  await pane.props.askAll();
+  await app.render();
+  const error = String(app.hooks.state('error'));
+  assert.ok(error.includes('Another job is already running'), 'JOB_CONFLICT maps to the English dictionary');
+  assert.equal(/[\u4e00-\u9fff]/.test(error), false, 'no host Chinese message leaks in en');
+  assert.equal(app.hooks.state('askAllBusy'), false);
+  assert.equal(app.hooks.state('busy'), '', 'busy cleared after a failed POST');
+  app.hooks.dispose();
+});
+
+test('P1-C EN host error codes: META_LOCK_TIMEOUT localizes via errorText and other codes have dictionary entries', async () => {
+  const fetch = recordingFetch(async (u) => {
+    if (u.startsWith('api/vidglean/video?id=')) {
+      const err = /** @type {any} */ (new Error('meta.json 写入锁等待超时，请稍后重试'));
+      err.code = 'META_LOCK_TIMEOUT';
+      throw err;
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.locale.setLanguage('en');
+  await app.render();
+  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
+  await items[0].props.onClick({ target: {}, currentTarget: {} });
+  await app.render();
+  const error = String(app.hooks.state('error'));
+  assert.ok(error.includes('Timed out waiting for the metadata write lock'), 'META_LOCK_TIMEOUT is localized');
+  assert.equal(/[\u4e00-\u9fff]/.test(error), false);
+  const { zh, en } = loadDictionaries();
+  for (const key of [
+    'error.code.jobConflict',
+    'error.code.metaLockTimeout',
+    'error.code.badSetting',
+    'error.code.bodyTooLarge',
+    'error.code.jobInterrupted',
+    'error.code.noLlm',
+    'error.code.noModel',
+  ]) {
+    assert.equal(typeof zh[key], 'string', `missing zh key ${key}`);
+    assert.equal(typeof en[key], 'string', `missing en key ${key}`);
+    assert.equal(/[\u4e00-\u9fff]/.test(en[key]), false, `en value must be English: ${key}`);
+  }
+  app.hooks.dispose();
+});
+
+test('P1-C GET /jobs: mount-time re-attach adopts a running job, shows busy/progress, polls it to done and refreshes the library', async () => {
+  let jobGets = 0;
+  let libGets = 0;
+  let tick = null;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs?list=1')
+      return [{ id: 'j-run', action: 'summary', status: 'running', logs: ['转写中'], progress: { mode: 'measured', phase: '转写 1 / 2', current: 1, total: 2 } }];
+    if (u.startsWith('api/vidglean/job?id=j-run')) {
+      jobGets++;
+      return jobGets === 1
+        ? { id: 'j-run', action: 'summary', status: 'running', logs: ['转写中'], progress: { mode: 'measured', phase: '转写 1 / 2', current: 1, total: 2 } }
+        : { id: 'j-run', action: 'summary', status: 'done', logs: ['完成'], result: {} };
+    }
+    if (u === 'api/vidglean/library') {
+      libGets++;
+      return LIBRARY;
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setTimeout: (fn) => {
+      tick = fn;
+      return 1;
+    },
+  });
+  await app.render();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.ok(
+    fetch.calls.some((c) => c.url === 'api/vidglean/jobs?list=1'),
+    'GET /jobs is requested once on mount'
+  );
+  assert.equal(app.hooks.state('busy'), '生成 AI 总结...', 'running job restores a localized busy label');
+  assert.equal(app.hooks.state('activeJobId'), 'j-run');
+  assert.deepEqual(app.hooks.state('logs'), ['转写中']);
+  assert.ok(app.hooks.state('jobProgress') && app.hooks.state('jobProgress').current === 1, 'progress is restored');
+  const libBefore = libGets;
+  assert.equal(typeof tick, 'function', 'polling resumed with a timer');
+  tick();
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.ok(jobGets >= 2, 'the resumed job was polled again');
+  assert.equal(app.hooks.state('busy'), '', 'busy is cleared when the resumed job settles');
+  assert.equal(app.hooks.state('activeJobId'), '');
+  assert.equal(app.hooks.state('jobProgress'), null);
+  assert.ok(libGets > libBefore, 'library refreshed after the resumed job finished');
+  app.hooks.dispose();
+});
+
+test('P1-C GET /jobs: an interrupted job shows a one-time notice and does not start polling', async () => {
+  let jobGets = 0;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs?list=1')
+      return [{ id: 'j-old', action: 'ask', status: 'interrupted', error: { code: 'JOB_INTERRUPTED', message: '插件进程重启，任务中断；可重新提交' } }];
+    if (u.startsWith('api/vidglean/job?id=')) jobGets++;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  const text = await app.render();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  await app.render();
+  assert.ok(String(app.hooks.state('error')).includes('上次任务因插件重启而中断'), 'interrupted notice is shown once');
+  assert.equal(text.split('上次任务因插件重启而中断').length - 1, 1, 'notice appears once in the UI');
+  assert.equal(app.hooks.state('busy'), '', 'interrupted jobs are not treated as running');
+  assert.equal(jobGets, 0, 'no poll for an interrupted job');
+  await app.render();
+  assert.equal(text.split('上次任务因插件重启而中断').length - 1, 1, 're-renders do not duplicate the notice');
+  app.hooks.dispose();
+});
+
+test('P1-C libFilter: deleting the last generic video falls back to All and repairs tablist/tabpanel aria', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('libFilter', 'generic');
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'generic', 'state is untouched while a generic video exists');
+  let tabs = tabsFor(app.tree, 'libfilter');
+  assert.equal(tabs.length, 4);
+  app.set('library', LIBRARY.slice(0, 2)); // delete the only generic video
+  const text = await app.render();
+  tabs = tabsFor(app.tree, 'libfilter');
+  assert.deepEqual(
+    tabs.map((n) => String(n.props.children)),
+    ['全部 2', 'B 站 1', 'YouTube 1'],
+    'generic tab is gone'
+  );
+  assert.equal(tabs[0].props['aria-selected'], true, 'All is selected after the fallback');
+  assert.equal(tabs[0].props.tabIndex, 0);
+  const panel = panelFor(app.tree, 'vg-libfilter-panel');
+  assert.equal(panel.props['aria-labelledby'], 'vg-libfilter-tab-all', 'tabpanel is labelled by the existing tab');
+  assert.ok(text.includes('示例视频') && text.includes('英语视频'), 'both remaining videos are visible after the fallback');
+  // When a generic video comes back, the user's filter applies again.
+  app.set('library', LIBRARY);
+  await app.render();
+  tabs = tabsFor(app.tree, 'libfilter');
+  assert.equal(tabs.length, 4);
+  assert.equal(tabs[3].props['aria-selected'], true, 'generic selection resumes when it exists again');
+  app.hooks.dispose();
+});
+
+test('P1-C ASR models: tiny and large-v3 are offered, selecting persists, and an unknown saved value stays visible', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'transcribe');
+  await app.render();
+  const seg = collectNodes(app.tree, (n) => n.type === 'button' && ['tiny', 'base', 'small', 'medium', 'large-v3'].includes(String(n.props.children)));
+  assert.deepEqual(
+    seg.map((n) => String(n.props.children)),
+    ['tiny', 'base', 'small', 'medium', 'large-v3'],
+    'all host-allowed ASR models are offered'
+  );
+  assert.equal(seg[2].props['aria-pressed'], true, 'the current small model is pressed');
+  seg[0].props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('settings').asrModel, 'tiny', 'clicking tiny updates the draft');
+  app.set('settings', { ...app.hooks.state('settings'), asrModel: 'custom-whisper' });
+  await app.render();
+  const custom = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === 'custom-whisper')[0];
+  assert.ok(custom, 'an unknown persisted model stays visible instead of hiding the current setting');
+  assert.equal(custom.props['aria-pressed'], true);
   app.hooks.dispose();
 });

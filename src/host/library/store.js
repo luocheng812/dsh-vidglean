@@ -567,10 +567,16 @@ export async function readChat(id) {
 }
 
 export async function appendChat(id, entry, max = 100) {
-  const chat = await readChat(id);
-  chat.push(entry);
-  await writeJson(join(videoDir(id), 'chat.json'), chat.slice(-max));
-  return chat.slice(-max);
+  // Read-modify-write under the per-video lock: two concurrent ask jobs (or a CLI run
+  // plus a panel ask) must not overwrite each other's chat entry. Uses the same cross-
+  // process .meta.lock as meta updates so a second process's append also serializes.
+  return withMetaLock(id, async () => {
+    const chat = await readChat(id);
+    chat.push(entry);
+    const out = chat.slice(-max);
+    await writeJson(join(videoDir(id), 'chat.json'), out);
+    return out;
+  });
 }
 
 export async function writeVideoNotes(id, markdown) {

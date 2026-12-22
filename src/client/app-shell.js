@@ -118,6 +118,7 @@
         kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
         clearFilters, clearKbSearch, runKbSearch, openVideo,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
+        askAllQ, askAllResult, askAllBusy, askAllOpen, setAskAllQ, askAll, openAskAll, closeAskAll,
       } = props;
       return h(
         'div',
@@ -236,7 +237,12 @@
                   )
                 )
               )
-            : null
+            : null,
+          h(
+            'div',
+            { className: 'vg-askall-trigger' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-askall-btn', onClick: openAskAll, 'aria-expanded': Boolean(askAllOpen) }, '💬 ' + t('askAll.title'))
+          )
         ),
         h(
           'div',
@@ -332,6 +338,98 @@
                   h('br'),
                   h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, t('library.clearFilters'))
                 )
-        )
+        ),
+        askAllOpen
+          ? h(askAllPanel, { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo })
+          : null
       );
     }
+
+    /** Cross-video Q&A panel rendered at the bottom of the library sidebar. */
+    function askAllPanel(props) {
+      const { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo } = props;
+      const citations = (askAllResult && askAllResult.citations) || [];
+      const sources = (askAllResult && askAllResult.sources) || [];
+      const jump = (id, t0) => {
+        const src = sources.find((s) => s.id === id);
+        openVideo(id);
+        if (src && src.url) openAt({ url: src.url }, t0);
+      };
+      return h(
+        'div',
+        { className: 'vg-askall', role: 'region', 'aria-label': t('askAll.title') },
+        h(
+          'div',
+          { className: 'vg-askall-head' },
+          h('strong', null, t('askAll.title')),
+          h('button', { type: 'button', className: 'vg-link-btn', onClick: closeAskAll }, t('askAll.back'))
+        ),
+        h('div', { className: 'vg-muted' }, t('askAll.intro')),
+        h(
+          'div',
+          { className: 'vg-askbar' },
+          h('input', {
+            className: 'vg-input',
+            'aria-label': t('askAll.placeholder'),
+            placeholder: t('askAll.placeholder'),
+            value: askAllQ,
+            onChange: (e) => setAskAllQ(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' && !isImeComposing(e)) askAll();
+            },
+            disabled: askAllBusy,
+          }),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-primary vg-btn-sm', onClick: askAll, disabled: askAllBusy || !String(askAllQ || '').trim() }, askAllBusy ? t('askAll.thinking') : t('askAll.submit'))
+        ),
+        askAllBusy ? h('div', { className: 'vg-muted', role: 'status' }, t('askAll.thinking')) : null,
+        askAllResult
+          ? h(
+              'div',
+              { className: 'vg-askall-result', 'aria-live': 'polite' },
+              askAllResult.question ? h('div', { className: 'vg-q' }, askAllResult.question) : null,
+              h('div', { className: 'vg-a' }, askAllResult.text),
+              citations.length
+                ? h(
+                    'div',
+                    { className: 'vg-askall-cites' },
+                    h('div', { className: 'vg-muted' }, t('ask.citations', { n: citations.length })),
+                    citations.map((c, i) =>
+                      h(
+                        'div',
+                        { key: i, className: 'vg-askall-cite' },
+                        h(
+                          'button',
+                          { type: 'button', className: 'vg-link-btn vg-askall-jump', onClick: () => jump(c.id, c.t), title: t('askAll.jump', { title: c.title || c.id, ts: clock(c.t) }) },
+                          '[#' + (c.label || '?') + ' ' + clock(c.t) + '] ' + (c.title || c.id || '')
+                        ),
+                        h('span', { className: 'vg-muted' }, ' ' + String(c.text || ''))
+                      )
+                    )
+                  )
+                : null,
+              sources.length
+                ? h(
+                    'details',
+                    { className: 'vg-askall-sources' },
+                    h('summary', null, t('askAll.sources', { n: sources.length })),
+                    sources.map((s) =>
+                      h(
+                        'div',
+                        { key: s.id, className: 'vg-askall-source' },
+                        h(
+                          'button',
+                          { type: 'button', className: 'vg-link-btn', onClick: () => openVideo(s.id) },
+                          '#' + s.label + ' ' + (s.title || s.id)
+                        ),
+                        h('span', { className: 'vg-muted' }, ' · ' + platformLabel(s.platform) + ' · ' + clock(s.duration))
+                      )
+                    )
+                  )
+                : null
+            )
+          : askAllBusy
+            ? null
+            : h('div', { className: 'vg-muted' }, t('askAll.examples'))
+      );
+    }
+

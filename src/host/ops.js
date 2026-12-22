@@ -67,13 +67,17 @@ async function syncNotesMarkdown(id) {
  * Per-site network options for ingest (0.6.0): generic yt-dlp sites (everything that is not
  * YouTube/Bilibili) use their own genericProxy / genericMaxHeight when set, falling back to the
  * YouTube values (and process/env proxy autodetection) so existing single-setting users keep working.
+ * The adapter actually chosen for `input` (getAdapter(input).id) always wins; an explicit
+ * `platform` hint is only a fallback when the input cannot be recognized. HTTP callers can send a
+ * stale/guessed platform with a URL of another site — settings must follow the real adapter, not the hint.
  * @param {any} settings
- * @param {string} [platform] adapter id (explicit params.platform wins over detection)
+ * @param {string} [platform] adapter id hint (used only when detection yields no adapter)
  * @param {string} [input]
  * @returns {{ platform: string, proxy: string|undefined, useGenericProxy: boolean, maxHeight: number }}
  */
 export function ingestSiteSettings(settings, platform, input) {
-  const pid = String(platform || (input ? getAdapter(input)?.id || '' : ''));
+  const detected = input ? getAdapter(input)?.id || '' : '';
+  const pid = String(detected || platform || '');
   const isGeneric = pid === 'generic';
   const explicit = isGeneric ? String(settings?.genericProxy || '').trim() : '';
   return {
@@ -92,13 +96,15 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
     log(m);
   };
   const input = params.input ?? params.url;
+  // Adapter detection is authoritative: params.platform may be a stale/guessed hint from HTTP and
+  // must not pick another site's proxy/quality or cookie handling for this input.
   const site = ingestSiteSettings(settings, params.platform, input);
   // Generic sites use their own proxy when configured; otherwise both platforms use YouTube's/auto.
   const proxy = site.proxy || settings.youtubeProxy || (await yt.resolveProxy(settings));
   const maxHeight = site.maxHeight;
   const secrets = await readSecrets();
   // Only real YouTube jobs get the YouTube cookies file; generic sites and Bilibili never do.
-  const ytCookies = params.platform === 'youtube' || needsYoutubeCookies(input) ? secrets.youtube.content : '';
+  const ytCookies = needsYoutubeCookies(input) ? secrets.youtube.content : '';
   try {
     return await withTempYoutubeCookies(store.DATA_ROOT, ytCookies, async (cookiesFile) => {
       const meta = await pipeline.prepare(input, {
@@ -264,14 +270,17 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
  * Cross-video Q&A: retrieve evidence from several videos in the library, answer with citations that
  * carry their source video (id/title/t) and never call the LLM when nothing relevant was found.
  * Unlike opAsk, no per-video chat entry is written (the answer spans several videos).
+ * Process: a job passes setProgress, so the retrieval loop reports measured progress
+ * (candidate i / total) and the LLM answer switches to the indeterminate "检索与回答" phase.
  * @param {{ question?: string, topK?: number, perVideo?: number, platform?: string, tag?: string, collection?: string }} params
- * @param {{ settings: any, log: (m: string) => void, ctx: any, signal?: AbortSignal }} deps
+ * @param {{ settings: any, log: (m: string) => void, ctx: any, signal?: AbortSignal, setProgress?: (p: any) => void }} deps
  */
-export async function opAskAll(params, { settings, log, ctx, signal }) {
+export async function opAskAll(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const question = String(params?.question ?? '').trim();
   if (!question) throw new Error('缺少 question：请提供要跨资料库提问的问题');
   log('检索全库并筛选相关视频片段...');
+  setProgress?.({ mode: 'indeterminate', phase: '检索全库并筛选相关视频片段', phaseKey: 'progress.phase.ask' });
   const topK = params?.topK === undefined || params?.topK === null ? CROSS_TOP_K : Number(params.topK);
   const { sources } = await retrieveCrossSources(question, {
     topK,
@@ -279,10 +288,14 @@ export async function opAskAll(params, { settings, log, ctx, signal }) {
     platform: params?.platform || '',
     tag: params?.tag || '',
     collection: params?.collection || '',
+    signal,
+    onProgress: ({ current, total }) => setProgress?.({ mode: 'measured', phase: '检索全库并筛选相关视频片段', phaseKey: 'progress.phase.ask', current, total }),
   });
   throwIfAborted(signal);
   if (!sources.length) return { text: NO_CROSS_MATCH_ANSWER, citations: [], sources: [], retrieved: 0 };
   const route = currentRoute(ctx, settings);
+  log('生成跨视频回答...');
+  setProgress?.({ mode: 'indeterminate', phase: '检索与回答', phaseKey: 'progress.phase.ask' });
   const res = await answerAcrossVideos(ctx, route, { question, sources, signal, sessionId: 'vidglean-ask-all' });
   throwIfAborted(signal);
   return {

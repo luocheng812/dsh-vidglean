@@ -13,13 +13,19 @@ const JOB_HANDLERS = {
   cards: ops.opCards,
   quiz: ops.opQuiz,
   ask: ops.opAsk,
+  // Cross-video Q&A is read-only (no library writes) and has no video id/url; it is a job so the
+  // panel can poll progress/logs and cancel it, but it is not listed in WRITE_ACTIONS (no conflict).
+  'ask-all': ops.opAskAll,
   learn: ops.opLearn,
   export: ops.opExport,
   delete: ops.opDelete,
 };
-/** Actions whose result is also written to exports/<id>-<action>.json and referenced by resultRef. */
+/** Actions whose result is also written to exports/<id>-<action>.json and referenced by resultRef. ask-all is
+ * deliberately absent: it has no video id (no per-video snapshot) and its result carries the full sources list. */
 const SNAPSHOT_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn']);
-/** Actions that need the LLM service; a boot-time resume may race with service injection. */
+/** Actions that need the LLM service; a boot-time resume may race with service injection. ask / ask-all are
+ * user-initiated only (never auto-resumed) and may answer from retrieval without any LLM call, so they are
+ * not listed here (waitForLlm would needlessly delay a no-match ask-all). */
 const LLM_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'learn']);
 
 /**

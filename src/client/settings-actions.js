@@ -83,12 +83,12 @@
               }
             } catch (e) {
               if (session !== qrSessionRef.current) return;
-              setQrMsg(t('error.qrPollError', { message: e.message || e }));
+              setQrMsg(t('error.qrPollError', { message: errorText(e) }));
             }
           }, 2000);
         } catch (e) {
           if (session !== qrSessionRef.current) return;
-          setQrMsg(t('error.qrGenerate', { message: e.message || e }));
+          setQrMsg(t('error.qrGenerate', { message: errorText(e) }));
         }
       }
       function closeBiliQr() {
@@ -115,7 +115,7 @@
           if (r.ok) setYtTestMsg(t('yt.testOk', { ms: r.ms, title: (r.title || '').slice(0, 60) }));
           else setYtTestMsg(t('yt.testFail', { message: r.message || t('error.unknownError') }));
         } catch (e) {
-          setYtTestMsg(t('error.ytTest', { message: e.message || e }));
+          setYtTestMsg(t('error.ytTest', { message: errorText(e) }));
         } finally {
           setYtTestBusy(false);
         }
@@ -135,7 +135,7 @@
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       // A successfully saved field is no longer a draft unless the user kept editing
@@ -155,7 +155,7 @@
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       async function ownTranscribeSave() {
@@ -167,7 +167,7 @@
           setSettingsMsg(t('settings.transcribeSaved'));
           loadStatus();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       async function biliLogout() {
@@ -187,7 +187,7 @@
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.logout', { message: e.message || e }));
+          setSettingsMsg(t('error.logout', { message: errorText(e) }));
         }
       }
       async function importYtCookies(content, sourceLabel) {
@@ -203,7 +203,7 @@
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg(t('error.import', { message: e.message || e }));
+          setSettingsMsg(t('error.import', { message: errorText(e) }));
         }
       }
       async function saveYtCookieText() {
@@ -239,7 +239,7 @@
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg(t('error.clear', { message: e.message || e }));
+          setSettingsMsg(t('error.clear', { message: errorText(e) }));
         }
       }
       async function cleanStorage() {
@@ -256,7 +256,7 @@
           setStorageMsg(t('storage.cleaned', { count: r.removed, size: fmtBytes(r.freed) }));
           loadStorage();
         } catch (e) {
-          setStorageMsg(t('error.clean', { message: e.message || e }));
+          setStorageMsg(t('error.clean', { message: errorText(e) }));
         }
       }
       async function importKnowledgePack() {
@@ -281,7 +281,7 @@
           if (typeof refreshLibrary === 'function') await refreshLibrary();
           await loadStorage();
         } catch (e) {
-          setStorageMsg(t('error.importPack', { message: e.message || e }));
+          setStorageMsg(t('error.importPack', { message: errorText(e) }));
         } finally {
           importRef.current = false;
           setImportBusy(false);
@@ -292,7 +292,7 @@
           const r = await apiPost('open-folder', { which });
           setStorageMsg(t('storage.opened', { path: r.opened }));
         } catch (e) {
-          setStorageMsg(t('error.open', { message: e.message || e }));
+          setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
       async function copyPath(p) {
@@ -300,7 +300,7 @@
           await navigator.clipboard.writeText(p || '');
           setStorageMsg(t('storage.copied'));
         } catch (e) {
-          setStorageMsg(t('error.copy', { message: e.message || e }));
+          setStorageMsg(t('error.copy', { message: errorText(e) }));
         }
       }
 

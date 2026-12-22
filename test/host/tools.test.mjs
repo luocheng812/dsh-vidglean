@@ -73,6 +73,17 @@ test('tool schema declares ids array for pack', () => {
   assert.deepEqual(tool.parameters.required, ['action'], 'action stays required');
 });
 
+test('tool schema declares perVideo (integer, ask-all per-video segment cap) next to topK', () => {
+  const { tool } = harness();
+  const p = tool.parameters.properties;
+  assert.equal(p.topK.type, 'integer');
+  assert.equal(p.perVideo.type, 'integer');
+  assert.match(p.perVideo.description, /ask-all|ask 不带 id\/url/);
+  assert.match(p.perVideo.description, /每个视频/);
+  assert.match(p.perVideo.description, /默认 4/);
+  assert.deepEqual(tool.parameters.required, ['action'], 'perVideo is optional');
+});
+
 test('ingest dispatches to opIngest only (never summary/notes/cards/quiz)', async () => {
   const { tool, calls } = harness();
   const out = await tool.execute({ action: 'ingest', url: 'https://example.test/v' });

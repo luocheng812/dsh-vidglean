@@ -41,7 +41,7 @@
           setKbSearchQ(q);
         } catch (e) {
           if (seq !== searchSeqRef.current) return;
-          setError(t('error.search', { message: e.message || e }));
+          setError(t('error.search', { message: errorText(e) }));
         } finally {
           if (seq === searchSeqRef.current) setKbSearchBusy(false);
         }
@@ -65,7 +65,7 @@
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
-          setError(t('error.saveTags', { message: e.message || e }));
+          setError(t('error.saveTags', { message: errorText(e) }));
           return false;
         } finally {
           tagSaveRef.current = false;
@@ -80,7 +80,7 @@
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
-          setError(t('error.saveCollections', { message: e.message || e }));
+          setError(t('error.saveCollections', { message: errorText(e) }));
           return false;
         } finally {
           tagSaveRef.current = false;
@@ -98,7 +98,7 @@
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
         } catch (e) {
-          setError(t('error.review', { message: e.message || e }));
+          setError(t('error.review', { message: errorText(e) }));
         } finally {
           setReviewBusy(false);
         }
@@ -112,7 +112,7 @@
           setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
-          setError(t('error.favorite', { message: e.message || e }));
+          setError(t('error.favorite', { message: errorText(e) }));
         } finally {
           setFavBusy(false);
         }
@@ -125,7 +125,7 @@
           const r = await apiPost('knowledge-pack', {});
           setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
-          setPackMsg(t('error.pack', { message: e.message || e }));
+          setPackMsg(t('error.pack', { message: errorText(e) }));
         } finally {
           setPackBusy(false);
         }
@@ -154,7 +154,7 @@
           return data;
         } catch (e) {
           if (seq !== openSeqRef.current) return null;
-          setError(t('error.readVideo', { message: e.message || e }));
+          setError(t('error.readVideo', { message: errorText(e) }));
           return null;
         }
       }
@@ -189,8 +189,11 @@
               }
               if (job.status === 'error' || job.status === 'interrupted') {
                 // An interrupted job (host restart) is terminal: treat it like an
-                // error instead of polling forever.
-                reject(new Error((job.error && job.error.message) || t('job.failed')));
+                // error instead of polling forever. Preserve the host error code so
+                // the UI can localize it.
+                const jerr = /** @type {any} */ (new Error((job.error && job.error.message) || t('job.failed')));
+                if (job.error && job.error.code) jerr.code = job.error.code;
+                reject(jerr);
                 return;
               }
               if (Date.now() - started > 2 * 3600 * 1000) {
@@ -229,7 +232,7 @@
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (e.code !== 'CANCELLED') setError(String(e.message || e));
+          if (e.code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {
@@ -249,7 +252,7 @@
         try {
           await apiPost('jobs/cancel', { id: activeJobId });
         } catch (e) {
-          setError(String(e.message || e));
+          setError(errorText(e));
         }
       }
 
@@ -357,7 +360,7 @@
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
-          setError(t('error.ask', { message: e.message || e }));
+          setError(t('error.ask', { message: errorText(e) }));
           setQuestion(q);
         } finally {
           askRef.current = false;

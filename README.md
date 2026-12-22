@@ -66,10 +66,20 @@ winget install Gyan.FFmpeg
 | 一条龙 | `learn`                                 | ingest → summary → notes → cards → quiz（单步失败不丢其他结果） |
 | 分步   | `summary` `notes` `cards` `quiz`        | 分别生成并保存                                                  |
 | 追问   | `ask`                                   | 检索最相关转写片段 → 带 `[mm:ss]` 引用回答                      |
+| 跨视频 | `ask-all`（或 `ask` 不带 id）           | 整库 / 筛选后多视频检索并回答，带 `[#n mm:ss]` 来源引用         |
 | 阅读   | `list` `show` `doctor`                  | 资料库列表、单条详情、依赖自检                                  |
 | 管理   | `search` `tag` `pack` `export` `delete` | 全库正文搜索、标签、知识包、Markdown、删除                      |
 
-`pack` 可传 `ids`（视频 ID 数组）指定打包范围，默认整个资料库；`includeTranscript` / `includeChat` 控制是否带逐字稿 / 问答记录。`search` 可加 `collection` 按合辑过滤；`import-pack`（`dir` / `overwrite`）导入之前导出的知识包。
+`ask` 带 `id` / `url` 时只问这一个视频；不带 `id` / `url`（或显式用 `ask-all`）时跨资料库问答：`topK` 是最多参考几个视频（默认 4，1–8），`perVideo` 是每个视频最多取几段（默认 4，1–8），还可加 `platform` / `tag` / `collection` 缩小候选范围。`pack` 可传 `ids`（视频 ID 数组）指定打包范围，默认整个资料库；`includeTranscript` / `includeChat` 控制是否带逐字稿 / 问答记录。`search` 可加 `collection` 按合辑过滤；`import-pack`（`dir` / `overwrite`）导入之前导出的知识包。
+
+### 跨视频问答（全库提问）
+
+- **面板**：资料库侧栏（搜索/筛选区下方）的「💬 全库提问」按钮 → 侧栏展开提问面板：输入问题 →「提问」→ 走 `POST /jobs {action:"ask-all", question}`（进度 / 日志可在进度页看，可取消）。结果留在面板里：答案文本 +「依据片段（N）」（`[#编号 mm:ss]`，点击打开对应视频）+「来源视频（N）」。没有选中视频时也能用；答案带 `[#n mm:ss]` 来源编号引用，无匹配时直接返回 `NO_CROSS_MATCH_ANSWER`（不调用模型）。
+- **Agent**：`vidglean(action="ask-all", question="…", topK?=4, perVideo?=4, platform?/tag?/collection?)`；或 `action="ask"` 不带 `id` / `url`（同义）。
+- **HTTP**：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` → 普通 job（`GET /job?id=` 取 `progress` / `logs` / `result: {text, citations, sources, retrieved}`，`POST /jobs/cancel` 取消；只读、不参与 `JOB_CONFLICT`、不写 exports 快照、重启后不自动续跑）。同步 `POST /ask-all {question, …}` 仍保留兼容（请求断开即中止，返回 `{ok, value, logs}`）。
+- **刷新接回**：面板挂载时 `GET /jobs` 查最近 `running` 的 job 并用 `pollJob` 接回（busy / 进度 / 日志）；重启后 `interrupted` 的 job 给一次提示。
+- **错误本地化**：EN 界面按 host 的稳定 `code` 映射（`JOB_CONFLICT` / `META_LOCK_TIMEOUT` / `BAD_SETTING` / `BODY_TOO_LARGE` / `JOB_INTERRUPTED` / `NO_LLM` / `NO_MODEL`），无 `code` 时回退 host message。
+- **数据源 / 筛选**：删掉最后一条 generic 视频后，资料库的 generic 平台筛选自动回退到「全部」（不会留一个空 tab）。
 
 0.3.0 新增：概览里的**复习状态**（未学 / 学习中 / 已复习 / 已掌握，记录复习次数与最近时间）与**合辑**编辑；资料库按复习状态 / 合辑筛选；设置 → 存储与依赖里的**导入知识包**；长视频的 notes / cards / quiz 也会**分块生成**（不再丢中段）；VTT / SRT 字幕回退；generic 链接自动去掉 utm 等跟踪参数。
 
@@ -92,7 +102,7 @@ winget install Gyan.FFmpeg
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写默认从 `https://huggingface.co` 下载 Whisper 模型（可用 `HF_ENDPOINT` 改镜像，如 `https://hf-mirror.com`）。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`vidglean` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
-- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
+- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）；跨进程 meta 锁可调 `VIDGLEAN_META_LOCK_WAIT_MS`（默认 10000）、`VIDGLEAN_META_LOCK_RETRY_MS`（默认 25）、`VIDGLEAN_META_LOCK_STALE_MS`（默认 30000）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
 ## 依赖

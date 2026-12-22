@@ -62,6 +62,10 @@
       const [qrLeft, setQrLeft] = useState(0);
       const [jobProgress, setJobProgress] = useState(null);
       const [dialog, setDialog] = useState(null);
+      const [askAllQ, setAskAllQ] = useState('');
+      const [askAllResult, setAskAllResult] = useState(null);
+      const [askAllBusy, setAskAllBusy] = useState(false);
+      const [askAllOpen, setAskAllOpen] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
@@ -77,6 +81,8 @@
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
+      // One interrupted-job notice per mount (GET /jobs is fetched once on mount).
+      const jobNoticeRef = useRef(false);
       // Draft fields the user has edited but not saved yet (field -> true).
       // loadStatus merges host values field by field and must skip these.
       const settingsDirtyRef = useRef(/** @type {Record<string, boolean>} */ ({}));
@@ -118,7 +124,7 @@
             return next;
           });
         } catch (e) {
-          setError(String(e.message || e));
+          setError(errorText(e));
         }
       }, []);
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
@@ -179,6 +185,8 @@
       useEffect(() => {
         loadStatus();
         refreshLibrary();
+        // Re-attach to a job the host is still running (e.g. after a panel reload).
+        resumeOrphanJobs();
         return () => {
           aliveRef.current = false;
           if (pollRef.current) clearTimeout(pollRef.current);
@@ -209,6 +217,94 @@
         confirmDialog,
       });
 
+      /* ---------------- cross-video Q&A + mount-time job re-attachment ----------------
+       * These compose the job closures above with the shared busy/logs/progress state, so
+       * they live here beside that state (video-actions.js is at its fragment line budget).
+       */
+      const ASK_ALL_BUSY_KEYS = {
+        summary: 'job.label.summary', notes: 'job.label.notes', cards: 'job.label.cards', quiz: 'job.label.quiz',
+        export: 'job.label.export', delete: 'job.label.delete', ingest: 'job.ingestBusy', learn: 'job.learnBusy',
+        ask: 'ask.thinking', 'ask-all': 'askAll.thinking',
+      };
+      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
+
+      /**
+       * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still
+       * running (page reloaded mid-job) adopt it into the shared busy / activeJobId / logs /
+       * progress UI and keep polling through pollJob. A job the host marked interrupted after a
+       * restart gets a one-time notice. Failures are silent: older hosts and test stubs may not
+       * implement the list endpoint and that must never break the app.
+       */
+      async function resumeOrphanJobs() {
+        try {
+          const listed = await apiGet('jobs?list=1');
+          if (!aliveRef.current || !Array.isArray(listed)) return;
+          if (busyRef.current || jobRef.current) return;
+          const running = listed.find((j) => j && j.id && j.status === 'running');
+          const interrupted = listed.find((j) => j && j.status === 'interrupted');
+          if (interrupted && !running && !jobNoticeRef.current) {
+            jobNoticeRef.current = true;
+            setError(t('jobs.interrupted'));
+          }
+          if (!running) return;
+          const token = { action: running.action || 'job', resumed: true };
+          jobRef.current = token;
+          busyRef.current = busyLabelFor(running.action);
+          setBusy(busyRef.current);
+          setActiveJobId(running.id);
+          setLogs(Array.isArray(running.logs) ? running.logs : []);
+          setJobProgress(running.progress && typeof running.progress === 'object' ? running.progress : null);
+          try {
+            const done = await videoActions.pollJob(running.id);
+            if (done && running.action === 'ask-all' && done.result) {
+              const res = done.result;
+              setAskAllResult({ question: (done.params && done.params.question) || '', text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
+              setAskAllOpen(true);
+            }
+            await refreshLibrary();
+          } catch (e) {
+            if (e.code !== 'CANCELLED') setError(errorText(e));
+          } finally {
+            if (jobRef.current === token) {
+              jobRef.current = null;
+              busyRef.current = '';
+              setActiveJobId('');
+              setBusy('');
+              setJobProgress(null);
+            }
+          }
+        } catch (e) {}
+      }
+
+      function openAskAll() {
+        if (tab === 'settings' || (tab === 'progress' && !busyRef.current)) setTab(prevTabRef.current || 'overview');
+        setAskAllOpen(true);
+      }
+      function closeAskAll() {
+        setAskAllOpen(false);
+      }
+
+      /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
+      async function askAll() {
+        const q = String(askAllQ || '').trim();
+        if (!q || askAllBusy || askRef.current || busyRef.current || jobRef.current) return;
+        askRef.current = true;
+        setAskAllBusy(true);
+        setAskAllOpen(true);
+        setAskAllResult(null);
+        try {
+          const done = await videoActions.runJob('ask-all', { question: q }, t('askAll.thinking'));
+          if (done && done.result) {
+            const res = done.result;
+            setAskAllResult({ question: q, text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
+            setAskAllQ('');
+          }
+        } finally {
+          askRef.current = false;
+          setAskAllBusy(false);
+        }
+      }
+
       return {
         // state values
         status, library, current, tab, url, busy, activeJobId, logs, error, flashOpen, quizShow,
@@ -216,12 +312,12 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
-        jobProgress, dialog,
+        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy,
+        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setAskAllResult, setAskAllOpen,
         // refs
         ytFileRef,
         // in-page confirm dialog controller
@@ -231,5 +327,6 @@
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
+        askAll, openAskAll, closeAskAll, resumeOrphanJobs,
       };
     }

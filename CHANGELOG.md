@@ -4,12 +4,24 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added
+
+- **跨视频问答进 job / 可取消 / 有进度与日志**：`JOB_HANDLERS['ask-all'] = opAskAll` → `POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` 是正式 job：`GET /job` 返回 `{text, citations, sources, retrieved}`、`logs`、`progress`；`POST /jobs/cancel` 可取消（`retrieveCrossSources` 的候选循环与 LLM 调用都会检查 AbortSignal）；检索阶段 `setProgress({mode:'measured', current, total, phaseKey:'progress.phase.ask'})`、回答阶段 indeterminate；只读、不进 `WRITE_ACTIONS`（不参与 `JOB_CONFLICT`）、不写 exports 快照、不自动续跑（`interrupted`）。`opAskAll` 新增 `setProgress` 与 `signal` 透传。同步 `POST /ask-all` 保留兼容，并绑定请求断开（`res close`/`req aborted` → AbortController → opAskAll）；tool schema 新增 `perVideo`（默认 4，1–8）并传入 `ask` 无 id / `ask-all` 两条路径。
+- **client 跨视频问答入口**：资料库侧栏（搜索/筛选区下方）「💬 全库提问」按钮（`aria-expanded`）→ 侧栏底部展开 `askAllPanel`：输入「向整个资料库提问...」→「提问」→ `POST /jobs {action:'ask-all', question}`（`runJob/pollJob`，可取消、有进度与日志）；结果留在面板：答案文本（纯文本）+「依据片段（N）」（`[#编号 mm:ss] 标题` 按钮，点击 `openVideo(id)`；仅当 source 带 `url` 时才同时 `openAt(url,t)`）+「来源视频（N）」（标题/平台/时长 → `openVideo`）。无选中视频时也可用。
+- **client 刷新后接回 job**：挂载时 `apiGet('jobs?list=1')` 取最近 `running` 的 job，用 `pollJob` 接回（`setBusy(label)` / `activeJobId` / logs / progress 共享，完成后 `refreshLibrary`）；`interrupted` 的 job 给一次 `jobs.interrupted` 提示（`jobNoticeRef` 去重）。
+- **client 小项**：删掉最后一条 generic 视频后 `libFilter='generic'` 派生回退「全部」（aria-selected / tabpanel 同步，不清 state）；EN 界面按 host `code` 映射 `error.code.*`（JOB_CONFLICT / META_LOCK_TIMEOUT / BAD_SETTING / BODY_TOO_LARGE / JOB_INTERRUPTED / NO_LLM / NO_MODEL，无 code 回退 host message）；ASR 模型选项与 host 对齐（`tiny` / `base` / `small` / `medium` / `large-v3`，未知值回显）；i18n 421 → **439** key（+18：`askAll.*` 10、`error.code.*` 7、`jobs.interrupted` 1）。
+- **docs 防漂移守门**：`scripts/docs-counts.mjs` 导出 `collectDocsCounts()`（`--json` 仍可用；新增 `i18nKeys`/`i18nKeysEn`/`i18nKeysMatch`，从 `src/client/lib/i18n-{zh,en}.js` 统计）；`test/host/docs.test.mjs` 新增：文档头版本带断言（README/docs 中 `适用于…`/`以…为准`/`当前最新`/`当前…x 主线` 必须与 `package.json` 同 band，`0.4.x`/`0.5.x` 等旧版本带失败，CHANGELOG 历史豁免）、ARCHITECTURE 关键数字与 `collectDocsCounts()` 动态对齐（host 模块 / 行数、index.js 行数、client 分片 / 行数 / 范围、测试文件 / 用例、路由数、i18n key 数，均不硬编码）、README 必须有 `ask-all`/`topK` 与 3 个 meta-lock 环境变量、CONTRIBUTING 必须点名 `test/host/` 下每个测试文件。
+
 ### Changed
 
 - **发版节奏改慢**：不再每轮收尾就 bump / 打 tag / 建 Release；日常改动先记在本 `[Unreleased]` 段，只有有意义的里程碑且用户确认后才发版（见 [docs/PUBLISHING.md](docs/PUBLISHING.md) §1「发版节奏」）。已发布 tag 保留不动。
+- **cross-video 文档**：README 工具表补 `ask-all` 行与 `topK`/`perVideo`/筛选说明、环境变量补 `VIDGLEAN_META_LOCK_{WAIT,RETRY,STALE}_MS`；ARCH 补 `ask-all` 工具表 / 两条 HTTP 入口 / job 契约 / `perVideo` / `progress.phase.ask`；CONTRIBUTING 宿主测试表补 0.6.0 新测试面（`ask-all`、`search-index`、`transcode`、`meta-lock`、`json`、`docs` 等全部 30 个 host 测试文件）。
+- **genericProxy / params.platform 口径**：`/status env.youtube` 增 `genericProxy`（`settings.genericProxy` 为空则回退已解析的 YouTube/自动代理）、`genericProxyConfigured`、`genericMaxHeight`（默认 720）；`POST /yt-test` 传 `platform:'generic'` 时按 `genericProxy → youtubeProxy → 自动探测` 选代理（显式 `body.proxy` 优先）；`opIngest`/`ingestSiteSettings` 以 `getAdapter(input)` 的真实适配器为准，`params.platform` 只在识别失败时兜底，YouTube cookies 只按 `needsYoutubeCookies(input)` 给。
 
 ### Fixed
 
+- **`/cover` SSRF**：之前对任意 `platform !== 'bilibili'` 且无本地封面时直接服务端 fetch 任意 `meta.cover`（无超时/字节上限/类型校验，恶意知识包可打 127.0.0.1/内网）。现在本地 `library/<id>/cover.webp` 任意平台优先返回；远程只允许 `platform === 'bilibili'` 且 host 在白名单内（`hdslb.com` / `biliimg.com` / `bilibili.com` 及其子域，`isBilibiliCoverHost`），否则 404 不 fetch；`fetchRemoteCover` 加 8 s 总超时、`redirect:'error'`、`Content-Length` 预检 + 5 MiB 流式上限、`image/*` content-type 白名单；失败 502。
+- **知识包导入绕过 meta 锁 + 与运行中 job 竞态**：`importKnowledgePack` 的「读本地 meta → 合并 → 写产物 → meta.json」整个 RMW 移入 `store.withMetaLock(id)`（新 id 先 mkdir 再锁、锁内重读 localMeta、等待期间被并发导入且 `!overwrite` 则 skipped）；新导入视频 `status='new'` 且 `transcriptSource=null`/`transcriptChars=0`，overwrite 保留本地 `status`（无 status 时按本地 transcriptSource 推断）；`POST /knowledge-pack-import` 传 `isBusy: id => Boolean(findRunningJobFor(id))`，busy 条目进 `errors`（HTTP 仍 200 ok:true，不写盘）；`appendChat` 也改走 `withMetaLock`。
 - **空/损坏的 `.meta.lock` 永久自旋**：`store.js` 的锁循环在解析失败（`rec=null`）时 `sameLock` 恒 false，跳过 deadline 检查 → 该视频的 meta 写永久卡死。现在无 pid/无 token 的坏锁按 mtime 判 stale 删除；写锁内容失败会删掉零字节锁；补 3 种坏锁 + 未过期坏锁超时回归。
 - **搜索索引冷启动竞态**：两个并发 `searchLibrary` 冷启动会各自重建全量索引（builds 翻倍、旧快照可能回写）。`searchIndexLoaded` 改为读盘真正完成后再置 true；补并发冷启动测试（builds 不增、loads 各一次）。
 - **`doLearn` 失败/取消后卡在隐藏 progress tab**：已有 current 时失败只回退 overview 的条件限定 `!current`，导致 9 个 tab 只有隐藏的 progress 被选中。现在失败/取消时只要无 job 接管就回 overview；补 client 回归。

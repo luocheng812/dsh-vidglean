@@ -155,6 +155,53 @@ test('jobConflict still serializes per-video writes', () => {
   j.controller.abort();
 });
 
+/* ---------- ask-all as a job (P1): read-only, no target key, cancel settles cancelled ---------- */
+
+test('ask-all job is read-only: it never conflicts with per-video writes and a running write does not block it', async () => {
+  // Running ask-all job has no id/url: jobTargetKey is '' and WRITE_ACTIONS must not include it.
+  const askAll = jm.startJob(
+    'ask-all',
+    { question: '学习率' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  const write = jm.startJob(
+    'summary',
+    { id: 'v-askall-conflict' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    assert.equal(jm.jobTargetKey({}), '');
+    assert.equal(jm.jobConflict('ask-all', { question: '学习率' }), null);
+    assert.equal(jm.jobConflict('ask-all', { id: 'v-askall-conflict' }), null, 'a running write for a video does not block ask-all');
+    assert.equal(jm.jobConflict('summary', { id: 'v-askall-other' }), null, 'a running ask-all does not block an unrelated write');
+    assert.match(jm.jobConflict('summary', { id: 'v-askall-conflict' }) || '', /已有任务|正在运行/, 'the per-video write mutex still works');
+    assert.equal(jm.findRunningJobFor('v-askall-conflict')?.action, 'summary', 'ask-all is not matched as targeting a video');
+  } finally {
+    // Let both executors enter their abort listener before cancelling (same as a real cancel request).
+    await tick(5);
+    askAll.controller.abort();
+    write.controller.abort();
+    await waitSettled(askAll.id);
+    await waitSettled(write.id);
+  }
+  assert.equal(jm.jobs.get(askAll.id).status, 'cancelled');
+});
+
+test('ask-all job can be cancelled cooperatively and does not auto-resume after a restart', async () => {
+  const job = jm.startJob('ask-all', { question: '学习率' }, async (log, signal) => {
+    log('检索全库并筛选相关视频片段...');
+    await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+    return 'never';
+  });
+  assert.equal(job.status, 'running');
+  await tick(5);
+  job.controller.abort();
+  const settled = await waitSettled(job.id);
+  assert.equal(settled.status, 'cancelled');
+  // Not in AUTO_RESUME_ACTIONS: a persisted running ask-all record must stay interrupted.
+  assert.equal(jm.AUTO_RESUME_ACTIONS.has('ask-all'), false);
+});
+
 test('recoverJobs drops settled jobs older than 30 days (age retention) but keeps fresh ones', async () => {
   const oldId = 'job-20200101-000000-abcdef';
   const freshId = 'job-20990101-000000-abcdef';

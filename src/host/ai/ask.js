@@ -217,26 +217,37 @@ function parseStamp(text) {
  * Q&A. A candidate whose transcript has no matching segment is skipped (its matched notes/summary are
  * not enough to answer with timestamps); retrieval continues down the ranked list until `topK`
  * videos with evidence are found or the context char budget is exhausted.
+ * A caller-owned AbortSignal is honored during the candidate loop (throwIfAborted before/after each
+ * library read) so cancelling a cross-video ask job does not keep scanning videos. An optional
+ * onProgress({ current, total }) callback reports how many ranked candidates were examined so a
+ * job can show measured progress (and may itself abort the signal).
  * @param {string} question
- * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string }} [opts]
+ * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string, signal?: AbortSignal, onProgress?: (p: { current: number, total: number }) => void }} [opts]
  * @returns {Promise<{ sources: Array<any>, candidates: number }>}
  */
 export async function retrieveCrossSources(
   question,
-  { topK = CROSS_TOP_K, perVideo = CROSS_SEGMENTS_PER_VIDEO, maxChars = CROSS_CONTEXT_CHARS, platform = '', tag = '', collection = '' } = {}
+  { topK = CROSS_TOP_K, perVideo = CROSS_SEGMENTS_PER_VIDEO, maxChars = CROSS_CONTEXT_CHARS, platform = '', tag = '', collection = '', signal, onProgress } = {}
 ) {
+  throwIfAborted(signal);
   const q = String(question ?? '').trim();
   if (!q) return { sources: [], candidates: 0 };
   const maxVideos = Math.max(1, Math.min(8, Math.trunc(Number(topK)) || CROSS_TOP_K));
   const per = Math.max(1, Math.min(8, Math.trunc(Number(perVideo)) || CROSS_SEGMENTS_PER_VIDEO));
   // Pull a wider candidate list than topK: high-scoring videos whose transcript does not match are skipped.
   const candidates = await searchLibraryScored(q, { limit: Math.max(20, maxVideos * 5), platform, tag, collection });
+  throwIfAborted(signal);
   if (!candidates.length) return { sources: [], candidates: 0 };
   let budget = Math.max(600, Math.trunc(Number(maxChars)) || CROSS_CONTEXT_CHARS);
   const sources = [];
-  for (const c of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    throwIfAborted(signal);
     if (sources.length >= maxVideos || budget <= 0) break;
+    onProgress?.({ current: i + 1, total: candidates.length });
+    throwIfAborted(signal);
+    const c = candidates[i];
     const data = await store.getVideo(c.id);
+    throwIfAborted(signal);
     const segs = data?.transcript?.segments || [];
     const ranked = rankSegments(segs, q, per);
     if (!ranked.length) continue;

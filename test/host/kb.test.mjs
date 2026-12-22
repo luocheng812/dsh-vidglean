@@ -2,6 +2,8 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -184,6 +186,101 @@ test('importKnowledgePack imports a valid pack: summary.md -> summary.json, stri
   assert.equal((await store.getVideo('vid-c')).meta.cover, 'https://i.example/cover.jpg');
 });
 
+test("importKnowledgePack resets a new import's status to new while overwrite keeps the local status", async () => {
+  await cleanLibrary();
+  const dir = await writePack(['vid-status'], { meta: { status: 'transcribed' } });
+  const r = await kb.importKnowledgePack(dir);
+  assert.deepEqual(r.imported, ['vid-status']);
+  const fresh = (await store.getVideo('vid-status')).meta;
+  assert.equal(fresh.status, 'new', 'a source status (transcribed) must not survive import without a transcript');
+  assert.equal(fresh.transcriptSource, null);
+  // Overwrite: local status and transcript pointers are kept even when the pack claims another status.
+  await store.patchMeta('vid-status', { status: 'transcribed', transcriptSource: 'bilibili-sub:zh', transcriptChars: 33 });
+  const dir2 = await writePack(['vid-status'], { meta: { status: 'new', transcriptSource: 'youtube-auto:en', transcriptChars: 12 } });
+  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true });
+  assert.deepEqual(r2.imported, ['vid-status']);
+  const kept = (await store.getVideo('vid-status')).meta;
+  assert.equal(kept.status, 'transcribed', 'local processing status survives an overwrite');
+  assert.equal(kept.transcriptSource, 'bilibili-sub:zh');
+  assert.equal(kept.transcriptChars, 33);
+  // A legacy local meta without a status field but with a local transcript infers transcribed.
+  await writeFile(join(store.videoDir('vid-status'), 'meta.json'), JSON.stringify({ id: 'vid-status', title: 'Legacy', transcriptSource: 'bilibili-sub:zh', transcriptChars: 5 }));
+  await kb.importKnowledgePack(dir2, { overwrite: true });
+  assert.equal((await store.getVideo('vid-status')).meta.status, 'transcribed', 'legacy local transcript implies transcribed');
+});
+
+test('importKnowledgePack reports busy videos via isBusy in errors (not skipped) and leaves no directory', async () => {
+  await cleanLibrary();
+  const dir = await writePack(['busy-a', 'free-a']);
+  const seenLocks = [];
+  const r = await kb.importKnowledgePack(dir, {
+    isBusy: (id) => {
+      // The callback runs while the per-video lock is held: a fresh video directory must exist and carry .meta.lock.
+      seenLocks.push({ id, dir: existsSync(store.videoDir(id)), lock: existsSync(join(store.videoDir(id), store.META_LOCK_FILE)) });
+      return id === 'busy-a';
+    },
+  });
+  assert.deepEqual(r.imported, ['free-a']);
+  assert.deepEqual(r.skipped, []);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].id, 'busy-a');
+  assert.match(r.errors[0].message, /任务正在运行/);
+  assert.equal(existsSync(store.videoDir('busy-a')), false, 'a busy fresh video directory is cleaned up');
+  assert.equal(existsSync(join(store.videoDir('free-a'), 'meta.json')), true);
+  assert.equal(existsSync(join(store.videoDir('free-a'), store.META_LOCK_FILE)), false, 'no lock file left behind');
+  const busySeen = seenLocks.find((x) => x.id === 'busy-a');
+  assert.ok(busySeen, 'isBusy was consulted for the busy id');
+  assert.equal(busySeen.lock, true, 'a brand-new video is locked (directory created before withMetaLock)');
+  // Busy check happens before reading/writing local meta: a pre-existing local meta stays untouched.
+  await mkdir(store.videoDir('busy-b'), { recursive: true });
+  await writeFile(join(store.videoDir('busy-b'), 'meta.json'), JSON.stringify({ id: 'busy-b', title: 'Local B', tags: ['keep'] }));
+  const dir2 = await writePack(['busy-b'], { meta: { title: 'Pack B' } });
+  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id) => id === 'busy-b' });
+  assert.equal(r2.errors[0].id, 'busy-b');
+  assert.equal((await store.getVideo('busy-b')).meta.title, 'Local B', 'busy overwrite does not touch local meta');
+});
+
+test('importKnowledgePack waits on the cross-process meta lock (overwrite) and times out without partial writes', async () => {
+  await cleanLibrary();
+  const id = 'lock-ow';
+  const localDir = store.videoDir(id);
+  await mkdir(localDir, { recursive: true });
+  await writeFile(join(localDir, 'meta.json'), JSON.stringify({ id, title: 'Old', status: 'transcribed' }));
+  await writeFile(join(localDir, 'summary.json'), JSON.stringify({ text: 'old summary' }));
+  const dir = await writePack([id], { meta: { title: 'Pack New' } });
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  await new Promise((resolve, reject) => {
+    child.once('spawn', () => resolve(undefined));
+    child.once('error', reject);
+  });
+  const lock = join(localDir, store.META_LOCK_FILE);
+  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
+  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '150';
+  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '15';
+  try {
+    await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other-process' }), 'utf8');
+    const blocked = await kb.importKnowledgePack(dir, { overwrite: true });
+    assert.deepEqual(blocked.imported, []);
+    assert.equal(blocked.errors[0].id, id);
+    assert.match(blocked.errors[0].message, /锁等待超时|稍后重试/);
+    assert.equal((await store.getVideo(id)).meta.title, 'Old', 'no meta write while another process holds the lock');
+    assert.equal((await store.getVideo(id)).summary.text, 'old summary', 'no artifact write while locked');
+    assert.equal(existsSync(lock), true, 'the holder’s lock file is left for it to release');
+    await rm(lock, { force: true });
+    const ok = await kb.importKnowledgePack(dir, { overwrite: true });
+    assert.deepEqual(ok.imported, [id]);
+    assert.equal((await store.getVideo(id)).meta.title, 'Pack New');
+    assert.equal(existsSync(lock), false, 'lock released and removed after the import');
+  } finally {
+    if (prevWait === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = prevWait;
+    if (prevRetry === undefined) delete process.env.VIDGLEAN_META_LOCK_RETRY_MS;
+    else process.env.VIDGLEAN_META_LOCK_RETRY_MS = prevRetry;
+    child.kill();
+    await rm(lock, { force: true }).catch(() => {});
+  }
+});
 test('importKnowledgePack skips existing videos by default and reports them', async () => {
   await cleanLibrary();
   const dir = await writePack(['vid-skip']);

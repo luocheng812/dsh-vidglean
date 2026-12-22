@@ -477,3 +477,13 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
     await rm(lock, { force: true }).catch(() => {});
   }
 });
+
+test('concurrent appendChat calls never lose a chat entry', async () => {
+  const id = 'ml-chat';
+  await seed(id);
+  const writes = Array.from({ length: 20 }, (_, i) => store.appendChat(id, { q: `q${i}`, a: `a${i}` }));
+  await Promise.all(writes);
+  const { chat } = await store.loadVideo(id);
+  assert.equal(chat.length, 20, 'all 20 chat entries survive');
+  assert.deepEqual(chat.map((c) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
+});

@@ -159,6 +159,18 @@ window.__ModuleLoader__.load({
       .vg-dialog-desc{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}
       .vg-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
       .vg-dialog-actions .vg-btn:focus-visible,.vg-dialog:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-askall-trigger{padding-top:2px}
+      .vg-askall{flex:none;max-height:62%;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1);padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-askall-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;font-size:12px}
+      .vg-askall .vg-askbar{margin-top:6px}
+      .vg-askall-result{margin-top:8px}
+      .vg-askall-cites{margin-top:8px;border-top:1px dashed var(--dsw-alias-border-l1);padding-top:6px}
+      .vg-askall-cite{font-size:11px;line-height:1.6;margin:3px 0}
+      .vg-askall-jump{font-size:11px;text-align:left}
+      .vg-askall-sources{margin-top:6px;font-size:11px}
+      .vg-askall-source{padding:2px 0}
+      .vg-askall .vg-a{font-size:12px}
+      .vg-askall .vg-q{font-size:12px}
       @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
     `;
 
@@ -479,7 +491,7 @@ window.__ModuleLoader__.load({
       'tr.panelAria': '转写与模型设置',
       'tr.scopeHint': '以下设置对 B 站和 YouTube 都生效。',
       'tr.modelLabel': '语音转写模型（sherpa-onnx Whisper，本机 CPU）',
-      'tr.modelHint': '只在视频没有可用字幕时才会用到。base 最快、精度一般；small 推荐；medium 更准但更慢。',
+      'tr.modelHint': '只在视频没有可用字幕时才会用到。tiny 最快但精度较低；base 精度一般；small 推荐；medium 更准；large-v3 最准但最慢、下载也最大。',
       'tr.langLabel': '字幕与转写语言偏好',
       'tr.lang.zh': '中文',
       'tr.lang.en': 'English',
@@ -586,6 +598,24 @@ window.__ModuleLoader__.load({
       'st.importPackErrors': '失败项：{detail}',
       'error.importPack': '导入知识包失败：{message}',
       'markdown.jumpTo': '跳到视频 {ts}',
+      'askAll.title': '全库提问',
+      'askAll.intro': '跨资料库检索相关片段，生成带来源的回答；点击引用可跳到对应视频的时间点。',
+      'askAll.placeholder': '向整个资料库提问...',
+      'askAll.submit': '提问',
+      'askAll.thinking': '检索与回答中...',
+      'askAll.back': '← 返回',
+      'askAll.sources': '来源视频（{n}）',
+      'askAll.jump': '跳到《{title}》{ts}',
+      'askAll.noMatch': '资料库里没有明显提到相关内容的视频。可以换个问法，或换更具体的关键词/主题再试。',
+      'askAll.examples': '试着问：这些视频的共同主题是什么？ / 某个概念在不同视频里怎么讲？',
+      'error.code.jobConflict': '已有任务正在运行，请等待其完成或先取消当前任务。',
+      'error.code.metaLockTimeout': '等待写入锁超时，请稍后重试。',
+      'error.code.badSetting': '设置项不受支持，请刷新后重试。',
+      'error.code.bodyTooLarge': '请求内容过大。',
+      'error.code.jobInterrupted': '插件进程重启，任务中断；可重新提交。',
+      'error.code.noLlm': '当前 profile 没有可用的模型服务。',
+      'error.code.noModel': '还没有可用的默认模型，请先在 DSH 里选一个模型。',
+      'jobs.interrupted': '上次任务因插件重启而中断，可重新提交。',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -913,7 +943,8 @@ window.__ModuleLoader__.load({
       'tr.panelAria': 'Transcription and model settings',
       'tr.scopeHint': 'These settings apply to both Bilibili and YouTube.',
       'tr.modelLabel': 'Speech-to-text model (sherpa-onnx Whisper, local CPU)',
-      'tr.modelHint': 'Only used when a video has no usable captions. base is fastest with average accuracy; small is recommended; medium is more accurate but slower.',
+      'tr.modelHint':
+        'Only used when a video has no usable captions. tiny is fastest but least accurate; base is average; small is recommended; medium is more accurate; large-v3 is the most accurate but slowest and largest to download.',
       'tr.langLabel': 'Caption and transcription language preference',
       'tr.lang.zh': 'Chinese',
       'tr.lang.en': 'English',
@@ -1022,6 +1053,24 @@ window.__ModuleLoader__.load({
       'st.importPackErrors': 'Failed items: {detail}',
       'error.importPack': 'Failed to import knowledge pack: {message}',
       'markdown.jumpTo': 'Jump to {ts}',
+      'askAll.title': 'Ask all videos',
+      'askAll.intro': 'Search across the whole library and answer with source attribution; click a citation to jump to that moment in the source video.',
+      'askAll.placeholder': 'Ask a question across all videos...',
+      'askAll.submit': 'Ask',
+      'askAll.thinking': 'Searching and answering...',
+      'askAll.back': '← Back',
+      'askAll.sources': 'Source videos ({n})',
+      'askAll.jump': 'Jump to {ts} in {title}',
+      'askAll.noMatch': 'No video in the library seems to cover this. Try rephrasing the question or using a more specific topic.',
+      'askAll.examples': 'Try: What themes do these videos share? / How do different videos explain a concept?',
+      'error.code.jobConflict': 'Another job is already running. Wait for it to finish or cancel it first.',
+      'error.code.metaLockTimeout': 'Timed out waiting for the metadata write lock. Please try again.',
+      'error.code.badSetting': 'This setting is not supported. Refresh and try again.',
+      'error.code.bodyTooLarge': 'The request body is too large.',
+      'error.code.jobInterrupted': 'The plugin process restarted and the task was interrupted; you can resubmit it.',
+      'error.code.noLlm': 'No model service is available in this profile.',
+      'error.code.noModel': 'No default model is available. Choose a model in DSH first.',
+      'jobs.interrupted': 'The previous task was interrupted by a plugin restart; you can resubmit it.',
     };
 
     /* ---------------- client i18n ----------------
@@ -1077,17 +1126,42 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- HTTP helpers ---------------- */
+    // Host errors carry a stable machine-readable `code` (e.g. JOB_CONFLICT). Keep it on the
+    // thrown Error so the UI can localize the message instead of showing the host's Chinese text.
+    function apiFailure(json, res) {
+      const err = /** @type {any} */ (new Error((json && json.error) || 'HTTP ' + res.status));
+      if (json && json.code) err.code = json.code;
+      err.status = res.status;
+      return err;
+    }
     async function apiGet(path) {
       const res = await fetch(API + '/' + path, { headers: { accept: 'application/json' } });
       const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
-      if (!json.ok) throw new Error(json.error || 'HTTP ' + res.status);
+      if (!json.ok) throw apiFailure(json, res);
       return json.value;
     }
     async function apiPost(path, body) {
       const res = await fetch(API + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
       const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
-      if (!json.ok) throw new Error(json.error || 'HTTP ' + res.status);
+      if (!json.ok) throw apiFailure(json, res);
       return json.value;
+    }
+    // Stable host error codes the client renders in the active UI locale. Anything else
+    // falls back to the host's own message (usually already user-readable).
+    const HOST_ERROR_KEYS = {
+      JOB_CONFLICT: 'error.code.jobConflict',
+      META_LOCK_TIMEOUT: 'error.code.metaLockTimeout',
+      BAD_SETTING: 'error.code.badSetting',
+      BODY_TOO_LARGE: 'error.code.bodyTooLarge',
+      JOB_INTERRUPTED: 'error.code.jobInterrupted',
+      NO_LLM: 'error.code.noLlm',
+      NO_MODEL: 'error.code.noModel',
+    };
+    /** Localize a caught error: known host error codes use the dictionary; otherwise keep the message. */
+    function errorText(e) {
+      const code = e && typeof e === 'object' ? e.code : '';
+      if (code && Object.hasOwn(HOST_ERROR_KEYS, code)) return t(HOST_ERROR_KEYS[code]);
+      return String((e && e.message) || e || '');
     }
 
     /* ---------------- shared formatting helpers ---------------- */
@@ -1344,6 +1418,10 @@ window.__ModuleLoader__.load({
       const [qrLeft, setQrLeft] = useState(0);
       const [jobProgress, setJobProgress] = useState(null);
       const [dialog, setDialog] = useState(null);
+      const [askAllQ, setAskAllQ] = useState('');
+      const [askAllResult, setAskAllResult] = useState(null);
+      const [askAllBusy, setAskAllBusy] = useState(false);
+      const [askAllOpen, setAskAllOpen] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
@@ -1359,6 +1437,8 @@ window.__ModuleLoader__.load({
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
+      // One interrupted-job notice per mount (GET /jobs is fetched once on mount).
+      const jobNoticeRef = useRef(false);
       // Draft fields the user has edited but not saved yet (field -> true).
       // loadStatus merges host values field by field and must skip these.
       const settingsDirtyRef = useRef(/** @type {Record<string, boolean>} */ ({}));
@@ -1400,7 +1480,7 @@ window.__ModuleLoader__.load({
             return next;
           });
         } catch (e) {
-          setError(String(e.message || e));
+          setError(errorText(e));
         }
       }, []);
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
@@ -1461,6 +1541,8 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         loadStatus();
         refreshLibrary();
+        // Re-attach to a job the host is still running (e.g. after a panel reload).
+        resumeOrphanJobs();
         return () => {
           aliveRef.current = false;
           if (pollRef.current) clearTimeout(pollRef.current);
@@ -1554,6 +1636,107 @@ window.__ModuleLoader__.load({
         confirmDialog,
       });
 
+      /* ---------------- cross-video Q&A + mount-time job re-attachment ----------------
+       * These compose the job closures above with the shared busy/logs/progress state, so
+       * they live here beside that state (video-actions.js is at its fragment line budget).
+       */
+      const ASK_ALL_BUSY_KEYS = {
+        summary: 'job.label.summary',
+        notes: 'job.label.notes',
+        cards: 'job.label.cards',
+        quiz: 'job.label.quiz',
+        export: 'job.label.export',
+        delete: 'job.label.delete',
+        ingest: 'job.ingestBusy',
+        learn: 'job.learnBusy',
+        ask: 'ask.thinking',
+        'ask-all': 'askAll.thinking',
+      };
+      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
+
+      /**
+       * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still
+       * running (page reloaded mid-job) adopt it into the shared busy / activeJobId / logs /
+       * progress UI and keep polling through pollJob. A job the host marked interrupted after a
+       * restart gets a one-time notice. Failures are silent: older hosts and test stubs may not
+       * implement the list endpoint and that must never break the app.
+       */
+      async function resumeOrphanJobs() {
+        try {
+          const listed = await apiGet('jobs?list=1');
+          if (!aliveRef.current || !Array.isArray(listed)) return;
+          if (busyRef.current || jobRef.current) return;
+          const running = listed.find((j) => j && j.id && j.status === 'running');
+          const interrupted = listed.find((j) => j && j.status === 'interrupted');
+          if (interrupted && !running && !jobNoticeRef.current) {
+            jobNoticeRef.current = true;
+            setError(t('jobs.interrupted'));
+          }
+          if (!running) return;
+          const token = { action: running.action || 'job', resumed: true };
+          jobRef.current = token;
+          busyRef.current = busyLabelFor(running.action);
+          setBusy(busyRef.current);
+          setActiveJobId(running.id);
+          setLogs(Array.isArray(running.logs) ? running.logs : []);
+          setJobProgress(running.progress && typeof running.progress === 'object' ? running.progress : null);
+          try {
+            const done = await videoActions.pollJob(running.id);
+            if (done && running.action === 'ask-all' && done.result) {
+              const res = done.result;
+              setAskAllResult({
+                question: (done.params && done.params.question) || '',
+                text: res.text || '',
+                citations: res.citations || [],
+                sources: res.sources || [],
+                retrieved: Number(res.retrieved) || 0,
+              });
+              setAskAllOpen(true);
+            }
+            await refreshLibrary();
+          } catch (e) {
+            if (e.code !== 'CANCELLED') setError(errorText(e));
+          } finally {
+            if (jobRef.current === token) {
+              jobRef.current = null;
+              busyRef.current = '';
+              setActiveJobId('');
+              setBusy('');
+              setJobProgress(null);
+            }
+          }
+        } catch (e) {}
+      }
+
+      function openAskAll() {
+        if (tab === 'settings' || (tab === 'progress' && !busyRef.current)) setTab(prevTabRef.current || 'overview');
+        setAskAllOpen(true);
+      }
+      function closeAskAll() {
+        setAskAllOpen(false);
+      }
+
+      /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
+      async function askAll() {
+        const q = String(askAllQ || '').trim();
+        if (!q || askAllBusy || askRef.current || busyRef.current || jobRef.current) return;
+        askRef.current = true;
+        setAskAllBusy(true);
+        setAskAllOpen(true);
+        setAskAllResult(null);
+        try {
+          const done = await videoActions.runJob('ask-all', { question: q }, t('askAll.thinking'));
+          if (done && done.result) {
+            const res = done.result;
+            setAskAllResult({ question: q, text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
+            setAskAllQ('');
+          }
+        } finally {
+          askRef.current = false;
+          setAskAllBusy(false);
+        }
+      }
+
       return {
         // state values
         status,
@@ -1602,6 +1785,10 @@ window.__ModuleLoader__.load({
         importBusy,
         jobProgress,
         dialog,
+        askAllQ,
+        askAllResult,
+        askAllBusy,
+        askAllOpen,
         // setters used by the shell and the extracted views
         setTab,
         setUrl,
@@ -1628,6 +1815,9 @@ window.__ModuleLoader__.load({
         setImportDir,
         setImportOverwrite,
         setImportBusy,
+        setAskAllQ,
+        setAskAllResult,
+        setAskAllOpen,
         // refs
         ytFileRef,
         // in-page confirm dialog controller
@@ -1640,6 +1830,10 @@ window.__ModuleLoader__.load({
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
+        askAll,
+        openAskAll,
+        closeAskAll,
+        resumeOrphanJobs,
       };
     }
 
@@ -1729,7 +1923,7 @@ window.__ModuleLoader__.load({
           setKbSearchQ(q);
         } catch (e) {
           if (seq !== searchSeqRef.current) return;
-          setError(t('error.search', { message: e.message || e }));
+          setError(t('error.search', { message: errorText(e) }));
         } finally {
           if (seq === searchSeqRef.current) setKbSearchBusy(false);
         }
@@ -1753,7 +1947,7 @@ window.__ModuleLoader__.load({
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
-          setError(t('error.saveTags', { message: e.message || e }));
+          setError(t('error.saveTags', { message: errorText(e) }));
           return false;
         } finally {
           tagSaveRef.current = false;
@@ -1768,7 +1962,7 @@ window.__ModuleLoader__.load({
           setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
-          setError(t('error.saveCollections', { message: e.message || e }));
+          setError(t('error.saveCollections', { message: errorText(e) }));
           return false;
         } finally {
           tagSaveRef.current = false;
@@ -1786,7 +1980,7 @@ window.__ModuleLoader__.load({
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
         } catch (e) {
-          setError(t('error.review', { message: e.message || e }));
+          setError(t('error.review', { message: errorText(e) }));
         } finally {
           setReviewBusy(false);
         }
@@ -1800,7 +1994,7 @@ window.__ModuleLoader__.load({
           setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
-          setError(t('error.favorite', { message: e.message || e }));
+          setError(t('error.favorite', { message: errorText(e) }));
         } finally {
           setFavBusy(false);
         }
@@ -1813,7 +2007,7 @@ window.__ModuleLoader__.load({
           const r = await apiPost('knowledge-pack', {});
           setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
-          setPackMsg(t('error.pack', { message: e.message || e }));
+          setPackMsg(t('error.pack', { message: errorText(e) }));
         } finally {
           setPackBusy(false);
         }
@@ -1842,7 +2036,7 @@ window.__ModuleLoader__.load({
           return data;
         } catch (e) {
           if (seq !== openSeqRef.current) return null;
-          setError(t('error.readVideo', { message: e.message || e }));
+          setError(t('error.readVideo', { message: errorText(e) }));
           return null;
         }
       }
@@ -1877,8 +2071,11 @@ window.__ModuleLoader__.load({
               }
               if (job.status === 'error' || job.status === 'interrupted') {
                 // An interrupted job (host restart) is terminal: treat it like an
-                // error instead of polling forever.
-                reject(new Error((job.error && job.error.message) || t('job.failed')));
+                // error instead of polling forever. Preserve the host error code so
+                // the UI can localize it.
+                const jerr = /** @type {any} */ (new Error((job.error && job.error.message) || t('job.failed')));
+                if (job.error && job.error.code) jerr.code = job.error.code;
+                reject(jerr);
                 return;
               }
               if (Date.now() - started > 2 * 3600 * 1000) {
@@ -1917,7 +2114,7 @@ window.__ModuleLoader__.load({
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (e.code !== 'CANCELLED') setError(String(e.message || e));
+          if (e.code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {
@@ -1937,7 +2134,7 @@ window.__ModuleLoader__.load({
         try {
           await apiPost('jobs/cancel', { id: activeJobId });
         } catch (e) {
-          setError(String(e.message || e));
+          setError(errorText(e));
         }
       }
 
@@ -2045,7 +2242,7 @@ window.__ModuleLoader__.load({
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
-          setError(t('error.ask', { message: e.message || e }));
+          setError(t('error.ask', { message: errorText(e) }));
           setQuestion(q);
         } finally {
           askRef.current = false;
@@ -2182,12 +2379,12 @@ window.__ModuleLoader__.load({
               }
             } catch (e) {
               if (session !== qrSessionRef.current) return;
-              setQrMsg(t('error.qrPollError', { message: e.message || e }));
+              setQrMsg(t('error.qrPollError', { message: errorText(e) }));
             }
           }, 2000);
         } catch (e) {
           if (session !== qrSessionRef.current) return;
-          setQrMsg(t('error.qrGenerate', { message: e.message || e }));
+          setQrMsg(t('error.qrGenerate', { message: errorText(e) }));
         }
       }
       function closeBiliQr() {
@@ -2214,7 +2411,7 @@ window.__ModuleLoader__.load({
           if (r.ok) setYtTestMsg(t('yt.testOk', { ms: r.ms, title: (r.title || '').slice(0, 60) }));
           else setYtTestMsg(t('yt.testFail', { message: r.message || t('error.unknownError') }));
         } catch (e) {
-          setYtTestMsg(t('error.ytTest', { message: e.message || e }));
+          setYtTestMsg(t('error.ytTest', { message: errorText(e) }));
         } finally {
           setYtTestBusy(false);
         }
@@ -2234,7 +2431,7 @@ window.__ModuleLoader__.load({
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       // A successfully saved field is no longer a draft unless the user kept editing
@@ -2259,7 +2456,7 @@ window.__ModuleLoader__.load({
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       async function ownTranscribeSave() {
@@ -2271,7 +2468,7 @@ window.__ModuleLoader__.load({
           setSettingsMsg(t('settings.transcribeSaved'));
           loadStatus();
         } catch (e) {
-          setSettingsMsg(t('error.save', { message: e.message || e }));
+          setSettingsMsg(t('error.save', { message: errorText(e) }));
         }
       }
       async function biliLogout() {
@@ -2291,7 +2488,7 @@ window.__ModuleLoader__.load({
           loadStatus();
           loadAccount();
         } catch (e) {
-          setSettingsMsg(t('error.logout', { message: e.message || e }));
+          setSettingsMsg(t('error.logout', { message: errorText(e) }));
         }
       }
       async function importYtCookies(content, sourceLabel) {
@@ -2311,7 +2508,7 @@ window.__ModuleLoader__.load({
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg(t('error.import', { message: e.message || e }));
+          setSettingsMsg(t('error.import', { message: errorText(e) }));
         }
       }
       async function saveYtCookieText() {
@@ -2347,7 +2544,7 @@ window.__ModuleLoader__.load({
           loadAccount();
           loadStorage();
         } catch (e) {
-          setSettingsMsg(t('error.clear', { message: e.message || e }));
+          setSettingsMsg(t('error.clear', { message: errorText(e) }));
         }
       }
       async function cleanStorage() {
@@ -2364,7 +2561,7 @@ window.__ModuleLoader__.load({
           setStorageMsg(t('storage.cleaned', { count: r.removed, size: fmtBytes(r.freed) }));
           loadStorage();
         } catch (e) {
-          setStorageMsg(t('error.clean', { message: e.message || e }));
+          setStorageMsg(t('error.clean', { message: errorText(e) }));
         }
       }
       async function importKnowledgePack() {
@@ -2389,7 +2586,7 @@ window.__ModuleLoader__.load({
           if (typeof refreshLibrary === 'function') await refreshLibrary();
           await loadStorage();
         } catch (e) {
-          setStorageMsg(t('error.importPack', { message: e.message || e }));
+          setStorageMsg(t('error.importPack', { message: errorText(e) }));
         } finally {
           importRef.current = false;
           setImportBusy(false);
@@ -2400,7 +2597,7 @@ window.__ModuleLoader__.load({
           const r = await apiPost('open-folder', { which });
           setStorageMsg(t('storage.opened', { path: r.opened }));
         } catch (e) {
-          setStorageMsg(t('error.open', { message: e.message || e }));
+          setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
       async function copyPath(p) {
@@ -2408,7 +2605,7 @@ window.__ModuleLoader__.load({
           await navigator.clipboard.writeText(p || '');
           setStorageMsg(t('storage.copied'));
         } catch (e) {
-          setStorageMsg(t('error.copy', { message: e.message || e }));
+          setStorageMsg(t('error.copy', { message: errorText(e) }));
         }
       }
 
@@ -3589,6 +3786,10 @@ window.__ModuleLoader__.load({
     function settingsTranscribe(props) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
       const m = status?.model;
+      // tiny/base/small/medium/large-v3 match the host allow-list; keep an unknown
+      // persisted value visible (and pressed) instead of hiding the current setting.
+      const models = ['tiny', 'base', 'small', 'medium', 'large-v3'];
+      if (settings.asrModel && !models.includes(settings.asrModel)) models.push(settings.asrModel);
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -3600,7 +3801,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-model-label' },
-            ['base', 'small', 'medium'].map((mm) =>
+            models.map((mm) =>
               h(
                 'button',
                 {
@@ -4052,6 +4253,14 @@ window.__ModuleLoader__.load({
         setLibCollection,
         setLibReview,
         setLibQuery,
+        askAllQ,
+        askAllResult,
+        askAllBusy,
+        askAllOpen,
+        setAskAllQ,
+        askAll,
+        openAskAll,
+        closeAskAll,
       } = props;
       return h(
         'div',
@@ -4170,7 +4379,12 @@ window.__ModuleLoader__.load({
                   )
                 )
               )
-            : null
+            : null,
+          h(
+            'div',
+            { className: 'vg-askall-trigger' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-askall-btn', onClick: openAskAll, 'aria-expanded': Boolean(askAllOpen) }, '💬 ' + t('askAll.title'))
+          )
         ),
         h(
           'div',
@@ -4266,7 +4480,101 @@ window.__ModuleLoader__.load({
                   h('br'),
                   h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, t('library.clearFilters'))
                 )
-        )
+        ),
+        askAllOpen ? h(askAllPanel, { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo }) : null
+      );
+    }
+
+    /** Cross-video Q&A panel rendered at the bottom of the library sidebar. */
+    function askAllPanel(props) {
+      const { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo } = props;
+      const citations = (askAllResult && askAllResult.citations) || [];
+      const sources = (askAllResult && askAllResult.sources) || [];
+      const jump = (id, t0) => {
+        const src = sources.find((s) => s.id === id);
+        openVideo(id);
+        if (src && src.url) openAt({ url: src.url }, t0);
+      };
+      return h(
+        'div',
+        { className: 'vg-askall', role: 'region', 'aria-label': t('askAll.title') },
+        h(
+          'div',
+          { className: 'vg-askall-head' },
+          h('strong', null, t('askAll.title')),
+          h('button', { type: 'button', className: 'vg-link-btn', onClick: closeAskAll }, t('askAll.back'))
+        ),
+        h('div', { className: 'vg-muted' }, t('askAll.intro')),
+        h(
+          'div',
+          { className: 'vg-askbar' },
+          h('input', {
+            className: 'vg-input',
+            'aria-label': t('askAll.placeholder'),
+            placeholder: t('askAll.placeholder'),
+            value: askAllQ,
+            onChange: (e) => setAskAllQ(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' && !isImeComposing(e)) askAll();
+            },
+            disabled: askAllBusy,
+          }),
+          h(
+            'button',
+            { type: 'button', className: 'vg-btn vg-btn-primary vg-btn-sm', onClick: askAll, disabled: askAllBusy || !String(askAllQ || '').trim() },
+            askAllBusy ? t('askAll.thinking') : t('askAll.submit')
+          )
+        ),
+        askAllBusy ? h('div', { className: 'vg-muted', role: 'status' }, t('askAll.thinking')) : null,
+        askAllResult
+          ? h(
+              'div',
+              { className: 'vg-askall-result', 'aria-live': 'polite' },
+              askAllResult.question ? h('div', { className: 'vg-q' }, askAllResult.question) : null,
+              h('div', { className: 'vg-a' }, askAllResult.text),
+              citations.length
+                ? h(
+                    'div',
+                    { className: 'vg-askall-cites' },
+                    h('div', { className: 'vg-muted' }, t('ask.citations', { n: citations.length })),
+                    citations.map((c, i) =>
+                      h(
+                        'div',
+                        { key: i, className: 'vg-askall-cite' },
+                        h(
+                          'button',
+                          {
+                            type: 'button',
+                            className: 'vg-link-btn vg-askall-jump',
+                            onClick: () => jump(c.id, c.t),
+                            title: t('askAll.jump', { title: c.title || c.id, ts: clock(c.t) }),
+                          },
+                          '[#' + (c.label || '?') + ' ' + clock(c.t) + '] ' + (c.title || c.id || '')
+                        ),
+                        h('span', { className: 'vg-muted' }, ' ' + String(c.text || ''))
+                      )
+                    )
+                  )
+                : null,
+              sources.length
+                ? h(
+                    'details',
+                    { className: 'vg-askall-sources' },
+                    h('summary', null, t('askAll.sources', { n: sources.length })),
+                    sources.map((s) =>
+                      h(
+                        'div',
+                        { key: s.id, className: 'vg-askall-source' },
+                        h('button', { type: 'button', className: 'vg-link-btn', onClick: () => openVideo(s.id) }, '#' + s.label + ' ' + (s.title || s.id)),
+                        h('span', { className: 'vg-muted' }, ' · ' + platformLabel(s.platform) + ' · ' + clock(s.duration))
+                      )
+                    )
+                  )
+                : null
+            )
+          : askAllBusy
+            ? null
+            : h('div', { className: 'vg-muted' }, t('askAll.examples'))
       );
     }
 
@@ -4324,6 +4632,10 @@ window.__ModuleLoader__.load({
         importDir,
         importOverwrite,
         importBusy,
+        askAllQ,
+        askAllResult,
+        askAllBusy,
+        askAllOpen,
         setTab,
         setUrl,
         setError,
@@ -4348,6 +4660,7 @@ window.__ModuleLoader__.load({
         setImportDir,
         setImportOverwrite,
         setImportBusy,
+        setAskAllQ,
         ytFileRef,
         loadStatus,
         loadAccount,
@@ -4369,6 +4682,9 @@ window.__ModuleLoader__.load({
         doExport,
         doDelete,
         ask,
+        askAll,
+        openAskAll,
+        closeAskAll,
         openBiliQr,
         closeBiliQr,
         testYoutube,
@@ -4403,6 +4719,10 @@ window.__ModuleLoader__.load({
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
 
       const q = libQuery.trim().toLowerCase();
+      // The "generic" tab is only offered while the library has a generic-site video.
+      // After deleting the last one, fall back to All instead of an empty, unlabelled view.
+      const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+      const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
       const statusOf = (v) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
@@ -4413,7 +4733,7 @@ window.__ModuleLoader__.load({
         return 'pending';
       };
       const visibleLibrary = library.filter((v) => {
-        if (libFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== libFilter) return false;
+        if (activeFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== activeFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
         if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
         if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
@@ -4431,7 +4751,7 @@ window.__ModuleLoader__.load({
             .includes(q)
         );
       });
-      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
+      const filtersActive = activeFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
       const clearFilters = () => {
         setLibFilter('all');
         setLibStatus('any');
@@ -4516,7 +4836,7 @@ window.__ModuleLoader__.load({
             library,
             visibleLibrary,
             current,
-            libFilter,
+            libFilter: activeFilter,
             libStatus,
             libTag,
             libCollection,
@@ -4536,6 +4856,14 @@ window.__ModuleLoader__.load({
             setLibCollection,
             setLibReview,
             setLibQuery,
+            askAllQ,
+            askAllResult,
+            askAllBusy,
+            askAllOpen,
+            setAskAllQ,
+            askAll,
+            openAskAll,
+            closeAskAll,
           }),
           h(
             'div',

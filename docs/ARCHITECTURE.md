@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **53 个宿主模块** + 根 `index.js` = 54 个文件，9,363 行（`src/host` 9,280 + `index.js` 83）；另有 23 个客户端分片 4,182 行、31 个测试文件 485 用例。**这些数字由 `pnpm run docs:counts` 重算（0.6.0 实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **53 个宿主模块** + 根 `index.js` = 54 个文件，9,591 行（`src/host` 9,508 + `index.js` 83）；另有 23 个客户端分片 4,464 行、31 个测试文件 520 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -83,8 +83,8 @@ src/host/
 |              | `http/routes/*.js`                                                                                                     |                     71–156 | status / library / storage / account / settings / jobs 的 handler。                                                                                                                                                                                                                      |
 | **编排**     | `ops.js`                                                                                                               |                        372 | 10 个 `op*`：两条入口共用。                                                                                                                                                                                                                                                              |
 |              | `tools.js` · `format.js` · `pipeline.js`                                                                               |              256 · 68 · 21 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                                                                                                           |
-| **客户端**   | `src/client/**/*.js`（23 片，4 个子目录）                                                                              |                     10–439 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                                                                                         |
-| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                      |        485 用例（31 文件） | `node --test`。含 QR / yt-dlp / Whisper / 类型门禁测试；0.6.0 实测，**以 `pnpm run docs:counts` 输出为准**。                                                                                                                                                                             |
+| **客户端**   | `src/client/**/*.js`（23 片，4 个子目录）                                                                              |                     10–442 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                                                                                         |
+| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                      |        520 用例（31 文件） | `node --test`。含 QR / yt-dlp / Whisper / 类型门禁测试；0.6.0 实测，**以 `pnpm run docs:counts` 输出为准**。                                                                                                                                                                             |
 
 ### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
 
@@ -144,7 +144,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
   - `client.js` 是 23 个片段拼接的生成物，`src/client/**` 不单独 lint（闭包跨文件），只在重建后整体 lint；`prefer-template` 对其关闭（历史字符串拼接 519 处，单独特化无收益）。
 - 类型门禁见 §2.3；JSDoc 用 `@param` / `@returns` 标注公开函数，tsc 的 `checkJs` 兜底。
 - 约定：依赖只能向下（§2.1）；磁盘布局只经 `library/store.js`；`shared/` 只 import `node:*`；每个域一个目录、一文件一职责；测试用 `node:test` + `node:assert/strict` + `mkdtemp` 隔离 `VIDGLEAN_HOME`，网络/进程一律注入 fake。详见 `docs/CONTRIBUTING.md`。
-- 文档：`test/host/docs.test.mjs` 守 README/docs 相对链接、版本串、当前工具名、模块数、5 份新文档存在与 ESLint/pnpm 配置存在，防文档漂移。
+- 文档：`test/host/docs.test.mjs` 守 README/docs 相对链接、版本串、当前工具名、5 份新文档存在与 ESLint/pnpm 配置存在；并从 `scripts/docs-counts.mjs` 的 `collectDocsCounts()` 动态取数（host 模块 / 行数、client 分片 / 行数、测试数 / 文件数、路由数、i18n key 数）与本文断言一致；文档头不得残留旧版本带（`0.4.x`/`0.5.x` 等，CHANGELOG 历史除外）；README 必须写 `ask-all`/`topK` 与 meta 锁环境变量，CONTRIBUTING 的宿主测试表必须点名 `test/host/` 下每个测试文件。
 
 ## 3. 装配（`apply(ctx)`）
 
@@ -163,14 +163,15 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 ### 4.1 Agent 工具 `vidglean(action, …)`
 
-| 类别   | action                                  | 行为                                                                                           |
-| ------ | --------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| 取材   | `ingest`                                | 只转写、不调模型（`opIngest` → `prepare`）→ 返回 `formatIngestResult`                          |
-| 一条龙 | `learn`                                 | `opLearn`：ingest → summary → notes → cards → quiz；每步 try/catch，失败记 `*Error` 不中断     |
-| 分步   | `summary / notes / cards / quiz`        | 调对应 analyze 函数 → 写 JSON → 更新 meta 摘要字段                                             |
-| 追问   | `ask`                                   | `rankSegments(transcript.segments, question, 10)` → 带 `[mm:ss]` 引用的回答 → 追加 `chat.json` |
-| 阅读   | `list / show / doctor`                  | 资料库列表 / 单条详情 / 依赖自检                                                               |
-| 管理   | `search / tag / pack / export / delete` | 全库正文搜索；写 tags；知识包（`ids` 数组可选）；`notes.md`；删目录+该 id 的 exports 快照      |
+| 类别   | action                                                | 行为                                                                                                                                                      |
+| ------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 取材   | `ingest`                                              | 只转写、不调模型（`opIngest` → `prepare`）→ 返回 `formatIngestResult`                                                                                     |
+| 一条龙 | `learn`                                               | `opLearn`：ingest → summary → notes → cards → quiz；每步 try/catch，失败记 `*Error` 不中断                                                                |
+| 分步   | `summary / notes / cards / quiz`                      | 调对应 analyze 函数 → 写 JSON → 更新 meta 摘要字段                                                                                                        |
+| 追问   | `ask`                                                 | `rankSegments(transcript.segments, question, 10)` → 带 `[mm:ss]` 引用的回答 → 追加 `chat.json`；不带 id/url 时走 `ask-all`                                |
+| 跨视频 | `ask-all`                                             | `opAskAll`：跨多个视频检索并回答（`topK` 默认 4、`perVideo` 默认 4，可加 `platform`/`tag`/`collection` 筛选）→ 带 `[#n mm:ss]` 来源引用；不写 `chat.json` |
+| 阅读   | `list / show / doctor`                                | 资料库列表 / 单条详情 / 依赖自检                                                                                                                          |
+| 管理   | `search / tag / pack / import-pack / export / delete` | 全库正文搜索；写 tags；知识包（`ids` 数组可选）；导入知识包（`dir`/`overwrite`）；`notes.md`；删目录+该 id 的 exports 快照                                |
 
 `execute(args, exec)` 把调用方拥有的 `exec.signal` 透传到 op 与子进程（`AbortError` 会原样抛出，由 DSH 归类为 `ABORTED`，不再写成错误文本）；其余异常统一转成 `VidGlean（观笺）出错（CODE）：…` 文本 + 最近 8 条日志。`timeoutMs` 1 小时。`toolsFor(ctxRef, deps)` 支持注入 op 实现，用于回归测试。
 
@@ -179,9 +180,10 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - **读**：`GET /status`、`/library`、`/video?id=`、`/cover?id=`、`/account`、`/storage`、`/search?q=&platform=&tag=&limit=`（limit 1–100）、`/jobs`（最近 30）、`/job?id=`。
 - **写**：`POST /settings`（仅 `asrModel/language/keepMedia/provider/model/youtubeProxy/youtubeMaxHeight/genericProxy/genericMaxHeight`；其他键 400 `BAD_SETTING`；值类型/范围也校验：asrModel 枚举、youtubeMaxHeight/genericMaxHeight ∈ {360,480,720,1080}、language 枚举、proxy 形如 `http[s]://` 或 `socks5://`、keepMedia 布尔）、`/bili-qr`、`/bili-qr-poll`、`/bili-sessdata`、`/bili-logout`、`/youtube-cookies`、`/yt-test`、`/video-tags`、`/video-review`、`/knowledge-pack`、`/knowledge-pack-import`、`/ask-all`、`/open-folder`、`/storage/clean`、`/jobs`、`/jobs/cancel`、`/jobs/clear`。
 - 统一响应：`{ ok:true, value }` / `{ ok:false, error, code? }`；404/400/409/413/500 有对应 HTTP 状态；`readBody` 上限 2 MiB（超出 413 `BODY_TOO_LARGE`）。`/status` 与 `/account` 只返回 `hasCookie` / `hasYoutubeCookies` 等布尔与字节数，不返回 Cookie 值或路径。
-- **性能**：`environment()` 要顺序 spawn FFmpeg、探测模型文件与 yt-dlp（3 个探针），`/status` 用 60s TTL 缓存 + in-flight Promise 去重；`?fresh=1` 强制重探（客户端「重新检测依赖」按钮）；`accountInfo` 的 B 站登录态同样缓存 60s。`/doctor` 仍直接探测。
-- **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status: running|done|error|cancelled, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后对 **ingest / summary / notes / cards / quiz / learn** 写结果快照 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）；**ask / export 不写快照**（export 只写 `library/<id>/notes.md`）。
-- **并发与容量**：`Map` 上限 100（`pruneJobs` 只淘汰已完成的最老条目）；同一视频的写任务互斥、删除前检查运行中 job（409 `JOB_CONFLICT`）；`POST /jobs/cancel {id}` → `AbortController.abort()` → 正在跑的 op 收到 signal → `status='cancelled'`；客户端进度页有「取消任务」按钮。
+- **性能**：`environment()` 要顺序 spawn FFmpeg、探测模型文件与 yt-dlp（3 个探针），`/status` 用 60s TTL 缓存 + in-flight Promise 去重；`?fresh=1` 强制重探（客户端「重新检测依赖」按钮）；`accountInfo` 的 B 站登录态同样缓存 60s。`/doctor` 仍直接探测。`/status.env.youtube` 同时给出 `genericProxy`（`genericProxy` 空则回退到已解析的 YouTube/自动代理）、`genericProxyConfigured`、`genericMaxHeight`；`POST /yt-test` 传 `platform:'generic'` 时按 `genericProxy → youtubeProxy → 自动探测` 选代理（`body.proxy` 显式值优先）；`opIngest` 以 `getAdapter(input)` 的真实适配器为准，`params.platform` 只是识别失败时的提示（不让 HTTP 传旧 platform 选错代理/画质/cookies）。
+- **任务队列**：`POST /jobs {action, …}` → `startJob` 把任务存进内存 `Map`：`{id, action, params, status: running|done|error|cancelled, logs[≤200], result, error, startedAt, finishedAt}`；Client `pollJob` 每 1.2 s GET `/job?id=`。job 完成后对 **ingest / summary / notes / cards / quiz / learn** 写结果快照 `exports/<safeId>-<action>.json`（`safeId` 防路径穿越）；**ask / ask-all / export 不写快照**（export 只写 `library/<id>/notes.md`）。
+- **跨视频问答两条 HTTP 入口**：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` 是正式 job（`JOB_HANDLERS['ask-all'] → opAskAll`，可 `GET /job` 看进度 / 日志、`POST /jobs/cancel` 取消；无匹配直接返回不调 LLM、不写 `chat.json`）；同步的 `POST /ask-all` 保留兼容（也透传 AbortSignal：请求断开即中止）。`ask-all` 是只读动作，不在 `WRITE_ACTIONS`（不参与 `JOB_CONFLICT`），不在 `AUTO_RESUME_ACTIONS`（重启后 running → `interrupted`）。
+- **并发与容量**：`Map` 上限 100（`pruneJobs` 只淘汰已完成的最老条目）；同一视频的写任务互斥、删除前检查运行中 job（409 `JOB_CONFLICT`）；`POST /jobs/cancel {id}` → `AbortController.abort()` → 正在跑的 op 收到 signal → `status='cancelled'`；客户端进度页有「取消任务」按钮。`ask-all` 是读类 job：不与其它写任务互斥，取消信号在检索循环（`retrieveCrossSources`）与 LLM 调用处都会检查。
 - **共用 op**：面板「一键学习」走 `/jobs` → `opLearn`；Agent 走 `vidglean learn` → 同一 `opLearn`。无第二套业务逻辑。
 
 ## 5. 平台层（PlatformAdapter 注册表）
@@ -279,10 +281,10 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 - `normTags`：字符串按 `[,，;；]` 切分、去 `#`、去重、≤30 个。
 - `searchLibrary(query,{platform,tag,collection,limit})`：逐条读 meta / notes（含章节、要点、概念、公式、tips、takeaways）/ summary / cards / quiz / transcript，全部词命中的即命中，返回 `metaKnowledge` + snippet（含 `state` / `reviewCount` / `lastReviewedAt`）；**0.6.0 起**走持久索引缓存（见 §8.4），并新增 `searchLibraryScored`（IDF 加权部分匹配，供跨视频问答召回）。
-- **跨视频问答（0.6.0）**：`vidglean(action="ask")` 无 id / `action="ask-all"` / `POST /ask-all` → `opAskAll` → `retrieveCrossSources`（`searchLibraryScored` topK → `rankSegments` 段级 BM25；topK 默认 4、每视频 ≤4 段、上下文 ≤12000 字）→ `buildCrossPrompt`（来源 `#1..#n`，要求 `[#n mm:ss]` 引用）→ `answerAcrossVideos` → `parseCrossCitations`（只认已检索来源且在段内/30s 容差）。无匹配 → `NO_CROSS_MATCH_ANSWER` 不调 LLM；跨视频 `chat.json` 不写（无归属）。
+- **跨视频问答（0.6.0）**：`vidglean(action="ask")` 无 id / `action="ask-all"` / `POST /ask-all` / `POST /jobs {action:"ask-all"}` → `opAskAll` → `retrieveCrossSources`（`searchLibraryScored` topK → `rankSegments` 段级 BM25；topK 默认 4、`perVideo` 默认 4（两者范围 1–8）、上下文 ≤12000 字；检索循环检查 `signal`）→ `buildCrossPrompt`（来源 `#1..#n`，要求 `[#n mm:ss]` 引用）→ `answerAcrossVideos` → `parseCrossCitations`（只认已检索来源且在段内/30s 容差）。无匹配 → `NO_CROSS_MATCH_ANSWER` 不调 LLM；跨视频 `chat.json` 不写（无归属）；`perVideo` 同时在 tool schema 与 HTTP body 中。
 - **复习状态**：`meta.review={state:new|learning|reviewed|mastered,count,lastReviewedAt}`；`store.REVIEW_STATES` / `normalizeReview` / `setReview`；`POST /video-review {id,state}`；`summaryOf` 带 `state` / `reviewCount` / `lastReviewedAt`。
 - **合辑**：`meta.collections`（normTags）可在概览编辑（`POST /video-tags {collections}`），资料库可按合辑筛选；`searchLibrary` 支持 `collection`。
-- **知识包导入**：`importKnowledgePack(dir,{overwrite})`（`knowledge.js`）校验 manifest / 安全 id / videos/ 路径（含 realpath 防符号链接），默认跳过已存在，`overwrite` 时保留本地用户状态；HTTP `POST /knowledge-pack-import`、tool `import-pack`。
+- **知识包导入**：`importKnowledgePack(dir,{overwrite,isBusy})`（`knowledge.js`）校验 manifest / 安全 id / videos/ 路径（含 realpath 防符号链接），默认跳过已存在，`overwrite` 时保留本地用户状态与本地 `status`；**RMW 在 `withMetaLock(id)` 内完成**（新视频先建目录再持锁；锁内复查是否已被并发导入）；新导入视频 `status='new'`、`transcriptSource=null`（包内无转写）；`POST /knowledge-pack-import` 传 `isBusy: id => findRunningJobFor(id)`，有运行中 job 的条目进 `errors` 不写盘；HTTP `POST /knowledge-pack-import`、tool `import-pack`。
 - `buildKnowledgePack(ids,{outDir,includeTranscript=false,includeChat=false})`：`exports/knowledge-pack-<ISO>/`；`manifest.json`（`schema:'dsh-vidglean/knowledge-pack@1'`, generator dsh-vidglean, generatorVersion 读 package.json, includes, items[].files 只列实际写入文件）+ README + `videos/<id>/`。
   - `meta.json` 投影：删 `files` 与非 http cover，避免绝对路径泄漏。
   - `notes.md` **现场**用 `renderNotesMarkdown` 生成（不读旧磁盘文件）；默认不含逐字稿/聊天/媒体/Cookie，`includeTranscript` 才带 transcript.json 与「原文」段。
@@ -301,9 +303,10 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - `StudyApp()` 持有 state（46 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
 - 轮询：`pollJob` 1.2 s 一次；每次带出 `job.progress` → `jobProgress`，`runJob` 结束清空；进度页运行中渲染 `role="progressbar"`（measured: aria-valuenow + 百分比；否则 indeterminate 动画条）与「取消任务」按钮（`POST /jobs/cancel`）；2 小时超时；`cancelled` 单独处理。异步回写（ask/tags/favorite/生成）按 id 防护。
+- **跨视频问答 UI / 刷新接回（P1）**：资料库侧栏筛选区下方「💬 全库提问」按钮（`aria-expanded`）→ 侧栏底部展开 `askAllPanel`（输入框「向整个资料库提问...」，`Enter` 提交需非 IME composing；`POST /jobs {action:'ask-all', question}` → `runJob/pollJob`，可取消 / 看进度）；结果留在面板：问题气泡 + 答案文本（纯文本 pre-wrap）+「依据片段（N）」（`[#label mm:ss] title` 按钮 → `openVideo(source.id)`，仅当 source 带 `url` 时才 `openAt(url,t)`——当前 host 的 sources 无 `url`，所以实际只打开视频）+「来源视频（N）」details（标题 / 平台 / 时长 → `openVideo`）。`GET /jobs` 在挂载时以 `apiGet('jobs?list=1')` 拉取：取最新 `running` 的 job 用 `pollJob` 接回（`setBusy(label)` / `activeJobId` / logs / progress，完成后 `refreshLibrary`）；`interrupted` 的 job 给一次 `jobs.interrupted` 提示（`jobNoticeRef` 去重）。`libFilter==='generic'` 而已无 generic 视频时派生筛选回退 `all`（不清 state）。EN 错误按 `api.js` 保留的 `err.code` → `errorText` → `error.code.*` i18n 映射（JOB_CONFLICT / META_LOCK_TIMEOUT / BAD_SETTING / BODY_TOO_LARGE / JOB_INTERRUPTED / NO_LLM / NO_MODEL），其余回退 host message。ASR 模型选项与 host 对齐：`tiny` / `base` / `small` / `medium` / `large-v3`（未知值回显）。
 - **对话框**：`state.js` 的 `dialog` + `confirmDialog(opts): Promise<boolean>`；`ConfirmDialog` 是自写 a11y 组件（role=dialog、aria-modal、Esc、Tab 焦点循环、关闭后恢复焦点）。`window.confirm` / `alert` 已全部移除（导出改为页内 role=status 提示）。扫码 dialog 同样有焦点管理。
 - **主题**：`styles.js` 只用 `--dsw-alias-*` 语义 token（无 var fallback 字面）；alpha 用 `color-mix`；焦点用宿主 focus ring；仅平台徽标 3 色 + 二维码白底保留字面。
-- **i18n**：`panel-apply.js` 的 `inject` 含 `'locale'`；`ctx.locale.register('dsh-vidglean', { zh, en })`（421 key）+ `ctx.locale.bind('dsh-vidglean')`；可见文案走 `t()`；slot 注册带 `locale`。宿主语言切换即时生效。
+- **i18n**：`panel-apply.js` 的 `inject` 含 `'locale'`；`ctx.locale.register('dsh-vidglean', { zh, en })`（439 key）+ `ctx.locale.bind('dsh-vidglean')`；可见文案走 `t()`；slot 注册带 `locale`。宿主语言切换即时生效。
 - **知识库 UI（0.3.0）**：概览的复习状态四态按钮 + 复习次数/日期、合辑 chips/编辑、资料库的复习状态/合辑筛选与 badge；设置 → 存储与依赖 的知识包导入卡片（目录、overwrite、计数/错误提示）。
 - **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `pnpm run typecheck`（strict:false）。
 - **契约（0.3.1）**：`store.js` 新增 per-video 写锁原语 `withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`（内存队列，process 内串行）；`setReview`、`video-tags`、tool `tag`、`opSummary` / `opNotes` / `opCards` 改为锁内字段级 patch；ingest 用 merge/patch 保留并发期间的用户状态；`writeMeta` 保留但仅作兼容整写（不再被内部调用）。
@@ -315,6 +318,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - `opLearn` 部分成功：每步失败记录在 result 的 `*Error`，面板显示横幅并可重试失败项。
 - API 参数校验：`video-tags` 要求对象；favorite 只认 boolean；search limit clamp 1–100；`readBody` 非对象回落 `{}` 且 ≤2 MiB；`/settings` 白名单键 + 值校验。
 - 路径安全：safeId 拒空；opDelete 用 `path.relative` 校验 dir 在 LIB_DIR 内、且不是 LIB_DIR；exports 快照文件名用 safeId；删除用精确正则 `^<id>-(action)\.json$`（正则列了 export|ask，但这两类实际不写快照）。
+- 封面 SSRF：`GET /cover` 本地 `cover.webp` 优先（任意平台）；仅 `platform === 'bilibili'` 且 host 属于 B 站封面 CDN 白名单（`hdslb.com` / `biliimg.com` / `bilibili.com` 及其子域，`isBilibiliCoverHost`）才服务端 fetch `meta.cover`；`redirect:'error'`、8 s 超时、`Content-Length` 预检 + 5 MiB 流式上限、`image/*` content-type 白名单；上游非 2xx / 超时 / 超限 / 非图片 → 502，不允许的来源 → 404（不 fetch）。`fetchRemoteCover(url,{timeoutMs,maxBytes})` 导出供测试注入。
 - 卸载：`apply(ctx)` 的 effect disposer 在 `ctxRefRef.current === ctxProxy` 时恢复 `prevRef`（0.1.0 的条件恒不成立，proxy 永不释放）。
 - 隐私：Cookie/SESSDATA 存 DSH 凭据库；settings.json 仅非敏感设置；知识包剥离绝对路径；LLM 走宿主 `ctx.llm`。
 - 无云端服务、无统计；运行期 npm `dependencies` 3 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`；peer 依赖只有 `@deepseek-ai/dsh-tools`（由 DSH 安装提供）。
@@ -329,7 +333,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 1. **平台**：generic 已有独立 `genericProxy`（空则回退 YouTube 代理/自动探测）/ `genericMaxHeight`（默认 720，不跟随 YouTube）；**仍未做**：per-site 凭据（YouTube cookies 仍全局一个）、真正的 per-site 设置页（目前 generic 与 YouTube 共用设置页的「其他站点」区）。B 站 durl 多段已支持（0.6.0）。
 2. **存储**：刻意保留多 JSON 文件真源（不做 knowledge.json）；**0.6.0 起**持久搜索索引 `cache/search-index.json`（gzip+base64，按文件签名增量失效；不是倒排 posting list，仍是每视频 token 数组的全量快照，体积随全库全文线性增长——真倒排/向量索引仍未做）；无 `Config` 落地（settings.json 仍是唯一非敏感配置）。
 3. **状态**：**0.6.0 起**同机文件锁 `library/<id>/.meta.lock` 覆盖多进程写（NFS/多主机不适用）；job 重启自动续跑白名单 `summary/notes/cards/quiz/export`（ask/ingest/learn/delete 仍只标 interrupted）；job 终态 50 条 + 30 天龄期双上限；长视频分块缓存随 opDelete 清理，但失败/取消留下的 `.part` 需手动 `storage/clean` 才清。
-4. **测试**：node:test 用例数**以 `pnpm test` 输出为准**（0.6.0 实测 485 用例 / 31 个测试文件；0.5.0 时为 393）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 22/24/26。
+4. **测试**：node:test 用例数**以 `pnpm test` 输出为准**（本批实测 520 用例 / 31 个测试文件；0.6.0 时为 485、0.5.0 时为 393）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 22/24/26。
 5. **AI**：**0.6.0 起**有跨视频问答（BM25-lite + IDF 打分、topK 来源、`[#n mm:ss]` 引用验证；不是向量/RAG embedding）；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：合辑 / 复习状态只是元数据 + 筛选，无间隔重复算法 / 复习队列 / 统计页面；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
 7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证；a11y 0.6.0 已做 tablist/aria/方向键/闪卡 aria-expanded/label/live region，但未做完整 WCAG 审计 / 自动化 axe 扫描。
@@ -338,7 +342,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 ## 13. 关键契约速查
 
 - 工具：`vidglean`（唯一；无旧别名）。HTTP：`/api/vidglean/*`（唯一；无旧前缀）。
-- 环境变量：`VIDGLEAN_HOME` / `VIDGLEAN_FFMPEG` / `VIDGLEAN_YTDLP_BIN` / `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES` / `HF_ENDPOINT`。
+- 环境变量：`VIDGLEAN_HOME` / `VIDGLEAN_FFMPEG` / `VIDGLEAN_YTDLP_BIN` / `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES` / `HF_ENDPOINT`；跨进程 meta 锁可调 `VIDGLEAN_META_LOCK_WAIT_MS`（默认 10000）/ `VIDGLEAN_META_LOCK_RETRY_MS`（默认 25）/ `VIDGLEAN_META_LOCK_STALE_MS`（默认 30000）。
 - 本地 ID：`<BV>-p<page>` / `yt-<id>` / `web-<host>-<hash>`（0.3.0 起 hash 去 utm 等跟踪参数；旧 id 懒别名）。
 - settings schema 3；凭据 key `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies`；知识包 schema `dsh-vidglean/knowledge-pack@1`。
 - 数据根：`~/.dsh/vidglean`（唯一）；`jobs/`（任务记录）与 `cache/<id>/`（summary / notes / cards / quiz 分块缓存）。

@@ -1,13 +1,15 @@
 /** Cross-video Q&A: retrieval across the library, prompt/source numbering, verified citations, ops + tool + HTTP handler. */
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, mkdir, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ask-all-'));
 process.env.VIDGLEAN_HOME = HOME;
 after(async () => {
+  await jm.flushJobWrites();
   await rm(HOME, { recursive: true, force: true });
 });
 
@@ -17,8 +19,50 @@ const ask = await import('../../src/host/ai/ask.js');
 const ops = await import('../../src/host/ops.js');
 const { toolsFor } = await import('../../src/host/tools.js');
 const { askAll: askAllRoute } = await import('../../src/host/http/routes/library.js');
+const jm = await import('../../src/host/runtime/jobs.js');
+const { start: startJobRoute, get: getJobRoute, cancel: cancelJobRoute } = await import('../../src/host/http/routes/jobs.js');
 
 const SETTINGS = { provider: 'p', model: 'm' };
+const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
+
+/** Minimal res double that records writeHead/end and can emit 'close' like a real ServerResponse. */
+function mkRes() {
+  /** @type {any} */
+  const res = new EventEmitter();
+  res.status = 0;
+  res.headers = {};
+  res.body = '';
+  res.writableEnded = false;
+  res.writeHead = function (status, headers) {
+    this.status = status;
+    this.headers = headers;
+  };
+  res.end = function (body) {
+    this.body = String(body || '');
+    this.writableEnded = true;
+    this.emit('close'); // real responses emit close after end; the handler must NOT treat this as a disconnect
+  };
+  return res;
+}
+/** Minimal req double: async-iterable JSON body + EventEmitter for 'aborted'. */
+function reqFor(body) {
+  /** @type {any} */
+  const req = new EventEmitter();
+  req[Symbol.asyncIterator] = async function* () {
+    yield Buffer.from(JSON.stringify(body));
+  };
+  return req;
+}
+
+async function waitJobSettled(id, ms = 3000) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const j = jm.jobs.get(id);
+    if (j && j.status !== 'running') return j;
+    await tick();
+  }
+  throw new Error(`job did not settle: ${id}`);
+}
 
 /** Fake ctx.llm.stream: records every request; responder(options) returns text or an Error. */
 function fakeCtx(responder) {
@@ -321,10 +365,15 @@ test('tool: ask-all validates question, passes topK/filters/signal and surfaces 
   assert.match(missingAsk, /缺少 question/);
   assert.equal(calls.length, 0);
   const ac = new AbortController();
-  await tool.execute({ action: 'ask-all', question: '学习率', topK: 2, platform: 'bilibili', tag: 'ml', collection: 'c1' }, { signal: ac.signal });
+  await tool.execute({ action: 'ask-all', question: '学习率', topK: 2, perVideo: 3, platform: 'bilibili', tag: 'ml', collection: 'c1' }, { signal: ac.signal });
   assert.equal(calls.length, 1);
-  assert.deepEqual(calls[0][1], { question: '学习率', topK: 2, platform: 'bilibili', tag: 'ml', collection: 'c1' });
+  assert.deepEqual(calls[0][1], { question: '学习率', topK: 2, perVideo: 3, platform: 'bilibili', tag: 'ml', collection: 'c1' });
   assert.equal(calls[0][2].signal, ac.signal, 'caller cancellation is forwarded to the op');
+  // ask without id/url is the same cross-video path and must forward perVideo too.
+  await tool.execute({ action: 'ask', question: '学习率', topK: 3, perVideo: 2 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1][0], 'askAll');
+  assert.deepEqual(calls[1][1], { question: '学习率', topK: 3, perVideo: 2, platform: '', tag: '', collection: '' });
   const bad = harness({
     opAskAll: async () => {
       throw new Error('plain failure');
@@ -335,29 +384,14 @@ test('tool: ask-all validates question, passes topK/filters/signal and surfaces 
   assert.match(schema.action.description, /ask-all/);
   assert.match(schema.question.description, /跨资料库/);
   assert.equal(schema.topK.type, 'integer');
+  assert.equal(schema.perVideo.type, 'integer', 'perVideo is part of the tool schema, not only the HTTP body');
+  assert.match(schema.perVideo.description, /每个视频/);
   assert.match(String(await harness().tool.execute({ action: 'nope' })), /未知 action：nope.*ask-all/);
 });
 
 /* ------------------------------ HTTP handler ------------------------------ */
 
 test('askAll HTTP handler: 400 on missing question, 200 with value+logs, 400 with error message', async () => {
-  const mkRes = () => ({
-    status: 0,
-    headers: {},
-    body: '',
-    writeHead(status, headers) {
-      this.status = status;
-      this.headers = headers;
-    },
-    end(body) {
-      this.body = String(body || '');
-    },
-  });
-  const reqFor = (body) => ({
-    async *[Symbol.asyncIterator]() {
-      yield Buffer.from(JSON.stringify(body));
-    },
-  });
   const url = new URL('http://x/ask-all');
   // Empty question → 400, no ctx touched, no LLM.
   let res = mkRes();
@@ -381,4 +415,286 @@ test('askAll HTTP handler: 400 on missing question, 200 with value+logs, 400 wit
   await askAllRoute({ req: reqFor({ question: '学习率太大时会发生什么？' }), res, url, settings: SETTINGS, ctx: boom });
   assert.equal(res.status, 400);
   assert.match(JSON.parse(res.body).error, /模型调用失败/);
+});
+
+/* ------------------------------ abort: retrieval + HTTP handler ------------------------------ */
+
+test('retrieveCrossSources honors an AbortSignal during the candidate loop (stops scanning videos)', async () => {
+  for (let i = 0; i < 4; i++) await seedVideo(`xab-${i}`, `学习率视频 ${i}`, [{ start: 0, end: 10, text: `学习率调整经验 ${i}` }]);
+  const ac = new AbortController();
+  const baseline = await ask.retrieveCrossSources('学习率调整经验', { topK: 4 });
+  assert.equal(baseline.sources.length, 4);
+  const progress = [];
+  const pending = ask.retrieveCrossSources('学习率调整经验', {
+    topK: 4,
+    signal: ac.signal,
+    onProgress: ({ current, total }) => {
+      progress.push([current, total]);
+      if (current === 2) ac.abort();
+    },
+  });
+  await assert.rejects(pending, (e) => /** @type {any} */ (e)?.name === 'AbortError' && /** @type {any} */ (e)?.code === 'ABORTED');
+  assert.deepEqual(progress[0], [1, baseline.candidates], 'onProgress reports measured candidate progress');
+  assert.ok(
+    progress.some(([c]) => c === 2),
+    'abort was requested from the progress callback'
+  );
+  assert.equal(
+    progress.some(([c]) => c > 2),
+    false,
+    'the loop stopped at the abort instead of scanning every candidate'
+  );
+});
+
+test('opAskAll forwards the signal into retrieval and rejects when aborted mid-retrieval (before any LLM call)', async () => {
+  await seedVideo('xam', '梯度下降实战', SEG_A);
+  await seedVideo('xam-b', '学习率入门', [{ start: 0, end: 10, text: '学习率太大会导致训练震荡' }]);
+  const ctx = fakeCtx('should not be called');
+  const ac = new AbortController();
+  const p = ops.opAskAll({ question: '学习率太大时会发生什么？', perVideo: 1 }, { settings: SETTINGS, log: () => {}, ctx, signal: ac.signal });
+  ac.abort();
+  await assert.rejects(p, (e) => /** @type {any} */ (e)?.name === 'AbortError');
+  assert.equal(ctx.calls.length, 0, 'aborted retrieval must not call the LLM');
+});
+
+test('opAskAll reports measured retrieval progress through setProgress and passes perVideo to retrieval', async () => {
+  await seedVideo('xap', '梯度下降实战', SEG_A);
+  const ctx = fakeCtx('学习率太大会震荡 [#1 00:25]。');
+  /** @type {any[]} */
+  const progress = [];
+  const res = await ops.opAskAll({ question: '学习率太大时会发生什么？', topK: 1, perVideo: 1 }, { settings: SETTINGS, log: () => {}, ctx, setProgress: (p) => progress.push(p) });
+  assert.equal(res.sources.length, 1);
+  assert.equal(res.sources[0].segments.length, 1, 'perVideo=1 caps each video at one segment');
+  assert.ok(
+    progress.some((p) => p.mode === 'measured' && p.total >= 1 && p.current >= 1),
+    'measured retrieval progress is reported'
+  );
+  assert.ok(
+    progress.some((p) => p.mode === 'indeterminate' && /回答/.test(p.phase)),
+    'LLM phase is reported as indeterminate'
+  );
+});
+
+test('askAll HTTP handler: body perVideo is forwarded to retrieval and changes the retrieved count', async () => {
+  await seedVideo('xh1', '梯度下降实战', SEG_A);
+  await seedVideo('xh2', '优化器与预热', SEG_B);
+  const url = new URL('http://x/ask-all');
+  const ctx = fakeCtx('学习率太大会震荡 [#1 00:25]。');
+  const res = mkRes();
+  await askAllRoute({ req: reqFor({ question: 'warmup 预热怎么影响学习率？', topK: 2, perVideo: 1 }), res, url, settings: SETTINGS, ctx });
+  assert.equal(res.status, 200);
+  const body = JSON.parse(res.body);
+  assert.equal(body.value.retrieved, 2, 'perVideo=1 keeps one segment per source (without it xh1 would contribute 2)');
+  assert.equal(body.value.sources.length, 2);
+  assert.ok(body.value.sources.every((s) => s.segments.length === 1));
+});
+
+test('askAll HTTP handler: a client disconnect (res close before end) aborts the op and no response is written after abort', async () => {
+  await seedVideo('xha', '梯度下降实战', SEG_A);
+  await seedVideo('xhb', '优化器与预热', SEG_B);
+  const url = new URL('http://x/ask-all');
+  let release = null;
+  const ctx = {
+    calls: [],
+    llm: {
+      stream(options) {
+        ctx.calls.push(options);
+        return (async function* () {
+          await new Promise((r) => (release = r));
+          if (options.signal?.aborted) {
+            const e = new Error('aborted');
+            e.name = 'AbortError';
+            throw e;
+          }
+          yield { type: 'text-delta', text: '学习率太大会震荡 [#1 00:25]。' };
+          yield { type: 'finish', reason: { kind: 'stop' } };
+        })();
+      },
+    },
+  };
+  const res = mkRes();
+  let wroteAfterAbort = false;
+  const origWriteHead = res.writeHead.bind(res);
+  res.writeHead = function (status, headers) {
+    if (res.clientGone) wroteAfterAbort = true;
+    origWriteHead(status, headers);
+  };
+  const pending = askAllRoute({ req: reqFor({ question: '学习率太大时会发生什么？', topK: 1, perVideo: 1 }), res, url, settings: SETTINGS, ctx });
+  for (let i = 0; i < 400 && !release; i++) await tick(5);
+  assert.ok(release, 'LLM call started');
+  assert.equal(ctx.calls.length, 1);
+  assert.ok(ctx.calls[0].signal, 'the LLM call receives the HTTP handler AbortSignal');
+  assert.equal(ctx.calls[0].signal.aborted, false, 'no false abort before a real disconnect');
+  res.clientGone = true;
+  res.writableEnded = false;
+  res.emit('close');
+  assert.equal(ctx.calls[0].signal.aborted, true, 'res close (not ended) aborts the signal forwarded to the op');
+  release();
+  await pending;
+  assert.equal(wroteAfterAbort, false, 'nothing is written to the response after the client disconnected');
+  assert.equal(res.status, 0);
+});
+
+test('askAll HTTP handler: a normal response end (close after end) does not false-abort; req aborted aborts before LLM', async () => {
+  await seedVideo('xhc', '梯度下降实战', SEG_A);
+  const url = new URL('http://x/ask-all');
+  // mkRes emits 'close' from end(): if the handler treated that as a disconnect the op would be aborted and fail.
+  const res = mkRes();
+  await askAllRoute({ req: reqFor({ question: '学习率太大时会发生什么？' }), res, url, settings: SETTINGS, ctx: fakeCtx('学习率太大会震荡 [#1 00:25]。') });
+  assert.equal(res.status, 200);
+  assert.equal(res.writableEnded, true);
+  // req 'aborted' path: abort arrives before the async body iteration completes.
+  const acCtx = fakeCtx('should not be called');
+  const r2 = mkRes();
+  const req2 = new EventEmitter();
+  let first = true;
+  req2[Symbol.asyncIterator] = async function* () {
+    yield Buffer.from(JSON.stringify({ question: '学习率太大时会发生什么？' }));
+    if (first) {
+      first = false;
+      req2.emit('aborted');
+    }
+  };
+  await askAllRoute({ req: req2, res: r2, url, settings: SETTINGS, ctx: acCtx });
+  assert.equal(acCtx.calls.length, 0, 'a req aborted event aborts before the LLM call');
+  assert.equal(r2.status, 0, 'no response is written for an aborted request');
+});
+
+/* ------------------------------ ask-all as a job ------------------------------ */
+
+test('POST /jobs {action:ask-all} runs, reports logs/progress, and GET /job returns the full result {text,citations,sources,retrieved}', async () => {
+  await seedVideo('xja', '梯度下降实战', SEG_A);
+  await seedVideo('xjb', '优化器与预热', SEG_B);
+  // xja is retrieved with only its 00:40 segment (perVideo=1), so cite [#2 00:45] (inside that segment).
+  const ctx = fakeCtx('预热让学习率从很小逐渐升高 [#1 00:05]；学习率太大会震荡 [#2 00:45]。');
+  const url = new URL('http://x/jobs');
+  const res = mkRes();
+  await startJobRoute({ req: reqFor({ action: 'ask-all', question: 'warmup 预热怎么影响学习率？', topK: 2, perVideo: 1 }), res, url, settings: SETTINGS, ctx });
+  assert.equal(res.status, 200);
+  const started = JSON.parse(res.body);
+  assert.equal(started.ok, true);
+  assert.equal(started.value.action, 'ask-all');
+  const job = await waitJobSettled(started.value.id);
+  assert.equal(job.status, 'done', JSON.stringify(job.error));
+  assert.equal(job.error, null);
+  assert.ok(
+    job.logs.some((l) => l.includes('检索全库')),
+    'job logs include retrieval'
+  );
+  assert.ok(job.progress, 'job progress is recorded');
+  const getRes = mkRes();
+  await getJobRoute({ req: reqFor({}), res: getRes, url: new URL(`http://x/job?id=${encodeURIComponent(job.id)}`), settings: SETTINGS, ctx });
+  assert.equal(getRes.status, 200);
+  const value = JSON.parse(getRes.body).value;
+  assert.equal(value.action, 'ask-all');
+  assert.equal(value.status, 'done');
+  assert.equal(value.result.text, job.result.text);
+  assert.equal(value.result.citations.length, 2);
+  assert.equal(value.result.sources.length, 2);
+  assert.equal(value.result.retrieved, 2, 'perVideo=1 caps retrieved segments to one per source video');
+  assert.equal(value.resultRef, null, 'ask-all has no per-video export snapshot');
+  assert.deepEqual(value.logs, job.logs);
+  const exportsDir = await readdir(join(HOME, 'exports')).catch(() => []);
+  assert.equal(
+    exportsDir.some((f) => f.includes('ask-all')),
+    false,
+    'no exports snapshot is written for ask-all'
+  );
+});
+
+test('POST /jobs {action:ask-all}: missing question settles as an error job; empty library returns the fallback without an LLM', async () => {
+  const ctx = fakeCtx('should not be called');
+  const url = new URL('http://x/jobs');
+  let res = mkRes();
+  await startJobRoute({ req: reqFor({ action: 'ask-all', question: '   ' }), res, url, settings: SETTINGS, ctx });
+  assert.equal(res.status, 200, 'the job starts; validation happens in the operation');
+  const bad = await waitJobSettled(JSON.parse(res.body).value.id);
+  assert.equal(bad.status, 'error');
+  assert.match(bad.error.message, /缺少 question/);
+  assert.equal(ctx.calls.length, 0);
+  res = mkRes();
+  await startJobRoute({ req: reqFor({ action: 'ask-all', question: '量子纠缠退相干' }), res, url, settings: SETTINGS, ctx });
+  const empty = await waitJobSettled(JSON.parse(res.body).value.id);
+  assert.equal(empty.status, 'done');
+  assert.equal(empty.result.text, ask.NO_CROSS_MATCH_ANSWER);
+  assert.deepEqual(empty.result.sources, []);
+  assert.equal(empty.result.retrieved, 0);
+  assert.equal(ctx.calls.length, 0, 'no-match job never calls the LLM');
+});
+
+test('POST /jobs {action:ask-all}: read-only (never conflicts with per-video writes) and triggers no conflict', async () => {
+  const blocker = jm.startJob(
+    'summary',
+    { id: 'xj-conflict' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    await seedVideo('xjc', '梯度下降实战', SEG_A);
+    const ctx = fakeCtx('学习率太大会震荡 [#1 00:25]。');
+    const res = mkRes();
+    await startJobRoute({ req: reqFor({ action: 'ask-all', question: '学习率太大时会发生什么？' }), res, url: new URL('http://x/jobs'), settings: SETTINGS, ctx });
+    assert.equal(res.status, 200, 'ask-all is not blocked by an unrelated per-video write');
+    const job = await waitJobSettled(JSON.parse(res.body).value.id);
+    assert.equal(job.status, 'done');
+    assert.equal(jm.jobConflict('ask-all', { question: '学习率' }), null, 'ask-all never conflicts');
+    assert.equal(jm.jobConflict('ask-all', { id: 'xj-conflict' }), null, 'ask-all never conflicts even with an id');
+  } finally {
+    blocker.controller.abort();
+    await waitJobSettled(blocker.id);
+  }
+});
+
+test('POST /jobs {action:ask-all}: POST /jobs/cancel aborts a running ask-all job and settles it as cancelled', async () => {
+  await seedVideo('xkd', '梯度下降实战', SEG_A);
+  const ctx = {
+    llm: {
+      stream(options) {
+        return (async function* () {
+          // Wait until the job signal aborts (or a long timeout), then throw AbortError like a real aborted stream.
+          await new Promise((resolve) => {
+            const timer = setTimeout(() => resolve(undefined), 5000);
+            options.signal?.addEventListener(
+              'abort',
+              () => {
+                clearTimeout(timer);
+                resolve(undefined);
+              },
+              { once: true }
+            );
+          });
+          if (options.signal?.aborted) {
+            const e = new Error('aborted');
+            e.name = 'AbortError';
+            throw e;
+          }
+          yield { type: 'text-delta', text: 'late' };
+          yield { type: 'finish', reason: { kind: 'stop' } };
+        })();
+      },
+    },
+  };
+  const url = new URL('http://x/jobs');
+  let res = mkRes();
+  await startJobRoute({ req: reqFor({ action: 'ask-all', question: '学习率太大时会发生什么？' }), res, url, settings: SETTINGS, ctx });
+  const id = JSON.parse(res.body).value.id;
+  for (let i = 0; i < 400; i++) {
+    const j = jm.jobs.get(id);
+    if (j?.status === 'running' && j.logs.some((l) => l.includes('生成跨视频回答'))) break;
+    await tick(5);
+  }
+  res = mkRes();
+  await cancelJobRoute({ req: reqFor({ id }), res, url, settings: SETTINGS, ctx });
+  assert.equal(res.status, 200);
+  assert.equal(JSON.parse(res.body).value.cancelling, true);
+  const settled = await waitJobSettled(id);
+  assert.equal(settled.status, 'cancelled');
+  assert.ok(settled.finishedAt);
+});
+
+test('jobExecutor(ask-all) resolves the registered handler; unknown/prototype actions still return null', async () => {
+  const { jobExecutor } = await import('../../src/host/http/routes/jobs.js');
+  const deps = { getSettings: async () => SETTINGS, getCtx: () => fakeCtx('x') };
+  assert.equal(typeof jobExecutor('ask-all', { question: '学习率' }, deps), 'function', 'ask-all is a registered job handler');
+  assert.equal(jobExecutor('toString', {}, deps), null);
+  assert.equal(jobExecutor('nope', {}, deps), null);
 });

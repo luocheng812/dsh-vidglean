@@ -112,8 +112,9 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 ## 7. 任务：中断、取消、冲突、超时
 
-- 任务在内存队列里跑（`runtime/jobs.js`），状态：`running` → `done` / `error` / `cancelled`。**0.6.0 起**：重启时白名单动作（`summary` / `notes` / `cards` / `quiz` / `export`）会**自动续跑**（原 id，日志追加「重启后自动恢复」）；其它（`ask` / `ingest` / `learn` / `delete`）仍变 `interrupted`，需重新提交。
-- 取消：面板的取消按钮 / `POST /jobs/cancel` —— cooperative abort：signal 透传到下载 / 子进程 / LLM（ffmpeg、yt-dlp、Whisper worker 会 kill）。工具侧抛 `ABORTED`。
+- 任务在内存队列里跑（`runtime/jobs.js`），状态：`running` → `done` / `error` / `cancelled`。**0.6.0 起**：重启时白名单动作（`summary` / `notes` / `cards` / `quiz` / `export`）会**自动续跑**（原 id，日志追加「重启后自动恢复」）；其它（`ask` / `ask-all` / `ingest` / `learn` / `delete`）仍变 `interrupted`，需重新提交。
+- 跨视频问答也可作为 job：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` → 可轮询 `GET /job?id=`（logs / progress / result `{text,citations,sources,retrieved}`）并用 `POST /jobs/cancel` 取消；它是只读动作，不与同视频写任务冲突。同步的 `POST /ask-all` 仍可用（请求断开即中止）。
+- 取消：面板的取消按钮 / `POST /jobs/cancel` —— cooperative abort：signal 透传到下载 / 子进程 / LLM（ffmpeg、yt-dlp、Whisper worker 会 kill）；`ask-all` 的检索候选循环也会检查 signal。工具侧抛 `ABORTED`。
 - 冲突：同一视频 / 同一输入 URL 的写操作互斥（`JOB_CONFLICT`，HTTP 409）；别的视频可以并行。删除遇到该视频有运行中任务也会被拒（`JOB_CONFLICT`）。
 - 客户端轮询 1.2s 一次，超过 **2 小时** 报超时（`job.timeout`），但后端任务可能还在跑。
 

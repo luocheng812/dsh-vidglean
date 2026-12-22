@@ -8,6 +8,7 @@ import { PassThrough } from 'node:stream';
 import { syncBuiltinESMExports } from 'node:module';
 import { promises as fsp } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, readFile, rm, stat, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -466,6 +467,104 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
   }
 });
 
+test('POST /yt-test picks genericProxy for platform:generic and youtubeProxy otherwise; body.proxy wins', async () => {
+  bind();
+  await resetSettings();
+  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', genericProxy: 'http://127.0.0.1:7897' });
+  const lastProxy = (calls) => {
+    const metaCall = calls.find((c) => c.args.includes('-J'));
+    assert.ok(metaCall, 'yt-dlp -J was invoked');
+    return metaCall.args[metaCall.args.indexOf('--proxy') + 1];
+  };
+  try {
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { platform: 'generic' });
+      assert.equal(r.json.value.ok, true);
+      assert.equal(r.json.value.proxy, 'http://127.0.0.1:7897', 'generic probe prefers genericProxy');
+      assert.equal(lastProxy(calls), 'http://127.0.0.1:7897');
+    });
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', {});
+      assert.equal(r.json.value.proxy, 'http://127.0.0.1:7890', 'plain YouTube probe never uses genericProxy');
+      assert.equal(lastProxy(calls), 'http://127.0.0.1:7890');
+    });
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { platform: 'generic', proxy: 'http://127.0.0.1:9999' });
+      assert.equal(r.json.value.proxy, 'http://127.0.0.1:9999', 'explicit body.proxy wins even for generic');
+      assert.equal(lastProxy(calls), 'http://127.0.0.1:9999');
+    });
+    // genericProxy blank → generic probe falls back to youtubeProxy.
+    await saveSettings({ genericProxy: '' });
+    await withFakeSpawn(spawnPlan(), async (calls) => {
+      const r = await apiPost('/yt-test', { platform: 'generic' });
+      assert.equal(r.json.value.proxy, 'http://127.0.0.1:7890');
+      assert.equal(lastProxy(calls), 'http://127.0.0.1:7890');
+    });
+    // genericProxy set but no youtubeProxy and no env proxy → auto-detection is consulted for generic.
+    await saveSettings({ youtubeProxy: '', genericProxy: 'http://127.0.0.1:7897' });
+    const prevHttps = process.env.HTTPS_PROXY;
+    const prevAll = process.env.ALL_PROXY;
+    delete process.env.HTTPS_PROXY;
+    delete process.env.https_proxy;
+    delete process.env.ALL_PROXY;
+    delete process.env.all_proxy;
+    try {
+      await withFakeSpawn(spawnPlan(), async () => {
+        const r = await apiPost('/yt-test', { platform: 'generic' });
+        assert.equal(r.json.value.proxy, 'http://127.0.0.1:7897', 'genericProxy still wins without a youtube proxy');
+      });
+    } finally {
+      if (prevHttps === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = prevHttps;
+      if (prevAll === undefined) delete process.env.ALL_PROXY;
+      else process.env.ALL_PROXY = prevAll;
+    }
+    // With neither configured, HTTPS_PROXY is used by auto-detection for both.
+    await saveSettings({ youtubeProxy: '', genericProxy: '' });
+    const prevProxy = process.env.HTTPS_PROXY;
+    process.env.HTTPS_PROXY = 'http://127.0.0.1:4567';
+    try {
+      await withFakeSpawn(spawnPlan(), async () => {
+        const ytR = await apiPost('/yt-test', {});
+        assert.equal(ytR.json.value.proxy, 'http://127.0.0.1:4567');
+        const gR = await apiPost('/yt-test', { platform: 'generic' });
+        assert.equal(gR.json.value.proxy, 'http://127.0.0.1:4567', 'auto-detected proxy is the generic fallback');
+      });
+    } finally {
+      if (prevProxy === undefined) delete process.env.HTTPS_PROXY;
+      else process.env.HTTPS_PROXY = prevProxy;
+    }
+  } finally {
+    await rm(join(HOME, '.yt-test'), { recursive: true, force: true });
+    await resetSettings();
+  }
+});
+
+test('GET /status env.youtube exposes genericProxy/genericMaxHeight with fallback', async () => {
+  bind();
+  await resetSettings();
+  await cleanLibrary();
+  await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', youtubeMaxHeight: 1080, genericProxy: 'http://127.0.0.1:7897', genericMaxHeight: 480 });
+  await withFakeSpawn(spawnPlan(), async () => {
+    const r = await apiGet('/status?fresh=1');
+    const yt = r.json.value.env.youtube;
+    assert.equal(yt.proxy, 'http://127.0.0.1:7890');
+    assert.equal(yt.maxHeight, 1080);
+    assert.equal(yt.genericProxy, 'http://127.0.0.1:7897', 'genericProxy is surfaced for the generic settings UI');
+    assert.equal(yt.genericProxyConfigured, true);
+    assert.equal(yt.genericMaxHeight, 480);
+  });
+  // Empty genericProxy falls back to the resolved YouTube proxy; maxHeight defaults to 720.
+  await saveSettings({ genericProxy: '', genericMaxHeight: 720 });
+  await withFakeSpawn(spawnPlan(), async () => {
+    const r = await apiGet('/status?fresh=1');
+    const yt = r.json.value.env.youtube;
+    assert.equal(yt.genericProxy, 'http://127.0.0.1:7890', 'genericProxy falls back to youtubeProxy/auto');
+    assert.equal(yt.genericProxyConfigured, false);
+    assert.equal(yt.genericMaxHeight, 720, 'genericMaxHeight defaults to 720, not youtubeMaxHeight');
+  });
+  await resetSettings();
+});
 /* ----------------------------- status: library ----------------------------- */
 
 test('GET /library returns summaries and GET /search filters, defaults and clamps the limit', async () => {
@@ -605,6 +704,46 @@ test('POST /knowledge-pack-import validates dir and imports, skips or overwrites
   assert.match(bad.json.error, /manifest\.json/);
 });
 
+test('POST /knowledge-pack-import refuses a video with a running job via findRunningJobFor (reported in errors)', async () => {
+  bind();
+  await cleanLibrary();
+  const packDir = join(HOME, 'pack-busy');
+  await mkdir(join(packDir, 'videos', 'busy-http'), { recursive: true });
+  await writeFile(join(packDir, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'busy-http', title: 'Busy' }] }));
+  await writeFile(join(packDir, 'videos', 'busy-http', 'meta.json'), JSON.stringify({ id: 'busy-http', title: 'Busy' }));
+  const fake = {
+    id: 'job-busy-import',
+    action: 'summary',
+    params: { id: 'busy-http' },
+    status: 'running',
+    logs: [],
+    result: null,
+    error: null,
+    startedAt: new Date().toISOString(),
+    finishedAt: null,
+    progress: null,
+    controller: new AbortController(),
+  };
+  jobs.set(fake.id, fake);
+  try {
+    const blocked = await apiPost('/knowledge-pack-import', { dir: packDir });
+    assert.equal(blocked.status, 200);
+    assert.equal(blocked.json.ok, true);
+    assert.deepEqual(blocked.json.value.imported, []);
+    assert.deepEqual(blocked.json.value.skipped, []);
+    assert.equal(blocked.json.value.errors.length, 1);
+    assert.equal(blocked.json.value.errors[0].id, 'busy-http');
+    assert.match(blocked.json.value.errors[0].message, /任务正在运行/);
+    assert.equal(existsSync(join(store.LIB_DIR, 'busy-http')), false, 'busy import left no video dir');
+    // Once the job settles, the same import succeeds.
+    fake.status = 'done';
+    const ok = await apiPost('/knowledge-pack-import', { dir: packDir });
+    assert.deepEqual(ok.json.value.imported, ['busy-http']);
+    assert.equal((await store.getVideo('busy-http')).meta.status, 'new');
+  } finally {
+    jobs.delete(fake.id);
+  }
+});
 test('POST /knowledge-pack builds selected packs and returns 500 when the export fails', async () => {
   bind();
   await cleanLibrary();
@@ -686,15 +825,20 @@ test('GET /video returns full detail and 404 for unknown ids', async () => {
   assert.equal(blankId.status, 400);
 });
 
-test('GET /cover serves local webp, proxies remote covers and maps failures to 404/502', async () => {
+test('GET /cover serves local webp first, fetches remote only for bilibili and maps failures to 404/502', async () => {
   bind();
   await cleanLibrary();
   await seedVideo('cover-local', { platform: 'youtube', title: 'Local', cover: 'https://img.example.test/original.jpg' });
   const webp = Buffer.from([0x52, 0x49, 0x46, 0x46, 0x00, 0x01, 0x02]);
   await writeFile(join(store.LIB_DIR, 'cover-local', 'cover.webp'), webp);
+  // A non-bilibili video with only a remote cover: must NOT be fetched (SSRF hardening).
   await seedVideo('cover-remote', { platform: 'youtube', title: 'Remote', cover: 'https://img.example.test/c.png' });
-  await seedVideo('cover-bili', { platform: 'bilibili', title: 'Bili', cover: 'https://i0.hdslb.test/b.jpg' });
+  await seedVideo('cover-generic', { platform: 'generic', title: 'Generic', cover: 'http://127.0.0.1:9/secret' });
+  await seedVideo('cover-bili', { platform: 'bilibili', title: 'Bili', cover: 'https://i0.hdslb.com/b.jpg' });
   await seedVideo('cover-none', { platform: 'bilibili', title: 'No cover', cover: '' });
+  await seedVideo('cover-ftp', { platform: 'bilibili', title: 'Bad scheme', cover: 'ftp://i0.hdslb.com/b.jpg' });
+  await seedVideo('cover-bili-evil', { platform: 'bilibili', title: 'Evil bili host', cover: 'http://127.0.0.1:9/internal' });
+  await seedVideo('cover-bili-lookalike', { platform: 'bilibili', title: 'Lookalike', cover: 'https://evil-hdslb.com/x.jpg' });
   const missing = await apiGet('/cover?id=missing');
   assert.equal(missing.status, 404);
   assert.equal(missing.json.ok, false);
@@ -705,38 +849,145 @@ test('GET /cover serves local webp, proxies remote covers and maps failures to 4
   assert.equal(local.headers.get('content-type'), 'image/webp');
   assert.equal(local.headers.get('cache-control'), 'public, max-age=3600');
   assert.deepEqual(Buffer.from(await local.arrayBuffer()), webp);
+  // bilibili metadata still proxies its remote cover with the expected headers.
   let seen = null;
   await withFetch(
     async (url, init) => {
-      seen = { url, headers: init.headers };
+      seen = { url, headers: init.headers, redirect: init.redirect, signal: init.signal };
       return new Response(new Uint8Array([9, 8, 7]), { status: 200, headers: { 'content-type': 'image/png' } });
     },
     async () => {
-      const remote = await realFetch(`${base}/cover?id=cover-remote`);
-      assert.equal(remote.status, 200);
-      assert.equal(remote.headers.get('content-type'), 'image/png');
-      assert.deepEqual(Buffer.from(await remote.arrayBuffer()), Buffer.from([9, 8, 7]));
+      const bili = await realFetch(`${base}/cover?id=cover-bili`);
+      assert.equal(bili.status, 200);
+      assert.equal(bili.headers.get('content-type'), 'image/png');
+      assert.equal(bili.headers.get('cache-control'), 'public, max-age=3600');
+      assert.deepEqual(Buffer.from(await bili.arrayBuffer()), Buffer.from([9, 8, 7]));
     }
   );
   assert.ok(seen);
-  assert.equal(seen.url, 'https://img.example.test/c.png');
+  assert.equal(seen.url, 'https://i0.hdslb.com/b.jpg');
   assert.equal(seen.headers['user-agent'], 'Mozilla/5.0');
   assert.equal(seen.headers.referer, 'https://www.bilibili.com/');
-  await withFetch(
-    async () => new Response(new Uint8Array([1, 2]), { status: 200 }),
-    async () => {
-      const bili = await realFetch(`${base}/cover?id=cover-bili`);
-      assert.equal(bili.status, 200);
-      assert.equal(bili.headers.get('content-type'), 'image/jpeg');
-      assert.deepEqual(Buffer.from(await bili.arrayBuffer()), Buffer.from([1, 2]));
-    }
-  );
+  assert.equal(seen.redirect, 'error', 'redirects are not followed (could target an internal host)');
+  assert.ok(seen.signal instanceof AbortSignal, 'the remote fetch carries an abort signal for the timeout');
+  // 404/502 mapping: upstream error, and a non-bilibili remote URL is never fetched.
   await withFetch(
     async () => new Response('gone', { status: 404 }),
     async () => {
       const broken = await realFetch(`${base}/cover?id=cover-bili`);
       assert.equal(broken.status, 502);
-      assert.deepEqual(await broken.json(), { ok: false });
+      const body = await broken.json();
+      assert.equal(body.ok, false);
+    }
+  );
+  let fetchedNonBili = false;
+  await withFetch(
+    async () => {
+      fetchedNonBili = true;
+      return new Response(new Uint8Array([1]), { status: 200, headers: { 'content-type': 'image/png' } });
+    },
+    async () => {
+      for (const id of ['cover-remote', 'cover-generic']) {
+        const r = await realFetch(`${base}/cover?id=${id}`);
+        assert.equal(r.status, 404, `${id}: remote cover for a non-bilibili platform must not be fetched`);
+        assert.deepEqual(await r.json(), { ok: false });
+      }
+      const badScheme = await realFetch(`${base}/cover?id=cover-ftp`);
+      assert.equal(badScheme.status, 404, 'non-http(s) cover is not fetched');
+      for (const id of ['cover-bili-evil', 'cover-bili-lookalike']) {
+        const r = await realFetch(`${base}/cover?id=${id}`);
+        assert.equal(r.status, 404, `${id}: a bilibili platform claim with a non-CDN host must not be fetched`);
+      }
+    }
+  );
+  assert.equal(fetchedNonBili, false, 'no server-side fetch for non-bilibili remote covers');
+  // A bilibili video with a local cover.webp prefers the local file (no fetch).
+  await seedVideo('cover-bili-local', { platform: 'bilibili', title: 'BiliLocal', cover: 'https://i0.hdslb.com/x.jpg' });
+  await writeFile(join(store.LIB_DIR, 'cover-bili-local', 'cover.webp'), webp);
+  await withFetch(
+    async () => {
+      throw new Error('local cover must be served without a remote fetch');
+    },
+    async () => {
+      const r = await realFetch(`${base}/cover?id=cover-bili-local`);
+      assert.equal(r.status, 200);
+      assert.equal(r.headers.get('content-type'), 'image/webp');
+      assert.deepEqual(Buffer.from(await r.arrayBuffer()), webp);
+    }
+  );
+  // A remote-only non-bilibili cover that carries no meta.cover at all is a 404 even with a cover.webp-less id.
+  await seedVideo('cover-generic-nocover', { platform: 'generic', title: 'NoCoverGeneric' });
+  assert.equal((await apiGet('/cover?id=cover-generic-nocover')).status, 404);
+});
+
+test('GET /cover remote fetch enforces timeout, size cap and image/* content-type', async () => {
+  const { fetchRemoteCover, COVER_MAX_BYTES, COVER_FETCH_TIMEOUT_MS } = await import('../../src/host/http/routes/library.js');
+  assert.equal(COVER_MAX_BYTES, 5 * 1024 * 1024);
+  assert.equal(COVER_FETCH_TIMEOUT_MS, 8000);
+  // Content-Length over the cap is rejected before reading the body.
+  await withFetch(
+    async () => new Response(new Uint8Array([1, 2, 3]), { status: 200, headers: { 'content-type': 'image/png', 'content-length': String(COVER_MAX_BYTES + 1) } }),
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/big.jpg'), /过大/);
+    }
+  );
+  // Streaming body over the cap without a Content-Length is cut off mid-stream.
+  let cancelled = false;
+  await withFetch(
+    async () => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(COVER_MAX_BYTES));
+          controller.enqueue(new Uint8Array(1));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      return new Response(stream, { status: 200, headers: { 'content-type': 'image/png' } });
+    },
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/stream.jpg'), /过大/);
+    }
+  );
+  assert.equal(cancelled, true, 'the oversized stream is cancelled');
+  // Non-image content-type is rejected (an HTML error page must not be reflected as an image).
+  await withFetch(
+    async () => new Response('<html>nope</html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }),
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/not-image.jpg'), /image/);
+    }
+  );
+  // A stalling upstream is aborted by the timeout (short test override of the 8s default).
+  await withFetch(
+    async (url, init) => {
+      return new Promise((resolve, reject) => {
+        const t = setTimeout(() => reject(new Error('should have timed out first')), 1500);
+        init.signal.addEventListener('abort', () => {
+          clearTimeout(t);
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+        });
+      });
+    },
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/slow.jpg', { timeoutMs: 30 }), /超时/);
+    }
+  );
+  // Redirects are disabled.
+  await withFetch(
+    async (url, init) => {
+      assert.equal(init.redirect, 'error');
+      throw Object.assign(new Error('redirect blocked'), { name: 'TypeError' });
+    },
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/redir.jpg'), /redirect blocked/);
+    }
+  );
+  // HTTP error status maps to a rejection (502 at the route).
+  await withFetch(
+    async () => new Response('nope', { status: 403 }),
+    async () => {
+      await assert.rejects(fetchRemoteCover('https://i0.hdslb.com/forbidden.jpg'), /HTTP 403/);
     }
   );
 });

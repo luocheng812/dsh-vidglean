@@ -59,7 +59,17 @@ export async function environment(settings) {
     asr: { ok: asrOk, engine: 'sherpa-onnx-whisper', model, modelReady: whisperModelReady(model), native: sherpaAvailable() },
     ytDlp: { ok: ytdlp.ok, version: ytdlp.version, bin: ytdlp.bin, error: ytdlp.error },
     qrcode: { ok: true, engine: 'uqr' },
-    youtube: { proxy, proxyConfigured: Boolean(settings.youtubeProxy), cookies: Boolean(secrets.youtube.content), maxHeight: settings.youtubeMaxHeight || 720 },
+    youtube: {
+      proxy,
+      proxyConfigured: Boolean(settings.youtubeProxy),
+      cookies: Boolean(secrets.youtube.content),
+      maxHeight: settings.youtubeMaxHeight || 720,
+      // Per-site network settings for generic yt-dlp sites (same fallback order as ingest/yt-test):
+      // genericProxy (when set) → YouTube proxy / auto-detected proxy, genericMaxHeight (default 720).
+      genericProxy: String(settings.genericProxy || '').trim() || proxy,
+      genericProxyConfigured: Boolean(String(settings.genericProxy || '').trim()),
+      genericMaxHeight: settings.genericMaxHeight || 720,
+    },
     cookie: Boolean(secrets.bilibili.cookie),
     credentialsAvailable: secrets.credentialsAvailable,
     dataRoot: store.DATA_ROOT,

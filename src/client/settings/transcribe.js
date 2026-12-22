@@ -1,6 +1,10 @@
     function settingsTranscribe(props) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
       const m = status?.model;
+      // tiny/base/small/medium/large-v3 match the host allow-list; keep an unknown
+      // persisted value visible (and pressed) instead of hiding the current setting.
+      const models = ['tiny', 'base', 'small', 'medium', 'large-v3'];
+      if (settings.asrModel && !models.includes(settings.asrModel)) models.push(settings.asrModel);
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -12,7 +16,7 @@
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-model-label' },
-            ['base', 'small', 'medium'].map((mm) =>
+            models.map((mm) =>
               h(
                 'button',
                 {

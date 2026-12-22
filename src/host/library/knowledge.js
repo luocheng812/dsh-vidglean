@@ -680,10 +680,10 @@ async function readPackJsonOptional(file, label) {
  * failure never makes a half-imported video visible in listVideos().
  *
  * @param {string} dir pack directory containing manifest.json and videos/
- * @param {{ overwrite?: boolean }} [opts]
+ * @param {{ overwrite?: boolean, isBusy?: (id: string) => boolean }} [opts] isBusy is an optional running-job probe; busy ids are reported in errors
  * @returns {Promise<{dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[]}>}
  */
-export async function importKnowledgePack(dir, { overwrite = false } = {}) {
+export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {}) {
   const input = String(dir ?? '').trim();
   if (!input) throw new Error('缺少知识包目录');
   const root = resolve(input);
@@ -729,15 +729,6 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
         if (e?.message?.startsWith('视频目录越界')) throw e;
         throw e;
       }
-      let localMeta = null;
-      try {
-        localMeta = JSON.parse(await fs.readFile(join(store.videoDir(id), 'meta.json'), 'utf8'));
-        if (!isPackObject(localMeta)) localMeta = null;
-      } catch {}
-      if (localMeta && !overwrite) {
-        out.skipped.push(id);
-        continue;
-      }
       const metaText = await readPackText(join(itemDir, 'meta.json'));
       if (metaText === null) throw new Error('缺少 meta.json');
       let importedMeta;
@@ -770,84 +761,118 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
         const why = validateChatShape(chat);
         if (why) throw new Error(why);
       }
-      // ---- validation passed: build the merged meta (nothing has been written yet) ----
-      const now = new Date().toISOString();
-      /** @type {any} */
-      const meta = { ...importedMeta };
-      for (const k of PACK_META_BLOCKED) delete meta[k];
-      meta.id = id;
-      if (meta.cover !== undefined && !(typeof meta.cover === 'string' && /^https?:\/\//i.test(meta.cover))) delete meta.cover;
-      if (!meta.platform) meta.platform = item.platform || 'bilibili';
-      if (!meta.title) meta.title = item.title || id;
-      if (typeof meta.url !== 'string') meta.url = typeof item.url === 'string' ? item.url : '';
-      meta.tags = normTags(meta.tags);
-      meta.collections = normTags(meta.collections);
-      meta.favorite = Boolean(meta.favorite);
-      meta.studiedAt = meta.studiedAt || null;
-      // Only http(s) urls may be rendered as clickable links (imported packs are untrusted input).
-      if (typeof meta.url !== 'string' || !/^https?:\/\//i.test(meta.url)) meta.url = '';
-      meta.review = store.normalizeReview(meta.review);
-      meta.createdAt = meta.createdAt || now;
-      meta.updatedAt = now;
-      meta.error = null;
-      if (localMeta) {
-        // Overwrite: replace knowledge, keep the local user's state + pointers to local media/transcript.
-        meta.tags = normTags([...(Array.isArray(localMeta.tags) ? localMeta.tags : []), ...meta.tags]);
-        meta.collections = normTags([...(Array.isArray(localMeta.collections) ? localMeta.collections : []), ...meta.collections]);
-        meta.favorite = Boolean(localMeta.favorite);
-        meta.studiedAt = localMeta.studiedAt || null;
-        meta.review = store.normalizeReview(localMeta.review);
-        meta.createdAt = localMeta.createdAt || meta.createdAt;
-        for (const k of ['files', 'transcriptSource', 'transcriptChars']) if (k in localMeta) meta[k] = localMeta[k];
-      } else {
-        // A pack carries no media/transcript: do not claim we have a transcript locally.
-        meta.transcriptSource = null;
-        meta.transcriptChars = 0;
-      }
-      if (summaryText) meta.summary = { chars: summaryText.length, createdAt: meta.summary?.createdAt || now };
-      else meta.summary = null;
-      meta.notes = notes ? { title: notes.title || meta.title || id, chapters: Array.isArray(notes.chapters) ? notes.chapters.length : 0 } : null;
-      meta.cardCount = cards ? cards.length : 0;
-      // ---- write artifacts first, meta.json last (atomic per file: tmp + rename) ----
+      // ---- validation passed: one lock-protected read-modify-write of the local video ----
+      // Reading the local meta, merging and replacing the artifacts + meta.json all happens under
+      // the per-video meta lock (in-process queue + cross-process .meta.lock), so a concurrent
+      // import in another process or a job patching meta cannot interleave and lose updates.
       const targetDir = store.videoDir(id);
-      if (!localMeta) cleanupDir = targetDir;
-      await fs.mkdir(targetDir, { recursive: true });
-      // Overwrite: keep an in-memory snapshot so a failed write restores the previous artifacts.
-      const snapshot = new Map();
-      if (localMeta) {
-        for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
-          try {
-            snapshot.set(f, await fs.readFile(join(targetDir, f)));
-          } catch {}
-        }
-      }
+      let existedBefore = false;
       try {
-        if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary.createdAt });
-        else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
-        if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
-        else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
-        if (cards) await store.writeJson(join(targetDir, 'cards.json'), cards);
-        else if (localMeta) await fs.rm(join(targetDir, 'cards.json'), { force: true });
-        if (quiz) await store.writeJson(join(targetDir, 'quiz.json'), quiz);
-        else if (localMeta) await fs.rm(join(targetDir, 'quiz.json'), { force: true });
-        // Chat is the user's own Q&A history: import it when present, otherwise keep the local one.
-        if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
-        if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
-        await store.writeJson(join(targetDir, 'meta.json'), meta);
-      } catch (writeError) {
+        existedBefore = (await fs.stat(targetDir)).isDirectory();
+      } catch {}
+      if (!existedBefore) {
+        // Create the dir before locking: withMetaLock skips the file lock for a missing dir, so a
+        // brand-new video would otherwise be serialized only within this process.
+        await fs.mkdir(targetDir, { recursive: true });
+        cleanupDir = targetDir;
+      }
+      await store.withMetaLock(id, async () => {
+        // Do not import over a video that has a running job: the job would overwrite our artifacts
+        // or lose its own updates. Busy items are reported in out.errors (not skipped).
+        if (typeof isBusy === 'function' && isBusy(id)) throw new Error('该视频有任务正在运行，请等它结束或取消后再导入');
+        let localMeta = null;
+        try {
+          localMeta = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
+          if (!isPackObject(localMeta)) localMeta = null;
+        } catch {}
+        if (localMeta && !overwrite) {
+          // Another process may have imported while we waited for the lock; never remove its files.
+          cleanupDir = '';
+          out.skipped.push(id);
+          return;
+        }
+        // ---- build the merged meta (nothing has been written yet) ----
+        const now = new Date().toISOString();
+        /** @type {any} */
+        const meta = { ...importedMeta };
+        for (const k of PACK_META_BLOCKED) delete meta[k];
+        meta.id = id;
+        if (meta.cover !== undefined && !(typeof meta.cover === 'string' && /^https?:\/\//i.test(meta.cover))) delete meta.cover;
+        if (!meta.platform) meta.platform = item.platform || 'bilibili';
+        if (!meta.title) meta.title = item.title || id;
+        if (typeof meta.url !== 'string') meta.url = typeof item.url === 'string' ? item.url : '';
+        meta.tags = normTags(meta.tags);
+        meta.collections = normTags(meta.collections);
+        meta.favorite = Boolean(meta.favorite);
+        meta.studiedAt = meta.studiedAt || null;
+        // Only http(s) urls may be rendered as clickable links (imported packs are untrusted input).
+        if (typeof meta.url !== 'string' || !/^https?:\/\//i.test(meta.url)) meta.url = '';
+        meta.review = store.normalizeReview(meta.review);
+        meta.createdAt = meta.createdAt || now;
+        meta.updatedAt = now;
+        meta.error = null;
+        if (localMeta) {
+          // Overwrite: replace knowledge, keep the local user's state + pointers to local media/transcript.
+          meta.tags = normTags([...(Array.isArray(localMeta.tags) ? localMeta.tags : []), ...meta.tags]);
+          meta.collections = normTags([...(Array.isArray(localMeta.collections) ? localMeta.collections : []), ...meta.collections]);
+          meta.favorite = Boolean(localMeta.favorite);
+          meta.studiedAt = localMeta.studiedAt || null;
+          meta.review = store.normalizeReview(localMeta.review);
+          meta.createdAt = localMeta.createdAt || meta.createdAt;
+          for (const k of ['files', 'transcriptSource', 'transcriptChars']) if (k in localMeta) meta[k] = localMeta[k];
+          // Preserve the local processing state: the transcript pointer kept above is local too,
+          // so the pack's claimed status must not replace it (legacy local meta without a
+          // status field infers it from the local transcript pointer).
+          meta.status = typeof localMeta.status === 'string' && localMeta.status ? localMeta.status : localMeta.transcriptSource ? 'transcribed' : 'new';
+        } else {
+          // A pack carries no media/transcript: do not claim we have a transcript locally, and
+          // reset the source's status (a pack may still say e.g. transcribed from its origin).
+          meta.transcriptSource = null;
+          meta.transcriptChars = 0;
+          meta.status = 'new';
+        }
+        if (summaryText) meta.summary = { chars: summaryText.length, createdAt: meta.summary?.createdAt || now };
+        else meta.summary = null;
+        meta.notes = notes ? { title: notes.title || meta.title || id, chapters: Array.isArray(notes.chapters) ? notes.chapters.length : 0 } : null;
+        meta.cardCount = cards ? cards.length : 0;
+        // ---- write artifacts first, meta.json last (atomic per file: tmp + rename) ----
+        // Overwrite: keep an in-memory snapshot so a failed write restores the previous artifacts.
+        const snapshot = new Map();
         if (localMeta) {
           for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
-            const prev = snapshot.get(f);
             try {
-              if (prev) await fs.writeFile(join(targetDir, f), prev);
-              else await fs.rm(join(targetDir, f), { force: true });
+              snapshot.set(f, await fs.readFile(join(targetDir, f)));
             } catch {}
           }
         }
-        throw writeError;
-      }
-      cleanupDir = '';
-      out.imported.push(id);
+        try {
+          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary.createdAt });
+          else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
+          if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
+          else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
+          if (cards) await store.writeJson(join(targetDir, 'cards.json'), cards);
+          else if (localMeta) await fs.rm(join(targetDir, 'cards.json'), { force: true });
+          if (quiz) await store.writeJson(join(targetDir, 'quiz.json'), quiz);
+          else if (localMeta) await fs.rm(join(targetDir, 'quiz.json'), { force: true });
+          // Chat is the user's own Q&A history: import it when present, otherwise keep the local one.
+          if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
+          if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
+          await store.writeJson(join(targetDir, 'meta.json'), meta);
+        } catch (writeError) {
+          if (localMeta) {
+            for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
+              const prev = snapshot.get(f);
+              try {
+                if (prev) await fs.writeFile(join(targetDir, f), prev);
+                else await fs.rm(join(targetDir, f), { force: true });
+              } catch {}
+            }
+          }
+          throw writeError;
+        }
+        cleanupDir = '';
+        out.imported.push(id);
+      });
     } catch (e) {
       if (cleanupDir) {
         try {

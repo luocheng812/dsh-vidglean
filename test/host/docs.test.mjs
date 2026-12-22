@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectDocsCounts } from '../../scripts/docs-counts.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const COUNTS = collectDocsCounts(ROOT);
+const CURRENT_BAND = pkg.version.split('.').slice(0, 2).join('.');
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -48,6 +51,17 @@ test('all docs agree on the current version string', () => {
   assert.ok(pub.includes(`v${pkg.version}`), 'PUBLISHING names the current release');
 });
 
+test('CHANGELOG top section is [Unreleased] and carries the batch entries (no bump per release-cadence rule)', () => {
+  const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
+  const first = changelog.match(/^## \[([^\]]+)\]/m);
+  assert.ok(first, 'CHANGELOG has at least one version heading');
+  assert.equal(first[1], 'Unreleased', 'the newest CHANGELOG section must be [Unreleased] (no version bump in this batch)');
+  const head = changelog.slice(first.index + first[0].length).split(/^## \[/m)[0];
+  for (const needle of ['ask-all', '/cover', 'importKnowledgePack', 'docs.test.mjs']) {
+    assert.ok(head.includes(needle), `CHANGELOG [Unreleased] should mention ${needle}`);
+  }
+});
+
 test('docs do not leak machine-local absolute paths', () => {
   for (const rel of docs) {
     const text = readFileSync(join(ROOT, rel), 'utf8');
@@ -64,15 +78,86 @@ test('README and ARCHITECTURE document the current tool name (vidglean), not the
   assert.equal(/\bvideo_study\b/.test(arch), false, 'ARCHITECTURE should not mention the removed tool name');
 });
 
-test('documented architecture counts match the actual tree', () => {
-  const hostFiles = walk(join(ROOT, 'src/host')).filter((f) => f.endsWith('.js'));
-  const clientFiles = walk(join(ROOT, 'src/client')).filter((f) => f.endsWith('.js'));
-  const testFiles = walk(join(ROOT, 'test')).filter((f) => f.endsWith('.mjs'));
-  assert.equal(hostFiles.length, 53, 'src/host holds 53 modules (52 + map-limit helper); update the module table if this changes');
-  assert.equal(clientFiles.length, 23, 'src/client holds 23 fragments');
-  assert.ok(testFiles.length >= 22);
+test('docs headers do not carry stale version bands (CHANGELOG history is exempt)', () => {
+  const claims = [
+    { re: /适用于[^\n]*?(\d+)\.(\d+)(?:\.x|\.[0-9]+)/g, what: 'applicable version' },
+    { re: /以\s*(\d+)\.(\d+)\.\d+\s*为准/g, what: 'authoritative version' },
+    { re: /当前最新[：:]\s*\*\*v(\d+)\.(\d+)\.\d+\*\*/g, what: 'latest release' },
+    { re: /当前\s*(\d+)\.(\d+)\.x\s*主线/g, what: 'supported line' },
+    { re: /（观笺）\s*(\d+)\.(\d+)\.x\s*的术语速查/g, what: 'glossary header' },
+  ];
+  const offenders = [];
+  for (const rel of docs) {
+    const text = readFileSync(join(ROOT, rel), 'utf8');
+    for (const { re, what } of claims) {
+      for (const m of text.matchAll(re)) {
+        if (`${m[1]}.${m[2]}` !== CURRENT_BAND) offenders.push(`${rel}: ${what} claims ${m[0]} (expected ${CURRENT_BAND}.x)`);
+      }
+    }
+    for (const [i, line] of text.split('\n').entries()) {
+      if (/适用于|为准|当前最新|当前版本/.test(line) && /(?<![\d.])0\.[0-5]\.x/.test(line)) offenders.push(`${rel}:${i + 1} stale band header: ${line.trim().slice(0, 90)}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `stale version headers:\n${offenders.join('\n')}`);
+  for (const f of ['CONTRIBUTING.md', 'SECURITY.md', 'TROUBLESHOOTING.md', 'GLOSSARY.md']) {
+    assert.ok(readFileSync(join(ROOT, 'docs', f), 'utf8').includes(`${CURRENT_BAND}.x`), `docs/${f} should state the current version band ${CURRENT_BAND}.x`);
+  }
+});
+
+test('ARCHITECTURE key numbers equal docs-counts computed from the tree', () => {
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
-  assert.ok(arch.includes(`${String(clientFiles.length)} 个客户端分片`) || arch.includes('23 个客户端分片'), 'ARCHITECTURE states the client fragment count');
+  const num = (s) => Number(String(s).replace(/,/g, ''));
+  const one = (re, what) => {
+    const m = arch.match(re);
+    assert.ok(m, `ARCHITECTURE should state ${what} (pattern ${re})`);
+    return num(m[1]);
+  };
+  assert.equal(COUNTS.i18nKeysMatch, true, 'zh/en i18n dictionaries expose the same key set');
+  assert.equal(COUNTS.i18nKeys, COUNTS.i18nKeysEn, 'zh/en i18n dictionaries have the same key count');
+  assert.equal(one(/共 \*\*([\d,]+) 个宿主模块\*\*/, 'host module count'), COUNTS.hostModules);
+  const total = arch.match(/= ([\d,]+) 个文件，([\d,]+) 行（`src\/host` ([\d,]+) \+ `index\.js` ([\d,]+)）/);
+  assert.ok(total, 'ARCHITECTURE should state host file/line totals');
+  assert.equal(num(total[1]), COUNTS.hostModules + 1, 'host file total = host modules + index.js');
+  assert.equal(num(total[2]), COUNTS.hostPlusIndexLines, 'host + index line total');
+  assert.equal(num(total[3]), COUNTS.hostLines, 'src/host line total');
+  assert.equal(num(total[4]), COUNTS.indexLines, 'index.js line count');
+  const row = arch.match(/另有 ([\d,]+) 个客户端分片 ([\d,]+) 行、([\d,]+) 个测试文件 ([\d,]+) 用例/);
+  assert.ok(row, 'ARCHITECTURE should state client fragments and test totals');
+  assert.equal(num(row[1]), COUNTS.clientFragments, 'client fragment count');
+  assert.equal(num(row[2]), COUNTS.clientLines, 'client line total');
+  assert.equal(num(row[3]), COUNTS.testFiles, 'test file count');
+  assert.equal(num(row[4]), COUNTS.testCount, 'test case count');
+  const testRow = arch.match(/\| *([\d,]+) 用例（([\d,]+) 文件） *\|/);
+  assert.ok(testRow, 'ARCHITECTURE module table should state the test totals');
+  assert.equal(num(testRow[1]), COUNTS.testCount, 'module-table test case count');
+  assert.equal(num(testRow[2]), COUNTS.testFiles, 'module-table test file count');
+  const clientRow = arch.match(/（([\d,]+) 片，([\d,]+) 个子目录）\s*\|\s*([\d,]+)–([\d,]+)/);
+  assert.ok(clientRow, 'ARCHITECTURE module table should state client fragment size range');
+  assert.equal(num(clientRow[1]), COUNTS.clientFragments, 'module-table client fragment count');
+  assert.equal(num(clientRow[3]), COUNTS.clientMinLines, 'smallest client fragment');
+  assert.equal(num(clientRow[4]), COUNTS.clientMaxLines, 'largest client fragment');
+  const routeMentions = [...arch.matchAll(/([\d,]+) 条路由/g)].map((m) => num(m[1]));
+  assert.ok(routeMentions.length >= 1, 'ARCHITECTURE should state the route count');
+  for (const n of routeMentions) assert.equal(n, COUNTS.routes, `ARCHITECTURE route count ${n} != router.js ${COUNTS.routes}`);
+  const i18nMentions = [...arch.matchAll(/（([\d,]+) key）/g)].map((m) => num(m[1]));
+  assert.ok(i18nMentions.length >= 1, 'ARCHITECTURE should state the i18n key count');
+  for (const n of i18nMentions) assert.equal(n, COUNTS.i18nKeys, `ARCHITECTURE i18n key count ${n} != dictionaries ${COUNTS.i18nKeys}`);
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readme.includes(`${COUNTS.routes} 条路由`), `README should state the current route count (${COUNTS.routes})`);
+});
+
+test('README documents ask-all/topK and the meta-lock env knobs; CONTRIBUTING names every host test file', () => {
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  for (const token of ['ask-all', 'topK']) assert.ok(readme.includes(token), `README should document ${token}`);
+  for (const env of ['VIDGLEAN_META_LOCK_WAIT_MS', 'VIDGLEAN_META_LOCK_RETRY_MS', 'VIDGLEAN_META_LOCK_STALE_MS']) {
+    assert.ok(readme.includes(env), `README env list should document ${env}`);
+  }
+  const contrib = readFileSync(join(ROOT, 'docs/CONTRIBUTING.md'), 'utf8');
+  const hostStems = walk(join(ROOT, 'test/host'))
+    .filter((f) => f.endsWith('.test.mjs'))
+    .map((f) => basename(f, '.test.mjs'));
+  const missing = hostStems.filter((stem) => !contrib.includes(stem));
+  assert.deepEqual(missing, [], `CONTRIBUTING host test map is missing: ${missing.join(', ')}`);
 });
 
 test('the 0.4.0 security and contribution docs exist and are non-trivial', () => {

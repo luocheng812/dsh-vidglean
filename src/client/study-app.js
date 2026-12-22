@@ -11,13 +11,15 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
+        askAllQ, askAllResult, askAllBusy, askAllOpen,
         setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy,
+        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
+        askAll, openAskAll, closeAskAll,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
       } = state;
@@ -40,6 +42,10 @@
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
 
       const q = libQuery.trim().toLowerCase();
+      // The "generic" tab is only offered while the library has a generic-site video.
+      // After deleting the last one, fall back to All instead of an empty, unlabelled view.
+      const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+      const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
       const statusOf = (v) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
@@ -50,7 +56,7 @@
         return 'pending';
       };
       const visibleLibrary = library.filter((v) => {
-        if (libFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== libFilter) return false;
+        if (activeFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== activeFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
         if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
         if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
@@ -68,7 +74,7 @@
             .includes(q)
         );
       });
-      const filtersActive = libFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
+      const filtersActive = activeFilter !== 'all' || libStatus !== 'any' || libReview !== 'any' || Boolean(libCollection) || Boolean(libTag) || Boolean(q);
       const clearFilters = () => {
         setLibFilter('all');
         setLibStatus('any');
@@ -137,10 +143,11 @@
           'div',
           { className: 'vg-body' },
           h(libraryPane, {
-            library, visibleLibrary, current, libFilter, libStatus, libTag, libCollection, libReview, libQuery,
+            library, visibleLibrary, current, libFilter: activeFilter, libStatus, libTag, libCollection, libReview, libQuery,
             kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
             clearFilters, clearKbSearch, runKbSearch, openVideo,
             setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
+            askAllQ, askAllResult, askAllBusy, askAllOpen, setAskAllQ, askAll, openAskAll, closeAskAll,
           }),
           h(
             'div',

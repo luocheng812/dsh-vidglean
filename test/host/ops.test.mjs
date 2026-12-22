@@ -513,8 +513,8 @@ test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight 
   assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').proxy, 'http://generic:2');
   assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').maxHeight, 480);
   assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').useGenericProxy, true);
-  assert.equal(ingestSiteSettings(s, 'youtube', 'https://youtu.be/x').maxHeight, 1080);
-  assert.equal(ingestSiteSettings(s, 'youtube', 'https://youtu.be/x').proxy, undefined, 'YouTube keeps its own proxy path');
+  assert.equal(ingestSiteSettings(s, 'youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ').maxHeight, 1080);
+  assert.equal(ingestSiteSettings(s, 'youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ').proxy, undefined, 'YouTube keeps its own proxy path');
   assert.equal(ingestSiteSettings(s, 'bilibili', 'BV1xx411c7mD').maxHeight, 1080);
   // empty generic proxy -> undefined => caller falls back to youtubeProxy / env autodetect
   const noGen = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 720, genericProxy: '', genericMaxHeight: 0 };
@@ -523,6 +523,41 @@ test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight 
   // detection from URL when platform is omitted
   assert.equal(ingestSiteSettings(s, '', 'https://vimeo.com/1').platform, 'generic');
   assert.equal(ingestSiteSettings(s, '', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ').platform, 'youtube');
+});
+
+test('0.6.0 platform consistency: the detected adapter wins over a stale platform hint (no wrong proxy/quality)', async () => {
+  const { ingestSiteSettings } = await import('../../src/host/ops.js');
+  const s = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
+  // A Vimeo URL with platform:'youtube' must still use the generic site settings and never YouTube cookies.
+  for (const hint of ['youtube', 'bilibili', 'generic']) {
+    const site = ingestSiteSettings(s, hint, 'https://vimeo.com/1');
+    assert.equal(site.platform, 'generic', `hint ${hint} must not override the detected generic adapter`);
+    assert.equal(site.proxy, 'http://generic:2');
+    assert.equal(site.maxHeight, 480);
+    assert.equal(site.useGenericProxy, true);
+  }
+  // ...and a YouTube URL with platform:'generic' uses the YouTube settings, not genericProxy.
+  const ytSite = ingestSiteSettings(s, 'generic', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(ytSite.platform, 'youtube');
+  assert.equal(ytSite.proxy, undefined);
+  assert.equal(ytSite.maxHeight, 1080);
+  // The hint is only a fallback for input the registry cannot recognize.
+  assert.equal(ingestSiteSettings(s, 'generic', 'not-a-recognizable-url').platform, 'generic');
+});
+
+test('0.6.0 opIngest selects per-site proxy/maxHeight from the detected adapter, not params.platform', async () => {
+  const id = 'ops-platform-ingest';
+  await withLearnAdapter(id, async (prepared) => {
+    const ctx = fakeCtx('unused');
+    // A non-generic adapter (ops-test-site) for an ops-test:// URL, while the caller hints platform:'generic'.
+    const settings = { ...SETTINGS, youtubeProxy: 'http://127.0.0.1:9', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
+    const out = await ops.opIngest({ input: 'ops-test://platform', platform: 'generic' }, runOpts(ctx, { settings }));
+    assert.equal(out.id, id);
+    assert.equal(prepared.length, 1);
+    assert.equal(prepared[0].opts.proxy, 'http://127.0.0.1:9', 'detected adapter is not generic -> genericProxy must not be used');
+    assert.equal(prepared[0].opts.maxHeight, 1080, 'detected adapter is not generic -> genericMaxHeight must not be used');
+    assert.equal(prepared[0].opts.cookies, '', 'a platform youtube hint must not materialise YouTube cookies for this input');
+  });
 });
 
 test('opLearn ingests through the adapter then runs summary, notes, cards and quiz, persisting every artifact', async () => {

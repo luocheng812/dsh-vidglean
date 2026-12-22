@@ -128,7 +128,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 3. **符号链接防护**：对 `videos/` 本身先 `fs.lstat`——必须是真实目录且不是符号链接 / junction（`isDirectory() && !isSymbolicLink()`），否则整包拒绝；每个 `videos/<id>` 同样 `lstat` 必须是非链接目录，并且 `fs.realpath(videos/)` 与 `fs.realpath(videos/<id>)` 的相对路径仍必须在 `videos/` 的 realpath 下。
 4. 每条 `meta.json` 的 `id` 必须等于清单里的 `id`（否则 `meta.id 与 manifest item.id 不一致`）；导入的 meta 里禁止带上本地路径 / 凭据类键（`files`、`cookie` / `cookies` / `sessdata`、`credentials`、`authorization`、`headers` 等被丢弃 / 拒绝，不写进本地）。
 5. `summary.md`、`notes.json`、`cards.json`、`quiz.json`、`chat.json` 都做**结构校验**（应为对象 / 数组、字段类型、必填的 q / a / answer 等）；不合法进 `errors` 列表、不写盘。超长文本 / 未知字段不执行任何代码。**不导入** `transcript.json`、`media`、cookies，也不信任包内任何本地路径字段。
-6. 默认跳过已存在的 id（不覆盖）；`overwrite=true` 时保留本地的 tags / collections / favorite / studiedAt / review / files / transcript 指针（只覆盖知识文件），写失败会恢复旧文件；先写产物，`meta.json` 最后写（原子 rename）。
+6. 默认跳过已存在的 id（不覆盖）；`overwrite=true` 时保留本地的 tags / collections / favorite / studiedAt / review / files / transcript 指针与本地处理 `status`（只覆盖知识文件），写失败会恢复旧文件；先写产物，`meta.json` 最后写（原子 rename）。**导入的 RMW 在 `withMetaLock(id)` 内完成**（进程内队列 + 跨进程 `.meta.lock`）：读本地 meta → 合并 → 写产物 → 写 meta 全程持锁，并发导入不会重复写坏已有视频；新导入视频的 `status` 重置为 `'new'`、`transcriptSource=null`、`transcriptChars=0`（包内不带转写，不能显示成已转写）。**运行中 job 互斥**：`POST /knowledge-pack-import` 传入 `isBusy: id => findRunningJobFor(id)`，该 id 有运行中 job 时该项进 `errors`（不写盘、不阻塞其它条目）。
 7. 导入内容最终只当**纯数据**使用（渲染走 h() 自动转义，见 §6），不 eval、不拼命令。
 
 已知边界：如果用户把恶意的知识包目录放在本机并主动导入，包内文本仍可能含钓鱼内容 / 错误诱导的链接；插件不做内容审核，不会自动打开链接；`meta.url` 会成为「打开原视频」按钮与`[mm:ss]` 修正的跳转目标，**只点你信任的包**。导入的 `notes.md` 不会作为可执行内容，只做展示 / 导出。
@@ -136,7 +136,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 ### 4.5 其它
 
 - 自定义导出目录：只从 `os.tmpdir()` 的 `mkdtemp` 生成临时目录（yt-dlp 输出），或 `DATA_ROOT/.yt-test` / `DATA_ROOT/library/<id>` 等常量目录。
-- 读封面 `GET /cover`：B 站封面 URL 来自 API，或者本地 `cover.webp`；generic / YouTube 走本地或远端 cover URL。封面只当图片返回。
+- 读封面 `GET /cover`：**本地 `library/<id>/cover.webp` 永远优先**（任意平台）；没有本地封面时，只对 `platform === 'bilibili'` 且 host 属于 B 站封面 CDN 白名单（`hdslb.com` / `*.hdslb.com`、`biliimg.com` / `*.biliimg.com`、`bilibili.com` / `*.bilibili.com`，`isBilibiliCoverHost`）的 `meta.cover` 做服务端远程获取；generic / YouTube、知识包导入的任意 http(s) cover、或 platform=bilibili 但非白名单 host 一律直接 404、不 fetch（面板回退占位图）。远程获取有 SSRF 防护：仅 http(s)、`redirect: 'error'`（不跟随重定向）、8 s 总超时（`COVER_FETCH_TIMEOUT_MS`）、`Content-Length` 预检 + 流式字节上限 5 MiB（`COVER_MAX_BYTES`）、响应 `content-type` 必须是 `image/*`；上游非 2xx / 超时 / 超限 / 非图片 → 502。封面只当图片返回。
 - 删除 `storage/clean`：只清已知临时产物（`.yt-test`、`.qr-render.json`、`.yt-tmp-*`、`.yt-cookies-*`、`library/**/*.part`）；有运行中 job 时拒绝。**绝不**动 library 成品、models、settings、凭据。
 - 没有通用「读任意文件」的 API / 工具；知识包导入的 `dir` 是用户显式选择的本地目录（面板里填 / 选择），不是任意读。
 
@@ -179,7 +179,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 1. **同源 API 无额外鉴权**：`/api/vidglean/*` 依赖 DSH Web 的访问控制。任何能访问该 Web 源的页面 / 用户（在浏览器同源内）都能调 API——包括读资料库、改设置、导入知识包。**别把 DSH Web 暴露到公网**；若要共享，换独立用户 / 独立实例。
 2. **前端无 CSP 自管**：插件不设置 CSP，也没有独立页面；CSP 由 DSH 宿主决定。如宿主没开严格 CSP，残余 XSS 风险主要来自同页的其它来源，而非本插件（插件不用 innerHTML / eval）。
-3. **多进程只护 `meta.json`**：0.6.0 起 `withMetaLock` 除进程内队列外还取 `library/<id>/.meta.lock`（`wx` 独占 + stale 清理 + `META_LOCK_TIMEOUT`）。**但** 其它产物（summary/notes/cards/quiz/chat）与 `importKnowledgePack` 的 meta 直写路径仍非跨进程写入；job 队列也是进程内的（重启时白名单自动续跑，没有进程归属检查）。不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
+3. **多进程只护受锁路径**：0.6.0 起 `withMetaLock` 除进程内队列外还取 `library/<id>/.meta.lock`（`wx` 独占 + stale 清理 + `META_LOCK_TIMEOUT`）；导入的 meta/产物 RMW 与 `appendChat` 也走同一把锁（跨进程串行）。**但** 其它产物（summary/notes/cards/quiz 的普通写路径）仍非跨进程写入；job 队列也是进程内的（重启时白名单自动续跑，没有进程归属检查；`ask` / `ask-all` 不自动续跑）。不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
 4. **B 站非官方 API**：随时可能变 / 风控（-352）/ 要求登录；cookie 会随请求发给 api.bilibili.com（你的登录态）；不保证长期可用。
 5. **yt-dlp 是第三方**：它能访问任意站点、执行站点的下载器逻辑、读你给它的 cookies 文件；其解析漏洞 / 站点风控不在本插件控制内。cookies 只用于 YouTube、且写临时文件 0600 后即删，但 yt-dlp 进程存续期间能看到该文件。签名 / 校验只覆盖「下载到的 yt-dlp 二进制与官方校验和一致」，不审计其源码。
 6. **本地数据是明文**：`library/`、`exports/`、`jobs/`、`cache/`、`settings.json` 都是本机明文（`settings.json` 尽量 chmod 0600，Windows 依目录 ACL）；凭据以 DSH 凭据库的加密 / 权限为准（非本插件实现）。磁盘加密 / OS 账户是你的责任。
