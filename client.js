@@ -8,7 +8,12 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'dsh-vidglean';
     const API = 'api/vidglean';
-
+    // Cross-panel hand-off: a KB search hit stores { id, sec, tab } here, then switches the
+    // main panel to the study app, which consumes it on mount (state.js). Reset on consume.
+    let kbHandoff = null;
+    // Cross-panel navigation callbacks, filled in by panel-apply.js from ctx.layout.selectPanel.
+    let openKbPanel = null;
+    let openStudyPanel = null;
     const CSS = `
       .vg-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
       .vg-head{padding:16px 20px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}
@@ -296,8 +301,102 @@ window.__ModuleLoader__.load({
       *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent) transparent}
       @media (max-width:1120px){.vg-home-cols{grid-template-columns:1fr}.vg-lib{width:250px}}
       @media (max-width: 900px){.vg-head{padding:14px 14px 10px}.vg-content{padding:16px 14px 32px}.vg-home{padding:16px 14px 30px}.vg-home-hero{padding:16px}.vg-home-title{font-size:20px}.vg-content{padding:14px 14px 30px}}
+      .vg-kb{display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;padding:24px 28px 46px;gap:14px;background:linear-gradient(160deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 9%,var(--dsw-alias-bg-base)),var(--dsw-alias-bg-base) 46%)}
+      .vg-kb-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:22px 24px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl,18px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-shadow-lv1,0 2px 10px transparent)}
+      .vg-kb-hero-main{min-width:280px;flex:1}
+      .vg-kb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dsw-alias-state-business-primary);font-weight:650}
+      .vg-kb-title{margin:4px 0 2px;font-size:28px;line-height:1.2;font-weight:680}
+      .vg-kb-sub{margin:4px 0 10px;font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);max-width:640px}
+      .vg-kb-statusrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .vg-kb-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+      .vg-kb-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid transparent}
+      .vg-kb-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+      .vg-kb-pill-ok{color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent)}
+      .vg-kb-pill-err{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}
+      .vg-kb-pill-wait{color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 14%,transparent)}
+      .vg-kb-pill-off{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent)}
+      .vg-kb-chip{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;line-height:1.7;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);white-space:nowrap}
+      .vg-kb-chip-warn{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,transparent)}
+      .vg-kb-stats{display:grid;grid-template-columns:repeat(5,minmax(96px,1fr));gap:10px}
+      .vg-kb-stat{padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-card-tile-fill,var(--dsw-alias-bg-layer-1))}
+      .vg-kb-stat-v{font-size:22px;font-weight:680;line-height:1.15;font-variant-numeric:tabular-nums}
+      .vg-kb-stat-l{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:3px}
+      .vg-kb-tabs{display:flex;gap:4px;border-bottom:1px solid var(--dsw-alias-border-l1)}
+      .vg-kb-tab{padding:9px 15px;border:0;border-bottom:2px solid transparent;background:none;color:inherit;font-size:13px;cursor:pointer;opacity:.62;white-space:nowrap}
+      .vg-kb-tab:hover{opacity:.9}
+      .vg-kb-tab.on{opacity:1;font-weight:650;border-bottom-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary)}
+      .vg-kb-tab:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px;border-radius:6px}
+      .vg-kb-panel{display:flex;flex-direction:column;gap:12px;min-height:120px}
+      .vg-kb-pane{display:flex;flex-direction:column;gap:12px}
+      .vg-kb-pane-desc{margin:0;font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary)}
+      .vg-kb-searchbox{display:flex;gap:8px;align-items:stretch}
+      .vg-kb-input{flex:1;min-width:220px;padding:12px 14px;font-size:14px;border-radius:12px}
+      .vg-kb-go{padding:10px 18px;border-radius:12px;font-weight:600}
+      .vg-kb-modes{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+      .vg-kb-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
+      .vg-kb-segbtn{padding:5px 13px;border:0;border-right:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;font-size:12px;cursor:pointer}
+      .vg-kb-segbtn:last-child{border-right:0}
+      .vg-kb-segbtn.on{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
+      .vg-kb-segbtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
+      .vg-kb-hint{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
+      .vg-kb-hint-block{margin-top:8px}
+      .vg-kb-results{display:flex;flex-direction:column;gap:10px}
+      .vg-kb-results-head{font-size:12px;color:var(--dsw-alias-label-secondary);padding-top:2px}
+      .vg-kb-hit{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));transition:border-color .15s,background .15s}
+      .vg-kb-hit:hover{border-color:var(--dsw-alias-border-selected);background:var(--dsw-alias-card-fill-hover,var(--dsw-alias-bg-layer-2))}
+      .vg-kb-hit-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .vg-kb-kind{padding:2px 8px;border-radius:6px;font-size:10px;font-weight:650;letter-spacing:.02em;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 13%,transparent);color:var(--dsw-alias-state-business-primary);white-space:nowrap}
+      .vg-kb-kind-concept{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-primary)}
+      .vg-kb-kind-quiz{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-state-warn-primary)}
+      .vg-kb-kind-card{background:color-mix(in srgb,var(--dsw-alias-trajectory-accent,var(--dsw-alias-state-business-primary)) 15%,transparent);color:var(--dsw-alias-trajectory-accent,var(--dsw-alias-state-business-primary))}
+      .vg-kb-kind-transcript{background:color-mix(in srgb,var(--dsw-alias-label-secondary) 14%,transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-kb-hit-title{padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);font-size:13px;font-weight:650;cursor:pointer;text-align:left;line-height:1.4}
+      .vg-kb-hit-title:hover{text-decoration:underline}
+      .vg-kb-hit-title:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:4px}
+      .vg-kb-hit-time{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent);padding:1px 6px;border-radius:5px}
+      .vg-kb-hit-text{margin:0;font-size:13.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
+      .vg-kb-hit-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+      .vg-kb-open{margin-left:auto}
+      .vg-kb-empty{padding:34px 20px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:16px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 4%,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:8px;align-items:center}
+      .vg-kb-empty-slim{padding:18px}
+      .vg-kb-empty-title{font-size:15px;font-weight:650}
+      .vg-kb-samples{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px}
+      .vg-kb-sample{padding:5px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;font-size:12px;cursor:pointer}
+      .vg-kb-sample:hover{border-color:var(--dsw-alias-border-selected);background:var(--dsw-alias-card-fill-hover,var(--dsw-alias-bg-layer-2))}
+      .vg-kb-sample:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-kb-none{padding:22px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+      .vg-kb-none-title{font-weight:600;font-size:14px}
+      .vg-kb-answer{padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:10px}
+      .vg-kb-answer-text{white-space:pre-wrap;font-size:14px;line-height:1.85}
+      .vg-kb-cites,.vg-kb-sources{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--dsw-alias-border-l2);padding-top:10px}
+      .vg-kb-cites-title{font-size:11px;font-weight:650;color:var(--dsw-alias-label-secondary);letter-spacing:.04em}
+      .vg-kb-cite{text-align:left;padding:6px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1));color:inherit;font-size:12px;line-height:1.6;cursor:pointer}
+      .vg-kb-cite:hover{border-color:var(--dsw-alias-border-selected)}
+      .vg-kb-source{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .vg-kb-card{border:1px solid var(--dsw-alias-border-l1);border-radius:14px;padding:16px 18px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:10px}
+      .vg-kb-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+      .vg-kb-card-title{margin:0;font-size:15px;font-weight:650}
+      .vg-kb-paths{margin:0;display:flex;flex-direction:column;gap:6px}
+      .vg-kb-path-row{display:grid;grid-template-columns:minmax(130px,200px) 1fr;gap:10px;align-items:baseline}
+      .vg-kb-path-label{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .vg-kb-path-value{margin:0;min-width:0;font-size:12px;word-break:break-all}
+      .vg-kb-path-value code{background:var(--dsw-alias-markdown-inline-code);padding:2px 6px;border-radius:5px;font-size:11.5px}
+      .vg-kb-pipeline{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:var(--dsw-alias-label-secondary)}
+      .vg-kb-pipeline li{margin:3px 0}
+      .vg-kb-table-wrap{overflow-x:auto}
+      .vg-kb-table{width:100%;border-collapse:collapse;font-size:12px}
+      .vg-kb-table th{text-align:left;font-weight:600;color:var(--dsw-alias-label-secondary);padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);white-space:nowrap}
+      .vg-kb-table td{padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);vertical-align:top}
+      .vg-kb-td-title{font-weight:600;max-width:320px;word-break:break-word}
+      .vg-kb-td-model{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:nowrap}
+      .vg-kb-row-warn td{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 5%,transparent)}
+      .vg-kb-form{display:flex;flex-direction:column;gap:10px}
+      .vg-kb-field{display:flex;flex-direction:column;gap:4px}
+      .vg-kb-field-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
+      .vg-kb-field .vg-input{width:100%;box-sizing:border-box}
+      .vg-btn-kb{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent)}
+      @media (max-width: 980px){.vg-kb{padding:16px 14px 32px}.vg-kb-stats{grid-template-columns:repeat(2,minmax(90px,1fr))}.vg-kb-path-row{grid-template-columns:1fr}}
     `;
-
     /* ---------------- i18n zh dictionary (every user-visible Chinese string lives here) ---------------- */
     const ZH = {
       'app.title': '观笺',
@@ -741,7 +840,7 @@ window.__ModuleLoader__.load({
       'error.code.noLlm': '当前 profile 没有可用的模型服务。',
       'error.code.noModel': '还没有可用的默认模型，请先在 DSH 里选一个模型。',
       'jobs.interrupted': '上次任务因插件重启而中断，可重新提交。',
-      'home.title': '知识库首页',
+      'home.title': '学习首页',
       'home.eyebrow': '我的学习工作台',
       'home.stat.videos': '视频',
       'home.stat.cards': '闪卡',
@@ -765,7 +864,7 @@ window.__ModuleLoader__.load({
       'home.fromVideo': '来源：{title}',
       'home.showAll': '展开全部（{n}）',
       'home.showLess': '收起',
-      'home.open': '知识库首页',
+      'home.open': '学习首页',
       'home.emptyHint': '在上方粘贴 B 站或 YouTube 链接，点「学习」开始。',
       'player.label': '视频播放器',
       'player.audioLabel': '音频播放器',
@@ -796,6 +895,112 @@ window.__ModuleLoader__.load({
       'error.code.youtubeBot': 'YouTube 要求确认不是机器人：请到「设置 → YouTube」选择浏览器读取 cookies，或导入 cookies.txt，或更换代理节点。',
       'error.code.youtubePrivate': '这是私有视频，需要登录后才有权限：请从浏览器读取 cookies 或导入 cookies.txt。',
       'error.code.youtubeMembers': '会员专属视频，需要加入频道会员的账号 cookies。',
+      'kb.back': '← 返回视频学习',
+      'kb.panelLabel': '知识库',
+      'kb.eyebrow': '语义知识库',
+      'kb.title': '知识库',
+      'kb.subtitle': '对全部视频的转写、笔记与题目做语义检索：embedding 找意思相近的片段，再与 BM25 关键词混合排序。',
+      'kb.open': '知识库 →',
+      'kb.tablistAria': '知识库页面',
+      'kb.tab.search': '检索',
+      'kb.tab.ask': '全库问答',
+      'kb.tab.data': '索引与数据',
+      'kb.refresh': '刷新',
+      'kb.loadFail': '读取知识库状态失败：{message}',
+      'kb.reindex': '重建向量索引',
+      'kb.reindexing': '正在建立向量索引…',
+      'kb.reindexFail': '重建索引失败：{message}',
+      'kb.reindexDone': '索引完成：{chunks} 个片段，新嵌入 {embedded}，复用 {reused}，维度 {dim}。',
+      'kb.reindexRunning': '正在运行：{log}',
+      'kb.status.ready': '语义检索就绪',
+      'kb.status.partial': '索引需要更新',
+      'kb.status.offline': 'Embedding 服务未连接',
+      'kb.status.disabled': '语义检索已关闭',
+      'kb.status.noindex': '还没有向量索引',
+      'kb.status.modelMissing': '未安装模型 {model}',
+      'kb.stat.videos': '视频',
+      'kb.stat.chunks': '可检索片段',
+      'kb.stat.embedded': '已向量化',
+      'kb.stat.dim': '向量维度',
+      'kb.stat.bytes': '索引大小',
+      'kb.search.placeholder': '用自然语言描述你想找的内容，例如「怎么调整学习率」',
+      'kb.search.aria': '语义搜索知识库',
+      'kb.search.button': '检索',
+      'kb.search.busy': '检索中…',
+      'kb.search.modeAria': '检索方式',
+      'kb.search.mode.auto': '混合',
+      'kb.search.mode.semantic': '语义',
+      'kb.search.mode.keyword': '关键词',
+      'kb.search.hint.auto': '余弦相似度 + BM25 关键词融合排序',
+      'kb.search.hint.semantic': '只用 embedding 的语义相似度',
+      'kb.search.hint.keyword': '只用 BM25 关键词，不调用 embedding',
+      'kb.search.summary': '「{q}」的 {n} 条结果 · {mode} · {ms} ms',
+      'kb.search.degraded': '语义检索不可用，已回退关键词检索：{reason}',
+      'kb.search.none': '没有找到相关片段。',
+      'kb.search.noneHint': '换个说法，或切换到「关键词」模式再试。',
+      'kb.search.emptyTitle': '输入一个问题，开始检索整个知识库',
+      'kb.search.emptySub': '可以搜转写原文、知识点、概念、闪卡、自测题和 AI 总结；每条结果都能跳回视频对应的时间点。',
+      'kb.search.samples': '试试',
+      'kb.search.sample1': '核心概念是什么？',
+      'kb.search.sample2': '有哪些易错点？',
+      'kb.search.sample3': '视频讲了什么？',
+      'kb.search.fail': '检索失败：{message}',
+      'kb.result.jump': '在视频中查看',
+      'kb.result.semantic': '语义 {n}',
+      'kb.result.lexical': '关键词 {n}',
+      'kb.result.openTitle': '打开视频并跳到这个时间点',
+      'kb.result.kind.transcript': '字幕',
+      'kb.result.kind.notes': '笔记',
+      'kb.result.kind.concept': '概念',
+      'kb.result.kind.card': '闪卡',
+      'kb.result.kind.quiz': '自测',
+      'kb.result.kind.summary': '总结',
+      'kb.result.kind.meta': '简介',
+      'kb.ask.title': '全库问答',
+      'kb.ask.desc': '先用语义检索找出证据片段，再让模型按编号与时间戳引用作答。',
+      'kb.ask.placeholder': '基于全库提问，例如「这几期视频都提到了哪些学习方法？」',
+      'kb.ask.aria': '向全库提问',
+      'kb.ask.button': '提问全库',
+      'kb.ask.busy': '检索并作答中…',
+      'kb.ask.empty': '回答会显示在这里，并标注来源视频与时间点。',
+      'kb.ask.cites': '引用（{n}）',
+      'kb.ask.sources': '依据片段（{n}）',
+      'kb.ask.fail': '问答失败：{message}',
+      'kb.ask.noMatch': '资料库里没有明显提到相关内容的视频。换个问法再试。',
+      'kb.ask.retrieval': '检索方式：{mode}',
+      'kb.data.title': '索引与数据',
+      'kb.data.storageTitle': '数据存在哪里',
+      'kb.data.storageDesc': '原始学习资料都在 library/，是唯一事实来源；向量索引只是可重建的缓存，删掉不会丢学习内容。',
+      'kb.data.pathRoot': '数据根目录',
+      'kb.data.pathLibrary': '学习资料（事实来源）',
+      'kb.data.pathEmbed': '向量索引（缓存，可删）',
+      'kb.data.pathSearch': '关键词索引（缓存）',
+      'kb.data.pipelineTitle': '检索是怎么工作的',
+      'kb.data.pipeline1': '1. 把每个视频的转写、笔记、概念、闪卡、自测与总结切成约 420 字的片段（chunk）。',
+      'kb.data.pipeline2': '2. 用 Ollama embedding 模型把片段压成向量，写在 cache/embeddings/<视频ID>.json（base64 Float32），不塞进 meta.json。',
+      'kb.data.pipeline3': '3. 检索时把问题也向量化，按余弦相似度排序；「混合」模式叠加 BM25 关键词分（最多 +0.08），只被关键词命中的片段也会补进来。',
+      'kb.data.pipeline4': '4. 内容 hash 没变的片段不会重复嵌入；换模型或点「重建向量索引」才会重算。Ollama 不可用时自动回退关键词检索。',
+      'kb.data.videoTitle': '已索引的视频',
+      'kb.data.colVideo': '视频',
+      'kb.data.colChunks': '片段',
+      'kb.data.colEmbedded': '已嵌入',
+      'kb.data.colDim': '维度',
+      'kb.data.colModel': '模型',
+      'kb.data.colUpdated': '更新',
+      'kb.data.needReindex': '待重建',
+      'kb.data.noVideos': '资料库还是空的：先到「视频学习」录入一个视频。',
+      'kb.data.settingsTitle': 'Embedding 设置',
+      'kb.data.provider': '提供方',
+      'kb.data.providerOllama': 'Ollama（本地）',
+      'kb.data.providerOff': '关闭（仅关键词检索）',
+      'kb.data.baseUrl': 'Ollama 地址',
+      'kb.data.model': 'Embedding 模型',
+      'kb.data.save': '保存设置',
+      'kb.data.saved': '已保存，正在刷新索引状态…',
+      'kb.data.saveFail': '保存失败：{message}',
+      'kb.data.modelHint': '先在 Ollama 里拉取模型（如 ollama pull qwen3-embedding:0.6b）；换模型后需要重建索引。',
+      'kb.data.probe': 'Ollama 探测：{ms} ms',
+      'kb.data.indexEmpty': '尚未建立向量索引 — 点右上角「重建向量索引」即可，本机已装 Ollama 与模型时约需数秒。',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -1252,7 +1457,7 @@ window.__ModuleLoader__.load({
       'error.code.noLlm': 'No model service is available in this profile.',
       'error.code.noModel': 'No default model is available. Choose a model in DSH first.',
       'jobs.interrupted': 'The previous task was interrupted by a plugin restart; you can resubmit it.',
-      'home.title': 'Knowledge home',
+      'home.title': 'Study home',
       'home.eyebrow': 'My study desk',
       'home.stat.videos': 'Videos',
       'home.stat.cards': 'Flashcards',
@@ -1312,6 +1517,113 @@ window.__ModuleLoader__.load({
         'YouTube asked to confirm you are not a bot. In Settings → YouTube choose a browser to read cookies from, or import cookies.txt, or change the proxy.',
       'error.code.youtubePrivate': 'This is a private video and requires sign-in: read cookies from a browser or import cookies.txt.',
       'error.code.youtubeMembers': 'Members-only video: it needs cookies from an account with a channel membership.',
+      'kb.back': '← Back to video learning',
+      'kb.panelLabel': 'Knowledge base',
+      'kb.eyebrow': 'Semantic knowledge base',
+      'kb.title': 'Knowledge base',
+      'kb.subtitle': 'Semantic search across every transcript, note and quiz: embeddings find passages by meaning, fused with BM25 keywords.',
+      'kb.open': 'Knowledge base →',
+      'kb.tablistAria': 'Knowledge base sections',
+      'kb.tab.search': 'Search',
+      'kb.tab.ask': 'Ask',
+      'kb.tab.data': 'Index & data',
+      'kb.refresh': 'Refresh',
+      'kb.loadFail': 'Could not load the knowledge base: {message}',
+      'kb.reindex': 'Rebuild vector index',
+      'kb.reindexing': 'Building the vector index…',
+      'kb.reindexFail': 'Rebuild failed: {message}',
+      'kb.reindexDone': 'Index built: {chunks} chunks, {embedded} newly embedded, {reused} reused, dimension {dim}.',
+      'kb.reindexRunning': 'Running: {log}',
+      'kb.status.ready': 'Semantic search ready',
+      'kb.status.partial': 'Index needs a rebuild',
+      'kb.status.offline': 'Embedding service unreachable',
+      'kb.status.disabled': 'Semantic search is off',
+      'kb.status.noindex': 'No vector index yet',
+      'kb.status.modelMissing': 'Model {model} is not installed',
+      'kb.stat.videos': 'Videos',
+      'kb.stat.chunks': 'Searchable chunks',
+      'kb.stat.embedded': 'Embedded',
+      'kb.stat.dim': 'Vector dim',
+      'kb.stat.bytes': 'Index size',
+      'kb.search.placeholder': 'Describe what you are looking for, e.g. how is the learning rate tuned?',
+      'kb.search.aria': 'Search the knowledge base',
+      'kb.search.button': 'Search',
+      'kb.search.busy': 'Searching…',
+      'kb.search.modeAria': 'Search mode',
+      'kb.search.mode.auto': 'Hybrid',
+      'kb.search.mode.semantic': 'Semantic',
+      'kb.search.mode.keyword': 'Keyword',
+      'kb.search.hint.auto': 'Cosine similarity fused with BM25 keyword ranking',
+      'kb.search.hint.semantic': 'Embedding cosine similarity only',
+      'kb.search.hint.keyword': 'BM25 keywords only — no embedding call',
+      'kb.search.summary': '{n} results for “{q}” · {mode} · {ms} ms',
+      'kb.search.degraded': 'Semantic search is unavailable; fell back to keywords: {reason}',
+      'kb.search.none': 'No matching passages.',
+      'kb.search.noneHint': 'Try rephrasing, or switch to Keyword mode.',
+      'kb.search.emptyTitle': 'Ask a question to search the whole knowledge base',
+      'kb.search.emptySub': 'Searches transcripts, notes, concepts, flashcards, quizzes and summaries — every hit jumps to its moment in the video.',
+      'kb.search.samples': 'Try',
+      'kb.search.sample1': 'What are the core concepts?',
+      'kb.search.sample2': 'What are the common pitfalls?',
+      'kb.search.sample3': 'What is this video about?',
+      'kb.search.fail': 'Search failed: {message}',
+      'kb.result.jump': 'Open in video',
+      'kb.result.semantic': 'Semantic {n}',
+      'kb.result.lexical': 'Keyword {n}',
+      'kb.result.openTitle': 'Open the video at this timestamp',
+      'kb.result.kind.transcript': 'Transcript',
+      'kb.result.kind.notes': 'Notes',
+      'kb.result.kind.concept': 'Concept',
+      'kb.result.kind.card': 'Flashcard',
+      'kb.result.kind.quiz': 'Quiz',
+      'kb.result.kind.summary': 'Summary',
+      'kb.result.kind.meta': 'Metadata',
+      'kb.ask.title': 'Ask the library',
+      'kb.ask.desc': 'Semantic retrieval finds the evidence, then the model answers with numbered, timestamped citations.',
+      'kb.ask.placeholder': 'Ask across the library, e.g. what learning methods do these videos share?',
+      'kb.ask.aria': 'Ask the library',
+      'kb.ask.button': 'Ask',
+      'kb.ask.busy': 'Retrieving and answering…',
+      'kb.ask.empty': 'The answer appears here with its source videos and timestamps.',
+      'kb.ask.cites': 'Citations ({n})',
+      'kb.ask.sources': 'Sources ({n})',
+      'kb.ask.fail': 'Ask failed: {message}',
+      'kb.ask.noMatch': 'No video in the library seems to cover this. Try rephrasing.',
+      'kb.ask.retrieval': 'Retrieval: {mode}',
+      'kb.data.title': 'Index & data',
+      'kb.data.storageTitle': 'Where your data lives',
+      'kb.data.storageDesc': 'Your study material lives in library/ and is the source of truth. The vector index is a rebuildable cache — deleting it loses no study data.',
+      'kb.data.pathRoot': 'Data root',
+      'kb.data.pathLibrary': 'Study library (source of truth)',
+      'kb.data.pathEmbed': 'Vector index (cache, safe to delete)',
+      'kb.data.pathSearch': 'Keyword index (cache)',
+      'kb.data.pipelineTitle': 'How retrieval works',
+      'kb.data.pipeline1': "1. Each video's transcript, notes, concepts, flashcards, quiz and summary are split into ~420-character chunks.",
+      'kb.data.pipeline2': '2. An Ollama embedding model turns each chunk into a vector stored in cache/embeddings/<video id>.json as base64 Float32 — never inside meta.json.',
+      'kb.data.pipeline3': '3. Your question is embedded too and ranked by cosine similarity; Hybrid mode adds a BM25 keyword bonus (up to +0.08) and appends keyword-only hits.',
+      'kb.data.pipeline4':
+        '4. Chunks whose content hash is unchanged are not re-embedded; switching models or pressing Rebuild recomputes. If Ollama is unreachable, search falls back to keywords.',
+      'kb.data.videoTitle': 'Indexed videos',
+      'kb.data.colVideo': 'Video',
+      'kb.data.colChunks': 'Chunks',
+      'kb.data.colEmbedded': 'Embedded',
+      'kb.data.colDim': 'Dim',
+      'kb.data.colModel': 'Model',
+      'kb.data.colUpdated': 'Updated',
+      'kb.data.needReindex': 'Needs rebuild',
+      'kb.data.noVideos': 'The library is empty — add a video from Video learning first.',
+      'kb.data.settingsTitle': 'Embedding settings',
+      'kb.data.provider': 'Provider',
+      'kb.data.providerOllama': 'Ollama (local)',
+      'kb.data.providerOff': 'Off (keyword search only)',
+      'kb.data.baseUrl': 'Ollama URL',
+      'kb.data.model': 'Embedding model',
+      'kb.data.save': 'Save settings',
+      'kb.data.saved': 'Saved — refreshing index status…',
+      'kb.data.saveFail': 'Save failed: {message}',
+      'kb.data.modelHint': 'Pull the model in Ollama first (e.g. ollama pull qwen3-embedding:0.6b); switching models requires a rebuild.',
+      'kb.data.probe': 'Ollama probe: {ms} ms',
+      'kb.data.indexEmpty': 'No vector index yet — press Rebuild vector index. With Ollama and the model installed it takes a few seconds.',
     };
 
     /* ---------------- client i18n ----------------
@@ -1823,6 +2135,17 @@ window.__ModuleLoader__.load({
         refreshLibrary();
         // Re-attach to a job the host is still running (e.g. after a panel reload).
         resumeOrphanJobs();
+        // A search hit clicked in the knowledge-base panel left a hand-off here: open
+        // that video and jump to the hit's timestamp once its data has loaded.
+        const handoff = kbTakeHandoff();
+        if (handoff && handoff.id) {
+          videoActions.openVideo(handoff.id).then((data) => {
+            if (data && aliveRef.current) {
+              setTab(handoff.tab || 'overview');
+              if (handoff.sec > 0) setSeek({ id: handoff.id, sec: handoff.sec });
+            }
+          });
+        }
         return () => {
           aliveRef.current = false;
           if (pollRef.current) clearTimeout(pollRef.current);
@@ -2151,7 +2474,6 @@ window.__ModuleLoader__.load({
         resumeOrphanJobs,
       };
     }
-
     /* ---------------- video, library and job actions ----------------
      * Pure factory: called on every StudyApp render with that render's values,
      * setters and refs. The returned closures behave exactly like the handlers
@@ -4091,6 +4413,653 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
+    // The KB is a second main panel (sidebar entry "知识库"). Main is a keyed slot, so switching
+    // between panels unmounts this app; the only shared hand-off is the pending "open video at t"
+    // target stored in kbHandoff by kbRequestOpen() and consumed by StudyApp on mount (state.js).
+    function kbRequestOpen(hit) {
+      if (!hit || !hit.id) return;
+      const tab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : 'summary';
+      kbHandoff = { id: hit.id, sec: Math.max(0, Math.floor(Number(hit.start) || 0)), tab };
+    }
+    function kbTakeHandoff() {
+      const h0 = kbHandoff;
+      kbHandoff = null;
+      return h0;
+    }
+    function kbKindLabel(kind) {
+      const key = 'kb.result.kind.' + kind;
+      const s = t(key);
+      return s === key ? kind : s;
+    }
+    function kbModeLabel(mode) {
+      return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
+    }
+
+    /** Hero: one status pill + five facts read from GET /kb/status. */
+    function kbStatusPill(status) {
+      if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
+      if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
+      if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
+      if (!status.probe.modelInstalled) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.modelMissing', { model: status.model }));
+      if (!status.totals.indexedVideos) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.noindex'));
+      if (status.needsReindex && status.needsReindex.length) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.partial'));
+      return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
+    }
+    function kbStatCards(status) {
+      const totals = (status && status.totals) || {};
+      const items = [
+        ['videos', t('kb.stat.videos'), String(totals.videos || 0)],
+        ['chunks', t('kb.stat.chunks'), String(totals.chunks || 0)],
+        ['embedded', t('kb.stat.embedded'), String(totals.embedded || 0)],
+        ['dim', t('kb.stat.dim'), String((status && status.dim) || 0)],
+        ['bytes', t('kb.stat.bytes'), fmtBytes(totals.bytes || 0)],
+      ];
+      return h(
+        'div',
+        { className: 'vg-kb-stats', 'aria-label': t('kb.title') },
+        items.map(([k, label, value]) =>
+          h('div', { key: k, className: 'vg-kb-stat' }, h('div', { className: 'vg-kb-stat-v' }, value), h('div', { className: 'vg-kb-stat-l' }, label))
+        )
+      );
+    }
+
+    function kbSearchPane(props) {
+      const { query, setQuery, mode, setMode, busy, res, err, runSearch } = props;
+      const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
+      const modes = [
+        ['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'],
+        ['semantic', 'kb.search.mode.semantic', 'kb.search.hint.semantic'],
+        ['keyword', 'kb.search.mode.keyword', 'kb.search.hint.keyword'],
+      ];
+      const hits = (res && res.hits) || [];
+      const activeMode = res ? res.mode : '';
+      return h(
+        'div',
+        { className: 'vg-kb-pane' },
+        h(
+          'div',
+          { className: 'vg-kb-searchbox' },
+          h('input', {
+            className: 'vg-input vg-kb-input',
+            type: 'search',
+            value: query,
+            placeholder: t('kb.search.placeholder'),
+            'aria-label': t('kb.search.aria'),
+            onChange: (e) => setQuery(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
+            },
+          }),
+          h(
+            'button',
+            { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runSearch(), disabled: busy || !String(query || '').trim() },
+            busy ? t('kb.search.busy') : t('kb.search.button')
+          )
+        ),
+        h(
+          'div',
+          { className: 'vg-kb-modes' },
+          h(
+            'div',
+            { className: 'vg-kb-seg', role: 'group', 'aria-label': t('kb.search.modeAria') },
+            modes.map(([k, labelKey]) =>
+              h('button', { key: k, type: 'button', className: 'vg-kb-segbtn' + (mode === k ? ' on' : ''), 'aria-pressed': mode === k, onClick: () => setMode(k) }, t(labelKey))
+            )
+          ),
+          h('span', { className: 'vg-kb-hint' }, t(modes.find((m) => m[0] === mode)[2]))
+        ),
+        err ? h('div', { className: 'vg-banner err', role: 'alert' }, err) : null,
+        res && res.degraded ? h('div', { className: 'vg-banner', role: 'status' }, t('kb.search.degraded', { reason: res.reason || '' })) : null,
+        res
+          ? h(
+              'div',
+              { className: 'vg-kb-results' },
+              h('div', { className: 'vg-kb-results-head' }, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 })),
+              hits.length
+                ? hits.map((hit, i) =>
+                    h(
+                      'article',
+                      { key: hit.id + ':' + hit.kind + ':' + hit.start + ':' + i, className: 'vg-kb-hit' },
+                      h(
+                        'div',
+                        { className: 'vg-kb-hit-head' },
+                        h('span', { className: 'vg-kb-kind vg-kb-kind-' + hit.kind }, kbKindLabel(hit.kind)),
+                        h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => props.openHit(hit), title: t('kb.result.openTitle') }, hit.title),
+                        hit.start > 0 || hit.end > 0 ? h('span', { className: 'vg-kb-hit-time' }, clock(hit.start)) : null
+                      ),
+                      h('p', { className: 'vg-kb-hit-text' }, hit.text),
+                      h(
+                        'div',
+                        { className: 'vg-kb-hit-foot' },
+                        hit.semantic !== null && hit.semantic !== undefined
+                          ? h('span', { className: 'vg-kb-chip' }, t('kb.result.semantic', { n: Number(hit.semantic).toFixed(3) }))
+                          : null,
+                        hit.lexical !== null && hit.lexical !== undefined && hit.lexical > 0
+                          ? h('span', { className: 'vg-kb-chip' }, t('kb.result.lexical', { n: Number(hit.lexical).toFixed(2) }))
+                          : null,
+                        h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-open', onClick: () => props.openHit(hit) }, '▶ ' + t('kb.result.jump'))
+                      )
+                    )
+                  )
+                : h(
+                    'div',
+                    { className: 'vg-kb-none' },
+                    h('div', { className: 'vg-kb-none-title' }, t('kb.search.none')),
+                    h('div', { className: 'vg-kb-hint' }, t('kb.search.noneHint')),
+                    h(
+                      'div',
+                      { className: 'vg-kb-samples' },
+                      samples.map((s) =>
+                        h(
+                          'button',
+                          {
+                            key: s,
+                            type: 'button',
+                            className: 'vg-kb-sample',
+                            onClick: () => {
+                              setQuery(s);
+                              runSearch(s);
+                            },
+                          },
+                          s
+                        )
+                      )
+                    )
+                  )
+            )
+          : h(
+              'div',
+              { className: 'vg-kb-empty' },
+              h('div', { className: 'vg-kb-empty-title' }, t('kb.search.emptyTitle')),
+              h('div', { className: 'vg-kb-hint' }, t('kb.search.emptySub')),
+              h(
+                'div',
+                { className: 'vg-kb-samples' },
+                samples.map((s) =>
+                  h(
+                    'button',
+                    {
+                      key: s,
+                      type: 'button',
+                      className: 'vg-kb-sample',
+                      onClick: () => {
+                        setQuery(s);
+                        runSearch(s);
+                      },
+                    },
+                    s
+                  )
+                )
+              )
+            )
+      );
+    }
+
+    function kbAskPane(props) {
+      const { askQ, setAskQ, askBusy, askRes, askErr, runAsk, openHit, openSource } = props;
+      const cites = (askRes && askRes.citations) || [];
+      const sources = (askRes && askRes.sources) || [];
+      const retrieval = askRes && askRes.retrieval;
+      return h(
+        'div',
+        { className: 'vg-kb-pane' },
+        h('p', { className: 'vg-kb-pane-desc' }, t('kb.ask.desc')),
+        h(
+          'div',
+          { className: 'vg-kb-searchbox' },
+          h('input', {
+            className: 'vg-input vg-kb-input',
+            type: 'text',
+            value: askQ,
+            placeholder: t('kb.ask.placeholder'),
+            'aria-label': t('kb.ask.aria'),
+            onChange: (e) => setAskQ(e.target.value),
+            onKeyDown: (e) => {
+              if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
+            },
+          }),
+          h(
+            'button',
+            { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() },
+            askBusy ? t('kb.ask.busy') : t('kb.ask.button')
+          )
+        ),
+        askErr ? h('div', { className: 'vg-banner err', role: 'alert' }, askErr) : null,
+        askRes
+          ? h(
+              'div',
+              { className: 'vg-kb-answer' },
+              h('div', { className: 'vg-kb-answer-text' }, askRes.text || ''),
+              retrieval && retrieval.mode
+                ? h('div', { className: 'vg-kb-hint' }, t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) }))
+                : null,
+              cites.length
+                ? h(
+                    'div',
+                    { className: 'vg-kb-cites' },
+                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
+                    cites.map((c, i) =>
+                      h(
+                        'button',
+                        { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title }) },
+                        '#' + c.label + ' [' + clock(c.t) + '] ' + (c.title || '') + ' — ' + String(c.text || '').slice(0, 80)
+                      )
+                    )
+                  )
+                : null,
+              sources.length
+                ? h(
+                    'div',
+                    { className: 'vg-kb-sources' },
+                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
+                    sources.map((s) =>
+                      h(
+                        'div',
+                        { key: s.id, className: 'vg-kb-source' },
+                        h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, '#' + s.label + ' ' + s.title),
+                        h('span', { className: 'vg-kb-hint' }, ' · ' + String((s.segments || []).length) + ' ' + t('kb.result.kind.transcript'))
+                      )
+                    )
+                  )
+                : null
+            )
+          : h('div', { className: 'vg-kb-empty vg-kb-empty-slim' }, h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')))
+      );
+    }
+
+    function KbApp(props) {
+      const layout = props || {};
+      const [sect, setSect] = useState('search');
+      const [status, setStatus] = useState(null);
+      const [statusErr, setStatusErr] = useState('');
+      const [query, setQuery] = useState('');
+      const [mode, setMode] = useState('auto');
+      const [busy, setBusy] = useState(false);
+      const [res, setRes] = useState(null);
+      const [err, setErr] = useState('');
+      const [askQ, setAskQ] = useState('');
+      const [askBusy, setAskBusy] = useState(false);
+      const [askRes, setAskRes] = useState(null);
+      const [askErr, setAskErr] = useState('');
+      const [reindexing, setReindexing] = useState(false);
+      const [reindexLog, setReindexLog] = useState('');
+      const [reindexErr, setReindexErr] = useState('');
+      // Embedding settings form (data pane) lives here: pane components stay hook-free so
+      // their state is owned by one stable component (KbApp) across tab switches.
+      const [embDraft, setEmbDraft] = useState(null);
+      const [embSaving, setEmbSaving] = useState(false);
+      const [embMsg, setEmbMsg] = useState('');
+      const aliveRef = useRef(true);
+      const seqRef = useRef(0);
+      const askSeqRef = useRef(0);
+      const reindexRef = useRef(false);
+
+      async function loadStatus(probe) {
+        try {
+          const data = await apiGet('kb/status' + (probe === false ? '?probe=0' : ''));
+          if (!aliveRef.current) return;
+          setStatus(data);
+          setStatusErr('');
+          setEmbDraft(
+            (prev) =>
+              prev || {
+                embeddingProvider: data.provider || 'ollama',
+                embeddingBaseUrl: data.baseUrl || 'http://127.0.0.1:11434',
+                embeddingModel: data.model || 'qwen3-embedding:0.6b',
+              }
+          );
+        } catch (e) {
+          if (aliveRef.current) setStatusErr(t('kb.loadFail', { message: errorText(e) }));
+        }
+      }
+
+      useEffect(() => {
+        aliveRef.current = true;
+        loadStatus();
+        return () => {
+          aliveRef.current = false;
+        };
+      }, []);
+
+      async function runSearch(qOverride) {
+        const q = String(qOverride !== undefined ? qOverride : query).trim();
+        if (!q || busy) return;
+        const seq = ++seqRef.current;
+        setBusy(true);
+        setErr('');
+        try {
+          const data = await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20');
+          if (seq !== seqRef.current || !aliveRef.current) return;
+          setRes(data);
+        } catch (e) {
+          if (seq === seqRef.current) setErr(t('kb.search.fail', { message: errorText(e) }));
+        } finally {
+          if (seq === seqRef.current) setBusy(false);
+        }
+      }
+
+      async function runAsk() {
+        const q = String(askQ || '').trim();
+        if (!q || askBusy) return;
+        const seq = ++askSeqRef.current;
+        setAskBusy(true);
+        setAskErr('');
+        try {
+          const data = await apiPost('ask-all', { question: q });
+          if (seq !== askSeqRef.current || !aliveRef.current) return;
+          setAskRes(data || null);
+        } catch (e) {
+          if (seq === askSeqRef.current) setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+        } finally {
+          if (seq === askSeqRef.current) setAskBusy(false);
+        }
+      }
+
+      async function runReindex() {
+        if (reindexing || reindexRef.current) return;
+        reindexRef.current = true;
+        setReindexing(true);
+        setReindexErr('');
+        setReindexLog('');
+        try {
+          const job = await apiPost('jobs', { action: 'reindex', force: true });
+          let done = null;
+          for (let i = 0; i < 2000; i++) {
+            if (!aliveRef.current) return;
+            const cur = await apiGet('job?id=' + encodeURIComponent(job.id));
+            setReindexLog((cur.logs || []).slice(-1)[0] || '');
+            if (cur.status === 'done') {
+              done = cur;
+              break;
+            }
+            if (cur.status === 'cancelled') throw new Error(t('job.cancelled'));
+            if (cur.status === 'error' || cur.status === 'interrupted') throw new Error((cur.error && cur.error.message) || t('job.failed'));
+            await new Promise((resolve) => setTimeout(resolve, 500));
+          }
+          if (!done) throw new Error(t('job.failed'));
+          const r = done.result || {};
+          await loadStatus();
+          if (aliveRef.current) setReindexLog(t('kb.reindexDone', { chunks: r.chunks || 0, embedded: r.embedded || 0, reused: r.reused || 0, dim: r.dim || 0 }));
+        } catch (e) {
+          if (aliveRef.current) setReindexErr(t('kb.reindexFail', { message: errorText(e) }));
+        } finally {
+          reindexRef.current = false;
+          if (aliveRef.current) setReindexing(false);
+        }
+      }
+
+      async function saveEmbedding() {
+        if (embSaving) return;
+        const d = embDraft || {};
+        setEmbSaving(true);
+        setEmbMsg('');
+        try {
+          await apiPost('settings', {
+            embeddingProvider: d.embeddingProvider,
+            embeddingBaseUrl: String(d.embeddingBaseUrl || '').trim(),
+            embeddingModel: String(d.embeddingModel || '').trim(),
+          });
+          if (aliveRef.current) setEmbMsg(t('kb.data.saved'));
+          await loadStatus();
+        } catch (e) {
+          if (aliveRef.current) setEmbMsg(t('kb.data.saveFail', { message: errorText(e) }));
+        } finally {
+          if (aliveRef.current) setEmbSaving(false);
+        }
+      }
+
+      function openHit(hit) {
+        kbRequestOpen(hit);
+        if (typeof layout.openStudy === 'function') layout.openStudy();
+      }
+      function openSource(src) {
+        const seg = (src && src.segments && src.segments[0]) || {};
+        openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
+      }
+
+      const tabs = [
+        ['search', 'kb.tab.search'],
+        ['ask', 'kb.tab.ask'],
+        ['data', 'kb.tab.data'],
+      ];
+      return h(
+        'div',
+        { className: 'vg-kb' },
+        h(
+          'header',
+          { className: 'vg-kb-hero' },
+          h(
+            'div',
+            { className: 'vg-kb-hero-main' },
+            h('div', { className: 'vg-kb-eyebrow' }, t('kb.eyebrow')),
+            h('h1', { className: 'vg-kb-title' }, t('kb.title')),
+            h('p', { className: 'vg-kb-sub' }, t('kb.subtitle')),
+            h(
+              'div',
+              { className: 'vg-kb-statusrow' },
+              kbStatusPill(status),
+              status && status.model ? h('span', { className: 'vg-kb-chip' }, status.model + (status.dim ? ' · ' + status.dim + 'd' : '')) : null,
+              status && status.provider === 'ollama' && status.probe && status.probe.ms ? h('span', { className: 'vg-kb-hint' }, t('kb.data.probe', { ms: status.probe.ms })) : null
+            )
+          ),
+          h(
+            'div',
+            { className: 'vg-kb-hero-actions' },
+            layout.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => layout.openStudy && layout.openStudy() }, '← ' + t('kb.back')) : null,
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus() }, t('kb.refresh')),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn vg-btn-primary', onClick: runReindex, disabled: reindexing || !status || !status.enabled },
+              reindexing ? t('kb.reindexing') : '⚡ ' + t('kb.reindex')
+            )
+          )
+        ),
+        statusErr ? h('div', { className: 'vg-banner err', role: 'alert' }, statusErr) : null,
+        kbStatCards(status),
+        h(
+          'div',
+          { className: 'vg-kb-tabs', role: 'tablist', 'aria-label': t('kb.tablistAria') },
+          tabs.map(([k, lk]) =>
+            h(
+              'button',
+              {
+                key: k,
+                type: 'button',
+                role: 'tab',
+                id: 'vg-kb-tab-' + k,
+                'aria-selected': sect === k,
+                'aria-controls': 'vg-kb-panel',
+                tabIndex: sect === k ? 0 : -1,
+                className: 'vg-kb-tab' + (sect === k ? ' on' : ''),
+                onClick: () => setSect(k),
+              },
+              t(lk)
+            )
+          )
+        ),
+        h(
+          'div',
+          { className: 'vg-kb-panel', role: 'tabpanel', id: 'vg-kb-panel', 'aria-labelledby': 'vg-kb-tab-' + sect },
+          sect === 'search'
+            ? h(kbSearchPane, { query, setQuery, mode, setMode, busy, res, err, runSearch, openHit })
+            : sect === 'ask'
+              ? h(kbAskPane, { askQ, setAskQ, askBusy, askRes, askErr, runAsk, openHit, openSource })
+              : h(kbDataPane, {
+                  status,
+                  loadStatus,
+                  reindexing,
+                  reindexLog,
+                  reindexErr,
+                  runReindex,
+                  draft: embDraft || { embeddingProvider: 'ollama', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'qwen3-embedding:0.6b' },
+                  setDraft: setEmbDraft,
+                  saving: embSaving,
+                  msg: embMsg,
+                  saveEmbedding,
+                })
+        )
+      );
+    }
+    /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
+    function kbDataPane(props) {
+      const { status, loadStatus, reindexing, reindexLog, reindexErr, draft, setDraft, saving, msg, saveEmbedding } = props;
+      const paths = (status && status.paths) || {};
+      const videos = (status && status.videos) || [];
+      const totals = (status && status.totals) || {};
+      const pathRows = [
+        ['kb.data.pathRoot', paths.dataRoot],
+        ['kb.data.pathLibrary', paths.library],
+        ['kb.data.pathEmbed', paths.embeddings],
+        ['kb.data.pathSearch', paths.searchIndex],
+      ];
+      const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
+      return h(
+        'div',
+        { className: 'vg-kb-pane' },
+        reindexErr ? h('div', { className: 'vg-banner err', role: 'alert' }, reindexErr) : null,
+        reindexLog ? h('div', { className: 'vg-banner', role: 'status' }, reindexLog) : null,
+        h(
+          'section',
+          { className: 'vg-kb-card' },
+          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.storageTitle')),
+          h('p', { className: 'vg-kb-hint' }, t('kb.data.storageDesc')),
+          h(
+            'dl',
+            { className: 'vg-kb-paths' },
+            pathRows.map(([lk, v]) =>
+              h(
+                'div',
+                { key: lk, className: 'vg-kb-path-row' },
+                h('dt', { className: 'vg-kb-path-label' }, t(lk)),
+                h('dd', { className: 'vg-kb-path-value' }, h('code', null, v || '—'))
+              )
+            )
+          )
+        ),
+        h(
+          'section',
+          { className: 'vg-kb-card' },
+          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.pipelineTitle')),
+          h(
+            'ol',
+            { className: 'vg-kb-pipeline' },
+            pipeline.map((s, i) => h('li', { key: i }, s))
+          ),
+          !(status && totals.chunks > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
+        ),
+        h(
+          'section',
+          { className: 'vg-kb-card' },
+          h(
+            'div',
+            { className: 'vg-kb-card-head' },
+            h('h3', { className: 'vg-kb-card-title' }, t('kb.data.videoTitle', { n: videos.length })),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus && loadStatus(), disabled: reindexing },
+              reindexing ? t('kb.reindexing') : t('kb.refresh')
+            )
+          ),
+          videos.length
+            ? h(
+                'div',
+                { className: 'vg-kb-table-wrap' },
+                h(
+                  'table',
+                  { className: 'vg-kb-table' },
+                  h(
+                    'thead',
+                    null,
+                    h(
+                      'tr',
+                      null,
+                      h('th', null, t('kb.data.colVideo')),
+                      h('th', null, t('kb.data.colChunks')),
+                      h('th', null, t('kb.data.colEmbedded')),
+                      h('th', null, t('kb.data.colDim')),
+                      h('th', null, t('kb.data.colModel')),
+                      h('th', null, t('kb.data.colUpdated'))
+                    )
+                  ),
+                  h(
+                    'tbody',
+                    null,
+                    videos.map((v) =>
+                      h(
+                        'tr',
+                        { key: v.id, className: v.indexed ? '' : 'vg-kb-row-warn' },
+                        h(
+                          'td',
+                          { className: 'vg-kb-td-title' },
+                          v.title || v.id,
+                          v.indexed ? null : h('span', { className: 'vg-kb-chip vg-kb-chip-warn' }, t('kb.data.needReindex'))
+                        ),
+                        h('td', null, String(v.chunks || 0)),
+                        h('td', null, String(v.embedded || 0)),
+                        h('td', null, String(v.dim || 0)),
+                        h('td', { className: 'vg-kb-td-model' }, v.model || '—'),
+                        h('td', { className: 'vg-kb-td-model' }, v.updatedAt ? String(v.updatedAt).slice(0, 16).replace('T', ' ') : '—')
+                      )
+                    )
+                  )
+                )
+              )
+            : h('div', { className: 'vg-kb-hint' }, t('kb.data.noVideos'))
+        ),
+        h(
+          'section',
+          { className: 'vg-kb-card' },
+          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.settingsTitle')),
+          h(
+            'div',
+            { className: 'vg-kb-form' },
+            h(
+              'label',
+              { className: 'vg-kb-field' },
+              h('span', { className: 'vg-kb-field-label' }, t('kb.data.provider')),
+              h(
+                'select',
+                { className: 'vg-input', value: draft.embeddingProvider, onChange: (e) => setDraft((p) => ({ ...p, embeddingProvider: e.target.value })) },
+                h('option', { value: 'ollama' }, t('kb.data.providerOllama')),
+                h('option', { value: 'off' }, t('kb.data.providerOff'))
+              )
+            ),
+            h(
+              'label',
+              { className: 'vg-kb-field' },
+              h('span', { className: 'vg-kb-field-label' }, t('kb.data.baseUrl')),
+              h('input', {
+                className: 'vg-input',
+                type: 'url',
+                value: draft.embeddingBaseUrl,
+                placeholder: 'http://127.0.0.1:11434',
+                onChange: (e) => setDraft((p) => ({ ...p, embeddingBaseUrl: e.target.value })),
+              })
+            ),
+            h(
+              'label',
+              { className: 'vg-kb-field' },
+              h('span', { className: 'vg-kb-field-label' }, t('kb.data.model')),
+              h('input', {
+                className: 'vg-input',
+                type: 'text',
+                value: draft.embeddingModel,
+                placeholder: 'qwen3-embedding:0.6b',
+                onChange: (e) => setDraft((p) => ({ ...p, embeddingModel: e.target.value })),
+              })
+            ),
+            h('div', { className: 'vg-kb-hint' }, t('kb.data.modelHint')),
+            h(
+              'div',
+              { className: 'vg-row' },
+              h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: saveEmbedding, disabled: saving }, saving ? t('kb.search.busy') : t('kb.data.save')),
+              msg ? h('span', { className: 'vg-kb-hint', role: 'status' }, msg) : null
+            )
+          )
+        )
+      );
+    }
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
     function settingsTabSub(k, props) {
       const { account, settings, status, storage } = props;
@@ -4854,7 +5823,8 @@ window.__ModuleLoader__.load({
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
     function appHeader(props) {
-      const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack } = props;
+      const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } =
+        props;
       return h(
         'div',
         { className: 'vg-head' },
@@ -4922,6 +5892,7 @@ window.__ModuleLoader__.load({
               h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? t('header.processing') : t('header.learn')),
               h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: t('header.ingestOnlyTitle') }, t('header.ingestOnly')),
               h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': t('header.settingsAria') }, t('header.settings')),
+              h('button', { type: 'button', className: 'vg-btn vg-btn-kb', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open')),
               h(
                 'button',
                 { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: t('header.exportPackTitle') },
@@ -5305,7 +6276,6 @@ window.__ModuleLoader__.load({
             : h('div', { className: 'vg-muted' }, t('askAll.examples'))
       );
     }
-
     /* ---------------- stateful container ----------------
      * StudyApp owns no markup of its own any more: useStudyState() provides the
      * state bag (state, setters, loaders, actions), this function derives the
@@ -5576,6 +6546,7 @@ window.__ModuleLoader__.load({
           backFromSettings,
           doLearn,
           exportKnowledgePack,
+          openKb: openKbPanel,
         }),
         h(
           'div',
@@ -5711,7 +6682,6 @@ window.__ModuleLoader__.load({
         h(ConfirmDialog, { dialog, onClose: closeDialog })
       );
     }
-
     function PanelIcon(props) {
       const size = (props && props.size) || 18;
       return h(
@@ -5724,8 +6694,23 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const KB_PANEL_ID = 'dsh-vidglean-kb';
+
+    function KbIcon(props) {
+      const size = (props && props.size) || 18;
+      return h(
+        'svg',
+        { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': 'true' },
+        h('circle', { cx: 10.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
+        h('circle', { cx: 25.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
+        h('circle', { cx: 10.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
+        h('circle', { cx: 25.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
+        h('path', { d: 'M15 10.5h6M15 25.5h6M10.5 15v6M25.5 15v6', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round' })
+      );
+    }
+
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'layout'],
       apply(ctx) {
         if (ctx.locale && typeof ctx.locale.register === 'function') {
           ctx.effect(function () {
@@ -5733,6 +6718,25 @@ window.__ModuleLoader__.load({
           }, 'dsh-vidglean: dictionaries');
         }
         bindLocale(ctx && ctx.locale);
+        const layout = (() => {
+          try {
+            return ctx && ctx.layout ? ctx.layout : null;
+          } catch (e) {
+            return null;
+          }
+        })();
+        // Cross-panel navigation through the layout service: a keyed `main` slot unmounts
+        // the inactive panel, so "open video from a KB hit" and "back to KB" both go here.
+        openStudyPanel = function () {
+          try {
+            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID);
+          } catch (e) {}
+        };
+        openKbPanel = function () {
+          try {
+            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(KB_PANEL_ID);
+          } catch (e) {}
+        };
 
         ctx.effect(function () {
           const el = document.createElement('style');
@@ -5765,6 +6769,46 @@ window.__ModuleLoader__.load({
           return ctx.slots.register({ name: 'main', key: PANEL_ID, locale: I18N_NS }, function StudyPage() {
             return h(StudyApp);
           });
+        });
+
+        ctx.slots.inject('sidebar.panellist', function () {
+          return ctx.slots.register(
+            {
+              name: 'sidebar.panellist',
+              id: KB_PANEL_ID,
+              order: 31,
+              label() {
+                return t('kb.panelLabel');
+              },
+              locale: I18N_NS,
+            },
+            KbIcon
+          );
+        });
+
+        ctx.slots.inject('main', function () {
+          return ctx.slots.register({ name: 'main', key: KB_PANEL_ID, locale: I18N_NS }, function KbPage() {
+            return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
+          });
+        });
+
+        // Same knowledge-base page as a session view tab (next to chat / trajectory / stats),
+        // so it is reachable from a conversation without leaving the session.
+        ctx.slots.inject('conversation.view', function () {
+          return ctx.slots.register(
+            {
+              name: 'conversation.view',
+              id: 'dsh-vidglean-kb',
+              order: 90,
+              label() {
+                return t('kb.panelLabel');
+              },
+              locale: I18N_NS,
+            },
+            function KbConversationView() {
+              return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
+            }
+          );
         });
       },
     };

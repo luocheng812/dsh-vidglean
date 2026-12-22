@@ -19,6 +19,8 @@ const JOB_HANDLERS = {
   learn: ops.opLearn,
   export: ops.opExport,
   delete: ops.opDelete,
+  // Rebuild the knowledge-base embedding index (derived data only; cancellable job).
+  reindex: ops.opReindex,
 };
 /** Actions whose result is also written to exports/<id>-<action>.json and referenced by resultRef. ask-all is
  * deliberately absent: it has no video id (no per-video snapshot) and its result carries the full sources list. */

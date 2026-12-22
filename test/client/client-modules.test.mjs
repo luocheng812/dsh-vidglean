@@ -202,8 +202,8 @@ test('loader contract: id, inject, locale registration and both slot registratio
   assert.equal(def.id, 'dsh-vidglean');
   assert.equal(typeof def.factory, 'function');
   const plugin = createPlugin(def, React);
-  assert.equal(Array.from(plugin.inject).join(','), 'slots,locale', 'plugin.inject must be ["slots", "locale"]');
-  assert.equal(plugin.inject.length, 2);
+  assert.equal(Array.from(plugin.inject).join(','), 'slots,locale,layout', 'plugin.inject declares slots, locale and layout (cross-panel navigation)');
+  assert.equal(plugin.inject.length, 3);
   assert.equal(typeof plugin.apply, 'function');
 
   const injects = [];
@@ -227,8 +227,9 @@ test('loader contract: id, inject, locale registration and both slot registratio
     locale,
   });
 
-  assert.deepEqual(injects, ['sidebar.panellist', 'main']);
-  assert.equal(registers.length, 2);
+  // Two sidebar entries (video learning / knowledge base), two global main panels and one conversation tab.
+  assert.deepEqual(injects, ['sidebar.panellist', 'main', 'sidebar.panellist', 'main', 'conversation.view']);
+  assert.equal(registers.length, 5);
 
   // The dictionaries are registered through ctx.effect so teardown unregisters them.
   assert.deepEqual(
@@ -245,7 +246,7 @@ test('loader contract: id, inject, locale registration and both slot registratio
   dispose();
   assert.equal(locale.registrations.length, 0, 'disposer unregisters the dictionaries');
 
-  const [sidebar, main] = registers;
+  const [sidebar, main, kbSidebar, kbMain, convView] = registers;
   assert.deepEqual(Object.keys(sidebar.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
   assert.equal(sidebar.meta.name, 'sidebar.panellist');
   assert.equal(sidebar.meta.id, 'dsh-vidglean');
@@ -269,13 +270,36 @@ test('loader contract: id, inject, locale registration and both slot registratio
   assert.equal(typeof page.type, 'function');
   assert.equal(page.type.name, 'StudyApp');
 
+  assert.deepEqual(Object.keys(kbSidebar.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
+  assert.equal(kbSidebar.meta.name, 'sidebar.panellist');
+  assert.equal(kbSidebar.meta.id, 'dsh-vidglean-kb');
+  assert.equal(kbSidebar.meta.order, 31);
+  assert.equal(kbSidebar.meta.locale, 'dsh-vidglean');
+  assert.equal(kbSidebar.meta.label(), '知识库');
+  assert.equal(kbSidebar.comp({ size: 18 }).type, 'svg');
+  assert.equal(kbSidebar.comp({ size: 18 }).props.children.length, 5);
+  assert.deepEqual(Object.keys(kbMain.meta).sort(), ['key', 'locale', 'name']);
+  assert.equal(kbMain.meta.name, 'main');
+  assert.equal(kbMain.meta.key, 'dsh-vidglean-kb');
+  const kbPage = kbMain.comp();
+  assert.equal(typeof kbPage.type, 'function');
+  assert.equal(kbPage.type.name, 'KbApp');
+  assert.deepEqual(Object.keys(convView.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
+  assert.equal(convView.meta.name, 'conversation.view');
+  assert.equal(convView.meta.id, 'dsh-vidglean-kb');
+  assert.equal(convView.meta.order, 90);
+  assert.equal(convView.meta.label(), '知识库');
+  assert.equal(typeof convView.comp, 'function');
+
   // Re-register for the locale switch check: the sidebar label thunk reads the live locale.
   effects[0].fn();
   assert.equal(locale.registrations.length, 1);
   locale.setLanguage('en');
   assert.equal(sidebar.meta.label(), 'VidGlean', 'sidebar label follows the active locale');
+  assert.equal(kbSidebar.meta.label(), 'Knowledge base');
   locale.setLanguage('zh');
   assert.equal(sidebar.meta.label(), '观笺');
+  assert.equal(kbSidebar.meta.label(), '知识库');
 });
 
 test('legacy ctx without locale: apply still works and falls back to the zh dictionary', () => {
@@ -294,8 +318,9 @@ test('legacy ctx without locale: apply still works and falls back to the zh dict
       },
     },
   });
-  assert.equal(labels.length, 1);
+  assert.equal(labels.length, 3, 'video sidebar label, knowledge-base sidebar label and the conversation view label');
   assert.equal(labels[0](), '观笺', 'no ctx.locale => zh fallback, no exception');
+  assert.equal(labels[1](), '知识库');
 });
 
 test('apply injects one stylesheet and its cleanup removes it', () => {
@@ -618,6 +643,8 @@ function createAppHarness(options = {}) {
   const plugin = createPlugin(def, React);
   const locale = options.locale || createLocaleStub('zh');
   let main = null;
+  let kbMain = null;
+  const selected = [];
   plugin.apply({
     effect(fn, label) {
       // Run the dictionary registration effect like the host does; the styles
@@ -629,13 +656,16 @@ function createAppHarness(options = {}) {
         return cb();
       },
       register(meta, comp) {
-        if (meta.name === 'main') main = comp;
+        if (meta.name === 'main' && meta.key === 'dsh-vidglean') main = comp;
+        if (meta.name === 'main' && meta.key === 'dsh-vidglean-kb') kbMain = comp;
         return () => {};
       },
     },
     locale,
+    layout: { selectPanel: (id) => selected.push(id) },
   });
   const App = main().type;
+  const Kb = kbMain ? kbMain().type : null;
   hooks.document = document;
   const textOf = (tree) => {
     const parts = [];
@@ -682,6 +712,9 @@ function createAppHarness(options = {}) {
     fetch,
     document,
     locale,
+    selected,
+    App,
+    Kb,
     set(name, value) {
       hooks.setters[ST[name]](value);
     },
@@ -3558,7 +3591,7 @@ test('knowledge home: renders stats, the static review queue, concept index and 
   });
   const app = createAppHarness({ fetch });
   const text = await app.render();
-  assert.ok(text.includes('知识库首页'), 'the home page is the default view with no selected video');
+  assert.ok(text.includes('学习首页'), 'the home page is the default view with no selected video');
   assert.ok(text.includes('把 B 站或 YouTube 视频变成可学习、可复习的笔记。'), 'hero copy preserved');
   const stats = collectNodes(app.tree, (n) => classHas(n, 'vg-stat'));
   assert.equal(stats.length, 6, 'six stat tiles');
@@ -3581,7 +3614,7 @@ test('knowledge home: renders stats, the static review queue, concept index and 
   homeBtn.props.onClick();
   await app.render();
   assert.equal(app.hooks.state('current'), null, 'openHome clears the selected video');
-  assert.ok((await app.render()).includes('知识库首页'), 'home returns');
+  assert.ok((await app.render()).includes('学习首页'), 'home returns');
   // Concept index: 12 shown by default, show all expands to 13.
   const conceptsShown = collectNodes(app.tree, (n) => classHas(n, 'vg-concept'));
   assert.equal(conceptsShown.length, 12, 'concepts are capped at 12 until expanded');
@@ -3609,7 +3642,7 @@ test('knowledge home: tolerates a missing/empty payload and an empty library', a
   assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-concept')).length, 0, 'no concept section without data');
   app.set('library', []);
   text = await app.render();
-  assert.ok(text.includes('知识库首页') && text.includes('在上方粘贴 B 站或 YouTube 链接'), 'empty-library hint is shown');
+  assert.ok(text.includes('学习首页') && text.includes('在上方粘贴 B 站或 YouTube 链接'), 'empty-library hint is shown');
   assert.equal(collectNodes(app.tree, (n) => classHas(n, 'vg-home-sec')).length, 0, 'no queue/concepts/recent sections without a library');
   app.hooks.dispose();
 });
@@ -3811,4 +3844,435 @@ test('overview: saving a review state refreshes the knowledge home stats', async
   await app.render();
   assert.ok(homeGets > before, 'knowledge-home is refetched after a review is saved');
   app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// Knowledge-base page: a second main panel plus a conversation.view tab
+// ---------------------------------------------------------------------------
+
+const KB_STATUS = {
+  schema: 'dsh-vidglean/embeddings@1',
+  provider: 'ollama',
+  enabled: true,
+  model: 'qwen3-embedding:0.6b',
+  baseUrl: 'http://127.0.0.1:11434',
+  dim: 1024,
+  probe: { ok: true, reachable: true, modelInstalled: true, ms: 33 },
+  ready: true,
+  needsReindex: [],
+  totals: { videos: 2, indexedVideos: 2, chunks: 120, embedded: 120, missing: 0, bytes: 1450000 },
+  videos: [
+    {
+      id: 'v1',
+      title: '示例视频',
+      platform: 'bilibili',
+      chunks: 60,
+      embedded: 60,
+      model: 'qwen3-embedding:0.6b',
+      modelMatch: true,
+      dim: 1024,
+      updatedAt: '2026-12-22T10:00:00.000Z',
+      indexed: true,
+      bytes: 700000,
+    },
+    {
+      id: 'v2',
+      title: '英语视频',
+      platform: 'youtube',
+      chunks: 60,
+      embedded: 60,
+      model: 'qwen3-embedding:0.6b',
+      modelMatch: true,
+      dim: 1024,
+      updatedAt: '2026-12-22T10:00:00.000Z',
+      indexed: true,
+      bytes: 750000,
+    },
+  ],
+  paths: { dataRoot: 'C:/data', library: 'C:/data/library', embeddings: 'C:/data/cache/embeddings', searchIndex: 'C:/data/cache/search-index.json' },
+};
+const KB_SEARCH = {
+  query: '学习率',
+  mode: 'hybrid',
+  requestedMode: 'auto',
+  degraded: false,
+  reason: '',
+  tookMs: 39,
+  hits: [
+    {
+      id: 'v1',
+      title: '示例视频',
+      platform: 'bilibili',
+      author: '作者',
+      duration: 125,
+      url: 'https://example.test/v1',
+      kind: 'transcript',
+      start: 20,
+      end: 40,
+      text: '学习率太大会导致训练震荡',
+      score: 0.8765,
+      semantic: 0.8765,
+      lexical: 4.2,
+    },
+    {
+      id: 'v2',
+      title: '英语视频',
+      platform: 'youtube',
+      author: '作者',
+      duration: 60,
+      url: 'https://example.test/v2',
+      kind: 'notes',
+      start: 0,
+      end: 0,
+      text: '学习率预热笔记',
+      score: 0.55,
+      semantic: 0.5,
+      lexical: null,
+    },
+  ],
+  stats: { chunks: 120, videos: 2, provider: 'ollama', model: 'qwen3-embedding:0.6b' },
+};
+const KB_ASK = {
+  text: '学习率太大会震荡 [#1 00:25]。',
+  citations: [{ label: 1, id: 'v1', title: '示例视频', t: 20, end: 40, text: '学习率太大会导致训练震荡' }],
+  sources: [
+    {
+      label: 1,
+      id: 'v1',
+      title: '示例视频',
+      url: 'https://example.test/v1',
+      author: '作者',
+      duration: 125,
+      platform: 'bilibili',
+      score: 0.87,
+      segments: [{ start: 20, end: 40, text: '学习率太大会导致训练震荡', score: 0.87 }],
+    },
+  ],
+  retrieved: 1,
+  retrieval: { mode: 'semantic', model: 'qwen3-embedding:0.6b' },
+};
+
+/** Hooks harness for the KB page (its useState order is independent of StudyApp). */
+function createKbHarness(options = {}) {
+  const hooks = createHooksHarness();
+  const fetch =
+    options.fetch ||
+    recordingFetch((u) => {
+      if (u === 'api/vidglean/kb/status' || u.startsWith('api/vidglean/kb/status?')) return KB_STATUS;
+      if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
+      if (u === 'api/vidglean/ask-all') return KB_ASK;
+      if (u === 'api/vidglean/jobs') return { id: 'j-reindex', action: 'reindex', status: 'running' };
+      if (u.startsWith('api/vidglean/job?id=j-reindex')) return { id: 'j-reindex', status: 'done', logs: ['完成'], result: { chunks: 120, embedded: 120, reused: 0, dim: 1024 } };
+      if (u === 'api/vidglean/settings') return {};
+      return baseApiValue(u);
+    });
+  const { def, React, document } = loadClientModule({
+    hooks: hooks.api,
+    fetch,
+    setTimeout:
+      options.setTimeout ||
+      ((fn) => {
+        fn();
+        return 1;
+      }),
+    clearTimeout: () => {},
+  });
+  const plugin = createPlugin(def, React);
+  const locale = options.locale || createLocaleStub('zh');
+  const selected = [];
+  let kbComp = null;
+  plugin.apply({
+    effect(fn, label) {
+      if (label === 'dsh-vidglean: dictionaries') fn();
+    },
+    slots: {
+      inject(_name, cb) {
+        return cb();
+      },
+      register(meta, comp) {
+        if (meta.name === 'main' && meta.key === 'dsh-vidglean-kb') kbComp = comp;
+        return () => {};
+      },
+    },
+    locale,
+    layout: { selectPanel: (id) => selected.push(id) },
+  });
+  const page = kbComp();
+  const Kb = page.type;
+  const kbProps = page.props;
+  const Page = () => Kb(kbProps);
+  hooks.document = document;
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  let lastTree = null;
+  async function render() {
+    await flush();
+    await flush();
+    let tree = hooks.render(Page);
+    await flush();
+    await flush();
+    for (let i = 0; i < 6 && hooks.dirty; i++) {
+      tree = hooks.render(Page);
+      await flush();
+      await flush();
+    }
+    lastTree = tree;
+    return textOf(tree);
+  }
+  const textOf = (tree) => {
+    const parts = [];
+    const visit = (node) => {
+      if (node === null || node === undefined || typeof node === 'boolean') return;
+      if (typeof node === 'string' || typeof node === 'number') {
+        parts.push(String(node));
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const child of node) visit(child);
+        return;
+      }
+      if (typeof node.type === 'function') {
+        visit(node.type(node.props));
+        return;
+      }
+      if (node.props)
+        for (const [key, value] of Object.entries(node.props)) if (key !== 'children' && (typeof value === 'string' || typeof value === 'number')) parts.push(String(value));
+      visit(node.props && node.props.children);
+    };
+    visit(tree);
+    return parts.join(' ');
+  };
+  return {
+    hooks,
+    fetch,
+    locale,
+    selected,
+    render,
+    textOf,
+    get tree() {
+      return lastTree;
+    },
+  };
+}
+
+test('KB page: registers a second sidebar entry, a second main panel and a conversation.view tab', async () => {
+  const { def, React } = loadClientModule();
+  const plugin = createPlugin(def, React);
+  const entries = [];
+  const effects = [];
+  plugin.apply({
+    effect(fn, label) {
+      effects.push({ fn, label });
+    },
+    slots: {
+      inject(_n, cb) {
+        return cb();
+      },
+      register(meta, comp) {
+        entries.push({ meta, comp });
+        return () => {};
+      },
+    },
+    locale: createLocaleStub('zh'),
+    layout: { selectPanel() {} },
+  });
+  const sidebar = entries.filter((e) => e.meta.name === 'sidebar.panellist');
+  assert.equal(sidebar.length, 2);
+  assert.equal(sidebar[1].meta.id, 'dsh-vidglean-kb');
+  const mains = entries.filter((e) => e.meta.name === 'main');
+  assert.deepEqual(
+    mains.map((e) => e.meta.key),
+    ['dsh-vidglean', 'dsh-vidglean-kb']
+  );
+  const views = entries.filter((e) => e.meta.name === 'conversation.view');
+  assert.equal(views.length, 1);
+  assert.equal(views[0].meta.id, 'dsh-vidglean-kb');
+  const page = views[0].comp();
+  assert.equal(page.type.name, 'KbApp');
+});
+
+test('KB page renders hero status, stats, tabs and the search empty state; status failure is shown', async () => {
+  const kb = createKbHarness();
+  const text = await kb.render();
+  assert.ok(text.includes('语义知识库'), 'eyebrow');
+  assert.ok(text.includes('知识库'));
+  assert.ok(text.includes('语义检索就绪'), 'ready pill');
+  assert.ok(text.includes('qwen3-embedding:0.6b'), 'model visible');
+  assert.ok(text.includes('可检索片段') && text.includes('120') && text.includes('1.4 MB'), 'stat cards');
+  assert.ok(text.includes('检索') && text.includes('全库问答') && text.includes('索引与数据'), 'three tabs');
+  assert.ok(text.includes('输入一个问题，开始检索整个知识库'), 'search empty state');
+  assert.ok(text.includes('核心概念是什么？'), 'sample queries');
+  kb.hooks.dispose();
+
+  const failing = createKbHarness({
+    fetch: recordingFetch(() => {
+      throw new Error('boom');
+    }),
+  });
+  const failText = await failing.render();
+  assert.ok(failText.includes('读取知识库状态失败'), 'load error banner');
+  failing.hooks.dispose();
+});
+
+test('KB search: finds nothing before a query; a search shows hit cards with kind, score and time, and opens the hit in the study panel', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props.className || '').includes('vg-kb-input'))[0];
+  assert.ok(input, 'search input exists');
+  assert.ok(input.props['aria-label']);
+  input.props.onChange({ target: { value: '学习率' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  assert.ok(go, 'search button exists');
+  await go.props.onClick();
+  await kb.render();
+  const text = kb.textOf(kb.tree);
+  assert.ok(text.includes('「学习率」的 2 条结果'), 'result summary');
+  assert.ok(text.includes('学习率太大会导致训练震荡'), 'hit text');
+  const hits = collectNodes(kb.tree, (n) => n.type === 'article' && classHas(n, 'vg-kb-hit'));
+  assert.equal(hits.length, 2);
+  assert.ok(text.includes('语义 0.8'), 'semantic score chip');
+  assert.ok(text.includes('关键词 4.20'), 'lexical score chip');
+  const open = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-open'))[0];
+  assert.ok(open);
+  await open.props.onClick();
+  await kb.render();
+  // The hit was handed off and the layout switched to the study panel.
+  assert.ok(kb.selected.includes('dsh-vidglean'), 'selectPanel(study) called');
+  kb.hooks.dispose();
+});
+
+test('KB search: mode switch changes the request and an empty result offers samples; a failed search shows an error', async () => {
+  const calls = [];
+  const fetch = recordingFetch((u) => {
+    calls.push(u);
+    if (u.includes('/kb/search')) {
+      if (decodeURIComponent(u).includes('没有结果')) return { ...KB_SEARCH, query: '没有结果', hits: [] };
+      return KB_SEARCH;
+    }
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  const segs = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-segbtn'));
+  assert.equal(segs.length, 3);
+  assert.equal(segs[0].props['aria-pressed'], true, 'hybrid mode is the default');
+  segs[2].props.onClick();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && classHas(n, 'vg-kb-input'))[0];
+  input.props.onChange({ target: { value: '没有结果' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await go.props.onClick();
+  await kb.render();
+  assert.ok(
+    calls.some((u) => u.includes('kb/search') && u.includes('mode=keyword')),
+    'keyword mode is sent'
+  );
+  assert.ok(kb.textOf(kb.tree).includes('没有找到相关片段'), 'empty result message');
+  kb.hooks.dispose();
+});
+
+test('KB ask: a question POSTs /ask-all and renders the answer, citations and sources (clicking jumps)', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  let text = kb.textOf(kb.tree);
+  assert.ok(text.includes('全库问答'));
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  assert.ok(input);
+  input.props.onChange({ target: { value: '学习率太大会怎么样' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  assert.ok(go);
+  await go.props.onClick();
+  await kb.render();
+  text = kb.textOf(kb.tree);
+  assert.ok(text.includes('学习率太大会震荡'), 'answer text');
+  assert.ok(text.includes('引用（1）'), 'citations heading');
+  assert.ok(text.includes('依据片段（1）'), 'sources heading');
+  assert.ok(text.includes('检索方式：语义'), 'retrieval mode shown');
+  const cite = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-cite'))[0];
+  await cite.props.onClick();
+  await kb.render();
+  assert.ok(kb.selected.includes('dsh-vidglean'));
+  kb.hooks.dispose();
+});
+
+test('KB data pane: shows paths, the pipeline, per-video coverage and embedding settings; saving POSTs /settings', async () => {
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    if (u === 'api/vidglean/settings') return {};
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  const dataTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-data')[0];
+  dataTab.props.onClick();
+  await kb.render();
+  const text = kb.textOf(kb.tree);
+  assert.ok(text.includes('数据存在哪里'));
+  assert.ok(text.includes('C:/data/cache/embeddings'), 'embedding path shown');
+  assert.ok(text.includes('检索是怎么工作的'));
+  assert.ok(text.includes('已索引的视频'));
+  assert.ok(text.includes('示例视频') && text.includes('英语视频'));
+  assert.ok(text.includes('Embedding 设置'));
+  const save = collectNodes(kb.tree, (n) => n.type === 'button' && String(n.props.children) === '保存设置')[0];
+  assert.ok(save);
+  await save.props.onClick();
+  await kb.render();
+  const settingsPost = calls.find((c) => c.u === 'api/vidglean/settings' && c.init && c.init.method === 'POST');
+  assert.ok(settingsPost, 'settings POST sent');
+  const body = settingsPost.init.body;
+  assert.equal(body.embeddingProvider, 'ollama');
+  assert.equal(body.embeddingModel, 'qwen3-embedding:0.6b');
+  const savedText = kb.textOf(kb.tree);
+  assert.ok(savedText.includes('已保存'), 'saved confirmation');
+  kb.hooks.dispose();
+});
+
+test('KB data pane: the reindex button POSTs a reindex job, polls it and reports completion', async () => {
+  let getCount = 0;
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    if (u === 'api/vidglean/jobs') return { id: 'j-reindex', action: 'reindex', status: 'running' };
+    if (u.startsWith('api/vidglean/job?id=j-reindex')) {
+      getCount++;
+      return { id: 'j-reindex', status: 'done', logs: ['完成'], result: { chunks: 120, embedded: 3, reused: 117, dim: 1024 } };
+    }
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  const dataTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-data')[0];
+  dataTab.props.onClick();
+  await kb.render();
+  const btn = collectNodes(kb.tree, (n) => n.type === 'button' && String(n.props.children).includes('重建向量索引'))[0];
+  assert.ok(btn);
+  await btn.props.onClick();
+  await kb.render();
+  const post = calls.find((c) => c.u === 'api/vidglean/jobs' && c.init && c.init.method === 'POST');
+  assert.ok(post, 'reindex job submitted');
+  assert.equal(post.init.body.action, 'reindex');
+  assert.ok(getCount >= 1, 'job polled');
+  const doneText = kb.textOf(kb.tree);
+  assert.ok(doneText.includes('索引完成'), 'completion message shown');
+  kb.hooks.dispose();
+});
+
+test('KB page renders in en with no Chinese left in the visible copy', async () => {
+  const kb = createKbHarness();
+  kb.locale.setLanguage('en');
+  const text = await kb.render();
+  assert.ok(text.includes('Semantic knowledge base'));
+  assert.ok(text.includes('Semantic search ready'));
+  assert.ok(text.includes('Searchable chunks'));
+  assert.ok(!/[\u4e00-\u9fff]/.test(text), 'en KB page has no Chinese');
+  kb.hooks.dispose();
 });

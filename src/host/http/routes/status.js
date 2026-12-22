@@ -49,6 +49,9 @@ export async function status({ req, res, url, settings, ctx }) {
         asrModel: settings.asrModel,
         language: settings.language,
         keepMedia: settings.keepMedia,
+        embeddingProvider: settings.embeddingProvider || 'ollama',
+        embeddingBaseUrl: settings.embeddingBaseUrl || '',
+        embeddingModel: settings.embeddingModel || '',
       },
       account: {
         bilibili: {

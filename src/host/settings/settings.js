@@ -35,6 +35,9 @@ export const DEFAULT_SETTINGS = Object.freeze({
   genericMaxHeight: 720,
   biliUid: '',
   biliUname: '',
+  embeddingProvider: 'ollama',
+  embeddingBaseUrl: 'http://127.0.0.1:11434',
+  embeddingModel: 'qwen3-embedding:0.6b',
 });
 export const SETTINGS_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
 /** Keys that only ever belonged to the old schema 2 settings file. */
@@ -51,6 +54,9 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
   'youtubeBrowser',
   'genericProxy',
   'genericMaxHeight',
+  'embeddingProvider',
+  'embeddingBaseUrl',
+  'embeddingModel',
 ]);
 
 export class CredentialsUnavailableError extends Error {
@@ -104,6 +110,9 @@ export function normalizeSettings(raw) {
       genericMaxHeight: asNumber(raw.generic?.maxHeight, d.genericMaxHeight),
       biliUid: asString(raw.bili?.uid),
       biliUname: asString(raw.bili?.nickname),
+      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
     };
   }
   if (raw && raw.schema === 2) {
@@ -118,6 +127,9 @@ export function normalizeSettings(raw) {
       youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
       biliUid: asString(raw.bili?.uid),
       biliUname: asString(raw.bili?.nickname),
+      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
     };
   }
   return { ...d };
@@ -139,6 +151,11 @@ function toV3(s, raw) {
     youtube: { proxy: s.youtubeProxy || '', maxHeight: s.youtubeMaxHeight || 720, browser: asYoutubeBrowser(s.youtubeBrowser) },
     generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
+    embedding: {
+      provider: s.embeddingProvider === 'off' ? 'off' : 'ollama',
+      baseUrl: s.embeddingBaseUrl || 'http://127.0.0.1:11434',
+      model: s.embeddingModel || 'qwen3-embedding:0.6b',
+    },
     provider: s.provider || '',
     model: s.model || '',
   };
@@ -158,6 +175,11 @@ function toLegacyV2(s, raw) {
     },
     generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
+    embedding: {
+      provider: s.embeddingProvider === 'off' ? 'off' : 'ollama',
+      baseUrl: s.embeddingBaseUrl || 'http://127.0.0.1:11434',
+      model: s.embeddingModel || 'qwen3-embedding:0.6b',
+    },
     provider: s.provider || '',
     model: s.model || '',
   };

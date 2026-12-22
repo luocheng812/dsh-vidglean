@@ -18,6 +18,8 @@ import { withTempYoutubeCookies } from './settings/cookie-files.js';
 import { youtubeCookieSource } from './settings/settings.js';
 import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
+import * as vector from './library/vector.js';
+import { embeddingConfig } from './ai/embeddings.js';
 
 import { loadVideo } from './library/store.js';
 export { loadVideo };
@@ -284,20 +286,26 @@ export async function opAskAll(params, { settings, log, ctx, signal, setProgress
   throwIfAborted(signal);
   const question = String(params?.question ?? '').trim();
   if (!question) throw new Error('缺少 question：请提供要跨资料库提问的问题');
-  log('检索全库并筛选相关视频片段...');
+  const semOn = embeddingConfig(settings).enabled;
+  log(semOn ? '语义检索全库并筛选相关视频片段...' : '检索全库并筛选相关视频片段...');
   setProgress?.({ mode: 'indeterminate', phase: '检索全库并筛选相关视频片段', phaseKey: 'progress.phase.ask' });
   const topK = params?.topK === undefined || params?.topK === null ? CROSS_TOP_K : Number(params.topK);
-  const { sources } = await retrieveCrossSources(question, {
+  const found = await retrieveCrossSources(question, {
     topK,
     perVideo: params?.perVideo,
     platform: params?.platform || '',
     tag: params?.tag || '',
     collection: params?.collection || '',
+    settings,
     signal,
     onProgress: ({ current, total }) => setProgress?.({ mode: 'measured', phase: '检索全库并筛选相关视频片段', phaseKey: 'progress.phase.ask', current, total }),
   });
   throwIfAborted(signal);
-  if (!sources.length) return { text: NO_CROSS_MATCH_ANSWER, citations: [], sources: [], retrieved: 0 };
+  const { sources } = found;
+  const retrieval = /** @type {any} */ (found).retrieval;
+  const ret = retrieval && typeof retrieval === 'object' ? retrieval : { mode: 'keyword' };
+  if (semOn && ret.mode === 'keyword') log('语义检索不可用（未建索引或 Ollama 不可达），已回退关键词检索。');
+  if (!sources.length) return { text: NO_CROSS_MATCH_ANSWER, citations: [], sources: [], retrieved: 0, retrieval: ret };
   const route = currentRoute(ctx, settings);
   log('生成跨视频回答...');
   setProgress?.({ mode: 'indeterminate', phase: '检索与回答', phaseKey: 'progress.phase.ask' });
@@ -319,9 +327,32 @@ export async function opAskAll(params, { settings, log, ctx, signal, setProgress
       segments: s.segments,
     })),
     retrieved: sources.reduce((n, s) => n + s.segments.length, 0),
+    retrieval: ret,
   };
 }
 
+/**
+ * Rebuild the embedding index for the library as a cancellable job. Embeds only chunks whose
+ * content hash (or model) changed unless `force` is set. Returns counts + model/dim for the UI.
+ */
+export async function opReindex(params, { settings, log, signal, setProgress }) {
+  throwIfAborted(signal);
+  const cfg = embeddingConfig(settings);
+  if (!cfg.enabled) throw new Error('未启用 embedding 服务：请先在知识库的「检索设置」里选择 Ollama。');
+  log(`重建知识库向量索引（${cfg.model}）...`);
+  setProgress?.({ mode: 'indeterminate', phase: '构建检索索引', phaseKey: 'progress.phase.reindex' });
+  const out = await vector.ensureEmbeddings({
+    settings,
+    ids: params?.ids,
+    force: params?.force === true,
+    signal,
+    log,
+    onProgress: (p) => setProgress?.({ ...p, phase: '构建检索索引', phaseKey: 'progress.phase.reindex' }),
+  });
+  throwIfAborted(signal);
+  log(`完成：${out.chunks} 个片段，新嵌入 ${out.embedded}，复用 ${out.reused}，维度 ${out.dim || '?'}。`);
+  return out;
+}
 export async function opLearn(params, { settings, log, ctx, signal, setProgress }) {
   const ing = await opIngest(params, { settings, log, ctx, signal, setProgress });
   const id = ing.id;

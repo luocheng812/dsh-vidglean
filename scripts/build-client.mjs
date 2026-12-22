@@ -28,6 +28,8 @@ export const CLIENT_ORDER = [
   'views/views-home.js',
   'views/views-player.js',
   'views/views-session.js',
+  'views/views-kb.js',
+  'views/views-kb-data.js',
   'settings/common.js',
   'settings/bili.js',
   'settings/youtube.js',

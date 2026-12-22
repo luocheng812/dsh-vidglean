@@ -8,3 +8,9 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'dsh-vidglean';
     const API = 'api/vidglean';
+    // Cross-panel hand-off: a KB search hit stores { id, sec, tab } here, then switches the
+    // main panel to the study app, which consumes it on mount (state.js). Reset on consume.
+    let kbHandoff = null;
+    // Cross-panel navigation callbacks, filled in by panel-apply.js from ctx.layout.selectPanel.
+    let openKbPanel = null;
+    let openStudyPanel = null;

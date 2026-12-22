@@ -10,6 +10,7 @@ import * as settingsRoutes from './routes/settings.js';
 import * as jobRoutes from './routes/jobs.js';
 import * as homeRoutes from './routes/home.js';
 import * as ytLoginRoutes from './routes/yt-login.js';
+import * as kbRoutes from './routes/kb.js';
 
 const ROUTES = {
   'GET /': statusRoutes.status,
@@ -17,6 +18,8 @@ const ROUTES = {
   'GET /library': statusRoutes.library,
   'GET /knowledge-home': homeRoutes.knowledgeHome,
   'GET /search': statusRoutes.search,
+  'GET /kb/status': kbRoutes.kbStatus,
+  'GET /kb/search': kbRoutes.kbSearch,
   'POST /video-tags': libraryRoutes.videoTags,
   'POST /video-review': libraryRoutes.videoReview,
   'POST /knowledge-pack': libraryRoutes.knowledgePack,

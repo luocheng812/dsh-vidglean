@@ -90,6 +90,9 @@ export async function settings({ req, res, url, settings: currentSettings, ctx }
       keepMedia: next.keepMedia,
       provider: next.provider,
       model: next.model,
+      embeddingProvider: next.embeddingProvider || 'ollama',
+      embeddingBaseUrl: next.embeddingBaseUrl || '',
+      embeddingModel: next.embeddingModel || '',
     },
   });
 }

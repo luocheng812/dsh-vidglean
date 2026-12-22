@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (UX round 3 — 真正的 embedding / RAG 知识库，2026-12-23)
+
+- **知识库从「首页聚合」升级为独立 Tab 页面**：client 在 `sidebar.panellist` 新增第二个入口 `dsh-vidglean-kb`（order 31），在 `main` 新增第二个 keyed panel `dsh-vidglean-kb`（`KbPage` → `KbApp`），并在 `conversation.view` 注册同名会话 tab（order 90）；学习页顶栏「◈ 知识库 →」按钮 + `ctx.layout.selectPanel` 双向切换（`plugin.inject` 新增 `'layout'`）。原「知识库首页」更名为「学习首页」（`home.title` / `home.open`）。知识库页面有三个 tab：**检索**（query + 混合/语义/关键词模式 + 命中卡片：kind、标题、时间、正文、语义/关键词分 → 打开视频并跳秒）、**全库问答**（`POST /ask-all`，带引用/来源/检索方式）、**索引与数据**（存储路径、pipeline 说明、逐视频覆盖表、embedding 设置保存、重建向量索引 job 轮询）。
+- **真正的 embedding 检索（Ollama）**：新增 `src/host/ai/embeddings.js`（`embedTexts` 批量调用 `POST /api/embed`，默认 `qwen3-embedding:0.6b` / `http://127.0.0.1:11434`，超时/取消/`EMBED_UNAVAILABLE`，`probeEmbedding`、base64 Float32 向量编码、cosine）。`src/host/library/vector.js`：`buildChunks`（transcript ~420 字窗口 + notes/concept/card/quiz/summary/meta，deterministic ids + content hash）、`ensureEmbeddings`（增量：只嵌入 hash/model 变化的 chunk，`force`、`ids`、`AbortSignal`；写 `cache/embeddings/<id>.json`）、`hybridSearch`（BM25-lite chunk 检索 + cosine，hybrid = cosine + 0.08×归一化 BM25，纯关键词 hit 以 0.2×BM25 追加；Ollama 不可用自动降级 `degraded:true`）、`retrieveSemanticSources`（跨视频问答的语义来源，保持原 source 形状）、`kbStatus`。
+- **新设置**（schema 3）：`embedding:{provider:'ollama'|'off', baseUrl, model}` ↔ 扁平 `embeddingProvider` / `embeddingBaseUrl` / `embeddingModel`（`DEFAULT_SETTINGS` 默认 ollama；`HTTP_WRITABLE_SETTINGS`、`normalizeSettings`、`toV3`/`toLegacyV2`、`validateSettingsPatch`、`GET /status`、`POST /settings` 白名单同步）。`embeddingConfig()` 对没有字段的旧 settings/测试对象视为 off → 不触网、行为与之前一致。
+- **新路由 / job**：`GET /kb/status`、`GET /kb/search?q=&mode=auto|semantic|keyword&limit=&platform=&tag=&collection=`（缺 q → 400），路由 33 → **35**；`JOB_HANDLERS.reindex` → `ops.opReindex`（`POST /jobs {action:'reindex', force?}`，可取消、带 progress，不参与冲突锁、不写 exports 快照）。`opAskAll` / `retrieveCrossSources` 在 `embeddingProvider==='ollama'` 时语义优先，失败/无命中自动回到原 BM25 路径（原返回形状不变；语义成功额外带 `retrieval:{mode:'semantic',model}`），回退写日志。
+- **测试**：新增 `test/host/kb-embeddings.test.mjs`（23 例：分块、向量编解码/cosine、批量/错误/abort、探测、增量+force+换模型、混合检索排序/过滤/降级、状态、kb 路由、语义 ask-all 与回退、opReindex）；`test/client/client-modules.test.mjs` 新增 8 例 KB 页面用例（注册契约、hero/统计/状态、检索与跳转、模式切换/空结果、全库问答、数据面板含路径/表格/设置保存/重建索引、英文界面），并更新 harness 以按 key 区分两个 `main`、loader 契约（inject 3 项、5 个 register、i18n label 3 个）。i18n 新增 `kb.*` 105 个 key → **598**；state 槽位仍 56。
+- **文档**：ARCHITECTURE 新增 §9.1「Embedding 检索」+ §8 数据布局 `cache/embeddings/` + §10 客户端知识库页说明；计数 60 host modules / 11,631 host lines / 27 client fragments / 5,728 client lines / 35 test files / 608 tests / 35 routes / 598 i18n keys（README/CONTRIBUTING/ARCHITECTURE 同步）。
+
 ### Changed (UX round 2 — 2026-12-23)
 
 - **YouTube：新增「用 Chrome 登录 YouTube」（独立临时 Chrome 窗口 + CDP）**：新版 Chrome/Edge 的 YouTube Cookie 是 **v20 App-Bound 加密**，yt-dlp `--cookies-from-browser` 会报 `Failed to decrypt with DPAPI`（实测 Chrome 158 / Edge 159，Chrome 351 条 cookie 全为 v20，其中 YouTube 24 条）；这不是「浏览器没退出」。

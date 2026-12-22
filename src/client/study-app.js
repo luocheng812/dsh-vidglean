@@ -145,6 +145,7 @@
         h(appHeader, {
           status, tab, url, busy, error, packMsg, packBusy,
           setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack,
+          openKb: openKbPanel,
         }),
         h(
           'div',

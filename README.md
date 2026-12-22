@@ -91,6 +91,14 @@ winget install Gyan.FFmpeg
 
 0.3.0 新增：概览里的**复习状态**（未学 / 学习中 / 已复习 / 已掌握，记录复习次数与最近时间）与**合辑**编辑；资料库按复习状态 / 合辑筛选；设置 → 存储与依赖里的**导入知识包**；长视频的 notes / cards / quiz 也会**分块生成**（不再丢中段）；VTT / SRT 字幕回退；generic 链接自动去掉 utm 等跟踪参数。
 
+### 知识库：embedding 检索与独立页面
+
+- **入口**：左侧栏「知识库」是独立主面板（`dsh-vidglean-kb`），也出现在每个会话的顶部 view tab 里；学习页顶栏有「◈ 知识库 →」，知识库页有「← 返回视频学习」。
+- **检索**：知识库 → 检索 → 输入自然语言问题，选「混合 / 语义 / 关键词」。混合 = Ollama cosine 语义相似度 + BM25 关键词分（+0.08 上限）；每条结果显示类型（字幕/笔记/概念/闪卡/自测/总结）、时间戳、语义分与关键词分，可一键打开视频并跳到该时间点。
+- **建立向量索引**：知识库 → 索引与数据 → 「⚡ 重建向量索引」（job 可取消）；先在本机 Ollama 拉取模型（`ollama pull qwen3-embedding:0.6b`）。索引存 `~/.dsh/vidglean/cache/embeddings/<视频ID>.json`（base64 Float32，每视频一个文件，不写进 meta.json）；内容 hash 不变不重复嵌入，换模型才需重建。
+- **全库问答**：知识库 → 全库问答；语义检索找 evidence → 模型按 `[#编号 mm:ss]` 引用作答；Ollama 不可达自动回退关键词。
+- **设置**：`embeddingProvider`（`ollama` 默认 / `off`）、`embeddingBaseUrl`、`embeddingModel`（schema 3 `embedding:{provider,baseUrl,model}`，可写、有校验）。
+
 ## 数据、隐私与外部请求
 
 ```
@@ -101,6 +109,7 @@ winget install Gyan.FFmpeg
   models/                  # sherpa-onnx-whisper-<size>/ 与 silero-vad/（small 约 360 MiB）
   bin/                     # 独立 yt-dlp 二进制（约 23 MB）
   exports/                 # 任务结果 JSON 快照 + knowledge-pack-<时间>/
+  cache/embeddings/<id>.json  # 语义向量索引（可重建的派生缓存；删掉不丢学习内容）
   venv/                    # 旧版 Python 环境，已不再使用（可删）
 ```
 
@@ -109,6 +118,7 @@ winget install Gyan.FFmpeg
 - 「从浏览器读取 YouTube 登录态」由 yt-dlp 以 `--cookies-from-browser <browser>` 直接读本机浏览器的 Cookie 数据库，插件自身不复制、不写入、不上传 Cookie 值（只在设置里保存浏览器名 `youtubeBrowser`）；该方式可能因浏览器正在运行锁住数据库（Chrome / Edge 常见）或 DPAPI 解密失败而报错，提示完全退出浏览器 / 换 Firefox / 仍不行就导入 cookies.txt。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
+- **Embedding（本地 Ollama）**：语义检索默认用本机 Ollama `http://127.0.0.1:11434` 的 `qwen3-embedding:0.6b`，转写/笔记等 chunk 文本只发给本机 Ollama，不出网；可在「知识库 → 索引与数据 → Embedding 设置」改成别的本机地址/模型或关闭（关闭即纯 BM25 关键词检索；Ollama 不可达时自动回退）。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写默认从 `https://huggingface.co` 下载 Whisper 模型（可用 `HF_ENDPOINT` 改镜像，如 `https://hf-mirror.com`）。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`vidglean` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
 - 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）；跨进程 meta 锁可调 `VIDGLEAN_META_LOCK_WAIT_MS`（默认 10000）、`VIDGLEAN_META_LOCK_RETRY_MS`（默认 25）、`VIDGLEAN_META_LOCK_STALE_MS`（默认 30000）；搜索索引跨进程锁 `VIDGLEAN_SEARCH_LOCK_WAIT_MS`（默认 2000）、`VIDGLEAN_SEARCH_LOCK_RETRY_MS`、`VIDGLEAN_SEARCH_LOCK_STALE_MS`（默认 30000）。
@@ -214,7 +224,7 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、33 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、35 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**

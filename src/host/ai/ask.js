@@ -6,6 +6,9 @@ import { throwIfAborted } from '../shared/abort.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
 import * as store from '../library/store.js';
 import { searchLibraryScored } from '../library/knowledge.js';
+import { embeddingConfig } from './embeddings.js';
+/** @typedef {import('./embeddings.js').FetchLike} FetchLike */
+import { retrieveSemanticSources } from '../library/vector.js';
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -222,18 +225,43 @@ function parseStamp(text) {
  * onProgress({ current, total }) callback reports how many ranked candidates were examined so a
  * job can show measured progress (and may itself abort the signal).
  * @param {string} question
- * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string, signal?: AbortSignal, onProgress?: (p: { current: number, total: number }) => void }} [opts]
- * @returns {Promise<{ sources: Array<any>, candidates: number }>}
+ * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string, signal?: AbortSignal, onProgress?: (p: { current: number, total: number }) => void, settings?: any, fetchImpl?: FetchLike }} [opts]
+ * @returns {Promise<{ sources: Array<any>, candidates: number }>} (a semantic retrieval also attaches `retrieval`)
  */
 export async function retrieveCrossSources(
   question,
-  { topK = CROSS_TOP_K, perVideo = CROSS_SEGMENTS_PER_VIDEO, maxChars = CROSS_CONTEXT_CHARS, platform = '', tag = '', collection = '', signal, onProgress } = {}
+  {
+    topK = CROSS_TOP_K,
+    perVideo = CROSS_SEGMENTS_PER_VIDEO,
+    maxChars = CROSS_CONTEXT_CHARS,
+    platform = '',
+    tag = '',
+    collection = '',
+    signal,
+    onProgress,
+    settings,
+    fetchImpl,
+  } = {}
 ) {
   throwIfAborted(signal);
   const q = String(question ?? '').trim();
   if (!q) return { sources: [], candidates: 0 };
   const maxVideos = Math.max(1, Math.min(8, Math.trunc(Number(topK)) || CROSS_TOP_K));
   const per = Math.max(1, Math.min(8, Math.trunc(Number(perVideo)) || CROSS_SEGMENTS_PER_VIDEO));
+  // Semantic-first when an embedding provider is configured: rank transcript windows by cosine
+  // similarity across every indexed video. Any failure (Ollama down, no index yet) degrades to
+  // the lexical path below, so cross-video Q&A keeps working without an embedding model.
+  const semCfg = embeddingConfig(settings);
+  if (semCfg.enabled) {
+    try {
+      const sem = await retrieveSemanticSources(q, { settings, topK: maxVideos, perVideo: per, maxChars, platform, tag, collection, signal, onProgress, fetchImpl });
+      throwIfAborted(signal);
+      if (sem.sources.length) return Object.assign({ sources: sem.sources, candidates: sem.candidates }, { retrieval: { mode: 'semantic', model: semCfg.model } });
+    } catch (e) {
+      if (e?.name === 'AbortError' || signal?.aborted) throw e;
+      // fall through to lexical retrieval
+    }
+  }
   // Pull a wider candidate list than topK: high-scoring videos whose transcript does not match are skipped.
   const candidates = await searchLibraryScored(q, { limit: Math.max(20, maxVideos * 5), platform, tag, collection });
   throwIfAborted(signal);

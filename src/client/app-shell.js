@@ -22,7 +22,7 @@
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
     function appHeader(props) {
-      const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack } = props;
+      const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } = props;
       return h(
         'div',
         { className: 'vg-head' },
@@ -90,6 +90,7 @@
               h('button', { className: 'vg-btn vg-btn-primary', onClick: () => doLearn(false), disabled: !!busy }, busy ? t('header.processing') : t('header.learn')),
               h('button', { className: 'vg-btn', onClick: () => doLearn(true), disabled: !!busy, title: t('header.ingestOnlyTitle') }, t('header.ingestOnly')),
               h('button', { className: 'vg-btn', onClick: openSettings, 'aria-label': t('header.settingsAria') }, t('header.settings')),
+              h('button', { type: 'button', className: 'vg-btn vg-btn-kb', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open')),
               h(
                 'button',
                 { type: 'button', className: 'vg-btn', onClick: exportKnowledgePack, disabled: packBusy, title: t('header.exportPackTitle') },

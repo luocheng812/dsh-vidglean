@@ -30,6 +30,14 @@ export function validateSettingsPatch(body) {
       if (v !== '' && !YOUTUBE_BROWSER_CHOICES.includes(v)) return `youtubeBrowser 不支持：${v}`;
     } else if (k === 'provider' || k === 'model') {
       if (v.trim() && /\s/.test(v.trim())) return `${k} 不能包含空白字符`;
+    } else if (k === 'embeddingProvider') {
+      if (!['ollama', 'off'].includes(v)) return `embeddingProvider 不支持：${v}（可选 ollama / off）`;
+    } else if (k === 'embeddingBaseUrl') {
+      const t = v.trim();
+      if (t && !/^(https?):\/\/[^\s]+$/i.test(t)) return 'embeddingBaseUrl 需要形如 http://127.0.0.1:11434 的地址';
+    } else if (k === 'embeddingModel') {
+      if (v.trim() && /\s/.test(v.trim())) return 'embeddingModel 不能包含空白字符';
+      if (v.length > 200) return 'embeddingModel 过长';
     }
   }
   return null;
