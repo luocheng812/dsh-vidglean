@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import * as store from '../library/store.js';
 import * as yt from '../media/youtube.js';
 
-/** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, controller?: AbortController }} Job */
+/** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, ownerPid?: number|null, controller?: AbortController }} Job */
 
 /** @type {Map<string, Job>} */
 export const jobs = new Map();
@@ -34,6 +34,7 @@ export function jobRecord(job) {
   return {
     schema: 1,
     id: job.id,
+    ownerPid: job.ownerPid ?? null,
     action: job.action,
     params: job.params,
     status: job.status,
@@ -172,6 +173,7 @@ export function startJob(action, params, fn) {
   /** @type {Job} */
   const job = {
     id,
+    ownerPid: process.pid,
     action,
     params,
     status: 'running',
@@ -235,8 +237,27 @@ function markResumed(rec) {
   rec.result = null;
   rec.resultRef = null;
   rec.progress = null;
+  rec.ownerPid = process.pid;
   rec.updatedAt = nowIso();
   return rec;
+}
+
+/**
+ * True when a persisted job record is owned by a different, still-live process (EPERM means the pid
+ * exists but belongs to another user). Our own pid is NOT a foreign owner: a crashed previous run may
+ * have reused it, so the record stays eligible for recovery. A missing/invalid pid is likewise not live.
+ * @param {unknown} pid
+ * @returns {boolean}
+ */
+function liveForeignOwner(pid) {
+  const n = typeof pid === 'number' ? pid : NaN;
+  if (!Number.isInteger(n) || n <= 0 || n === process.pid) return false;
+  try {
+    process.kill(n, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
 }
 
 /**
@@ -246,6 +267,9 @@ function markResumed(rec) {
  * run again under their ORIGINAL job id and file; everything else
  * (ask, ingest, learn, delete, unknown/malformed actions) stays interrupted. Corrupt
  * records are skipped, and jobs already present in this process are never re-enqueued.
+ * A running record whose ownerPid is another still-live process belongs to that process and is
+ * skipped entirely (not resumed, not interrupted, not put in this process's map; its file is left
+ * as-is). Missing/own/dead ownerPid is treated as crashed and recovered as below.
  * Without a dispatch callback, running jobs are simply marked interrupted (JOB_INTERRUPTED).
  *
  * dispatch is called as dispatch(action, params, rec) and must return an executor
@@ -272,6 +296,11 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
     }
     if (!rec || !rec.id || jobs.has(rec.id)) continue;
     if (rec.status === 'running') {
+      // A running record owned by ANOTHER live process is not a crash: that process is still
+      // executing it. Leave the record untouched on disk and out of this process's job map so a
+      // second host window neither double-runs nor interrupts it. A missing ownerPid (legacy record),
+      // our own pid (reused after a crash), or a dead pid all fall through to the original logic.
+      if (liveForeignOwner(rec.ownerPid)) continue;
       let fn = null;
       let resumeError = '';
       if (resume && AUTO_RESUME_ACTIONS.has(rec.action) && resumableParams(rec.action, rec.params) && typeof dispatch === 'function') {

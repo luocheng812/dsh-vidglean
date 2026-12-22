@@ -6,6 +6,7 @@ import { resolveIdFromUrl } from './media/ids.js';
 import * as kb from './library/knowledge.js';
 import { loadSettings, readSecrets } from './runtime/state.js';
 import * as ops from './ops.js';
+import { jobConflict } from './runtime/jobs.js';
 import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
 
@@ -55,6 +56,18 @@ export function toolsFor(ctxRefArg, deps = {}) {
     export: deps.opExport || ops.opExport,
     learn: deps.opLearn || ops.opLearn,
     delete: deps.opDelete || ops.opDelete,
+  };
+  /**
+   * User-facing refusal when a running job already targets this video/URL (same per-video mutex as
+   * POST /jobs). Returns null when the action may proceed. `params` must mirror the job's own shape:
+   * `{ id }` for id-based actions and `{ url }` for learn/ingest so jobTargetKey can normalise both.
+   * @param {string} action
+   * @param {any} params
+   * @returns {string | null}
+   */
+  const conflictOf = (action, params) => {
+    const conflict = jobConflict(action, params);
+    return conflict ? `无法执行 ${action}：${conflict}` : null;
   };
   const main = defineTool({
     name: 'vidglean',
@@ -170,6 +183,8 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'delete') {
           const id = await idOf(args);
+          const conflict = conflictOf(a, { id });
+          if (conflict) return conflict;
           await op.delete({ id });
           return `已删除 ${id}`;
         }
@@ -185,6 +200,8 @@ export function toolsFor(ctxRefArg, deps = {}) {
             return formatAskAll(args.question, res);
           }
           const id = await idOf(args);
+          const conflict = conflictOf(a, { id });
+          if (conflict) return conflict;
           const res = await op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal });
           return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
         }
@@ -199,21 +216,29 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'export') {
           const id = await idOf(args);
+          const conflict = conflictOf(a, { id });
+          if (conflict) return conflict;
           const r = await op.export({ id }, { settings, log });
           return `已导出 Markdown：${r.path}（${r.chars} 字）`;
         }
         if (a === 'learn') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
+          const conflict = conflictOf(a, { url: args.url });
+          if (conflict) return conflict;
           const r = await op.learn({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal });
           return formatLearnResult(r, logs);
         }
         if (a === 'ingest') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
+          const conflict = conflictOf(a, { url: args.url });
+          if (conflict) return conflict;
           const r = await op.ingest({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal });
           return formatIngestResult(r.meta, logs);
         }
         if (a === 'summary' || a === 'notes' || a === 'cards' || a === 'quiz') {
           const id = await idOf(args);
+          const conflict = conflictOf(a, { id });
+          if (conflict) return conflict;
           const data = await ops.loadVideo(id);
           if (!data) return `找不到视频 ${id}。先 action=ingest 准备素材。`;
           if (a === 'summary') {

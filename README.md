@@ -102,7 +102,7 @@ winget install Gyan.FFmpeg
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写默认从 `https://huggingface.co` 下载 Whisper 模型（可用 `HF_ENDPOINT` 改镜像，如 `https://hf-mirror.com`）。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`vidglean` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
-- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）；跨进程 meta 锁可调 `VIDGLEAN_META_LOCK_WAIT_MS`（默认 10000）、`VIDGLEAN_META_LOCK_RETRY_MS`（默认 25）、`VIDGLEAN_META_LOCK_STALE_MS`（默认 30000）。
+- 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）；跨进程 meta 锁可调 `VIDGLEAN_META_LOCK_WAIT_MS`（默认 10000）、`VIDGLEAN_META_LOCK_RETRY_MS`（默认 25）、`VIDGLEAN_META_LOCK_STALE_MS`（默认 30000）；搜索索引跨进程锁 `VIDGLEAN_SEARCH_LOCK_WAIT_MS`（默认 2000）、`VIDGLEAN_SEARCH_LOCK_RETRY_MS`、`VIDGLEAN_SEARCH_LOCK_STALE_MS`（默认 30000）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
 ## 依赖

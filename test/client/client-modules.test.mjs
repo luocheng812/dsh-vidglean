@@ -864,6 +864,45 @@ function collectNodes(tree, pred, out = []) {
   return out;
 }
 
+/** Text of plain node types only (does not expand function components), so nested
+ *  native buttons can be inspected in isolation. */
+function nodeText(node) {
+  if (node === null || node === undefined || typeof node === 'boolean') return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join(' ');
+  if (typeof node.type === 'function') return '';
+  return node.props ? nodeText(node.props.children) : '';
+}
+
+/** Interactive controls nested inside an interactive ancestor (invalid ARIA: a
+ *  role=button/button hides descendant semantics, and a <button> cannot contain one). */
+function nestedInteractive(tree) {
+  const bad = [];
+  const visit = (node, ancestor) => {
+    if (node === null || node === undefined || typeof node === 'boolean') return;
+    if (typeof node === 'string' || typeof node === 'number') return;
+    if (Array.isArray(node)) {
+      for (const child of node) visit(child, ancestor);
+      return;
+    }
+    if (typeof node.type === 'function') {
+      if (node.type.name === 'ConfirmDialog') return;
+      visit(node.type(node.props), ancestor);
+      return;
+    }
+    const p = node.props || {};
+    const interactive = node.type === 'button' || p.role === 'button' || (p.tabIndex === 0 && typeof p.onKeyDown === 'function');
+    let next = ancestor;
+    if (interactive && ancestor) {
+      bad.push(`${String(ancestor.props.className || ancestor.type)} > ${String(p.className || node.type)}`);
+      next = ancestor;
+    } else if (interactive) next = node;
+    visit(p.children, next);
+  };
+  visit(tree, null);
+  return bad;
+}
+
 test('progress view: renders an indeterminate busy bar when no progress is reported', async () => {
   const app = createAppHarness();
   await app.render();
@@ -1818,34 +1857,71 @@ const baseApiValue = (u) => {
   return {};
 };
 
-test('library: clicking a child element (title/meta/badge) opens the video, and tag chips still filter only', async () => {
+const classHas = (n, cls) =>
+  String((n.props && n.props.className) || '')
+    .split(/\s+/)
+    .includes(cls);
+const libraryRows = (tree) => collectNodes(tree, (n) => classHas(n, 'vg-lib-item'));
+const libraryOpenButtons = (tree) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-lib-open'));
+
+test('library a11y: row is not a button; a native open button names the video, and tag chips are siblings', async () => {
   const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/video?id=') ? VIDEO : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
-  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
-  assert.equal(items.length, 3, 'three library rows rendered');
-  const item = items[0];
-  const title = collectNodes(item, (n) => String(n.props.className || '').includes('vg-lib-t'))[0];
-  assert.ok(title, 'title child exists');
-  // The title element is a different object than currentTarget: the old guard
-  // silently dropped this click.
-  assert.equal(typeof item.props.onClick, 'function');
-  await item.props.onClick({ target: title, currentTarget: item });
-  // A keyboard activation on a child of the row must work too.
-  await items[1].props.onKeyDown({ key: 'Enter', target: { tagName: 'SPAN' }, currentTarget: items[1], preventDefault() {}, stopPropagation() {} });
+  const rows = libraryRows(app.tree);
+  assert.equal(rows.length, 3, 'three library rows rendered');
+  assert.equal(nestedInteractive(app.tree).length, 0, 'the library shell has no interactive control nested in another');
+  for (const row of rows) {
+    assert.equal(row.type, 'div', 'the row stays a plain div');
+    assert.equal(row.props.role, undefined, 'the row no longer claims role=button');
+    assert.equal(row.props.tabIndex, undefined, 'the row is not a tab stop');
+    assert.equal(row.props.onKeyDown, undefined, 'no hand-written keyboard handler on the row');
+    assert.equal(nestedInteractive(row).length, 0, 'no interactive control is nested inside an interactive row');
+  }
+  const openers = libraryOpenButtons(app.tree);
+  assert.equal(openers.length, 3, 'each row exposes one native open button');
+  for (let i = 0; i < openers.length; i++) {
+    const opener = openers[i];
+    assert.equal(opener.type, 'button');
+    assert.equal(opener.props.type, 'button');
+    assert.notEqual(opener.props.tabIndex, -1, 'the open button stays in the tab order');
+    const name = nodeText(opener).replace(/\s+/g, ' ').trim();
+    assert.ok(name.length > 0, 'the open button has an accessible name from its content');
+    assert.ok(name.includes(['示例视频', '英语视频', '其他站点视频'][i]), 'accessibility name includes the video title');
+    assert.equal(nestedInteractive(opener).length, 0, 'open button contains no nested interactive control');
+  }
+  let totalChips = 0;
+  rows.forEach((row, i) => {
+    const rowOpen = collectNodes(row, (n) => n.type === 'button' && classHas(n, 'vg-lib-open'));
+    const rowChips = collectNodes(row, (n) => n.type === 'button' && classHas(n, 'vg-tag'));
+    const v = LIBRARY[i];
+    const expectedChips = Math.min(5, (v.tags || []).length) + Math.min(5, (v.collections || []).length);
+    assert.equal(rowOpen.length, 1, 'each row has exactly one open button');
+    assert.equal(rowChips.length, expectedChips, 'tag chips render with the row');
+    totalChips += rowChips.length;
+    assert.equal(collectNodes(rowOpen[0], (n) => n !== rowOpen[0] && (n.type === 'button' || n.props.role === 'button')).length, 0, 'chips sit outside the open button');
+    const tagBars = collectNodes(row, (n) => String(n.props.className || '').includes('vg-lib-tags'));
+    assert.equal(tagBars.length, (v.tags || []).length + (v.collections || []).length > 0 ? 1 : 0, 'tag bar is a sibling of the open button');
+  });
+  assert.ok(totalChips > 0, 'tag chips exist across the library');
+
+  // Clicking the native open button (which wraps the title and metadata) opens the video.
+  await openers[0].props.onClick({ stopPropagation() {} });
+  // Clicking the row's blank area still opens it too.
+  await rows[1].props.onClick();
   await app.render();
   const videoCalls = fetch.calls.filter((c) => c.url.startsWith('api/vidglean/video?id='));
   assert.ok(
     videoCalls.some((c) => c.url.endsWith('id=v1')),
-    'title click issued GET video?id=v1'
+    'open button click issued GET video?id=v1'
   );
   assert.ok(
     videoCalls.some((c) => c.url.endsWith('id=v2')),
-    'Enter on a child row activates the row'
+    'blank-area row click still opens v2'
   );
   // Tag chip click must open nothing and just filter.
   const before = fetch.calls.length;
-  const chip = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-tag'))[0];
+  const chip = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-tag'))[0];
   assert.ok(chip, 'tag chip exists');
   let stopped = false;
   chip.props.onClick({
@@ -2114,9 +2190,9 @@ test('openVideo: out-of-order responses keep the last requested video', async ()
   });
   const app = createAppHarness({ fetch });
   await app.render();
-  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
-  const p1 = items[0].props.onClick({ target: {}, currentTarget: {} });
-  const p2 = items[1].props.onClick({ target: {}, currentTarget: {} });
+  const items = libraryOpenButtons(app.tree);
+  const p1 = items[0].props.onClick({ stopPropagation() {} });
+  const p2 = items[1].props.onClick({ stopPropagation() {} });
   await p2;
   await app.render();
   assert.equal(app.hooks.state('current').meta.id, 'v2');
@@ -2676,16 +2752,23 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
   await app.render();
   const quizTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'));
   assert.ok(quizTs.length > 0 && quizTs.every(keyboardable));
-  // cards timestamp: Enter must not toggle the flashcard (stopPropagation).
+  // cards timestamp: it lives inside the answer region, a sibling of the toggle
+  // button (not a descendant), so activating it cannot flip the card.
   app.set('tab', 'cards');
   app.set('flashOpen', { 0: true });
   await app.render();
   const cardTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
   assert.ok(cardTs && cardTs.props.role === 'button' && cardTs.props.tabIndex === 0);
-  let stopped = 0;
-  cardTs.props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation: () => stopped++ });
+  const cardToggle = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'))[0];
+  assert.ok(cardToggle && collectNodes(cardToggle, (n) => n === cardTs).length === 0, 'card timestamp is not inside the toggle button');
+  assert.equal(nestedInteractive(app.tree).length, 0, 'no interactive control nests another');
+  cardTs.props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation() {} });
   assert.equal(opened.length, 3, 'card timestamp Enter opens the source');
-  assert.equal(stopped, 1, 'card timestamp keyboard activation does not toggle the card');
+  cardTs.props.onClick();
+  assert.equal(opened.length, 4, 'card timestamp click opens the source');
+  await app.render();
+  const toggleAfter = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'))[0];
+  assert.equal(toggleAfter.props['aria-expanded'], true, 'timestamp activation does not flip the flashcard');
   app.hooks.dispose();
 });
 
@@ -2907,33 +2990,79 @@ test('a11y tabs: settings tablist has aria-controls, one tabpanel, roving tabind
   app.hooks.dispose();
 });
 
-test('a11y flashcards: aria-expanded/aria-controls track the flipper and point at a stable answer region id', async () => {
+const flashToggles = (tree) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'));
+
+test('a11y flashcards: native toggle button carries aria-expanded/aria-controls, with a stable answer region and no nested controls', async () => {
   const app = createAppHarness();
   await app.render();
   app.set('current', VIDEO);
   app.set('tab', 'cards');
   let text = await app.render();
-  let card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
-  assert.ok(card, 'flashcard button exists');
-  assert.equal(card.props['aria-expanded'], false, 'collapsed card reports aria-expanded=false');
-  assert.equal(card.props['aria-controls'], 'vg-flash-a-0');
-  assert.ok(collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0').length === 1, 'the controlled answer region exists while collapsed');
+  let toggle = flashToggles(app.tree)[0];
+  assert.ok(toggle, 'flashcard disclosure button exists');
+  assert.equal(toggle.props.type, 'button', 'the disclosure is a native button');
+  assert.equal(toggle.props.role, undefined, 'no redundant role on the native button');
+  assert.equal(toggle.props.tabIndex, undefined, 'native button is tabbable without a tabIndex');
+  assert.equal(toggle.props.onKeyDown, undefined, 'native button gets Enter/Space without a hand-written handler');
+  assert.equal(toggle.props['aria-expanded'], false, 'collapsed card reports aria-expanded=false');
+  assert.equal(toggle.props['aria-controls'], 'vg-flash-a-0');
+  assert.equal(collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0').length, 1, 'the controlled answer region exists while collapsed');
   assert.equal(text.includes('答案一'), false, 'the answer text is not rendered while collapsed');
-  assert.equal(card.props.tabIndex, 0);
-  card.props.onClick();
+  const cards = collectNodes(app.tree, (n) => classHas(n, 'vg-flash'));
+  assert.equal(cards.length, 1, 'one flashcard container');
+  assert.equal(cards[0].type, 'div');
+  assert.equal(cards[0].props.role, undefined, 'the card container no longer claims role=button');
+  assert.equal(cards[0].props.tabIndex, undefined, 'the card container is not a tab stop');
+  assert.equal(cards[0].props['aria-expanded'], undefined, 'aria-expanded moved onto the toggle button');
+  for (const forbidden of ['role', 'tabIndex', 'onClick', 'onKeyDown', 'aria-expanded', 'aria-controls']) {
+    assert.equal(cards[0].props[forbidden], undefined, `the card container has no ${forbidden}`);
+  }
+
+  toggle.props.onClick();
   text = await app.render();
-  card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
-  assert.equal(card.props['aria-expanded'], true, 'expanded card reports aria-expanded=true');
-  assert.equal(card.props['aria-controls'], 'vg-flash-a-0');
+  toggle = flashToggles(app.tree)[0];
+  assert.equal(toggle.props['aria-expanded'], true, 'expanded card reports aria-expanded=true');
+  assert.equal(toggle.props['aria-controls'], 'vg-flash-a-0');
   assert.ok(text.includes('答案一'), 'the answer is shown after flipping');
+  const answer = collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0')[0];
+  assert.ok(answer, 'the controlled answer region exists when open');
+  assert.equal(answer.type, 'div');
+  assert.equal(nestedInteractive(answer).length, 0, 'answer region (incl. its timestamp chip) is not inside any button');
+  assert.equal(nestedInteractive(app.tree).length, 0, 'no interactive control is nested inside a role=button/button');
+  const cardTs = collectNodes(answer, (n) => classHas(n, 'vg-ts'))[0];
+  assert.ok(cardTs && cardTs.props.role === 'button' && cardTs.props.tabIndex === 0, 'the review timestamp chip is keyboard-operable');
+  assert.equal(cardTs.props['aria-controls'], undefined, 'the timestamp chip is not the disclosure control');
   assert.equal(collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0').length, 1, 'the controlled answer region is unique');
-  let prevented = 0;
-  card.props.onKeyDown({ key: ' ', preventDefault: () => prevented++ });
+
+  // A second click on the native button flips it back (button onClick is the only flip path).
+  toggle.props.onClick();
   await app.render();
-  card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
-  assert.equal(prevented, 1, 'Space default is prevented when flipping');
-  assert.equal(card.props['aria-expanded'], false, 'Space flips the card back to collapsed');
+  toggle = flashToggles(app.tree)[0];
+  assert.equal(toggle.props['aria-expanded'], false, 'a second click flips the card back to collapsed');
+  assert.equal(flashToggles(app.tree).length, 1, 'still exactly one toggle per card');
   app.hooks.dispose();
+});
+
+test('a11y no-nested-controls: the new toggle/open buttons get focus rings and a button reset', () => {
+  const css = fragmentSource('styles.js');
+  for (const sel of ['.vg-flash-toggle:focus-visible', '.vg-lib-open:focus-visible']) {
+    assert.ok(css.includes(sel), `${css} must style ${sel}`);
+  }
+  assert.equal(/\.vg-flash:focus-visible/.test(css), false, 'the old flash card container focus ring is gone');
+  assert.equal(/\.vg-lib-item:focus-visible/.test(css), false, 'the old library row focus ring is gone');
+  const rule = (cls) => {
+    const m = css.match(new RegExp(`\\${cls}\\{([^}]*)\\}`));
+    assert.ok(m, `missing ${cls} rule`);
+    return m[1];
+  };
+  for (const cls of ['.vg-flash-toggle', '.vg-lib-open']) {
+    const body = rule(cls);
+    for (const decl of ['display:block', 'width:100%', 'border:0', 'background:none', 'color:inherit', 'font:inherit', 'text-align:left', 'cursor:pointer']) {
+      assert.ok(body.includes(decl), `${cls} resets ${decl}`);
+    }
+  }
+  assert.ok(/\.vg-flash\{[^}]*min-height:90px/.test(css), '.vg-flash keeps its card container layout');
+  assert.ok(/\.vg-flash\{[^}]*cursor:pointer/.test(css) === false, 'cursor lives on the toggle, not the whole card');
 });
 
 test('a11y labels: every settings label has a matching control id and every control has an accessible name', async () => {
@@ -3222,8 +3351,8 @@ test('P1-C EN host error codes: META_LOCK_TIMEOUT localizes via errorText and ot
   await app.render();
   app.locale.setLanguage('en');
   await app.render();
-  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
-  await items[0].props.onClick({ target: {}, currentTarget: {} });
+  const items = libraryOpenButtons(app.tree);
+  await items[0].props.onClick({ stopPropagation() {} });
   await app.render();
   const error = String(app.hooks.state('error'));
   assert.ok(error.includes('Timed out waiting for the metadata write lock'), 'META_LOCK_TIMEOUT is localized');

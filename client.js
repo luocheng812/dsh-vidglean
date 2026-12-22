@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
       .vg-btn-danger{background:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
       .vg-btn-danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base));border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base))}
       .vg-btn-delete{color:var(--dsw-alias-state-error-primary)}
-      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible,.vg-lib-item:focus-visible,.vg-ts:focus-visible,.vg-flash:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible,.vg-lib-open:focus-visible,.vg-ts:focus-visible,.vg-flash-toggle:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       .vg-btn-sm{padding:4px 9px;font-size:12px;border-radius:6px}
       .vg-body{flex:1;min-height:0;display:flex;overflow:hidden}
       .vg-lib{width:260px;flex:none;border-right:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;overflow:hidden}
@@ -34,6 +34,7 @@ window.__ModuleLoader__.load({
       .vg-lib-item{display:block;width:100%;text-align:left;border:1px solid transparent;background:transparent;border-radius:8px;padding:9px 10px;cursor:pointer;color:inherit;margin-bottom:4px}
       .vg-lib-item:hover{background:var(--dsw-alias-bg-layer-1)}
       .vg-lib-item.on{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-selected)}
+      .vg-lib-open{display:block;width:100%;margin:0;padding:0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
       .vg-lib-t{font-size:13px;font-weight:600;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
       .vg-lib-m{margin-top:4px;font-size:11px;opacity:.55;display:flex;gap:6px;flex-wrap:wrap}
       .vg-badge{display:inline-block;padding:1px 6px;border-radius:999px;background:color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);color:var(--dsw-alias-state-business-primary);font-size:10px}
@@ -66,10 +67,11 @@ window.__ModuleLoader__.load({
       .vg-map-node{display:flex;gap:7px;align-items:baseline;padding:2px 0;cursor:default}
       .vg-map-root{font-size:17px;font-weight:650;color:var(--dsw-alias-state-business-primary);padding:0 0 8px}
       .vg-map-leaf{opacity:.86;padding:2px 0}
-      .vg-flash{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:18px;margin:12px 0;background:var(--dsw-alias-bg-layer-1);cursor:pointer;min-height:90px}
-      .vg-flash-q{font-size:15px;font-weight:600;line-height:1.55}
+      .vg-flash{border:1px solid var(--dsw-alias-border-l1);border-radius:12px;padding:18px;margin:12px 0;background:var(--dsw-alias-bg-layer-1);min-height:90px}
+      .vg-flash-toggle{display:block;width:100%;margin:0;padding:0;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      .vg-flash-q{display:block;font-size:15px;font-weight:600;line-height:1.55}
       .vg-flash-a{margin-top:12px;padding-top:10px;border-top:1px dashed var(--dsw-alias-border-l2);font-size:14px;line-height:1.7;color:var(--dsw-alias-state-success-secondary)}
-      .vg-flash-tip{font-size:11px;opacity:.5;margin-top:8px}
+      .vg-flash-tip{display:block;font-size:11px;opacity:.5;margin-top:8px}
       .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
       .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
       .vg-seg-btn:disabled{opacity:.5;cursor:default}
@@ -2765,10 +2767,9 @@ window.__ModuleLoader__.load({
 
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
-    // Timestamp chips are keyboard-operable: role=button + Enter/Space. The click
-    // handler is passed separately because in-card chips must stopPropagation.
-    function tsA11y(onActivate, extra) {
-      const o = extra || {};
+    // Timestamp chips are keyboard-operable: role=button + Enter/Space with the
+    // activation keys stopped so they cannot reach an enclosing control.
+    function tsA11y(onActivate) {
       return {
         role: 'button',
         tabIndex: 0,
@@ -2780,7 +2781,6 @@ window.__ModuleLoader__.load({
           }
         },
         onClick: onActivate,
-        ...o,
       };
     }
     function viewOverview(props) {
@@ -3119,27 +3119,25 @@ window.__ModuleLoader__.load({
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
         cards.map((c, i) => {
           const open = Boolean(flashOpen[i]);
-          // The expanded/collapsed state is announced: the card is a disclosure
-          // button controlling the answer region, which keeps a stable id.
+          // The question block is a native disclosure button (Enter/Space come for
+          // free). The answer region is its sibling, so the timestamp chip inside
+          // it is never nested inside another button.
           const answerId = 'vg-flash-a-' + i;
           return h(
             'div',
-            {
-              key: i,
-              className: 'vg-flash',
-              role: 'button',
-              tabIndex: 0,
-              'aria-expanded': open,
-              'aria-controls': answerId,
-              onClick: () => setFlashOpen((o) => ({ ...o, [i]: !o[i] })),
-              onKeyDown: (e) => {
-                if (isActivationKey(e)) {
-                  e.preventDefault();
-                  setFlashOpen((o) => ({ ...o, [i]: !o[i] }));
-                }
+            { key: i, className: 'vg-flash' },
+            h(
+              'button',
+              {
+                type: 'button',
+                className: 'vg-flash-toggle',
+                'aria-expanded': open,
+                'aria-controls': answerId,
+                onClick: () => setFlashOpen((o) => ({ ...o, [i]: !o[i] })),
               },
-            },
-            h('div', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
+              h('span', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
+              h('span', { className: 'vg-flash-tip' }, open ? t('quiz.hideAnswer') : t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
+            ),
             h(
               'div',
               { id: answerId },
@@ -3149,24 +3147,10 @@ window.__ModuleLoader__.load({
                     { className: 'vg-flash-a' },
                     c.a,
                     c.t
-                      ? h(
-                          'div',
-                          { style: { marginTop: 6 } },
-                          h(
-                            'span',
-                            {
-                              className: 'vg-ts',
-                              ...tsA11y((e) => {
-                                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                                openAt(meta, c.t);
-                              }, {}),
-                            },
-                            t('cards.review', { time: clock(c.t) })
-                          )
-                        )
+                      ? h('div', { style: { marginTop: 6 } }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.t)) }, t('cards.review', { time: clock(c.t) })))
                       : null
                   )
-                : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
+                : null
             )
           );
         })
@@ -4397,35 +4381,35 @@ window.__ModuleLoader__.load({
                     'div',
                     {
                       key: v.id,
-                      role: 'button',
-                      tabIndex: 0,
                       className: 'vg-lib-item' + (current?.meta?.id === v.id ? ' on' : ''),
-                      // Clicks anywhere on the card (title, meta, badges) open it; tag
-                      // chips stop propagation and keep their own filter action.
+                      // Unlabelled blank-area clicks still open the row; keyboard users
+                      // use the real button below, which is the only tabbable control.
                       onClick: () => openVideo(v.id),
-                      onKeyDown: (ev) => {
-                        // Keys pressed on an interactive child (tag chip button) keep
-                        // their own behaviour instead of activating the row.
-                        const el = ev.target;
-                        if (el && el !== ev.currentTarget && typeof el.closest === 'function' && el.closest('button, a, input, select, textarea')) return;
-                        if (ev.key === 'Enter' || ev.key === ' ') {
-                          ev.preventDefault();
-                          openVideo(v.id);
-                        }
-                      },
                     },
-                    h('div', { className: 'vg-lib-t' }, v.title),
                     h(
-                      'div',
-                      { className: 'vg-lib-m' },
-                      v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
-                      v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
-                      h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
-                      h('span', null, v.author || ''),
-                      h('span', null, clock(v.duration)),
-                      v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
-                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'vg-lib-open',
+                        // Stop the bubbling row click from opening the same video twice.
+                        onClick: (ev) => {
+                          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                          return openVideo(v.id);
+                        },
+                      },
+                      h('span', { className: 'vg-lib-t' }, v.title),
+                      h(
+                        'span',
+                        { className: 'vg-lib-m' },
+                        v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
+                        v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
+                        h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
+                        h('span', null, v.author || ''),
+                        h('span', null, clock(v.duration)),
+                        v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
+                        v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
+                        h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
+                      )
                     ),
                     v.collections && v.collections.length
                       ? h(

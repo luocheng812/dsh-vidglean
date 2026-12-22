@@ -142,6 +142,7 @@ test('retrieveCrossSources: partial-match ranking pulls evidence from several vi
   );
   assert.equal(sources[0].title, '优化器与预热');
   assert.equal(sources[0].author, '作者xb');
+  assert.equal(sources[0].url, 'https://example.test/xb', 'each retrieved source carries meta.url for citation time-jump');
   assert.equal(sources[0].duration, 120);
   assert.equal(sources[0].platform, 'bilibili');
   assert.equal(sources[0].segments.length, 2);
@@ -236,6 +237,8 @@ test('opAskAll answers across two videos and returns source-attributed verified 
     [b, a]
   );
   assert.equal(res.sources[0].label, 1);
+  assert.equal(res.sources[0].url, 'https://example.test/xb', 'opAskAll source keeps meta.url for the client openAt(url,t) jump');
+  assert.equal(res.sources[1].url, 'https://example.test/xa');
   assert.equal(res.retrieved, 4);
   assert.equal(res.citations.length, 2);
   const c1 = res.citations.find((c) => c.id === a);
@@ -263,6 +266,21 @@ test('opAskAll: no match returns the fallback without an LLM call and without re
   const empty = await ops.opAskAll({ question: '学习率' }, { settings: {}, log: () => {}, ctx: undefined });
   assert.equal(empty.text, ask.NO_CROSS_MATCH_ANSWER);
   assert.equal(empty.citations.length, 0);
+});
+
+test('opAskAll sources carry url from meta.url and fall back to an empty string when the video has none', async () => {
+  await seedVideo('xu1', '带链接的视频', SEG_A);
+  await seedVideo('xu2', '没有链接的视频', SEG_B, { url: '' });
+  const ctx = fakeCtx('学习率太大会震荡 [#1 00:25]。');
+  const res = await ops.opAskAll({ question: 'warmup 预热怎么影响学习率？', topK: 2, perVideo: 1 }, { settings: SETTINGS, log: () => {}, ctx });
+  assert.equal(res.sources.length, 2);
+  for (const s of res.sources) assert.equal(typeof s.url, 'string', `${s.id} source.url is always a string`);
+  assert.equal(res.sources.find((s) => s.id === 'xu1').url, 'https://example.test/xu1');
+  assert.equal(res.sources.find((s) => s.id === 'xu2').url, '', 'missing meta.url becomes an empty url, not undefined');
+  const { sources } = await ask.retrieveCrossSources('学习率调整', { topK: 2 });
+  const noUrl = sources.find((s) => s.id === 'xu2');
+  assert.ok(noUrl, 'xu2 is still retrieved by its transcript');
+  assert.equal(noUrl.url, '', 'retrieveCrossSources also uses an empty-string fallback');
 });
 
 test('opAskAll validates the question and honors abort before retrieval/LLM', async () => {
@@ -592,6 +610,10 @@ test('POST /jobs {action:ask-all} runs, reports logs/progress, and GET /job retu
   assert.equal(value.result.citations.length, 2);
   assert.equal(value.result.sources.length, 2);
   assert.equal(value.result.retrieved, 2, 'perVideo=1 caps retrieved segments to one per source video');
+  assert.ok(
+    value.result.sources.every((s) => s.url === `https://example.test/${s.id}`),
+    'job result sources keep meta.url for citation time-jump'
+  );
   assert.equal(value.resultRef, null, 'ask-all has no per-video export snapshot');
   assert.deepEqual(value.logs, job.logs);
   const exportsDir = await readdir(join(HOME, 'exports')).catch(() => []);

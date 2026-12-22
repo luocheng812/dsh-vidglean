@@ -255,35 +255,35 @@
                     'div',
                     {
                       key: v.id,
-                      role: 'button',
-                      tabIndex: 0,
                       className: 'vg-lib-item' + (current?.meta?.id === v.id ? ' on' : ''),
-                      // Clicks anywhere on the card (title, meta, badges) open it; tag
-                      // chips stop propagation and keep their own filter action.
+                      // Unlabelled blank-area clicks still open the row; keyboard users
+                      // use the real button below, which is the only tabbable control.
                       onClick: () => openVideo(v.id),
-                      onKeyDown: (ev) => {
-                        // Keys pressed on an interactive child (tag chip button) keep
-                        // their own behaviour instead of activating the row.
-                        const el = ev.target;
-                        if (el && el !== ev.currentTarget && typeof el.closest === 'function' && el.closest('button, a, input, select, textarea')) return;
-                        if (ev.key === 'Enter' || ev.key === ' ') {
-                          ev.preventDefault();
-                          openVideo(v.id);
-                        }
-                      },
                     },
-                    h('div', { className: 'vg-lib-t' }, v.title),
                     h(
-                      'div',
-                      { className: 'vg-lib-m' },
-                      v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
-                      v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
-                      h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
-                      h('span', null, v.author || ''),
-                      h('span', null, clock(v.duration)),
-                      v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
-                      v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
-                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'vg-lib-open',
+                        // Stop the bubbling row click from opening the same video twice.
+                        onClick: (ev) => {
+                          if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+                          return openVideo(v.id);
+                        },
+                      },
+                      h('span', { className: 'vg-lib-t' }, v.title),
+                      h(
+                        'span',
+                        { className: 'vg-lib-m' },
+                        v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
+                        v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
+                        h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
+                        h('span', null, v.author || ''),
+                        h('span', null, clock(v.duration)),
+                        v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
+                        v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
+                        h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
+                      )
                     ),
                     v.collections && v.collections.length
                       ? h(
@@ -432,4 +432,3 @@
             : h('div', { className: 'vg-muted' }, t('askAll.examples'))
       );
     }
-

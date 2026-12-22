@@ -11,6 +11,7 @@ after(async () => {
 });
 const { toolsFor } = await import('../../src/host/tools.js');
 const kb = await import('../../src/host/library/knowledge.js');
+const jm = await import('../../src/host/runtime/jobs.js');
 
 function harness(overrides = {}) {
   const calls = [];
@@ -199,6 +200,110 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
     },
   });
   await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => /** @type {any} */ (e).name === 'AbortError');
+});
+
+/* ---------- jobConflict before tool actions (P2): the agent tool shares the per-video job mutex ---------- */
+
+const waitJobSettled = async (id, ms = 2000) => {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    const j = jm.jobs.get(id);
+    if (!j || j.status !== 'running') return j;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error(`job did not settle: ${id}`);
+};
+
+test('tool: running job blocks conflicting write actions before any op is called; unrelated target still runs', async () => {
+  // The blocker id is also the YouTube id for https://youtu.be/abcdefghijk, so the id-based AND URL-based
+  // actions both resolve to the same jobTargetKey.
+  const blocker = jm.startJob(
+    'summary',
+    { id: 'yt-abcdefghijk' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    const { tool, calls } = harness();
+    const blocked = [
+      { action: 'summary', id: 'yt-abcdefghijk' },
+      { action: 'notes', id: 'yt-abcdefghijk' },
+      { action: 'cards', id: 'yt-abcdefghijk' },
+      { action: 'quiz', id: 'yt-abcdefghijk' },
+      { action: 'ask', id: 'yt-abcdefghijk', question: 'why' },
+      { action: 'export', id: 'yt-abcdefghijk' },
+      { action: 'delete', id: 'yt-abcdefghijk' },
+      { action: 'learn', url: 'https://youtu.be/abcdefghijk' },
+      { action: 'ingest', url: 'https://youtu.be/abcdefghijk' },
+    ];
+    for (const args of blocked) {
+      const out = await tool.execute(args);
+      assert.match(String(out), /无法执行/, `${args.action} is refused with a readable conflict message`);
+      assert.match(String(out), /正在运行|已有任务/, `${args.action} message carries the conflict reason`);
+    }
+    assert.equal(calls.length, 0, 'no op is called while the target video has a running job');
+
+    // Another video is not blocked by this job: delete proceeds to its op.
+    assert.match(String(await tool.execute({ action: 'delete', id: 'yt-zzzzzzzzzzz' })), /已删除 yt-zzzzzzzzzzz/);
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ['delete']
+    );
+
+    // ask-all is read-only and never checks jobConflict.
+    const crossCalls = [];
+    const askAll = harness({
+      opAskAll: async (p) => {
+        crossCalls.push(['askAll', p]);
+        return { text: '跨视频答案', citations: [], sources: [], retrieved: 0 };
+      },
+    });
+    const cross = await askAll.tool.execute({ action: 'ask-all', question: '学习率' });
+    assert.match(String(cross), /跨视频答案/);
+    assert.equal(crossCalls.length, 1, 'a running per-video job does not block ask-all');
+    // ask without id/url is the cross-video path too and stays unblocked.
+    await askAll.tool.execute({ action: 'ask', question: '学习率' });
+    assert.equal(crossCalls.length, 2);
+  } finally {
+    blocker.controller.abort();
+    await waitJobSettled(blocker.id);
+  }
+  // Once the job settled, the same action is no longer refused (and reaches its op).
+  const { id } = await seedVideo({ id: 'yt-abcdefghijk', title: '冲突解除' });
+  const post = harness();
+  const out = String(await post.tool.execute({ action: 'summary', id }));
+  assert.match(out, /总结正文|S$/);
+  assert.deepEqual(
+    post.calls.map(([name]) => name),
+    ['summary']
+  );
+});
+
+test('tool: url-started ingest job conflicts with same-video tool actions via normalized URL keys; url resolution is not needed for the check', async () => {
+  const blocker = jm.startJob(
+    'ingest',
+    { url: 'https://www.youtube.com/watch?v=abcdefghijk' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    const { tool, calls } = harness();
+    // A different URL spelling of the same video is refused; the message names the running action.
+    const out = String(await tool.execute({ action: 'summary', id: 'yt-abcdefghijk' }));
+    assert.match(out, /无法执行 summary/);
+    assert.match(out, /ingest/);
+    const outUrl = String(await tool.execute({ action: 'ingest', url: 'https://youtu.be/abcdefghijk' }));
+    assert.match(outUrl, /无法执行 ingest/);
+    assert.equal(calls.length, 0);
+    // A different URL is fine as far as the mutex is concerned (op is called).
+    const other = harness();
+    await other.tool.execute({ action: 'ingest', url: 'https://youtu.be/zzzzzzzzzzz' });
+    assert.deepEqual(
+      other.calls.map(([name]) => name),
+      ['ingest']
+    );
+  } finally {
+    blocker.controller.abort();
+    await waitJobSettled(blocker.id);
+  }
 });
 
 /* ---------- real-library action coverage: list / show / search / tag / import-pack ---------- */

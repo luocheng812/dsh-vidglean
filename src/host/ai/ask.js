@@ -271,6 +271,7 @@ export async function retrieveCrossSources(
       label: sources.length + 1,
       id: c.id,
       title: c.title || c.id,
+      url: data?.meta?.url || '',
       author: c.author || '',
       duration: c.duration || 0,
       platform: c.platform || 'bilibili',

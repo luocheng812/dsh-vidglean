@@ -12,11 +12,22 @@ All notable changes to this plugin are documented here.
 - **client 小项**：删掉最后一条 generic 视频后 `libFilter='generic'` 派生回退「全部」（aria-selected / tabpanel 同步，不清 state）；EN 界面按 host `code` 映射 `error.code.*`（JOB_CONFLICT / META_LOCK_TIMEOUT / BAD_SETTING / BODY_TOO_LARGE / JOB_INTERRUPTED / NO_LLM / NO_MODEL，无 code 回退 host message）；ASR 模型选项与 host 对齐（`tiny` / `base` / `small` / `medium` / `large-v3`，未知值回显）；i18n 421 → **439** key（+18：`askAll.*` 10、`error.code.*` 7、`jobs.interrupted` 1）。
 - **docs 防漂移守门**：`scripts/docs-counts.mjs` 导出 `collectDocsCounts()`（`--json` 仍可用；新增 `i18nKeys`/`i18nKeysEn`/`i18nKeysMatch`，从 `src/client/lib/i18n-{zh,en}.js` 统计）；`test/host/docs.test.mjs` 新增：文档头版本带断言（README/docs 中 `适用于…`/`以…为准`/`当前最新`/`当前…x 主线` 必须与 `package.json` 同 band，`0.4.x`/`0.5.x` 等旧版本带失败，CHANGELOG 历史豁免）、ARCHITECTURE 关键数字与 `collectDocsCounts()` 动态对齐（host 模块 / 行数、index.js 行数、client 分片 / 行数 / 范围、测试文件 / 用例、路由数、i18n key 数，均不硬编码）、README 必须有 `ask-all`/`topK` 与 3 个 meta-lock 环境变量、CONTRIBUTING 必须点名 `test/host/` 下每个测试文件。
 
+- **job 进程归属（ownerPid）**：`jobRecord` 写 `ownerPid`（startJob = `process.pid`，resume 时改为本进程）；`recoverJobs` 遇到 `ownerPid` 为**别的仍存活 pid** 的 running 记录直接跳过（不续跑、不标 interrupted、不写盘）——第二个 host 不再把第一个仍在跑的 job 当崩溃重跑；ownerPid 缺失 / 本进程 pid / 已死 pid 仍走原逻辑。
+- **tool 路径接 jobConflict**：`vidglean` tool 的 summary/notes/cards/quiz/ask（单视频）/export/delete/learn/ingest 调用前先 `jobConflict`，与面板 job 冲突时返回中文提示、不调 op；`ask-all` / 无 id 的 ask 不检查。
+- **跨视频问答 source.url + 时间跳**：`retrieveCrossSources` / `opAskAll` 的 sources 带 `meta.url`；client 依据片段点击除 `openVideo(id)` 外，有 url 时 `openAt(url, t)` 直接跳到原片时间。
+- **search-index.json 跨进程写锁**：`cache/search-index.lock`（wx + `{pid,ts,token}`；stale=死 pid/自身/30s/坏锁按 mtime；≤2s 有限等待；锁被占满则跳过本次写并 `searchSavePending` 下次补写）；env `VIDGLEAN_SEARCH_LOCK_{WAIT,RETRY,STALE}_MS`。
+- **`/storage` 新增 `search: searchCacheStats()`**（只读统计 size/builds/loads/saves）；**`/storage/clean`** 新增清 `audio.wav` / `.asr.json` 崩溃遗留（`asrLeftoversRemoved`），并在每个 `fs.rm` 前重查 `hasRunningJobs()`（TOCTOU 收窄）；`cleanExportSnapshots` 正则去掉从不写快照的 `export|ask`。
+- **a11y 去嵌套交互**：闪卡外层不再是 `role=button`——改原生 `<button class="vg-flash-toggle" aria-expanded aria-controls>`，答案区/时间戳按钮为兄弟；资料库行不再 `role=button`——新增 `<button class="vg-lib-open">` 承载标题+元信息（tag chips 为兄弟，点空白仍可打开）；focus ring 迁到 `.vg-flash-toggle` / `.vg-lib-open`。
+
 ### Changed
 
 - **发版节奏改慢**：不再每轮收尾就 bump / 打 tag / 建 Release；日常改动先记在本 `[Unreleased]` 段，只有有意义的里程碑且用户确认后才发版（见 [docs/PUBLISHING.md](docs/PUBLISHING.md) §1「发版节奏」）。已发布 tag 保留不动。
 - **cross-video 文档**：README 工具表补 `ask-all` 行与 `topK`/`perVideo`/筛选说明、环境变量补 `VIDGLEAN_META_LOCK_{WAIT,RETRY,STALE}_MS`；ARCH 补 `ask-all` 工具表 / 两条 HTTP 入口 / job 契约 / `perVideo` / `progress.phase.ask`；CONTRIBUTING 宿主测试表补 0.6.0 新测试面（`ask-all`、`search-index`、`transcode`、`meta-lock`、`json`、`docs` 等全部 30 个 host 测试文件）。
 - **genericProxy / params.platform 口径**：`/status env.youtube` 增 `genericProxy`（`settings.genericProxy` 为空则回退已解析的 YouTube/自动代理）、`genericProxyConfigured`、`genericMaxHeight`（默认 720）；`POST /yt-test` 传 `platform:'generic'` 时按 `genericProxy → youtubeProxy → 自动探测` 选代理（显式 `body.proxy` 优先）；`opIngest`/`ingestSiteSettings` 以 `getAdapter(input)` 的真实适配器为准，`params.platform` 只在识别失败时兜底，YouTube cookies 只按 `needsYoutubeCookies(input)` 给。
+
+### Changed
+
+- **job 续跑/owner 文档与测试**：ARCH/CHANGELOG 记录 ownerPid 规则；测试 520 → **534**（jobs +4、tools +2、ask-all +1、search-index +3、routes-coverage +3、client +1 等）；docs-counts host 9,740+83=9,823 / client 4,444（10–442）/ i18n 439 / routes 27。README 测试数、ARCH 行数与模块表同步。
 
 ### Fixed
 

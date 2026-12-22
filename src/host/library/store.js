@@ -606,7 +606,9 @@ export async function cleanExportSnapshots(id) {
   try {
     const ex = join(DATA_ROOT, 'exports');
     const own = safeId(id);
-    const re = new RegExp(`^${own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(ingest|summary|notes|cards|quiz|learn|export|ask)\\.json$`);
+    // Only the actions whose job result is actually written as an exports snapshot (see
+    // SNAPSHOT_ACTIONS in routes/jobs.js). export/ask never write one, so they are not listed.
+    const re = new RegExp(`^${own.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-(ingest|summary|notes|cards|quiz|learn)\\.json$`);
     for (const name of await fs.readdir(ex)) {
       if (!re.test(name)) continue;
       try {

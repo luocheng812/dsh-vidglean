@@ -306,6 +306,7 @@ export async function opAskAll(params, { settings, log, ctx, signal, setProgress
       label: s.label,
       id: s.id,
       title: s.title,
+      url: s.url || '',
       author: s.author,
       duration: s.duration,
       platform: s.platform,

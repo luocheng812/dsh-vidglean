@@ -30,6 +30,7 @@ const { invalidateBiliLoginCache } = await import('../../src/host/runtime/accoun
 const { invalidateEnvironmentCache } = await import('../../src/host/runtime/environment.js');
 const { jobs } = await import('../../src/host/runtime/jobs.js');
 const store = await import('../../src/host/library/store.js');
+const kb = await import('../../src/host/library/knowledge.js');
 const { VERSION } = await import('../../src/host/shared/version.js');
 const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.js');
 const { status: statusRoute } = await import('../../src/host/http/routes/status.js');
@@ -1376,6 +1377,26 @@ test('POST /bili-qr-poll covers waiting/scanned states, successful login with na
   );
 });
 
+test('POST /bili-qr-poll rejects an oversized body with 413 BODY_TOO_LARGE before polling Bilibili', async () => {
+  bind();
+  await resetSettings();
+  let fetched = false;
+  await withFetch(
+    async () => {
+      fetched = true;
+      return jsonResponse({ code: 0, data: { code: 86101 } });
+    },
+    async () => {
+      const huge = JSON.stringify({ key: 'k1', pad: 'x'.repeat(2 * 1024 * 1024 + 100) });
+      const r = await apiPostRaw('/bili-qr-poll', huge);
+      assert.equal(r.status, 413);
+      assert.equal(r.json.ok, false);
+      assert.equal(r.json.code, 'BODY_TOO_LARGE');
+      assert.equal(fetched, false, 'readBody runs outside the route try/catch, so the oversized body is rejected by the router');
+    }
+  );
+});
+
 /* ----------------------------- storage routes ----------------------------- */
 
 test('POST /open-folder spawns the platform file manager and reports spawn failures', async () => {
@@ -1494,6 +1515,10 @@ test('POST /storage/clean refuses while a job runs and removes only temp artifac
   await writeFile(join(vidDir, 'meta.json'), '{"id":"clean-1"}');
   await writeFile(join(vidDir, 'audio.m4a.part'), Buffer.alloc(12, 1));
   await writeFile(join(vidDir, 'video.mp4'), 'done');
+  // Crash leftovers of local ASR: audio.wav + .asr.json are cleaned; other wav files are not.
+  await writeFile(join(vidDir, 'audio.wav'), Buffer.alloc(16, 2));
+  await writeFile(join(vidDir, '.asr.json'), '{"segments":[]}');
+  await writeFile(join(vidDir, 'keep.wav'), 'not an asr leftover');
   await mkdir(join(store.LIB_DIR, 'clean-2'), { recursive: true });
   await writeFile(join(store.LIB_DIR, 'clean-2', 'meta.json'), '{"id":"clean-2"}');
   await writeFile(join(store.LIB_DIR, 'not-a-dir.txt'), 'stray');
@@ -1502,13 +1527,16 @@ test('POST /storage/clean refuses while a job runs and removes only temp artifac
   assert.equal(clean.json.ok, true);
   const v = clean.json.value;
   assert.equal(v.partRemoved, 1);
-  assert.equal(v.removed, 5);
+  assert.equal(v.asrLeftoversRemoved, 2);
+  assert.equal(v.removed, 7);
   assert.ok(v.freed > 0);
   assert.ok(v.names.includes('.yt-test'));
   assert.ok(v.names.includes('.qr-render.json'));
   assert.ok(v.names.includes('.yt-tmp-1'));
   assert.ok(v.names.includes('.yt-cookies-1'));
   assert.ok(v.names.includes('library/clean-1/audio.m4a.part'));
+  assert.ok(v.names.includes('library/clean-1/audio.wav'));
+  assert.ok(v.names.includes('library/clean-1/.asr.json'));
   const top = await readdir(HOME);
   assert.equal(top.includes('.yt-test'), false);
   assert.equal(top.includes('.qr-render.json'), false);
@@ -1516,15 +1544,23 @@ test('POST /storage/clean refuses while a job runs and removes only temp artifac
   assert.equal(top.includes('.yt-cookies-1'), false);
   assert.ok(top.includes('keep-me.txt'));
   assert.deepEqual(await readdir(store.LIB_DIR), ['clean-1', 'clean-2', 'not-a-dir.txt']);
-  assert.deepEqual(await readdir(vidDir), ['meta.json', 'video.mp4']);
+  assert.deepEqual(await readdir(vidDir), ['keep.wav', 'meta.json', 'video.mp4']);
+  // Run a search first so the transient search cache has entries; GET /storage exposes its
+  // diagnostics as the `search` field without loading/rebuilding anything itself.
+  await apiGet('/search');
+  const stats = kb.searchCacheStats();
+  assert.ok(stats.size >= 1);
+  assert.ok(stats.saves >= 1);
   const info = await apiGet('/storage');
   assert.equal(info.status, 200);
   assert.equal(info.json.ok, true);
   const s = info.json.value;
+  assert.deepEqual(s.search, stats);
+  assert.deepEqual(Object.keys(s.search).sort(), ['builds', 'loads', 'saves', 'size']);
   assert.equal(s.dataRoot, store.DATA_ROOT);
   assert.equal(s.libraryDir, store.LIB_DIR);
   assert.equal(s.libraryCount, 3);
-  assert.equal(s.parts.library.files, 4);
+  assert.equal(s.parts.library.files, 5);
   assert.equal(s.parts.library.exists, true);
   assert.ok(s.totalBytes > 0);
   assert.equal(s.envOverride, true);
@@ -1536,4 +1572,71 @@ test('POST /storage/clean refuses while a job runs and removes only temp artifac
   assert.equal(s.credentials.youtubeConfigured, false);
   assert.equal(s.youtubeCookiesFile.configured, false);
   assert.deepEqual(s.credentials.keys, ['dsh-vidglean/bilibili', 'dsh-vidglean/youtube-cookies']);
+});
+
+test('POST /storage/clean re-checks hasRunningJobs after listing and leaves temp files alone when a job starts mid-scan', async () => {
+  bind();
+  await cleanLibrary();
+  await resetSettings();
+  await saveSettings({});
+  await mkdir(join(HOME, '.yt-test-refused'), { recursive: true });
+  await writeFile(join(HOME, '.yt-test-refused', 'inner.txt'), 'inner');
+  const vidDir = join(store.LIB_DIR, 'clean-race');
+  await mkdir(vidDir, { recursive: true });
+  await writeFile(join(vidDir, 'meta.json'), '{"id":"clean-race"}');
+  await writeFile(join(vidDir, 'audio.wav'), Buffer.alloc(8, 3));
+  await writeFile(join(vidDir, '.asr.json'), '{"segments":[]}');
+  // Simulate a job starting while storageClean is waiting for the initial readdir: the first
+  // hasRunningJobs() passed, so only the re-check right before the delete can stop us.
+  const fsAny = /** @type {any} */ (fsp);
+  const realReaddir = fsAny.readdir;
+  let injected = false;
+  fsAny.readdir = async (dirPath, ...args) => {
+    const out = await realReaddir.call(fsp, dirPath, ...args);
+    if (!injected && String(dirPath) === store.DATA_ROOT) {
+      injected = true;
+      jobs.set('job-started-mid-clean', {
+        id: 'job-started-mid-clean',
+        action: 'summary',
+        params: {},
+        status: 'running',
+        logs: [],
+        result: null,
+        error: null,
+        startedAt: new Date().toISOString(),
+        finishedAt: null,
+        progress: null,
+      });
+    }
+    return out;
+  };
+  try {
+    const r = await apiPost('/storage/clean', {});
+    assert.equal(r.status, 200);
+    assert.equal(r.json.ok, false);
+    assert.match(r.json.error, /有任务正在运行/);
+    assert.equal(injected, true, 'a job appeared between the first check and the delete');
+    assert.deepEqual(await readdir(vidDir), ['.asr.json', 'audio.wav', 'meta.json'], 'no temp file was deleted after the race');
+    assert.equal((await readdir(HOME)).includes('.yt-test-refused'), true);
+  } finally {
+    fsAny.readdir = realReaddir;
+    jobs.delete('job-started-mid-clean');
+    await rm(join(HOME, '.yt-test-refused'), { recursive: true, force: true });
+  }
+});
+
+test('cleanExportSnapshots removes only the six actions that can write snapshots (not export/ask)', async () => {
+  const ex = join(store.DATA_ROOT, 'exports');
+  await mkdir(ex, { recursive: true });
+  const id = 'snap-clean-1';
+  for (const a of ['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn']) await writeFile(join(ex, `${id}-${a}.json`), '{}');
+  for (const name of [`${id}-export.json`, `${id}-ask.json`, `${id}-keep.json`, 'other-summary.json']) await writeFile(join(ex, name), '{}');
+  await store.cleanExportSnapshots(id);
+  const left = (await readdir(ex)).filter((n) => n.startsWith(id));
+  assert.deepEqual(left.sort(), [`${id}-ask.json`, `${id}-export.json`, `${id}-keep.json`]);
+  // Not a wildcard: safeId ids never escape the regex, and only the exact id family is removed.
+  await writeFile(join(ex, `${id}x-summary.json`), '{}');
+  await store.cleanExportSnapshots(id);
+  assert.equal((await readdir(ex)).includes(`${id}x-summary.json`), true);
+  await rm(ex, { recursive: true, force: true });
 });

@@ -1,5 +1,6 @@
 /** Knowledge-base helpers: tags, search across the library, and portable knowledge packs. */
 import { promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import * as store from './store.js';
@@ -69,6 +70,12 @@ export const SEARCH_INDEX_SCHEMA = 'dsh-vidglean/search-index@1';
 export const SEARCH_INDEX_VERSION = 1;
 /** Persistent search index: derived data, safe to delete, rebuilt on the next search. */
 export const SEARCH_INDEX_FILE = join(store.DATA_ROOT, 'cache', 'search-index.json');
+/** Cross-process lock guarding writes to SEARCH_INDEX_FILE (plugin host + CLI can both write it). */
+export const SEARCH_INDEX_LOCK_FILE = join(store.DATA_ROOT, 'cache', 'search-index.lock');
+/** Defaults for the cross-process search-index write lock; env vars below override per call (test-friendly). */
+export const SEARCH_INDEX_LOCK_WAIT_MS = 2000;
+export const SEARCH_INDEX_LOCK_RETRY_MS = 25;
+export const SEARCH_INDEX_LOCK_STALE_MS = 30000;
 
 /** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
 const searchCache = new Map();
@@ -82,6 +89,133 @@ let searchIndexLoad = null;
 let searchIndexBroken = false;
 /** Serialize persisted-index writes: overlapping searches must not clobber each other's snapshot. */
 let searchSaveTail = Promise.resolve();
+/** A snapshot was skipped because another live process held the write lock; retry on the next scan. */
+let searchSavePending = false;
+
+/* ---------- cross-process search-index write lock ---------- */
+
+/** Lock tunables. Read on every call so tests can use short waits/timeouts via env vars. */
+function searchIndexLockConfig() {
+  const n = (name, fallback) => {
+    const v = Number(process.env[name]);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
+  return {
+    waitMs: n('VIDGLEAN_SEARCH_LOCK_WAIT_MS', SEARCH_INDEX_LOCK_WAIT_MS),
+    retryMs: n('VIDGLEAN_SEARCH_LOCK_RETRY_MS', SEARCH_INDEX_LOCK_RETRY_MS),
+    staleMs: n('VIDGLEAN_SEARCH_LOCK_STALE_MS', SEARCH_INDEX_LOCK_STALE_MS),
+  };
+}
+
+/** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
+function searchLockPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
+}
+
+const searchLockSleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Take cache/search-index.lock with O_EXCL ("wx") for one persisted-index write. A lock left by
+ * a dead pid, our own leftover pid, or older than staleMs is removed and retried. Waits at most
+ * waitMs for another live process to release it. Returns null when the lock is still held (the
+ * caller skips this write: best effort, never throws) or when the lock file cannot be created.
+ * @returns {Promise<{ file: string, token: string } | null>}
+ */
+async function acquireSearchIndexLock() {
+  const cfg = searchIndexLockConfig();
+  const file = SEARCH_INDEX_LOCK_FILE;
+  const token = randomUUID();
+  const deadline = Date.now() + cfg.waitMs;
+  try {
+    await fs.mkdir(join(file, '..'), { recursive: true });
+  } catch {
+    return null;
+  }
+  for (;;) {
+    let fh = null;
+    try {
+      fh = await fs.open(file, 'wx');
+    } catch (e) {
+      if (e?.code !== 'EEXIST') return null;
+    }
+    if (fh) {
+      try {
+        await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
+        await fh.close();
+        return { file, token };
+      } catch {
+        await fh.close().catch(() => {});
+        await fs.rm(file, { force: true }).catch(() => {});
+        return null;
+      }
+    }
+    // Someone holds the lock (or is in the tiny window between open and write).
+    let raw = null;
+    let mtimeMs = Date.now();
+    try {
+      raw = await fs.readFile(file, 'utf8');
+      mtimeMs = (await fs.stat(file)).mtimeMs;
+    } catch (e) {
+      if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
+      return null;
+    }
+    let rec = null;
+    try {
+      rec = JSON.parse(raw);
+    } catch {}
+    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
+    const age = recOk ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
+    // Own pid with a fresh ts can only be a leftover from a previous crashed run: our writes are
+    // serialized by searchSaveTail, so this process never holds two search-index locks at once.
+    const alive = recOk && rec.pid !== process.pid && searchLockPidAlive(rec.pid);
+    const stale = !recOk ? age > cfg.staleMs : !alive || age > cfg.staleMs;
+    if (stale) {
+      // Re-read before breaking the lock so we do not remove a fresh lock another waiter took.
+      let againRaw = null;
+      try {
+        againRaw = await fs.readFile(file, 'utf8');
+      } catch {}
+      let sameLock = false;
+      try {
+        if (recOk) {
+          const again = JSON.parse(againRaw ?? '');
+          sameLock = Boolean(again) && again.token === rec.token && again.pid === rec.pid && Number(again.ts) === Number(rec.ts);
+        } else {
+          sameLock = againRaw === raw;
+        }
+      } catch {}
+      if (sameLock) await fs.rm(file, { force: true }).catch(() => {});
+    }
+    if (Date.now() >= deadline) return null;
+    await searchLockSleep(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
+  }
+}
+
+/** Release our search-index lock. Only removes the file when the token still matches; failures swallowed. */
+async function releaseSearchIndexLock(held) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      const raw = await fs.readFile(held.file, 'utf8').catch(() => null);
+      if (raw !== null) {
+        try {
+          if (JSON.parse(raw)?.token !== held.token) return; // not ours (should not happen)
+        } catch {
+          return;
+        }
+      }
+      await fs.rm(held.file, { force: true });
+      return;
+    } catch {
+      await searchLockSleep(10 * (i + 1));
+    }
+  }
+}
 
 /**
  * Drop the in-process search cache (tests/diagnostics). The persisted index stays on disk and is
@@ -93,6 +227,7 @@ export function clearSearchCache() {
   searchIndexLoaded = false;
   searchIndexLoad = null;
   searchIndexBroken = false;
+  searchSavePending = false;
 }
 /** Small diagnostic view: cached videos, per-video rebuilds, entries restored from disk, persisted writes. */
 export function searchCacheStats() {
@@ -273,12 +408,24 @@ function saveSearchIndex() {
   const payload = encodeSearchIndex();
   searchSaveTail = searchSaveTail.then(
     async () => {
+      // Cross-process lock: another live host/CLI may be writing the same derived index. If it
+      // stays held for the whole wait budget we skip this write (never fail the search) and
+      // remember to retry on the next scan; the index is derived data rebuilt from source files.
+      const held = await acquireSearchIndexLock().catch(() => null);
+      if (!held) {
+        searchSavePending = true;
+        return;
+      }
       try {
         // atomicWrite's tmp+rename keeps a concurrent reader from seeing a half-written index.
         await store.atomicWrite(SEARCH_INDEX_FILE, payload);
         searchSaves++;
         searchIndexBroken = false;
-      } catch {}
+        searchSavePending = false;
+      } catch {
+      } finally {
+        await releaseSearchIndexLock(held);
+      }
     },
     async () => {}
   );
@@ -318,7 +465,7 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
   await loadSearchIndex();
   const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n) => !n.startsWith('.'));
   const present = new Set(names);
-  let indexDirty = searchIndexBroken;
+  let indexDirty = searchIndexBroken || searchSavePending;
   // Drop cache entries for videos that no longer exist.
   for (const key of searchCache.keys())
     if (!present.has(key)) {
@@ -398,7 +545,7 @@ export async function searchLibraryScored(query, { platform = '', tag = '', coll
   await loadSearchIndex();
   const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n) => !n.startsWith('.'));
   const present = new Set(names);
-  let indexDirty = searchIndexBroken;
+  let indexDirty = searchIndexBroken || searchSavePending;
   for (const key of searchCache.keys())
     if (!present.has(key)) {
       searchCache.delete(key);

@@ -1,5 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,6 +45,8 @@ test('startJob records progress and settles to done; job file is persisted', asy
   assert.equal(rec.status, 'done');
   assert.equal(rec.result.ok, true);
   assert.equal(rec.schema, 1);
+  assert.equal(rec.ownerPid, process.pid, 'the record names the process that runs the job');
+  assert.equal(settled.ownerPid, process.pid);
 });
 
 test('unknown/failed job settles to error with message and code', async () => {
@@ -388,10 +391,12 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
     assert.equal(j.params.id, 'v-gated');
     assert.equal(j.error, null);
     assert.equal(j.finishedAt, null);
+    assert.equal(j.ownerPid, process.pid, 'a resumed job is now owned by this process');
     assert.equal(jm.hasRunningJobs(), true);
     await jm.flushJobWrites();
     const runningRec = JSON.parse(await readFile(jm.jobFile(id), 'utf8'));
     assert.equal(runningRec.status, 'running', 'running state persisted so a second crash can resume again');
+    assert.equal(runningRec.ownerPid, process.pid);
     release();
     const settled = await waitSettled(id);
     assert.equal(settled.status, 'done');
@@ -527,6 +532,191 @@ test('a resumed job that throws settles to error with its message/code (like a f
   }
 });
 
+/* ---------- cross-process job ownership (P2): a live owner in another process is not a crash ---------- */
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Spawn a real, idle child process; its pid is the ownerPid of a running job in the tests below. */
+function spawnLiveHolder() {
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  return { child, pid: child.pid, exited };
+}
+
+/** Read the raw bytes of a job file (for the "disk left exactly as-is" assertion). */
+const jobBytes = (id) => readFile(jm.jobFile(id), 'utf8');
+
+test('recoverJobs skips running records owned by another live process: no resume, no interrupt, no map entry, file untouched', async () => {
+  const holder = spawnLiveHolder();
+  const liveSummary = 'job-owner-live-summary';
+  const liveAsk = 'job-owner-live-ask';
+  const ids = [liveSummary, liveAsk];
+  let dispatchCalls = 0;
+  const dispatch = (action, params) => {
+    dispatchCalls++;
+    return async () => ({ id: params.id, action });
+  };
+  try {
+    assert.ok(holder.pid > 0, 'child process has a pid');
+    await runningFixture(liveSummary, 'summary', { id: 'v-owner-live' }, { ownerPid: holder.pid });
+    await runningFixture(liveAsk, 'ask', { id: 'v-owner-live-ask', question: 'q?' }, { ownerPid: holder.pid });
+    const beforeSummary = await jobBytes(liveSummary);
+    const beforeAsk = await jobBytes(liveAsk);
+
+    // While the child is alive, the records belong to it: this process must not touch them.
+    const changed = await jm.recoverJobs({ dispatch });
+    assert.equal(changed, 0, 'a foreign live owner is not a crash to handle');
+    assert.equal(dispatchCalls, 0, "no executor is dispatched for the live owner's job");
+    assert.equal(jm.jobs.has(liveSummary), false, "the live owner's job is not put in this process's map");
+    assert.equal(jm.jobs.has(liveAsk), false);
+    assert.equal(await jobBytes(liveSummary), beforeSummary, 'summary record on disk is left exactly as-is');
+    assert.equal(await jobBytes(liveAsk), beforeAsk, 'ask record on disk is left exactly as-is');
+    assert.equal(JSON.parse(await jobBytes(liveSummary)).status, 'running');
+    assert.equal(jm.hasRunningJobs(), false, "jobConflict/cleanup do not see the other process's job as ours");
+
+    // recoverJobs without dispatch (the "mark interrupted" path) must skip it too.
+    const changedNoDispatch = await jm.recoverJobs({ resume: false });
+    assert.equal(changedNoDispatch, 0);
+    assert.equal(JSON.parse(await jobBytes(liveSummary)).status, 'running', 'resume:false still leaves a live owner untouched');
+    assert.equal(jm.jobs.has(liveSummary), false);
+
+    // The owner exits (a real crash): the same records now follow the original recovery rules.
+    holder.child.kill();
+    await holder.exited;
+    for (let i = 0; i < 100; i++) {
+      let alive = false;
+      try {
+        process.kill(holder.pid, 0);
+        alive = true;
+      } catch {}
+      if (!alive) break;
+      await sleep(10);
+    }
+    const changedAfterExit = await jm.resumeJobs({ dispatch });
+    assert.equal(changedAfterExit, 2, 'both records are recoverable once their owner is dead');
+    assert.equal(dispatchCalls, 1, 'only the whitelisted summary job is dispatched');
+    const resumed = jm.jobs.get(liveSummary);
+    assert.ok(resumed, 'dead owner -> summary is resumed in this process');
+    assert.equal(resumed.ownerPid, process.pid, 'markResumed reassigns ownership to this process');
+    const settled = await waitSettled(liveSummary);
+    assert.equal(settled.status, 'done');
+    const interrupted = jm.jobs.get(liveAsk);
+    assert.equal(interrupted.status, 'interrupted', 'dead owner -> non-whitelisted action is interrupted');
+    assert.equal(interrupted.error.code, 'JOB_INTERRUPTED');
+  } finally {
+    try {
+      holder.child.kill();
+    } catch {}
+    await cleanupJobs(ids);
+  }
+});
+
+test('two-process: a job started by a live sibling process is left alone, then resumed once that process is killed', async () => {
+  const jobsUrl = new URL('../../src/host/runtime/jobs.js', import.meta.url).href;
+  const script = [
+    `import { startJob, flushJobWrites } from ${JSON.stringify(jobsUrl)};`,
+    "const job = startJob('summary', { id: 'v-two-proc' }, () => new Promise(() => {}));",
+    'await flushJobWrites();',
+    "process.stdout.write('READY ' + job.id + ' ' + process.pid + '\\n');",
+    'setInterval(() => {}, 1000);',
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    env: { ...process.env, VIDGLEAN_HOME: HOME },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (d) => (stdout += d));
+  child.stderr.on('data', (d) => (stderr += d));
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  let jobId = null;
+  let dispatchCalls = 0;
+  const dispatch = (action, params) => {
+    dispatchCalls++;
+    return async () => ({ id: params.id, action });
+  };
+  try {
+    for (let i = 0; i < 1000 && !/^READY /m.test(stdout); i++) await sleep(10);
+    const ready = /^READY (\S+) (\d+)/m.exec(stdout);
+    assert.ok(ready, `child did not report READY (stderr=${stderr})`);
+    jobId = ready[1];
+    const childPid = Number(ready[2]);
+    assert.equal(childPid, child.pid);
+    const onDisk = JSON.parse(await jobBytes(jobId));
+    assert.equal(onDisk.status, 'running');
+    assert.equal(onDisk.ownerPid, child.pid, 'startJob in the child process persisted its own pid as ownerPid');
+
+    // This process shares the data root with a LIVE sibling that owns the job: do not recover it.
+    const changed = await jm.recoverJobs({ dispatch });
+    assert.equal(changed, 0, 'the live sibling job is not treated as a crash');
+    assert.equal(dispatchCalls, 0);
+    assert.equal(jm.jobs.has(jobId), false);
+    assert.equal(JSON.parse(await jobBytes(jobId)).status, 'running', 'running record is untouched while its owner lives');
+
+    // Kill the owning process: now it really is a crash and the whitelisted job resumes in this process.
+    child.kill();
+    await exited;
+    for (let i = 0; i < 200; i++) {
+      let alive = false;
+      try {
+        process.kill(child.pid, 0);
+        alive = true;
+      } catch {}
+      if (!alive) break;
+      await sleep(10);
+    }
+    const recovered = await jm.resumeJobs({ dispatch });
+    assert.equal(recovered, 1);
+    assert.equal(dispatchCalls, 1);
+    assert.equal(jm.jobs.get(jobId)?.ownerPid, process.pid, 'resume reassigns ownership to the recovering process');
+    const settled = await waitSettled(jobId);
+    assert.equal(settled.status, 'done');
+    assert.ok(settled.logs.some((l) => l.includes('重启后自动恢复')));
+  } finally {
+    try {
+      child.kill();
+    } catch {}
+    if (jobId) await cleanupJobs([jobId]);
+    await exited;
+  }
+});
+test('a record whose ownerPid is this process (pid reused after a crash) or missing is still recovered as before', async () => {
+  const ids = ['job-owner-self-summary', 'job-owner-self-ask', 'job-owner-legacy-summary'];
+  let dispatchCalls = 0;
+  const dispatch = (action, params) => {
+    dispatchCalls++;
+    return async () => ({ id: params.id, action });
+  };
+  try {
+    await runningFixture('job-owner-self-summary', 'summary', { id: 'v-owner-self' }, { ownerPid: process.pid });
+    await runningFixture('job-owner-self-ask', 'ask', { id: 'v-owner-self-ask', question: 'q?' }, { ownerPid: process.pid });
+    // Legacy record with no ownerPid field at all.
+    // ownerPid: undefined is dropped by JSON.stringify, so the file really has no ownerPid key.
+    await runningFixture('job-owner-legacy-summary', 'summary', { id: 'v-owner-legacy' }, { ownerPid: undefined });
+    assert.equal('ownerPid' in JSON.parse(await jobBytes('job-owner-legacy-summary')), false);
+    const changed = await jm.resumeJobs({ dispatch });
+    assert.equal(changed, 3);
+    assert.equal(dispatchCalls, 2, 'own-pid and legacy summary records are resumed; own-pid ask is interrupted');
+    assert.equal(jm.jobs.get('job-owner-self-summary').ownerPid, process.pid);
+    assert.equal((await waitSettled('job-owner-self-summary')).status, 'done');
+    assert.equal((await waitSettled('job-owner-legacy-summary')).status, 'done');
+    assert.equal(jm.jobs.get('job-owner-self-ask').status, 'interrupted');
+    assert.equal(jm.jobs.get('job-owner-self-ask').error.code, 'JOB_INTERRUPTED');
+  } finally {
+    await cleanupJobs(ids);
+  }
+});
+
+test('jobRecord carries ownerPid (null when unknown); startJob records this process as the owner', async () => {
+  const job = jm.startJob('summary', { id: 'v-owner-record' }, async () => ({ ok: true }));
+  assert.equal(job.ownerPid, process.pid);
+  const done = await waitSettled(job.id);
+  assert.equal(done.ownerPid, process.pid);
+  assert.equal(jm.jobRecord({ ...done, ownerPid: undefined }).ownerPid, null, 'legacy jobs without ownerPid serialize null');
+  await cleanupJobs([job.id]);
+});
 test('index.js boot wiring: apply() resumes a persisted export job end-to-end and writes notes.md', async () => {
   const storeMod = await import('../../src/host/library/store.js');
   const vid = 'v-boot-export';

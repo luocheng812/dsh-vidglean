@@ -3,6 +3,7 @@ import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -247,4 +248,116 @@ test('concurrent cold-start searches share one disk load instead of rebuilding t
   assert.equal(s.loads - before.loads, 2, 'both entries were loaded once, not twice');
   const persisted = await readPersisted();
   assert.equal(persisted.entries.length, 2);
+});
+
+/* ------------------------- cross-process search-index lock ------------------------- */
+
+const LOCK = kb.SEARCH_INDEX_LOCK_FILE;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Spawn an idle child and return its pid; caller must kill it in a finally block. */
+async function liveChild() {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  await new Promise((done, fail) => {
+    child.once('spawn', done);
+    child.once('error', fail);
+  });
+  return child;
+}
+/** Spawn a process that has already exited and return its (dead) pid. */
+async function deadPid() {
+  const child = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' });
+  await new Promise((done) => child.once('exit', done));
+  return child.pid;
+}
+async function withLockEnv(overrides, fn) {
+  const prev = {};
+  for (const k of Object.keys(overrides)) prev[k] = process.env[k];
+  for (const [k, v] of Object.entries(overrides)) process.env[k] = String(v);
+  try {
+    return await fn();
+  } finally {
+    for (const k of Object.keys(overrides)) {
+      if (prev[k] === undefined) delete process.env[k];
+      else process.env[k] = prev[k];
+    }
+  }
+}
+
+test('search-index write lock: a lock held by another live pid blocks the save until released', async () => {
+  assert.equal(LOCK, join(CACHE, 'search-index.lock'));
+  const child = await liveChild();
+  try {
+    const { id, dir } = await seedVideo({ id: 'lock-wait', title: '锁等待', summary: { text: 'oldlocktoken' } });
+    assert.equal((await kb.searchLibrary('oldlocktoken')).length, 1);
+    const before = await readFile(kb.SEARCH_INDEX_FILE, 'utf8');
+    await writeFile(LOCK, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other' }), 'utf8');
+    // Force a rebuild (signature change) so the next search must persist a new index.
+    await writeFile(join(dir, 'summary.json'), JSON.stringify({ text: 'newlockwaittoken with more bytes' }));
+    let settled = false;
+    const pending = kb.searchLibrary('newlockwaittoken').then((hits) => {
+      settled = true;
+      return hits;
+    });
+    await sleep(150);
+    assert.equal(settled, false, 'the save must wait while another live pid holds the lock');
+    assert.equal(await readFile(kb.SEARCH_INDEX_FILE, 'utf8'), before, 'the index is untouched while the lock is held');
+    await rm(LOCK, { force: true }); // the other process releases
+    const hits = await pending;
+    assert.equal(hits.length, 1);
+    assert.equal(hits[0].id, id);
+    assert.ok(
+      (await readPersisted()).entries.some((e) => e.t.includes('newlockwaittoken')),
+      'after release the new snapshot is written'
+    );
+    assert.equal(existsSync(LOCK), false, 'our lock file is removed after the write');
+  } finally {
+    child.kill();
+    await rm(LOCK, { force: true }).catch(() => {});
+  }
+});
+
+test('search-index write lock: a lock held for the whole wait budget skips the write best-effort and retries on the next scan', async () => {
+  const child = await liveChild();
+  try {
+    const { dir } = await seedVideo({ id: 'lock-skip', title: '锁跳过', summary: { text: 'skiplockoldtoken' } });
+    assert.equal((await kb.searchLibrary('skiplockoldtoken')).length, 1);
+    await writeFile(join(dir, 'summary.json'), JSON.stringify({ text: 'skiplocknewtoken with more bytes' }));
+    await writeFile(LOCK, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'holder' }), 'utf8');
+    const savesBefore = kb.searchCacheStats().saves;
+    await withLockEnv({ VIDGLEAN_SEARCH_LOCK_WAIT_MS: 80, VIDGLEAN_SEARCH_LOCK_RETRY_MS: 10 }, async () => {
+      const hits = await kb.searchLibrary('skiplocknewtoken');
+      assert.equal(hits.length, 1, 'the search itself succeeds even when the index save is skipped');
+    });
+    assert.equal(kb.searchCacheStats().saves, savesBefore, 'no save happened while the lock was held');
+    const wrapper = JSON.parse(await readFile(kb.SEARCH_INDEX_FILE, 'utf8'));
+    const entries = JSON.parse(gunzipSync(Buffer.from(wrapper.data, 'base64')).toString('utf8'));
+    assert.equal(entries[0].t.includes('skiplocknewtoken'), false, 'the old on-disk index was not overwritten');
+    const held = JSON.parse(await readFile(LOCK, 'utf8'));
+    assert.equal(held.pid, child.pid);
+    assert.equal(held.token, 'holder', 'the holder’s lock is left in place for it to release');
+    // The holder releases; the pending write is retried on the next scan even without a rebuild.
+    await rm(LOCK, { force: true });
+    await kb.searchLibrary('skiplocknewtoken');
+    assert.ok(
+      (await readPersisted()).entries.some((e) => e.t.includes('skiplocknewtoken')),
+      'the pending snapshot is written on the next scan'
+    );
+    assert.equal(existsSync(LOCK), false);
+  } finally {
+    child.kill();
+    await rm(LOCK, { force: true }).catch(() => {});
+  }
+});
+
+test('search-index write lock: a stale lock from a dead pid is cleaned and the write proceeds', async () => {
+  const pid = await deadPid();
+  await seedVideo({ id: 'lock-dead', title: '死锁', summary: { text: 'deadlockoldtoken' } });
+  assert.equal((await kb.searchLibrary('deadlockoldtoken')).length, 1);
+  await writeFile(LOCK, JSON.stringify({ pid, ts: Date.now(), token: 'dead' }), 'utf8');
+  await writeFile(join(LIB, 'lock-dead', 'summary.json'), JSON.stringify({ text: 'deadlocknewtoken with more bytes' }));
+  const t0 = Date.now();
+  assert.equal((await kb.searchLibrary('deadlocknewtoken')).length, 1);
+  assert.ok(Date.now() - t0 < 1500, 'a dead-pid lock is cleaned instead of waiting out the whole budget');
+  assert.ok((await readPersisted()).entries.some((e) => e.t.includes('deadlocknewtoken')));
+  assert.equal(existsSync(LOCK), false, 'the stale lock was removed and our lock released');
 });
