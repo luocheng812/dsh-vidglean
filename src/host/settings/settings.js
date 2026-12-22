@@ -29,6 +29,8 @@ export const DEFAULT_SETTINGS = Object.freeze({
   model: '',
   youtubeProxy: '',
   youtubeMaxHeight: 720,
+  genericProxy: '',
+  genericMaxHeight: 720,
   biliUid: '',
   biliUname: '',
 });
@@ -36,7 +38,17 @@ export const SETTINGS_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
 /** Keys that only ever belonged to the old schema 2 settings file. */
 export const SECRET_SETTING_KEYS = Object.freeze(['cookie', 'youtubeCookies', 'youtubeCookiesPath', 'youtubeCookiesFile']);
 /** Keys accepted from POST /settings. */
-export const HTTP_WRITABLE_SETTINGS = Object.freeze(['asrModel', 'language', 'keepMedia', 'provider', 'model', 'youtubeProxy', 'youtubeMaxHeight']);
+export const HTTP_WRITABLE_SETTINGS = Object.freeze([
+  'asrModel',
+  'language',
+  'keepMedia',
+  'provider',
+  'model',
+  'youtubeProxy',
+  'youtubeMaxHeight',
+  'genericProxy',
+  'genericMaxHeight',
+]);
 
 export class CredentialsUnavailableError extends Error {
   constructor() {
@@ -66,6 +78,8 @@ export function normalizeSettings(raw) {
       model: asString(raw.model),
       youtubeProxy: asString(raw.youtube?.proxy),
       youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
+      genericProxy: asString(raw.generic?.proxy),
+      genericMaxHeight: asNumber(raw.generic?.maxHeight, d.genericMaxHeight),
       biliUid: asString(raw.bili?.uid),
       biliUname: asString(raw.bili?.nickname),
     };
@@ -100,6 +114,7 @@ function toV3(s, raw) {
     schema: SETTINGS_SCHEMA,
     bili: { uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
     youtube: { proxy: s.youtubeProxy || '', maxHeight: s.youtubeMaxHeight || 720 },
+    generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
     provider: s.provider || '',
     model: s.model || '',
@@ -113,6 +128,7 @@ function toLegacyV2(s, raw) {
     schema: 2,
     bili: { cookie: legacy.biliCookie, uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
     youtube: { proxy: s.youtubeProxy || '', cookiesPath: legacy.youtubeCookiesPath, maxHeight: s.youtubeMaxHeight || 720 },
+    generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
     provider: s.provider || '',
     model: s.model || '',

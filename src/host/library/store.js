@@ -1,5 +1,6 @@
 /** Local library for dsh-vidglean: one folder per video under the data root's library/ dir (~/.dsh/vidglean). */
 import { promises as fs } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.js';
 import { homedir } from 'node:os';
@@ -71,6 +72,128 @@ export async function writeJson(file, value) {
 
 /* ---------- per-video meta write serialization ---------- */
 
+/** Name of the cross-process lock file inside a video directory (never part of meta.json or packs). */
+export const META_LOCK_FILE = '.meta.lock';
+
+/**
+ * Lock tunables. Read on every call so tests can use short waits/timeouts via env vars;
+ * defaults keep a real write waiting up to 10s and treat a lock older than 30s as stale.
+ */
+function metaLockConfig() {
+  const n = (name, fallback) => {
+    const v = Number(process.env[name]);
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  };
+  return {
+    waitMs: n('VIDGLEAN_META_LOCK_WAIT_MS', 10000),
+    retryMs: n('VIDGLEAN_META_LOCK_RETRY_MS', 25),
+    staleMs: n('VIDGLEAN_META_LOCK_STALE_MS', 30000),
+  };
+}
+
+/** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code === 'EPERM';
+  }
+}
+
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function lockTimeoutError() {
+  const err = new Error('meta.json 写入锁等待超时，请稍后重试');
+  /** @type {any} */ (err).code = 'META_LOCK_TIMEOUT';
+  return err;
+}
+
+/**
+ * Acquire <videoDir>/.meta.lock with O_EXCL ("wx"). A lock left by a dead pid or older than
+ * staleMs is removed and retried, so a crashed process never blocks the library forever.
+ * @param {string} dir
+ * @returns {Promise<{ file: string, token: string }>}
+ */
+async function acquireMetaFileLock(dir) {
+  const cfg = metaLockConfig();
+  const file = join(dir, META_LOCK_FILE);
+  const token = randomUUID();
+  const deadline = Date.now() + cfg.waitMs;
+  for (;;) {
+    try {
+      const fh = await fs.open(file, 'wx');
+      try {
+        await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
+      } finally {
+        await fh.close();
+      }
+      return { file, token };
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+    }
+    // Someone holds the lock (or is in the tiny window between open and write).
+    let raw = null;
+    let mtimeMs = Date.now();
+    try {
+      raw = await fs.readFile(file, 'utf8');
+      mtimeMs = (await fs.stat(file)).mtimeMs;
+    } catch (e) {
+      if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
+      throw e;
+    }
+    let rec = null;
+    try {
+      rec = JSON.parse(raw);
+    } catch {}
+    const pid = Number.isInteger(rec?.pid) ? rec.pid : null;
+    const ts = Number.isFinite(Number(rec?.ts)) ? Number(rec.ts) : null;
+    const age = Date.now() - (ts ?? mtimeMs);
+    // A lock with our own pid is a leftover from a previous crashed run that happened to
+    // reuse the pid: our in-process queue is FIFO, so no live task of ours can still hold it.
+    const alive = pid === null ? true : pid === process.pid || pidAlive(pid);
+    if (!alive || pid === process.pid || age > cfg.staleMs) {
+      // Re-read before breaking the lock so we do not remove a fresh lock another waiter
+      // acquired after the stale holder released (token/mtime must still match what we saw).
+      let again = null;
+      try {
+        again = JSON.parse(await fs.readFile(file, 'utf8'));
+      } catch {}
+      const sameLock = again && again.token === rec?.token && again.pid === rec?.pid && Number(again.ts) === Number(rec?.ts);
+      if (sameLock) await fs.rm(file, { force: true }).catch(() => {});
+      continue;
+    }
+    if (Date.now() >= deadline) throw lockTimeoutError();
+    await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
+  }
+}
+
+/**
+ * Release our lock file. Only removes it when the token still matches; retries on transient
+ * Windows EPERM/EBUSY. Release failures are swallowed: a leftover lock with our live pid is
+ * detected as stale by the next caller and removed.
+ * @param {{ file: string, token: string }} held
+ */
+async function releaseMetaFileLock(held) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      const raw = await fs.readFile(held.file, 'utf8').catch(() => null);
+      if (raw !== null) {
+        try {
+          if (JSON.parse(raw)?.token !== held.token) return; // not ours (should not happen)
+        } catch {
+          return;
+        }
+      }
+      await fs.rm(held.file, { force: true });
+      return;
+    } catch {
+      await sleepMs(10 * (i + 1));
+    }
+  }
+}
+
 /**
  * In-process write queue per video id. AI jobs run for minutes (LLM / network), and
  * HTTP routes (tags, review) can write meta.json while one is in flight; without a
@@ -80,7 +203,10 @@ export async function writeJson(file, value) {
 const metaQueues = new Map();
 
 /**
- * Run `fn` while holding the per-video meta lock (serialized per video id in this process).
+ * Run `fn` while holding the per-video meta lock: serialized per video id in this process,
+ * and guarded across processes (CLI + plugin, or two plugin hosts) by <videoDir>/.meta.lock.
+ * For an id whose directory does not exist no lock file is created (updateMeta on an unknown
+ * video must not create a directory); such calls only need the in-process queue.
  * @template T
  * @param {string} id
  * @param {() => Promise<T>} fn
@@ -89,7 +215,10 @@ const metaQueues = new Map();
 export function withMetaLock(id, fn) {
   const key = safeId(id);
   const prev = metaQueues.get(key) || Promise.resolve();
-  const run = prev.then(fn, fn);
+  const run = prev.then(
+    () => runWithMetaFileLock(key, fn),
+    () => runWithMetaFileLock(key, fn)
+  );
   const tail = run.then(
     () => {},
     () => {}
@@ -99,6 +228,29 @@ export function withMetaLock(id, fn) {
     if (metaQueues.get(key) === tail) metaQueues.delete(key);
   });
   return run;
+}
+
+/**
+ * @template T
+ * @param {string} key
+ * @param {() => Promise<T>} fn
+ * @returns {Promise<T>}
+ */
+async function runWithMetaFileLock(key, fn) {
+  const dir = videoDir(key);
+  let exists = false;
+  try {
+    exists = (await fs.stat(dir)).isDirectory();
+  } catch (e) {
+    if (e?.code !== 'ENOENT') throw e;
+  }
+  if (!exists) return fn();
+  const held = await acquireMetaFileLock(dir);
+  try {
+    return await fn();
+  } finally {
+    await releaseMetaFileLock(held);
+  }
 }
 
 /** Write meta.json without taking the lock (callers must already hold it). */

@@ -117,32 +117,14 @@ function newJobId() {
 }
 
 /**
- * @param {string} action
- * @param {any} params
+ * Run a job's executor and settle its state. Shared by startJob (new job) and resumeJob.
+ * @param {Job} job
  * @param {(log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>} fn
  */
-export function startJob(action, params, fn) {
-  pruneJobs();
-  const id = newJobId();
+function runJob(job, fn) {
   const controller = new AbortController();
   const signal = controller.signal;
-  /** @type {Job} */
-  const job = {
-    id,
-    action,
-    params,
-    status: 'running',
-    logs: [],
-    result: null,
-    error: null,
-    startedAt: nowIso(),
-    updatedAt: nowIso(),
-    finishedAt: null,
-    progress: { mode: 'indeterminate', phase: '', updatedAt: nowIso() },
-    controller,
-  };
-  jobs.set(id, job);
-  persistJob(job);
+  job.controller = controller;
   let logDirty = false;
   const log = (m) => {
     job.logs.push(`[${new Date().toLocaleTimeString('zh-CN', { hour12: false })}] ${m}`);
@@ -179,6 +161,33 @@ export function startJob(action, params, fn) {
   return job;
 }
 
+/**
+ * @param {string} action
+ * @param {any} params
+ * @param {(log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>} fn
+ */
+export function startJob(action, params, fn) {
+  pruneJobs();
+  const id = newJobId();
+  /** @type {Job} */
+  const job = {
+    id,
+    action,
+    params,
+    status: 'running',
+    logs: [],
+    result: null,
+    error: null,
+    startedAt: nowIso(),
+    updatedAt: nowIso(),
+    finishedAt: null,
+    progress: { mode: 'indeterminate', phase: '', updatedAt: nowIso() },
+  };
+  jobs.set(id, job);
+  persistJob(job);
+  return runJob(job, fn);
+}
+
 /** Public (compact) job shape for HTTP responses: excludes params/log internals. */
 export function compactJob(job) {
   return {
@@ -195,10 +204,57 @@ export function compactJob(job) {
 }
 
 /**
- * Load persisted job history after a restart. Running jobs become "interrupted"
- * (never resumed: downloads/ASR/LLM are not idempotent). Corrupt records are skipped.
+ * Actions that are safe to auto-resume after a host restart: they only write derived
+ * artifacts (summary / notes / cards / quiz / notes.md export) and can be overwritten
+ * by re-running. ask appends to the chat history (non-idempotent); ingest/learn may
+ * re-download media and rerun ASR; delete is destructive — those stay "interrupted"
+ * and are left for the user to resubmit.
  */
-export async function recoverJobs() {
+export const AUTO_RESUME_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'export']);
+
+/** Error code recorded when a persisted running job cannot be resumed. */
+export const JOB_INTERRUPTED = 'JOB_INTERRUPTED';
+
+/** Does a persisted job record carry the params its action needs to be resumed? */
+function resumableParams(action, params) {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
+  if (action === 'export' || action === 'summary' || action === 'notes' || action === 'cards' || action === 'quiz') {
+    return typeof params.id === 'string' && params.id.trim().length > 0;
+  }
+  return false;
+}
+
+/** Append a resume line to a job record without exceeding the 200-line log budget. */
+function markResumed(rec) {
+  rec.logs = Array.isArray(rec.logs) ? rec.logs : [];
+  rec.logs.push(`[${new Date().toLocaleTimeString('zh-CN', { hour12: false })}] 重启后自动恢复`);
+  if (rec.logs.length > 200) rec.logs = rec.logs.slice(-200);
+  rec.status = 'running';
+  rec.error = null;
+  rec.finishedAt = null;
+  rec.result = null;
+  rec.resultRef = null;
+  rec.progress = null;
+  rec.updatedAt = nowIso();
+  return rec;
+}
+
+/**
+ * Load persisted job history after a restart and optionally resume safe jobs.
+ *
+ * With a dispatch callback (the default; resume:false disables it) auto-resumable jobs
+ * run again under their ORIGINAL job id and file; everything else
+ * (ask, ingest, learn, delete, unknown/malformed actions) stays interrupted. Corrupt
+ * records are skipped, and jobs already present in this process are never re-enqueued.
+ * Without a dispatch callback, running jobs are simply marked interrupted (JOB_INTERRUPTED).
+ *
+ * dispatch is called as dispatch(action, params, rec) and must return an executor
+ * (or null); the same rec object is inserted into jobs so resume dispatch can update
+ * resultRef on it after the run.
+ * @param {{ resume?: boolean, dispatch?: ((action: string, params: any, rec: any) => ((log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>) | null | undefined) | null }} [opts]
+ * @returns {Promise<number>} how many persisted running records were handled (interrupted or resumed)
+ */
+export async function recoverJobs({ resume = true, dispatch = null } = {}) {
   let names = [];
   try {
     names = await fs.readdir(JOBS_DIR);
@@ -216,19 +272,61 @@ export async function recoverJobs() {
     }
     if (!rec || !rec.id || jobs.has(rec.id)) continue;
     if (rec.status === 'running') {
-      rec.status = 'interrupted';
-      rec.error = { code: 'JOB_INTERRUPTED', message: '插件进程重启，任务中断；可重新提交' };
-      rec.finishedAt = nowIso();
-      rec.progress = null;
+      let fn = null;
+      let resumeError = '';
+      if (resume && AUTO_RESUME_ACTIONS.has(rec.action) && resumableParams(rec.action, rec.params) && typeof dispatch === 'function') {
+        try {
+          fn = dispatch(rec.action, rec.params, rec);
+        } catch (e) {
+          resumeError = String(e?.message || e);
+        }
+        if (typeof fn !== 'function') {
+          fn = null;
+          if (!resumeError) resumeError = '没有可用的任务执行器';
+        }
+      } else if (resume && AUTO_RESUME_ACTIONS.has(rec.action) && !resumableParams(rec.action, rec.params)) {
+        resumeError = '重启恢复失败：任务参数缺失或不完整';
+      } else if (resume && typeof dispatch === 'function' && !AUTO_RESUME_ACTIONS.has(rec.action)) {
+        resumeError = `重启后未自动恢复：${String(rec.action)}`;
+      }
       changed++;
-      try {
-        await store.atomicWrite(jobFile(rec.id), JSON.stringify(jobRecord(rec), null, 2));
-      } catch {}
+      if (fn) {
+        // Keep the original record (id, params, startedAt, logs) and mark it running again.
+        rec.controller = undefined;
+        markResumed(rec);
+        jobs.set(rec.id, rec);
+        try {
+          await store.atomicWrite(jobFile(rec.id), JSON.stringify(jobRecord(rec), null, 2));
+        } catch {}
+        // Log the resume line before the executor starts (visible immediately in GET /job).
+        runJob(rec, fn);
+      } else {
+        rec.status = 'interrupted';
+        rec.error = { code: JOB_INTERRUPTED, message: resumeError || '插件进程重启，任务中断；可重新提交' };
+        rec.finishedAt = nowIso();
+        rec.progress = null;
+        try {
+          await store.atomicWrite(jobFile(rec.id), JSON.stringify(jobRecord(rec), null, 2));
+        } catch {}
+        jobs.set(rec.id, rec);
+      }
+    } else {
+      jobs.set(rec.id, rec);
     }
-    jobs.set(rec.id, rec);
   }
   pruneJobs();
   return changed;
+}
+
+/**
+ * Boot-time entry point: recover persisted history and auto-resume safe jobs using
+ * `dispatch(action, params) => executor`. Never throws for individual job failures —
+ * a failed resumed job simply settles to status "error" like any other job.
+ * @param {{ dispatch?: ((action: string, params: any, rec: any) => (...args: any[]) => Promise<any>) | null }} [opts]
+ * @returns {Promise<number>}
+ */
+export async function resumeJobs(opts = {}) {
+  return recoverJobs({ ...opts, resume: true });
 }
 
 /**

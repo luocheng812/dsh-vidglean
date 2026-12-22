@@ -2,6 +2,32 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.6.0] - 2026-12-22
+
+「遗留清账」：上一轮回复里列出的「未做」项逐条实现或给出真实结论。**无 Breaking API 变化**（新增 action/路由/设置字段均为向后兼容）。
+
+### Added
+
+- **持久搜索索引**：`cache/search-index.json`（`{schema, version, savedAt, encoding: gzip+base64, data}`；entry 含 name/签名/meta/全文/token 数组）。冷启动只读一次；按 6 个文件的 `size+mtimeMs+ctimeMs+ino` 签名逐条失效（未变不重建）；删除视频 prune；损坏/版本不符/坏 gzip 安全回退重建；`store.atomicWrite` 串行写盘；`searchCacheStats()` 增 `loads/saves`；`forgetSearchVideo(id)` 由 `opDelete` 调用。
+- **跨视频问答**：`vidglean(action="ask")` **不带 id/url** 时自动走全库；`action="ask-all"` 别名；HTTP `POST /ask-all`（router 已注册）。`searchLibraryScored`（IDF 加权）→ topK 来源视频（默认 4，每视频 ≤4 段，上下文 ≤12000 字）→ `retrieveCrossSources`/`buildCrossPrompt`/`parseCrossCitations`：只认已检索来源且落在已检索段内的 `[#编号 mm:ss]` 引用，未知编号/裸时间戳丢弃；无匹配时直接返回、不调用 LLM。`topK` 新参数。
+- **多进程 meta 写锁**：`withMetaLock` 在进程内队列外加 `library/<id>/.meta.lock`（`fs.open("wx")`，写 `{pid,ts,token}`）；轮询 25ms/最长 10s（超时 `META_LOCK_TIMEOUT`）；死 pid / >30s / 本进程遗留 pid 视为 stale 并清理（重读 token 防误删）；finally 释放（token 校验 + EPERM 重试）；env `VIDGLEAN_META_LOCK_{WAIT,RETRY,STALE}_MS` 可调；未知视频不建目录/锁。
+- **job 重启自动续跑**：`AUTO_RESUME_ACTIONS = summary/notes/cards/quiz/export`；`recoverJobs({resume,dispatch})` / `resumeJobs({dispatch})` 原 id 续跑并追加「重启后自动恢复」；`ask`（appendChat 非幂等）/`ingest`/`learn`/`delete` 仍保持 `interrupted`；`index.js` boot 在 `ensureMigrated` 后调用 `resumeJobs`；`routes/jobs.js` 抽出 `jobExecutor`/`createResumeDispatch` 共用执行路径（含 exports 快照），LLM 服务注入最多等 8s。
+- **B 站 durl 多段拼接**：`pickDurl` 返回全部 `parts`（顶层 `url`/`backupUrls` 仍首段兼容；`size`/`length` 为总和）；任一段无可用地址 → `NO_DURL`（不静默跳段）。`ingest-bili` 逐段下载到 `.durl-parts/part{i}.m4s`，`concatDurlParts` 用 ffmpeg concat demuxer（`-c copy`）→ `store.renameWithRetry` 落音频/视频；`buildConcatList` 正斜杠 + 单引号转义；list/段/merged 在 finally 清理；失败（ffmpeg 缺失/非零/无输出）→ `StudyError("DURL_CONCAT")` 不留不完整文件；abort 透传。
+- **per-site 网络设置**：settings schema 3 新增 `genericProxy` / `genericMaxHeight`（文档 `generic.{proxy,maxHeight}`）；`validateSettingsPatch` 校验；`/status` 与 `POST /settings` 返回；`ops.ingestSiteSettings(settings, platform, input)`：generic 用 `genericProxy`（空则回退 YouTube/自动探测）与 `genericMaxHeight`，YouTube/B 站沿用 youtube 设置；客户端 YouTube 设置页新增「其他站点（generic / yt-dlp）」区（`vg-generic-proxy` / `vg-generic-maxheight`，同一保存按钮）。
+- **a11y 专项**：共用 `tabButtonProps`/`tabKeyDown`（role=tab、aria-selected、aria-controls、roving tabindex、ArrowLeft、ArrowRight、Home、End）；平台筛选、学习 tab 栏与设置 tab 均改为 tablist + tabpanel（id 互指）；闪卡 `aria-expanded` + `aria-controls` 稳定答案容器；设置页 label `htmlFor`/id 全覆盖（分组改 `role=group` + `aria-labelledby` + `aria-pressed`）；progress 日志 `role=log aria-live=polite`；focus ring 补 `.vg-lib-item/.vg-ts/.vg-flash`；`header.urlAria`/`tabs.studyAria`/`progress.logAria` 等 i18n（412→421 key）。
+- **`HF_ENDPOINT` 现在也覆盖 Silero VAD**：删除 VAD 硬编码 URL，新增导出 `vadUrl()`/`modelUrl()`（共用 `hfBase()`）。
+- **可测性注入**：`transcode.js` 三个函数加可选第 4 参 `deps`（sherpaAvailable/ensureWhisperModel/spawn/findFfmpeg/run）；`whisper.js` `ensureWhisperModel(...,deps)`、`transcribeWav(...,deps)` 可注入 downloadModelFile/loadSherpa——无注入时行为不变。
+
+### Tests / 工程
+
+- 测试 393 → **482**（31 文件）：`transcode.test.mjs`（新 16）、`search-index.test.mjs`（新 6）、`ask-all.test.mjs`（新 12）；whisper +9、ingest-bili +13、media +4、client +12、jobs +9、meta-lock +6、settings +2、ops +1 等。
+- 覆盖率：transcode.js **35.96→100% line**（branch 86.05）；whisper.js **77.24→98.87%**；全量 **93.10% line / 78.66% branch / 88.08% funcs**。
+- 真实 smoke（临时脚本不进 repo）：ffmpeg `extractAudioWav`/`muxAudioVideo` 成功；native `transcribeWav` 30s 真实音频 + small 模型 → 5.9s、11 段、语言 zh；durl 多段两段 1s 合成视频 concat → 2.02s 含 h264+aac（含空格/单引号/中文路径）。
+- GitHub：启用 vulnerability alerts + automated security fixes；`main` branch protection（7 个 required checks：6 矩阵 + coverage；strict、禁 force push/删除、要求 conversation resolution）。
+- **bumpp 12 尝试失败并回退**：`pnpm add -D bumpp@^12.3.0` 触发 `ERR_PNPM_PEER_DEP_ISSUES`；用 `--config.strict-peer-dependencies=false` 可装上（临时 clone 里 patch→commit→tag 流程通过），但重新解析 peer 图后 `@deepseek-ai/dsh-tools` 丢失 `@deepseek-ai/dsh-scope` 链接（import 失败）。已还原 package.json/lockfile/node_modules；bumpp 保持 10.4.1。
+- **`sherpa-onnx-node` 2.x 未升**：native 模块需实机重验，现版本 1.13.8 实测可用（见上）。
+- 未做（需用户/外部）：npm 发布（npm 未登录，ENEEDAUTH）；真实浏览器 E2E（本机无 Playwright 依赖，未引入）；真 B 站现网多段 durl 抓取（无样本，已用真实 ffmpeg 合成段端到端验证）；完整 WCAG 审计/axe 自动化。
+
 ## [0.5.0] - 2026-12-22
 
 遗留问题清账轮：把 v0.4.1 深审之后剩下的体感缺陷、隐私/健壮性小洞、测试盲区与依赖陈旧逐项处理。**工具名 / action / HTTP API 无 Breaking；但 `engines.node` 从 ≥20.11 提到 ≥22.18**（eslint 10 的传递依赖要求 ≥22.18）。

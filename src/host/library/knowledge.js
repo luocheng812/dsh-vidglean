@@ -1,6 +1,7 @@
 /** Knowledge-base helpers: tags, search across the library, and portable knowledge packs. */
 import { promises as fs } from 'node:fs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
@@ -63,17 +64,39 @@ const SEARCH_FILES = ['meta.json', 'notes.json', 'cards.json', 'quiz.json', 'sum
 /** Upper bound for the in-process search cache; oldest-inserted entries are evicted first (Map order). */
 export const SEARCH_CACHE_MAX = 500;
 
+/** Persisted search-index schema/version. A mismatch (or an unreadable payload) is ignored and rebuilt. */
+export const SEARCH_INDEX_SCHEMA = 'dsh-vidglean/search-index@1';
+export const SEARCH_INDEX_VERSION = 1;
+/** Persistent search index: derived data, safe to delete, rebuilt on the next search. */
+export const SEARCH_INDEX_FILE = join(store.DATA_ROOT, 'cache', 'search-index.json');
+
 /** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
 const searchCache = new Map();
 let searchBuilds = 0;
+let searchLoads = 0;
+let searchSaves = 0;
+let searchIndexLoaded = false;
+/** @type {Promise<void> | null} */
+let searchIndexLoad = null;
+/** The persisted index existed but could not be used (corrupt / wrong version); rewrite it after the next scan. */
+let searchIndexBroken = false;
+/** Serialize persisted-index writes: overlapping searches must not clobber each other's snapshot. */
+let searchSaveTail = Promise.resolve();
 
-/** Drop the in-process search cache (tests/diagnostics; normal invalidation is stat-signature based). */
+/**
+ * Drop the in-process search cache (tests/diagnostics). The persisted index stays on disk and is
+ * reloaded on the next search, which is also how a process restart warms up. Normal invalidation is
+ * per-file stat-signature based.
+ */
 export function clearSearchCache() {
   searchCache.clear();
+  searchIndexLoaded = false;
+  searchIndexLoad = null;
+  searchIndexBroken = false;
 }
-/** Small diagnostic view: how many videos are cached and how many index rebuilds happened so far. */
+/** Small diagnostic view: cached videos, per-video rebuilds, entries restored from disk, persisted writes. */
 export function searchCacheStats() {
-  return { size: searchCache.size, builds: searchBuilds };
+  return { size: searchCache.size, builds: searchBuilds, loads: searchLoads, saves: searchSaves };
 }
 
 /**
@@ -155,6 +178,126 @@ async function buildSearchDoc(dir) {
   return { meta, text, hay, tokens };
 }
 
+/* ------------------------------ persistent search index ------------------------------ */
+
+/**
+ * Serialize the current in-memory cache into the on-disk wrapper. The entry payload is gzip +
+ * base64 so long transcripts/token sets do not turn into a multi-megabyte pretty-printed file;
+ * the wrapper stays plain JSON (schema/version visible; corrupt or old files are simply rebuilt).
+ */
+function encodeSearchIndex() {
+  /** @type {Array<{ n: string, s: string, m: any, t: string, k: string[] }>} */
+  const entries = [];
+  for (const [name, entry] of searchCache) {
+    if (!entry?.doc) continue;
+    entries.push({ n: name, s: entry.sig, m: entry.doc.meta, t: entry.doc.text, k: [...entry.doc.tokens] });
+  }
+  const gz = gzipSync(Buffer.from(JSON.stringify(entries), 'utf8')).toString('base64');
+  return JSON.stringify({
+    schema: SEARCH_INDEX_SCHEMA,
+    version: SEARCH_INDEX_VERSION,
+    savedAt: new Date().toISOString(),
+    encoding: 'gzip+base64',
+    data: gz,
+  });
+}
+
+/**
+ * Restore entries from the persisted index once per cache generation. Any problem (missing,
+ * invalid JSON, wrong schema/version, bad encoding or malformed entry) is treated as a cold cache:
+ * the next scan rebuilds from the source JSON files and rewrites the file. Never throws.
+ */
+async function loadSearchIndex() {
+  if (searchIndexLoaded) return;
+  if (searchIndexLoad) {
+    await searchIndexLoad;
+    return;
+  }
+  searchIndexLoad = (async () => {
+    searchIndexLoaded = true;
+    let parsed;
+    try {
+      parsed = JSON.parse(await fs.readFile(SEARCH_INDEX_FILE, 'utf8'));
+    } catch (e) {
+      // ENOENT is a normal cold start; an unreadable/corrupt file is repaired after the next scan.
+      if (e?.code !== 'ENOENT') searchIndexBroken = true;
+      return;
+    }
+    if (!parsed || parsed.schema !== SEARCH_INDEX_SCHEMA || parsed.version !== SEARCH_INDEX_VERSION || parsed.encoding !== 'gzip+base64' || typeof parsed.data !== 'string') {
+      searchIndexBroken = true;
+      return;
+    }
+    let entries;
+    try {
+      entries = JSON.parse(gunzipSync(Buffer.from(parsed.data, 'base64')).toString('utf8'));
+    } catch {
+      searchIndexBroken = true;
+      return;
+    }
+    if (!Array.isArray(entries)) {
+      searchIndexBroken = true;
+      return;
+    }
+    let loaded = 0;
+    for (const e of entries) {
+      if (
+        !e ||
+        typeof e.n !== 'string' ||
+        !e.n ||
+        typeof e.s !== 'string' ||
+        !e.m ||
+        typeof e.m !== 'object' ||
+        typeof e.t !== 'string' ||
+        !Array.isArray(e.k) ||
+        e.k.some((t) => typeof t !== 'string')
+      )
+        continue;
+      // Valid per-entry shape: restore it with the same in-memory doc shape buildSearchDoc produces.
+      putSearchCache(e.n, { sig: e.s, doc: { meta: e.m, text: e.t, hay: e.t.toLowerCase(), tokens: new Set(e.k) } });
+      loaded++;
+    }
+    searchLoads += loaded;
+  })();
+  try {
+    await searchIndexLoad;
+  } finally {
+    searchIndexLoad = null;
+  }
+}
+
+/** Snapshot the cache now and write it after earlier writes finish (best effort, never throws). */
+function saveSearchIndex() {
+  const payload = encodeSearchIndex();
+  searchSaveTail = searchSaveTail.then(
+    async () => {
+      try {
+        // atomicWrite's tmp+rename keeps a concurrent reader from seeing a half-written index.
+        await store.atomicWrite(SEARCH_INDEX_FILE, payload);
+        searchSaves++;
+        searchIndexBroken = false;
+      } catch {}
+    },
+    async () => {}
+  );
+  return searchSaveTail;
+}
+
+/**
+ * Remove one video from the search cache immediately (call after deleting its library dir) and
+ * rewrite the persisted index when it has already been loaded; otherwise the next search prunes it.
+ * @param {string} id
+ */
+export async function forgetSearchVideo(id) {
+  let name = '';
+  try {
+    name = store.safeId(id);
+  } catch {
+    return;
+  }
+  searchCache.delete(name);
+  if (searchIndexLoaded && !searchIndexBroken) await saveSearchIndex();
+}
+
 /**
  * Full-library search over titles, authors, tags, summaries, notes, cards, quiz and the full transcript.
  * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
@@ -169,10 +312,16 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
   if (q && !terms.length) return [];
   const max = Math.trunc(Number(limit));
   if (Number.isFinite(max) && max <= 0) return [];
+  await loadSearchIndex();
   const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n) => !n.startsWith('.'));
   const present = new Set(names);
+  let indexDirty = searchIndexBroken;
   // Drop cache entries for videos that no longer exist.
-  for (const key of searchCache.keys()) if (!present.has(key)) searchCache.delete(key);
+  for (const key of searchCache.keys())
+    if (!present.has(key)) {
+      searchCache.delete(key);
+      indexDirty = true;
+    }
   const hits = [];
   // Chunked bounded fan-out: within a chunk of 16 videos the signature checks run in parallel,
   // but we still stop as soon as `limit` hits are collected (so a warm search over a large
@@ -187,6 +336,7 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
       entry = { sig, doc: await buildSearchDoc(dir) };
       putSearchCache(name, entry);
       searchBuilds++;
+      indexDirty = true;
     }
     return entry;
   };
@@ -221,7 +371,104 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
       if (hits.length >= limit) break;
     }
   }
+  // Persist new/refreshed entries (and repair a corrupt/old index or drop deleted videos) so the
+  // next process can answer without rebuilding everything. Write failures never fail the search.
+  if (indexDirty) await saveSearchIndex();
   return hits;
+}
+
+/**
+ * Rank library videos for a natural-language question: tokenise it, score each video by the summed
+ * IDF of the query tokens it contains (plus a small title boost), and return the best `limit`
+ * candidates with their metadata, snippet and matched terms. Unlike searchLibrary (strict AND,
+ * listing order) this allows partial matches and sorts by relevance, which is what cross-video Q&A
+ * needs: a question contains many bigrams that no single video transcript contains verbatim.
+ * @param {string} query
+ * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
+ */
+export async function searchLibraryScored(query, { platform = '', tag = '', collection = '', limit = 5 } = {}) {
+  const q = String(query || '').trim();
+  const terms = [...new Set(tokenize(q))];
+  if (!terms.length) return [];
+  const max = Math.trunc(Number(limit));
+  if (Number.isFinite(max) && max <= 0) return [];
+  await loadSearchIndex();
+  const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n) => !n.startsWith('.'));
+  const present = new Set(names);
+  let indexDirty = searchIndexBroken;
+  for (const key of searchCache.keys())
+    if (!present.has(key)) {
+      searchCache.delete(key);
+      indexDirty = true;
+    }
+  /** @type {Array<{ doc: any, order: number }>} */
+  const docs = [];
+  let order = 0;
+  const CHUNK = 16;
+  const entryFor = async (name) => {
+    const dir = join(store.LIB_DIR, name);
+    const sig = await searchSignature(dir);
+    let entry = searchCache.get(name);
+    if (!entry || entry.sig !== sig) {
+      entry = { sig, doc: await buildSearchDoc(dir) };
+      putSearchCache(name, entry);
+      searchBuilds++;
+      indexDirty = true;
+    }
+    return entry;
+  };
+  // Unlike searchLibrary this scans every video (no early exit): relevance ranking needs all DFs.
+  for (let start = 0; start < names.length; start += CHUNK) {
+    const chunk = names.slice(start, start + CHUNK);
+    const entries = await mapLimit(chunk, CHUNK, entryFor);
+    for (const entry of entries) {
+      const doc = entry.doc;
+      if (!doc) continue;
+      const meta = doc.meta;
+      if (platform && (meta.platform || 'bilibili') !== platform) continue;
+      const tags = normTags(meta.tags);
+      if (tag && !tags.includes(normTag(tag))) continue;
+      if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
+      docs.push({ doc, order: order++ });
+    }
+  }
+  const n = docs.length;
+  if (n) {
+    /** @type {Map<string, number>} */
+    const df = new Map();
+    for (const { doc } of docs) for (const t of terms) if (doc.tokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
+    const idf = (t) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
+    /** @type {Array<{ hit: any, score: number, order: number }>} */
+    const scored = [];
+    for (const { doc, order: ord } of docs) {
+      const matched = terms.filter((t) => doc.tokens.has(t));
+      if (!matched.length) continue;
+      const meta = doc.meta;
+      const titleTokens = new Set(tokenizeIndex(String(meta.title || '').toLowerCase()));
+      let score = 0;
+      for (const t of matched) score += idf(t) * (titleTokens.has(t) ? 1.5 : 1);
+      let s = -1;
+      for (const t of matched) {
+        const at = doc.hay.indexOf(t);
+        if (at >= 0 && (s < 0 || at < s)) s = at;
+      }
+      if (s < 0) s = doc.hay.indexOf(q.toLowerCase());
+      const snippet =
+        s >= 0
+          ? doc.text
+              .slice(Math.max(0, s - 50), s + 200)
+              .replace(/\s+/g, ' ')
+              .trim()
+          : '';
+      scored.push({ hit: { ...metaKnowledge(meta), snippet, score: Math.round(score * 1000) / 1000, matchedTerms: matched }, score, order: ord });
+    }
+    scored.sort((a, b) => b.score - a.score || a.order - b.order);
+    const top = scored.slice(0, Number.isFinite(max) ? max : 5).map((x) => x.hit);
+    if (indexDirty) await saveSearchIndex();
+    return top;
+  }
+  if (indexDirty) await saveSearchIndex();
+  return [];
 }
 
 /** Build a portable, read-only knowledge pack (no cookies, no media): manifest + markdown + json. */

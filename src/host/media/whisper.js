@@ -59,7 +59,6 @@ const VAD = {
   name: 'silero_vad.onnx',
   size: 1807522,
   sha256: 'a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28',
-  url: 'https://huggingface.co/csukuangfj/vad/resolve/main/silero_vad.onnx',
 };
 
 /** Directory holding the ONNX Whisper model files for one model size. */
@@ -96,8 +95,14 @@ export function sherpaAvailable() {
   }
 }
 
-function modelUrl(model, file) {
+/** Download URL for one file of a Whisper model repo; honours HF_ENDPOINT. */
+export function modelUrl(model, file) {
   return `${hfBase()}/csukuangfj/sherpa-onnx-whisper-${model}/resolve/main/${file}`;
+}
+
+/** Download URL for the pinned Silero VAD model; honours HF_ENDPOINT just like modelUrl. */
+export function vadUrl() {
+  return `${hfBase()}/csukuangfj/vad/resolve/main/silero_vad.onnx`;
 }
 
 function sleep(ms, signal) {
@@ -284,18 +289,20 @@ function waitShared(shared, signal) {
  * downloading/verifying any missing files.
  * @param {string} model
  * @param {{ log?: (m: string) => void, proxy?: string, signal?: AbortSignal }} [opts]
+ * @param {{ downloadModelFile?: typeof downloadModelFile }} [deps] 测试可注入的下载器（缺省使用真实实现）
  * @returns {Promise<{ modelDir: string, vadPath: string }>}
  */
-export async function ensureWhisperModel(model = 'small', { log = () => {}, proxy = '', signal } = {}) {
+export async function ensureWhisperModel(model = 'small', { log = () => {}, proxy = '', signal } = {}, deps = {}) {
   const m = MODELS[model];
   if (!m) throw new Error(`不支持的转写模型：${model}`);
+  const download = deps.downloadModelFile || downloadModelFile;
   const dir = whisperModelDir(model);
   const vadPath = whisperVadPath();
   for (const key of ['encoder', 'decoder', 'tokens']) {
     const f = m[key];
-    await downloadModelFile(modelUrl(model, f.name), join(dir, f.name), { size: f.size, sha256: f.sha256, label: f.name }, { log, proxy, signal });
+    await download(modelUrl(model, f.name), join(dir, f.name), { size: f.size, sha256: f.sha256, label: f.name }, { log, proxy, signal });
   }
-  await downloadModelFile(VAD.url, vadPath, { size: VAD.size, sha256: VAD.sha256, label: VAD.name }, { log, proxy, signal });
+  await download(vadUrl(), vadPath, { size: VAD.size, sha256: VAD.sha256, label: VAD.name }, { log, proxy, signal });
   return { modelDir: dir, vadPath };
 }
 
@@ -339,11 +346,12 @@ export function readWav16k(file) {
  * The native decode is synchronous: call this from the dedicated worker process, not the host.
  * @param {string} wavPath
  * @param {{ model?: string, language?: string, numThreads?: number }} [opts]
+ * @param {{ loadSherpa?: () => any }} [deps] 测试可注入的 native 加载器（缺省 require('sherpa-onnx-node')）
  * @returns {{ language: string, duration: number, segments: Array<{ start: number, end: number, text: string }> }}
  */
-export function transcribeWav(wavPath, { model = 'small', language = 'zh', numThreads = 4 } = {}) {
+export function transcribeWav(wavPath, { model = 'small', language = 'zh', numThreads = 4 } = {}, deps = {}) {
   if (!MODELS[model]) throw new Error(`不支持的转写模型：${model}`);
-  const sherpa = nodeRequire('sherpa-onnx-node');
+  const sherpa = (deps.loadSherpa || (() => nodeRequire('sherpa-onnx-node')))();
   const dir = whisperModelDir(model);
   const lang = language && language !== 'auto' ? language : '';
   const recognizer = new sherpa.OfflineRecognizer({

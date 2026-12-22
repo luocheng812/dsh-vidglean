@@ -507,6 +507,24 @@ async function withLearnAdapter(id, run) {
   }
 }
 
+test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight and fall back to YouTube/auto', async () => {
+  const { ingestSiteSettings } = await import('../../src/host/ops.js');
+  const s = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
+  assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').proxy, 'http://generic:2');
+  assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').maxHeight, 480);
+  assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').useGenericProxy, true);
+  assert.equal(ingestSiteSettings(s, 'youtube', 'https://youtu.be/x').maxHeight, 1080);
+  assert.equal(ingestSiteSettings(s, 'youtube', 'https://youtu.be/x').proxy, undefined, 'YouTube keeps its own proxy path');
+  assert.equal(ingestSiteSettings(s, 'bilibili', 'BV1xx411c7mD').maxHeight, 1080);
+  // empty generic proxy -> undefined => caller falls back to youtubeProxy / env autodetect
+  const noGen = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 720, genericProxy: '', genericMaxHeight: 0 };
+  assert.equal(ingestSiteSettings(noGen, 'generic', 'https://vimeo.com/1').proxy, undefined);
+  assert.equal(ingestSiteSettings(noGen, 'generic', 'https://vimeo.com/1').maxHeight, 720);
+  // detection from URL when platform is omitted
+  assert.equal(ingestSiteSettings(s, '', 'https://vimeo.com/1').platform, 'generic');
+  assert.equal(ingestSiteSettings(s, '', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ').platform, 'youtube');
+});
+
 test('opLearn ingests through the adapter then runs summary, notes, cards and quiz, persisting every artifact', async () => {
   const id = 'ops-learn-ok';
   await withLearnAdapter(id, async (prepared) => {

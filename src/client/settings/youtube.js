@@ -3,7 +3,7 @@
       const envYt = status?.env?.youtube || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('yt.panelAria') },
+        { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
         h(
           'div',
@@ -12,8 +12,8 @@
         ),
         h(
           'div',
-          { className: 'vg-field' },
-          h('label', null, t('yt.method1')),
+          { className: 'vg-field', role: 'group', 'aria-labelledby': 'vg-yt-method1' },
+          h('div', { className: 'vg-field-label', id: 'vg-yt-method1' }, t('yt.method1')),
           h(
             'div',
             { className: 'vg-row' },
@@ -28,7 +28,14 @@
               },
               t('yt.chooseFile')
             ),
-            h('input', { ref: ytFileRef, type: 'file', accept: '.txt,text/plain', style: { display: 'none' }, onChange: onPickYtCookieFile }),
+            h('input', {
+              ref: ytFileRef,
+              type: 'file',
+              accept: '.txt,text/plain',
+              style: { display: 'none' },
+              'aria-label': t('yt.chooseFile'),
+              onChange: onPickYtCookieFile,
+            }),
             h('span', { className: 'vg-hint' }, t('yt.fileHint'))
           ),
           h('div', { className: 'vg-hint' }, t('yt.exportHow'))
@@ -79,10 +86,10 @@
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('yt.qualityLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-yt-quality-label' }, t('yt.qualityLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-yt-quality-label' },
             [360, 480, 720, 1080].map((hgt) =>
               h(
                 'button',
@@ -90,6 +97,7 @@
                   key: hgt,
                   type: 'button',
                   className: 'vg-seg-btn' + ((settings.youtubeMaxHeight || 720) === hgt ? ' on' : ''),
+                  'aria-pressed': (settings.youtubeMaxHeight || 720) === hgt,
                   onClick: () => setSettings((s) => ({ ...s, youtubeMaxHeight: hgt })),
                 },
                 hgt + 'p'
@@ -99,9 +107,47 @@
         ),
         h(
           'div',
-          { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, t('yt.saveSettings')),
-          settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
+          { className: 'vg-sep' },
+          // Other yt-dlp sites (generic adapter): own proxy and max height, falling
+          // back to YouTube's values when left empty/default.
+          h('div', { className: 'vg-field' },
+            h('h3', { style: { fontSize: 13, margin: '0 0 4px' } }, t('yt.genericTitle')),
+            h('div', { className: 'vg-hint', style: { marginBottom: 4 } }, t('yt.genericHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-field' },
+            h('label', { htmlFor: 'vg-generic-proxy' }, t('yt.genericProxyLabel')),
+            h('input', {
+              id: 'vg-generic-proxy',
+              className: 'vg-input',
+              placeholder: t('yt.genericProxyPlaceholder'),
+              value: settings.genericProxy || '',
+              onChange: (e) => setSettings((s) => ({ ...s, genericProxy: e.target.value })),
+            }),
+            h('div', { className: 'vg-hint' }, t('yt.genericProxyHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-field' },
+            h('label', { htmlFor: 'vg-generic-maxheight' }, t('yt.genericQualityLabel')),
+            h(
+              'select',
+              {
+                id: 'vg-generic-maxheight',
+                className: 'vg-input',
+                value: settings.genericMaxHeight || 720,
+                onChange: (e) => setSettings((s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
+              },
+              [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
+            )
+          ),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, t('yt.saveSettings')),
+            settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
+          )
         )
       );
     }

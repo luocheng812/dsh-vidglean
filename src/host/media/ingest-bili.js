@@ -1,12 +1,14 @@
 /** Bilibili ingest: metadata -> subtitle or local ASR -> optional media download. */
+import { randomUUID } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import * as bili from './bili.js';
 import * as store from '../library/store.js';
-import { throwIfAborted } from '../shared/abort.js';
+import { abortError, throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav, muxAudioVideo } from './transcode.js';
+import { findFfmpeg, run } from './exec.js';
 
 /**
  * 选择 ASR 语言：默认的 zh 只是字幕偏好，不是对音轨语言的断言。
@@ -26,7 +28,7 @@ export function pickAsrLang(lang, subs = []) {
 /**
  * @param {string} input
  * @param {{ cookie?: string, page?: number, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
- * @param {{ api?: any, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, mux?: any }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
+ * @param {{ api?: any, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, mux?: any, concatDurlParts?: typeof concatDurlParts }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
  */
 export async function prepareBili(
   input,
@@ -37,7 +39,7 @@ export async function prepareBili(
   const api = deps.api || bili;
   const asrFn = deps.asrTranscribe || asrTranscribe;
   const extractWavFn = deps.extractAudioWav || extractAudioWav;
-  const mediaDeps = { api, mux: deps.mux };
+  const mediaDeps = { api, mux: deps.mux, concatDurlParts: deps.concatDurlParts };
   const ref = await api.resolveInput(input, { cookie, signal });
   const view = await api.getView(ref, { cookie, signal });
   const pg = api.pickPage(view, page ?? ref.page ?? 1);
@@ -195,19 +197,115 @@ async function downloadFirst(url, backupUrls, dest, { signal }, api = bili) {
   throw lastErr;
 }
 
+/** durl 结果里的有序分段；兼容只带 url/backupUrls 的旧形状（以及测试桩）。 */
+function durlPartsOf(durl) {
+  if (Array.isArray(durl?.parts) && durl.parts.length) return durl.parts;
+  if (typeof durl?.url === 'string' && durl.url) return [{ url: durl.url, backupUrls: durl.backupUrls || [], size: durl.size || 0, length: durl.length || 0 }];
+  const backups = Array.isArray(durl?.backupUrls) ? durl.backupUrls.filter(Boolean) : [];
+  if (backups.length) return [{ url: backups[0], backupUrls: backups.slice(1), size: durl.size || 0, length: durl.length || 0 }];
+  return [];
+}
+
+/**
+ * 生成 ffmpeg concat demuxer 列表文件的内容：每行 file '<路径>'。
+ * 路径统一成正斜杠（Windows 盘符 + 空格 + 中文均可），单引号按 demuxer 语法转义成 '\''。
+ * @param {string[]} partPaths
+ * @returns {string}
+ */
+export function buildConcatList(partPaths) {
+  const quote = (p) => `'${String(p).replace(/\\/g, '/').replace(/'/g, "'\\''")}'`;
+  return [...partPaths.map((p) => `file ${quote(p)}`), ''].join('\n');
+}
+
+/**
+ * 用 ffmpeg concat demuxer 把已下载的 durl 分段无损拼成一个 MP4（-c copy，不改码）。
+ * 列表文件写在 outPath 同目录，结束后（成功/失败/中止）都会删除。
+ * @param {string[]} partPaths 按播放顺序排列的分段路径
+ * @param {string} outPath 输出路径（调用方传临时路径，成功后自行 rename 到最终位置）
+ * @param {{ log?: (m: string) => void, signal?: AbortSignal }} [opts]
+ * @param {{ findFfmpeg?: typeof findFfmpeg, run?: typeof run }} [deps]
+ * @returns {Promise<{ ok: boolean, error?: string }>}
+ */
+export async function concatDurlParts(partPaths, outPath, { log = () => {}, signal } = {}, deps = {}) {
+  throwIfAborted(signal);
+  if (!Array.isArray(partPaths) || partPaths.length < 2) throw new StudyError('DURL_CONCAT', 'durl 分段不足（至少需要 2 段才能拼接）');
+  const listPath = join(dirname(outPath), `.durl-concat-${randomUUID()}.txt`);
+  try {
+    await fs.writeFile(listPath, buildConcatList(partPaths), 'utf8');
+    log(`ffmpeg 拼接 durl ${partPaths.length} 段...`);
+    const ff = (deps.findFfmpeg || findFfmpeg)();
+    const r = await (deps.run || run)(ff, ['-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-f', 'mp4', outPath], { timeoutMs: 1800000, signal });
+    if (r.aborted || signal?.aborted) throw abortError();
+    if (r.code !== 0) return { ok: false, error: String(r.stderr || '').slice(-400) };
+    return { ok: true };
+  } finally {
+    await fs.rm(listPath, { force: true }).catch(() => {});
+  }
+}
+
+/**
+ * 把 durl 回退的完整媒体下载到 dest。单段直接下载；多段则逐段下载到 videoDir/.durl-parts/，
+ * 用 concatDurlParts 无损拼到临时输出，成功后再原子 rename 到 dest。
+ * 任一段下载失败、中止或拼接失败都会清理临时目录/半成品，且不会留下不完整的 dest。
+ * @param {any} durl getDurl 的返回值（parts 或旧形状 url/backupUrls）
+ * @param {string} dest
+ * @param {{ signal?: AbortSignal, log: (m: string) => void }} opts
+ * @param {{ api: any, concat: typeof concatDurlParts }} deps
+ */
+async function downloadDurl(durl, dest, { signal, log }, { api, concat }) {
+  const parts = durlPartsOf(durl);
+  if (!parts.length) throw new StudyError('NO_DURL', '这个视频没有可用的单文件播放流（durl）');
+  const missing = parts.findIndex((p) => !p?.url);
+  if (missing >= 0) throw new StudyError('NO_DURL', `durl 分段不完整（第 ${missing + 1}/${parts.length} 段没有可用地址）`);
+  if (parts.length === 1) {
+    await downloadFirst(parts[0].url, parts[0].backupUrls, dest, { signal }, api);
+    return;
+  }
+  const dir = dirname(dest);
+  const partsDir = join(dir, '.durl-parts');
+  // 临时输出也放在 .durl-parts 里：无论成功、失败还是中止，finally 一次清掉整个临时目录。
+  const tmpOut = join(partsDir, 'merged.mp4');
+  await fs.rm(partsDir, { recursive: true, force: true });
+  await fs.mkdir(partsDir, { recursive: true });
+  try {
+    /** @type {string[]} */
+    const partPaths = [];
+    for (let i = 0; i < parts.length; i++) {
+      throwIfAborted(signal);
+      const segPath = join(partsDir, `part${i}.m4s`);
+      log(`下载 durl 第 ${i + 1}/${parts.length} 段...`);
+      await downloadFirst(parts[i].url, parts[i].backupUrls, segPath, { signal }, api);
+      partPaths.push(segPath);
+    }
+    throwIfAborted(signal);
+    const merged = await concat(partPaths, tmpOut, { log, signal });
+    if (signal?.aborted) throw abortError();
+    if (!merged?.ok) {
+      throw new StudyError('DURL_CONCAT', `durl 多段拼接失败（${parts.length} 段，可检查 FFmpeg 安装）：${String(merged?.error || '未知错误').slice(-300)}`);
+    }
+    const st = await fs.stat(tmpOut).catch(() => null);
+    if (!st || st.size <= 0) throw new StudyError('DURL_CONCAT', `durl 多段拼接失败：ffmpeg 没有生成有效输出（${parts.length} 段）`);
+    await store.renameWithRetry(tmpOut, dest);
+  } finally {
+    await fs.rm(partsDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 /**
  * 确保缓存里有所需媒体（音频；keepMedia 时还要 video.mp4）。
  * 正常路径：DASH 音频/视频轨 → ffmpeg 合并 mp4。
  * 回退路径：getDash 失败（PLAYURL/NO_AUDIO/网络等）或音频轨下载失败时，改用 playurl fnval=1 的 durl 单文件
  * （音视频合一，ffmpeg 按内容识别）：下载到 audio.m4a；keepMedia 时硬链接/复制为 video.mp4，不再走 mux。
+ * durl.length>1 时逐段下载到 .durl-parts/，用 ffmpeg concat demuxer 无损拼接后整体落盘。
  * @param {any} view @param {number} cid @param {string} id
  * @param {{ cookie?: string, keepMedia: boolean, log: (m: string) => void, signal?: AbortSignal }} opts
- * @param {{ api?: any, mux?: (audioPath: string, videoPath: string, outPath: string, opts: { log: (m: string) => void, signal?: AbortSignal }) => Promise<{ ok: boolean, error?: string }> }} [deps] 测试可注入的依赖
+ * @param {{ api?: any, mux?: (audioPath: string, videoPath: string, outPath: string, opts: { log: (m: string) => void, signal?: AbortSignal }) => Promise<{ ok: boolean, error?: string }>, concatDurlParts?: typeof concatDurlParts }} [deps] 测试可注入的依赖
  */
 export async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signal }, deps = {}) {
   throwIfAborted(signal);
   const api = deps.api || bili;
   const muxFn = deps.mux || muxAudioVideo;
+  const concatFn = deps.concatDurlParts || concatDurlParts;
   const dir = store.videoDir(id);
   const out = { audioPath: null, videoPath: null, mp4Path: null };
   const audioPath = join(dir, 'audio.m4a');
@@ -291,11 +389,13 @@ export async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signa
     // 回退也失败时优先抛原始 DASH 错误（更贴近根因）。
     throw dashErr || e;
   }
+  const durlPartCount = durlPartsOf(durl).length;
+  const durlMultiLog = `下载 durl 多段（共 ${durlPartCount} 段，逐段下载后用 ffmpeg 拼接）`;
   if (!audioOk) {
-    log('下载 durl 单文件（音视频合一，ffmpeg 按内容识别）...');
+    log(durlPartCount > 1 ? `${durlMultiLog}...` : '下载 durl 单文件（音视频合一，ffmpeg 按内容识别）...');
     // 之前 DASH 尝试留下的 .part 属于不同源的字节，不能拿来续传 durl。
     await fs.rm(api.partPath(audioPath), { force: true }).catch(() => {});
-    await downloadFirst(durl.url, durl.backupUrls, audioPath, { signal }, api);
+    await downloadDurl(durl, audioPath, { signal, log }, { api, concat: concatFn });
     await fs.writeFile(singleMarker, '1').catch(() => {});
     if (keepMedia && !mp4Ok) {
       try {
@@ -306,9 +406,9 @@ export async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signa
     }
   } else if (keepMedia && !mp4Ok) {
     // 已有 DASH 纯音频（如 ASR 阶段留下）：另下 durl 单文件作为 video.mp4，保留原 audio.m4a 不动。
-    log('下载 durl 单文件用于保留视频...');
+    log(durlPartCount > 1 ? `${durlMultiLog}用于保留视频...` : '下载 durl 单文件用于保留视频...');
     await fs.rm(api.partPath(mp4Path), { force: true }).catch(() => {});
-    await downloadFirst(durl.url, durl.backupUrls, mp4Path, { signal }, api);
+    await downloadDurl(durl, mp4Path, { signal, log }, { api, concat: concatFn });
   }
   out.audioPath = (await nonEmpty(audioPath)) ? audioPath : null;
   out.videoPath = (await nonEmpty(mp4Path)) ? mp4Path : null;

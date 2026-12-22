@@ -1,0 +1,235 @@
+/** Persistent search index (cache/search-index.json) + relevance-ranked cross-video candidate search. */
+import test, { after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { gunzipSync } from 'node:zlib';
+
+const HOME = await mkdtemp(join(tmpdir(), 'vg-search-index-'));
+process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
+const kb = await import('../../src/host/library/knowledge.js');
+const ops = await import('../../src/host/ops.js');
+
+const LIB = join(HOME, 'library');
+const CACHE = join(HOME, 'cache');
+let seq = 0;
+
+beforeEach(async () => {
+  await rm(LIB, { recursive: true, force: true });
+  await rm(CACHE, { recursive: true, force: true });
+  kb.clearSearchCache();
+});
+
+async function seedVideo(over = {}) {
+  const id = over.id || `idx-${++seq}`;
+  const dir = join(LIB, id);
+  await mkdir(dir, { recursive: true });
+  const meta = {
+    id,
+    platform: over.platform || 'bilibili',
+    title: over.title ?? '默认标题',
+    author: over.author ?? '作者',
+    duration: 600,
+    url: `https://example.com/${id}`,
+    tags: over.tags || [],
+    collections: over.collections || [],
+    favorite: false,
+    updatedAt: '2026-01-01T00:00:00.000Z',
+    ...(over.meta || {}),
+  };
+  await writeFile(join(dir, 'meta.json'), JSON.stringify(meta));
+  for (const name of ['notes', 'cards', 'quiz', 'summary', 'transcript']) {
+    if (over[name] !== undefined) await writeFile(join(dir, `${name}.json`), JSON.stringify(over[name]));
+  }
+  return { id, dir };
+}
+
+/** Read back the persisted wrapper and its gzip+base64 entries. */
+async function readPersisted() {
+  const wrapper = JSON.parse(await readFile(kb.SEARCH_INDEX_FILE, 'utf8'));
+  const entries = JSON.parse(gunzipSync(Buffer.from(wrapper.data, 'base64')).toString('utf8'));
+  return { wrapper, entries };
+}
+
+test('searchLibrary persists the index and a simulated restart serves from disk without rebuilding', async () => {
+  const { id: a } = await seedVideo({ id: 'persist-a', title: '量子纠缠导论', summary: { text: '量子纠缠的 applepersist 实验' } });
+  const { id: b } = await seedVideo({ id: 'persist-b', title: '深度学习热身', summary: { text: 'warmup 调度与学习率 warmupcurriculum' } });
+  const first = await kb.searchLibrary('', { limit: 50 });
+  assert.deepEqual(first.map((h) => h.id).sort(), [a, b].sort());
+  assert.equal(existsSync(kb.SEARCH_INDEX_FILE), true, 'cache/search-index.json must exist after a search');
+  const { wrapper, entries } = await readPersisted();
+  assert.equal(wrapper.schema, kb.SEARCH_INDEX_SCHEMA);
+  assert.equal(wrapper.version, kb.SEARCH_INDEX_VERSION);
+  assert.equal(wrapper.encoding, 'gzip+base64');
+  assert.ok(!Number.isNaN(Date.parse(wrapper.savedAt)));
+  assert.deepEqual(entries.map((e) => e.n).sort(), [a, b].sort());
+  assert.ok(entries.every((e) => typeof e.s === 'string' && e.t.includes(e.n === a ? '量子纠缠' : 'warmup') && Array.isArray(e.k) && e.k.length));
+
+  // Simulated process restart: memory cache is dropped, the on-disk index survives.
+  const before = kb.searchCacheStats();
+  kb.clearSearchCache();
+  assert.equal(existsSync(kb.SEARCH_INDEX_FILE), true, 'clearSearchCache must not delete the persisted index');
+  assert.equal(kb.searchCacheStats().size, 0);
+  const hit = await kb.searchLibrary('applepersist');
+  assert.equal(hit.length, 1);
+  assert.equal(hit[0].id, a);
+  assert.ok(hit[0].snippet.includes('applepersist'));
+  const afterRestart = kb.searchCacheStats();
+  assert.equal(afterRestart.builds, before.builds, 'warm restart must not rebuild the index');
+  assert.equal(afterRestart.loads, before.loads + 2, 'both entries came back from the persisted index');
+  assert.equal(afterRestart.size, 2);
+  // Filters and the full text still work from the restored entries.
+  assert.equal((await kb.searchLibrary('warmup')).length, 1);
+  assert.equal((await kb.searchLibrary('warmup', { platform: 'youtube' })).length, 0);
+  assert.equal((await kb.searchLibrary('warmup', { tag: 'x' })).length, 0);
+});
+
+test('persistent index invalidates a video whose source changed after restart and rewrites only that entry', async () => {
+  const { id, dir } = await seedVideo({ id: 'persist-change', title: '缓存签名', summary: { text: '旧关键词 pineappletoken' } });
+  assert.equal((await kb.searchLibrary('pineappletoken')).length, 1);
+  kb.clearSearchCache();
+  const builds0 = kb.searchCacheStats().builds;
+  // Unchanged restart: disk entry valid, no rebuild.
+  assert.equal((await kb.searchLibrary('pineappletoken')).length, 1);
+  assert.equal(kb.searchCacheStats().builds, builds0);
+  // Change summary.json on disk after the persisted entry was written.
+  await writeFile(join(dir, 'summary.json'), JSON.stringify({ text: '新关键词 watermeloncandidate 更长一些' }));
+  assert.equal((await kb.searchLibrary('pineappletoken')).length, 0);
+  assert.equal(kb.searchCacheStats().builds, builds0 + 1, 'signature mismatch must rebuild that video');
+  assert.equal((await kb.searchLibrary('watermeloncandidate')).length, 1);
+  assert.equal(kb.searchCacheStats().builds, builds0 + 1);
+  // Updated entry was persisted: another restart serves the new text with no rebuild.
+  kb.clearSearchCache();
+  assert.equal((await kb.searchLibrary('watermeloncandidate')).length, 1);
+  assert.equal(kb.searchCacheStats().builds, builds0 + 1);
+  assert.equal((await kb.searchLibrary('pineappletoken')).length, 0);
+  assert.equal(id, 'persist-change');
+});
+
+test('corrupt, wrong-version and malformed persisted indexes are ignored, rebuilt and repaired', async () => {
+  await seedVideo({ id: 'persist-repair', title: '修复索引', summary: { text: 'corruptrepairtoken' } });
+  assert.equal((await kb.searchLibrary('corruptrepairtoken')).length, 1);
+  const good = await readFile(kb.SEARCH_INDEX_FILE, 'utf8');
+
+  // (a) not JSON at all
+  await writeFile(kb.SEARCH_INDEX_FILE, '{broken not json');
+  kb.clearSearchCache();
+  await kb.searchLibrary('corruptrepairtoken');
+  assert.equal((await kb.searchLibrary('corruptrepairtoken')).length, 1);
+  let parsed = await readPersisted();
+  assert.equal(parsed.wrapper.schema, kb.SEARCH_INDEX_SCHEMA, 'corrupt index must be rewritten');
+
+  // (b) schema/version mismatch
+  const wrapper = JSON.parse(good);
+  await writeFile(kb.SEARCH_INDEX_FILE, JSON.stringify({ ...wrapper, schema: 'dsh-vidglean/search-index@0', version: 0 }));
+  kb.clearSearchCache();
+  let builds = kb.searchCacheStats().builds;
+  assert.equal((await kb.searchLibrary('corruptrepairtoken')).length, 1);
+  assert.equal(kb.searchCacheStats().builds, builds + 1);
+  parsed = await readPersisted();
+  assert.equal(parsed.wrapper.schema, kb.SEARCH_INDEX_SCHEMA);
+
+  // (c) schema matches but the gzip payload is corrupt / not an array
+  await writeFile(kb.SEARCH_INDEX_FILE, JSON.stringify({ ...wrapper, data: Buffer.from('not gzip').toString('base64') }));
+  kb.clearSearchCache();
+  builds = kb.searchCacheStats().builds;
+  assert.equal((await kb.searchLibrary('corruptrepairtoken')).length, 1);
+  assert.equal(kb.searchCacheStats().builds, builds + 1);
+  assert.equal((await readPersisted()).wrapper.schema, kb.SEARCH_INDEX_SCHEMA);
+});
+
+test('persisted index prunes deleted videos, adds new ones and forgetSearchVideo drops immediately', async () => {
+  const { id: a } = await seedVideo({ id: 'persist-a', title: '保留视频', summary: { text: 'keeper token' } });
+  const { id: b } = await seedVideo({ id: 'persist-b', title: '将被删除', summary: { text: 'gone token' } });
+  assert.equal((await kb.searchLibrary('', { limit: 50 })).length, 2);
+  kb.clearSearchCache();
+  await rm(join(LIB, b), { recursive: true, force: true });
+  const afterDelete = await kb.searchLibrary('', { limit: 50 });
+  assert.deepEqual(
+    afterDelete.map((h) => h.id),
+    [a]
+  );
+  assert.deepEqual(
+    (await readPersisted()).entries.map((e) => e.n),
+    [a],
+    'deleted entry must be pruned from the persisted index'
+  );
+  // New video: after the next scan it is persisted for the following restart.
+  const { id: c } = await seedVideo({ id: 'persist-c', title: '新视频', summary: { text: 'fresh token' } });
+  assert.equal((await kb.searchLibrary('fresh token')).length, 1);
+  kb.clearSearchCache();
+  assert.equal((await kb.searchLibrary('fresh token')).length, 1);
+  assert.deepEqual((await readPersisted()).entries.map((e) => e.n).sort(), [a, c].sort());
+
+  // opDelete removes the video directory: the persisted index must not keep the deleted entry.
+  await ops.opDelete({ id: a });
+  assert.equal(existsSync(join(LIB, a)), false);
+  assert.deepEqual(
+    (await readPersisted()).entries.map((e) => e.n),
+    [c]
+  );
+  // forgetSearchVideo also works when the index was loaded from disk and then invalidated.
+  kb.clearSearchCache();
+  await kb.searchLibrary('', { limit: 50 });
+  await rm(join(LIB, c), { recursive: true, force: true });
+  await kb.forgetSearchVideo(c);
+  assert.equal(
+    (await readPersisted()).entries.some((e) => e.n === c),
+    false
+  );
+});
+
+test('persisted index keeps long transcripts in full and handles concurrent searches atomically', async () => {
+  const tail = 'zebraendwordpersisted';
+  await seedVideo({
+    id: 'persist-long',
+    title: '长内容',
+    summary: { text: `${'a'.repeat(9000)} ${tail}` },
+    transcript: { segments: [{ start: 0, end: 5, text: `begin ${'b'.repeat(21000)} ${tail}` }] },
+  });
+  await seedVideo({ id: 'persist-long2', title: '并发', transcript: { segments: [{ start: 0, end: 5, text: '并发 concurrencytoken' }] } });
+  // Overlapping searches while entries are being rebuilt serialize their writes.
+  const [r1, r2] = await Promise.all([kb.searchLibrary(tail), kb.searchLibrary('concurrencytoken')]);
+  assert.equal(r1.length, 1);
+  assert.equal(r2.length, 1);
+  const buildsAfterCold = kb.searchCacheStats().builds;
+  assert.equal(existsSync(kb.SEARCH_INDEX_FILE), true);
+  const parsed = await readPersisted();
+  assert.equal(parsed.entries.length, 2, 'concurrent writes must not drop each other');
+  // Restart and search the tail of the very long transcript.
+  kb.clearSearchCache();
+  const res = await kb.searchLibrary(tail);
+  assert.equal(res.length, 1);
+  assert.equal(res[0].id, 'persist-long');
+  assert.ok(res[0].snippet.includes(tail));
+  assert.equal(kb.searchCacheStats().builds, buildsAfterCold, 'no rebuild after restart');
+});
+
+test('searchLibraryScored ranks partial token matches by IDF and returns matched terms', async () => {
+  await seedVideo({ id: 'score-1', title: '梯度下降', transcript: { segments: [{ start: 0, end: 30, text: '学习率太大时就会震荡' }] } });
+  await seedVideo({ id: 'score-2', title: '优化技巧', transcript: { segments: [{ start: 0, end: 30, text: 'warmup 预热学习率再慢慢衰减' }] } });
+  await seedVideo({ id: 'score-3', title: '数据库', transcript: { segments: [{ start: 0, end: 30, text: 'B 加树索引与事务隔离' }] } });
+  const q = '学习率太大时会发生什么？';
+  assert.deepEqual(await kb.searchLibrary(q), [], 'strict AND search has no verbatim match for the natural question');
+  const scored = await kb.searchLibraryScored(q, { limit: 2 });
+  assert.equal(scored.length, 2);
+  assert.equal(scored[0].id, 'score-1', 'the video containing the rarer full phrase ranks first');
+  assert.equal(scored[1].id, 'score-2');
+  assert.ok(!scored.some((h) => h.id === 'score-3'));
+  assert.ok(scored[0].score > scored[1].score);
+  assert.ok(scored[0].matchedTerms.includes('大时'));
+  assert.ok(scored[1].matchedTerms.includes('学习'));
+  assert.ok(scored[0].snippet.includes('学习率太大'));
+  // Shape matches searchLibrary hits plus score/matchedTerms; no extra field on plain search hits.
+  assert.deepEqual(Object.keys(scored[0]).sort(), [...Object.keys((await kb.searchLibrary('', { limit: 1 }))[0]), 'matchedTerms', 'score'].sort());
+  assert.deepEqual(await kb.searchLibraryScored('量子纠缠退相干'), []);
+  assert.deepEqual(await kb.searchLibraryScored('如何为什么'), []);
+  assert.deepEqual(await kb.searchLibraryScored(q, { limit: 0 }), []);
+  const filtered = await kb.searchLibraryScored(q, { platform: 'youtube' });
+  assert.deepEqual(filtered, []);
+});

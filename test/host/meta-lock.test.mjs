@@ -2,8 +2,10 @@
 // stale-snapshot protection (v0.3.1). Hermetic: temp VIDGLEAN_HOME before host imports.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, readdir } from 'node:fs/promises';
 import { existsSync as existsSyncCompatLocal } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -185,7 +187,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
   const fake = fakeCtx();
   mod.apply(fake.ctx);
   const server = http.createServer((req, res) => fake.state.handler(req, res));
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
+  await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
   try {
@@ -200,7 +202,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
     assert.deepEqual(meta.collections, ['col']);
     assert.equal(meta.favorite, true);
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise((doneClose) => server.close(doneClose));
     for (const d of fake.state.disposers)
       try {
         d();
@@ -285,4 +287,149 @@ test('atomicWrite/renameWithRetry: transient Windows EPERM on rename is retried 
     fsp.rename = realRename;
   }
   assert.equal(existsSyncCompatLocal(src2), false, 'temp file cleaned after giving up');
+});
+
+/* ---------- cross-process meta lock (v0.5.1): file lock inside library/<id>/.meta.lock ---------- */
+
+/** Spawn an idle child and return its pid; caller must kill it in a finally block. */
+async function liveChild() {
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
+  await new Promise((done, fail) => {
+    child.once('spawn', done);
+    child.once('error', fail);
+  });
+  return child;
+}
+
+const lockFileOf = (id) => join(store.LIB_DIR, id, store.META_LOCK_FILE);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+test('cross-process file lock: a lock held by another live pid blocks meta writes until released', async () => {
+  const id = 'ml-file-wait';
+  await seed(id);
+  const child = await liveChild();
+  const lock = lockFileOf(id);
+  try {
+    await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other' }), 'utf8');
+    let settled = false;
+    const pending = store.patchMeta(id, { fromLockWait: true }).then((m) => {
+      settled = true;
+      return m;
+    });
+    await sleep(120);
+    assert.equal(settled, false, 'patchMeta must wait while another process holds the lock');
+    await rm(lock, { force: true }); // the other process releases
+    const meta = await pending;
+    assert.equal(meta.fromLockWait, true);
+    assert.equal((await readMeta(id)).fromLockWait, true);
+    assert.equal(existsSyncCompatLocal(lock), false, 'lock file removed after our write');
+  } finally {
+    child.kill();
+    await rm(lock, { force: true }).catch(() => {});
+  }
+});
+
+test('stale locks (dead pid, expired ts, own leftover pid) are cleaned and writes proceed', async () => {
+  const id = 'ml-file-stale';
+  await seed(id);
+  const lock = lockFileOf(id);
+  // dead pid: a child that has already exited
+  const dead = spawn(process.execPath, ['-e', 'process.exit(0)'], { stdio: 'ignore' });
+  await new Promise((r) => dead.once('exit', r));
+  await writeFile(lock, JSON.stringify({ pid: dead.pid, ts: Date.now(), token: 'dead' }), 'utf8');
+  await store.patchMeta(id, { stale: 'dead-pid' });
+  assert.equal((await readMeta(id)).stale, 'dead-pid');
+  assert.equal(existsSyncCompatLocal(lock), false);
+
+  // expired ts with a live pid
+  const child = await liveChild();
+  try {
+    await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now() - 120000, token: 'old' }), 'utf8');
+    await store.patchMeta(id, { stale: 'expired-ts' });
+    assert.equal((await readMeta(id)).stale, 'expired-ts');
+    assert.equal(existsSyncCompatLocal(lock), false);
+  } finally {
+    child.kill();
+    await rm(lock, { force: true }).catch(() => {});
+  }
+
+  // a leftover lock carrying our own pid (pid reuse after a crash) must not deadlock us
+  await writeFile(lock, JSON.stringify({ pid: process.pid, ts: Date.now(), token: 'self' }), 'utf8');
+  await store.patchMeta(id, { stale: 'own-pid' });
+  assert.equal((await readMeta(id)).stale, 'own-pid');
+  assert.equal(existsSyncCompatLocal(lock), false);
+});
+
+test('a lock that stays held until the wait budget throws META_LOCK_TIMEOUT without touching meta or the lock', async () => {
+  const id = 'ml-file-timeout';
+  await seed(id, { untouched: true });
+  const child = await liveChild();
+  const lock = lockFileOf(id);
+  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
+  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '120';
+  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '15';
+  try {
+    await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'held' }), 'utf8');
+    await assert.rejects(
+      () => store.patchMeta(id, { timeoutPatch: true }),
+      (e) => /** @type {any} */ (e)?.code === 'META_LOCK_TIMEOUT'
+    );
+    const meta = await readMeta(id);
+    assert.equal(meta.timeoutPatch, undefined, 'no write happens while the lock is held');
+    assert.ok(existsSyncCompatLocal(lock), 'the holder’s lock is left in place for it to release');
+  } finally {
+    if (prevWait === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = prevWait;
+    if (prevRetry === undefined) delete process.env.VIDGLEAN_META_LOCK_RETRY_MS;
+    else process.env.VIDGLEAN_META_LOCK_RETRY_MS = prevRetry;
+    child.kill();
+    await rm(lock, { force: true }).catch(() => {});
+  }
+});
+
+test('two OS processes patching the same meta do not lose updates (real child process + parent)', async () => {
+  const id = 'ml-two-proc';
+  await seed(id);
+  const storeUrl = new URL('../../src/host/library/store.js', import.meta.url).href;
+  const script = [
+    `const store = await import(${JSON.stringify(storeUrl)});`,
+    `for (let i = 0; i < 15; i++) await store.updateMeta(${JSON.stringify(id)}, (m) => { m.n = (m.n || 0) + 1; });`,
+  ].join(' ');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: resolve('.'),
+    env: { ...process.env, VIDGLEAN_HOME: HOME },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.on('data', (d) => (stderr += d));
+  const exited = new Promise((resolveExit) => child.once('exit', (code) => resolveExit(code)));
+  const parentWork = Promise.all(
+    Array.from({ length: 15 }, () =>
+      store.updateMeta(id, (m) => {
+        m.n = (m.n || 0) + 1;
+      })
+    )
+  );
+  const [code] = await Promise.all([exited, parentWork]);
+  assert.equal(code, 0, `child writer exited cleanly: ${stderr}`);
+  const meta = await readMeta(id);
+  assert.equal(meta.n, 30, '15 parent + 15 child increments must all survive');
+  assert.equal(existsSyncCompatLocal(lockFileOf(id)), false, 'no lock file left behind');
+});
+
+test('unknown video: updateMeta creates no directory and no lock file', async () => {
+  await store.updateMeta('ml-file-ghost', (m) => {
+    m.x = 1;
+  });
+  assert.equal(existsSyncCompatLocal(join(store.LIB_DIR, 'ml-file-ghost')), false);
+});
+
+test('listVideos/storage ignore the lock: a video directory with only meta.json and no active write lists cleanly', async () => {
+  const id = 'ml-file-list';
+  await seed(id, { title: 'Lock list' });
+  const listed = await store.listVideos();
+  assert.ok(listed.some((v) => v.id === id));
+  assert.equal(existsSyncCompatLocal(lockFileOf(id)), false);
+  assert.deepEqual((await readdir(join(store.LIB_DIR, id))).sort(), ['meta.json']);
 });

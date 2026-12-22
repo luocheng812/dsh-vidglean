@@ -475,3 +475,326 @@ test('ensureWhisperModel rejects unsupported models and honours a pre-aborted si
   ac.abort();
   await assert.rejects(w.ensureWhisperModel('tiny', { signal: ac.signal }), (e) => isAbort(e) && /** @type {any} */ (e).code === 'ABORTED');
 });
+
+/* ---------- HF_ENDPOINT-derived model/VAD URLs and ensureWhisperModel orchestration ---------- */
+
+test('modelUrl and vadUrl both honour HF_ENDPOINT (trimming a trailing slash)', () => {
+  const prev = process.env.HF_ENDPOINT;
+  try {
+    delete process.env.HF_ENDPOINT;
+    assert.equal(w.modelUrl('small', 'small-encoder.int8.onnx'), 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-encoder.int8.onnx');
+    assert.equal(w.vadUrl(), 'https://huggingface.co/csukuangfj/vad/resolve/main/silero_vad.onnx');
+    process.env.HF_ENDPOINT = 'https://hf-mirror.example';
+    assert.equal(w.vadUrl(), 'https://hf-mirror.example/csukuangfj/vad/resolve/main/silero_vad.onnx');
+    assert.equal(w.modelUrl('tiny', 'tiny-tokens.txt'), 'https://hf-mirror.example/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt');
+    process.env.HF_ENDPOINT = 'https://hf-mirror.example/';
+    assert.equal(w.vadUrl(), 'https://hf-mirror.example/csukuangfj/vad/resolve/main/silero_vad.onnx', 'one trailing slash is trimmed');
+  } finally {
+    if (prev === undefined) delete process.env.HF_ENDPOINT;
+    else process.env.HF_ENDPOINT = prev;
+  }
+});
+
+test('ensureWhisperModel downloads all four pinned files and routes the VAD through HF_ENDPOINT', async () => {
+  const prev = process.env.HF_ENDPOINT;
+  process.env.HF_ENDPOINT = 'http://127.0.0.1:9/mirror/';
+  const calls = [];
+  try {
+    const deps = {
+      downloadModelFile: async (url, dest, meta, opts) => {
+        calls.push({ url, dest, meta, opts });
+        return dest;
+      },
+    };
+    const ac = new AbortController();
+    const logs = [];
+    const got = await w.ensureWhisperModel('tiny', { log: (m) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
+    assert.equal(got.modelDir, w.whisperModelDir('tiny'));
+    assert.equal(got.vadPath, w.whisperVadPath());
+    assert.equal(calls.length, 4, 'encoder, decoder, tokens + VAD');
+    const tiny = w.WHISPER_MODELS.tiny;
+    assert.deepEqual(
+      calls.map((c) => c.url),
+      [
+        'http://127.0.0.1:9/mirror/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-encoder.int8.onnx',
+        'http://127.0.0.1:9/mirror/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-decoder.int8.onnx',
+        'http://127.0.0.1:9/mirror/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt',
+        'http://127.0.0.1:9/mirror/csukuangfj/vad/resolve/main/silero_vad.onnx',
+      ]
+    );
+    assert.equal(calls[3].dest, w.whisperVadPath());
+    assert.equal(calls[3].meta.sha256, 'a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28');
+    assert.equal(calls[3].meta.size, 1807522);
+    assert.equal(calls[3].meta.label, 'silero_vad.onnx');
+    for (const [i, key] of ['encoder', 'decoder', 'tokens'].entries()) {
+      assert.equal(calls[i].meta.sha256, tiny[key].sha256);
+      assert.equal(calls[i].meta.size, tiny[key].size);
+    }
+    for (const c of calls) {
+      assert.equal(c.opts.proxy, 'http://127.0.0.1:7890');
+      assert.equal(c.opts.signal, ac.signal);
+      assert.equal(c.opts.log, logs.indexOf === undefined ? c.opts.log : c.opts.log);
+    }
+    calls[0].opts.log('ensure-log');
+    assert.ok(logs.includes('ensure-log'));
+  } finally {
+    if (prev === undefined) delete process.env.HF_ENDPOINT;
+    else process.env.HF_ENDPOINT = prev;
+  }
+});
+
+test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over HTTP', async () => {
+  const prev = process.env.HF_ENDPOINT;
+  const seenUrls = [];
+  const payloads = {
+    'tiny-encoder.int8.onnx': makeData(1200, 21),
+    'tiny-decoder.int8.onnx': makeData(1300, 22),
+    'tiny-tokens.txt': makeData(50, 23),
+    'silero_vad.onnx': makeData(1800, 24),
+  };
+  const prefix = '/csukuangfj/';
+  await withServer(
+    (req, res) => {
+      seenUrls.push(req.url);
+      const name = Object.keys(payloads).find((n) => req.url === `${prefix}sherpa-onnx-whisper-tiny/resolve/main/${n}` || req.url === `${prefix}vad/resolve/main/${n}`);
+      if (!name) {
+        res.writeHead(404);
+        res.end('not found');
+        return;
+      }
+      sendBuffer(payloads[name], req, res);
+    },
+    async (url) => {
+      process.env.HF_ENDPOINT = url.replace('/model.bin', '');
+      /** @type {any} */
+      const deps = {
+        downloadModelFile: async (u, dest, meta, opts) => {
+          // Derive per-file pinned meta from the payload so the real size/sha256 can be verified.
+          const name = u.slice(u.lastIndexOf('/') + 1);
+          return w.downloadModelFile(u, dest, { ...meta, size: payloads[name].length, sha256: sha256(payloads[name]) }, opts);
+        },
+      };
+      const got = await w.ensureWhisperModel('tiny', {}, deps);
+      assert.equal(got.vadPath, w.whisperVadPath());
+      assert.deepEqual(await readFile(got.vadPath), payloads['silero_vad.onnx']);
+      assert.deepEqual(await readFile(join(got.modelDir, 'tiny-encoder.int8.onnx')), payloads['tiny-encoder.int8.onnx']);
+    }
+  );
+  assert.ok(
+    seenUrls.some((u) => u === `${prefix}vad/resolve/main/silero_vad.onnx`),
+    'VAD is fetched from the HF_ENDPOINT mirror, not huggingface.co'
+  );
+  assert.equal(seenUrls.length, 4);
+  if (prev === undefined) delete process.env.HF_ENDPOINT;
+  else process.env.HF_ENDPOINT = prev;
+});
+
+test('ensureWhisperModel passes the abort signal through to the downloader and rejects when aborted mid-way', async () => {
+  const ac = new AbortController();
+  let seen = 0;
+  const deps = {
+    downloadModelFile: async (_url, _dest, _meta, opts) => {
+      seen++;
+      if (seen === 2) {
+        // Abort while this own download is in flight; the real downloader observes the same signal.
+        const rejectAbort = new Promise((_, reject) =>
+          opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })), { once: true })
+        );
+        ac.abort();
+        await rejectAbort;
+      }
+      return 'ok';
+    },
+  };
+  await assert.rejects(w.ensureWhisperModel('tiny', { signal: ac.signal }, deps), isAbort);
+  assert.equal(seen, 2, 'no further files are downloaded after the abort');
+});
+
+test('ensureWhisperModel without deps downloads via the default downloader (pre-aborted signal path)', async () => {
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(w.ensureWhisperModel('tiny', { signal: ac.signal }), isAbort);
+});
+
+/* ---------- transcribeWav: injected fake sherpa-onnx native layer ---------- */
+
+/** Build a valid 16 kHz mono s16le WAV with `sampleCount` zero samples. */
+function wavOf(sampleCount) {
+  const buf = Buffer.alloc(44 + sampleCount * 2);
+  buf.write('RIFF', 0);
+  buf.writeUInt32LE(36 + sampleCount * 2, 4);
+  buf.write('WAVE', 8);
+  buf.write('fmt ', 12);
+  buf.writeUInt32LE(16, 16);
+  buf.writeUInt16LE(1, 20);
+  buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(16000, 24);
+  buf.writeUInt32LE(32000, 28);
+  buf.writeUInt16LE(2, 32);
+  buf.writeUInt16LE(16, 34);
+  buf.write('data', 36);
+  buf.writeUInt32LE(sampleCount * 2, 40);
+  return buf;
+}
+
+/**
+ * Fake sherpa-onnx module: records native config, feeds `speech` once the VAD has seen
+ * `at` window callbacks, and returns `results` in decode order.
+ * @param {{ results?: any[], speech?: Array<{ at: number, start: number, samples: number }> }} [opts]
+ */
+function fakeSherpa({ results = [], speech = [] } = {}) {
+  const log = /** @type {any} */ ({ chunkSizes: [] });
+  /** @type {any[]} */
+  const queue = [];
+  class FakeRecognizer {
+    constructor(cfg) {
+      log.recognizerCfg = cfg;
+    }
+    createStream() {
+      log.streams = (log.streams || 0) + 1;
+      return {
+        acceptWaveform(wave) {
+          log.lastStreamWave = wave;
+        },
+      };
+    }
+    decode() {
+      log.decoded = (log.decoded || 0) + 1;
+    }
+    getResult() {
+      return results[Math.min((log.decoded || 1) - 1, results.length - 1)] || {};
+    }
+  }
+  class FakeVad {
+    constructor(cfg, buffer) {
+      log.vadCfg = cfg;
+      log.vadBuffer = buffer;
+    }
+    reset() {
+      log.resets = (log.resets || 0) + 1;
+      queue.length = 0;
+    }
+    isEmpty() {
+      return queue.length === 0;
+    }
+    front(arg) {
+      log.frontArg = arg;
+      return queue[0];
+    }
+    pop() {
+      queue.shift();
+    }
+    acceptWaveform(chunk) {
+      log.acceptCount = (log.acceptCount || 0) + 1;
+      log.chunkSizes.push(chunk.length);
+      for (const s of speech) if (s.at === log.acceptCount) queue.push({ start: s.start, samples: new Float32Array(s.samples) });
+    }
+    flush() {
+      log.flush = (log.flush || 0) + 1;
+    }
+  }
+  return { sherpa: { OfflineRecognizer: FakeRecognizer, Vad: FakeVad }, log };
+}
+
+test('transcribeWav: wires the whisper/VAD native config and maps timestamped segments', async () => {
+  const wav = join(HOME, 'tw-seg.wav');
+  await writeFile(wav, wavOf(16000));
+  const { sherpa, log } = fakeSherpa({
+    results: [{ lang: 'en', segment_timestamps: [0, 0.2, 0.5], segment_durations: [0.15, 0.1, 0.4], segment_texts: [' Hello ', '   ', 'World'] }],
+    speech: [{ at: 1, start: 0, samples: 8000 }],
+  });
+  const out = w.transcribeWav(wav, { model: 'tiny', language: 'en', numThreads: 2 }, { loadSherpa: () => sherpa });
+  assert.deepEqual(out, {
+    language: 'en',
+    duration: 1,
+    segments: [
+      { start: 0, end: 0.15, text: 'Hello' },
+      { start: 0.5, end: 0.51, text: 'World' },
+    ],
+  });
+  const cfg = log.recognizerCfg;
+  assert.deepEqual(cfg.featConfig, { sampleRate: 16000, featureDim: 80 });
+  const dir = w.whisperModelDir('tiny');
+  assert.equal(cfg.modelConfig.whisper.encoder, join(dir, 'tiny-encoder.int8.onnx'));
+  assert.equal(cfg.modelConfig.whisper.decoder, join(dir, 'tiny-decoder.int8.onnx'));
+  assert.equal(cfg.modelConfig.whisper.language, 'en');
+  assert.equal(cfg.modelConfig.whisper.task, 'transcribe');
+  assert.equal(cfg.modelConfig.whisper.enableSegmentTimestamps, 1);
+  assert.equal(cfg.modelConfig.tokens, join(dir, 'tiny-tokens.txt'));
+  assert.equal(cfg.modelConfig.numThreads, 2);
+  assert.equal(cfg.modelConfig.provider, 'cpu');
+  assert.equal(log.vadCfg.sileroVad.model, w.whisperVadPath());
+  assert.equal(log.vadCfg.sileroVad.threshold, 0.5);
+  assert.equal(log.vadCfg.sileroVad.windowSize, 512);
+  assert.equal(log.vadCfg.sileroVad.maxSpeechDuration, 28);
+  assert.equal(log.vadCfg.sampleRate, 16000);
+  assert.equal(log.vadBuffer, 31);
+  assert.equal(log.acceptCount, 32, '16000 samples are fed to the VAD in 512-sample windows');
+  assert.equal(log.chunkSizes[0], 512);
+  assert.equal(log.chunkSizes[log.chunkSizes.length - 1], 16000 - 31 * 512);
+  assert.equal(
+    log.chunkSizes.reduce((a, b) => a + b, 0),
+    16000
+  );
+  assert.equal(log.frontArg, false, 'front(false) copies the native buffer');
+  assert.equal(log.decoded, 1);
+  assert.equal(log.resets, 1);
+  assert.equal(log.flush, 1);
+  assert.deepEqual(log.lastStreamWave, { sampleRate: 16000, samples: log.lastStreamWave.samples });
+});
+
+test('transcribeWav: falls back to res.text, detects language only for auto, and returns empty segments for an empty result', async () => {
+  const wav = join(HOME, 'tw-fallback.wav');
+  await writeFile(wav, wavOf(1024));
+  const first = fakeSherpa({ results: [{ text: '  fallback text  ' }], speech: [{ at: 1, start: 16000, samples: 512 }] });
+  const out = w.transcribeWav(wav, { language: 'auto' }, { loadSherpa: () => first.sherpa });
+  assert.equal(first.log.recognizerCfg.modelConfig.whisper.language, '', 'auto passes an empty language to sherpa');
+  assert.equal(out.language, '');
+  assert.equal(out.duration, 0.064);
+  assert.deepEqual(out.segments, [{ start: 1, end: 1.03, text: 'fallback text' }]);
+
+  const second = fakeSherpa({ results: [{ lang: 'ja' }], speech: [{ at: 1, start: 0, samples: 512 }] });
+  const out2 = w.transcribeWav(wav, { language: 'auto' }, { loadSherpa: () => second.sherpa });
+  assert.equal(out2.language, 'ja', 'auto uses the language reported by the recognizer');
+  assert.deepEqual(out2.segments, [], 'a result with no text yields no segments');
+
+  const third = fakeSherpa({ results: [{}], speech: [{ at: 1, start: 0, samples: 512 }] });
+  const out3 = w.transcribeWav(wav, { language: 'zh' }, { loadSherpa: () => third.sherpa });
+  assert.equal(out3.language, 'zh', 'an explicit language is returned when no language is detected');
+  assert.deepEqual(out3.segments, []);
+});
+
+test('transcribeWav: repairs zero-length final segments (next start and chunkEnd fallbacks)', async () => {
+  const wav = join(HOME, 'tw-zero.wav');
+  await writeFile(wav, wavOf(16000));
+  const { sherpa } = fakeSherpa({
+    results: [{ segment_timestamps: [0, 0.5], segment_durations: [0, 0], segment_texts: ['A', 'B'] }],
+    speech: [{ at: 1, start: 0, samples: 16000 }],
+  });
+  const out = w.transcribeWav(wav, {}, { loadSherpa: () => sherpa });
+  assert.deepEqual(out.segments, [
+    { start: 0, end: 0.5, text: 'A' },
+    { start: 0.5, end: 1, text: 'B' },
+  ]);
+});
+
+test('transcribeWav: rejects an unknown model before loading native code and propagates missing-WAV errors', async () => {
+  let loaded = false;
+  assert.throws(
+    () =>
+      w.transcribeWav(
+        join(HOME, 'x.wav'),
+        { model: 'nope' },
+        {
+          loadSherpa: () => {
+            loaded = true;
+            return {};
+          },
+        }
+      ),
+    /不支持的转写模型：nope/
+  );
+  assert.equal(loaded, false);
+  const { sherpa } = fakeSherpa();
+  await assert.rejects(async () => w.transcribeWav(join(HOME, 'missing.wav'), {}, { loadSherpa: () => sherpa }), /ENOENT/);
+});

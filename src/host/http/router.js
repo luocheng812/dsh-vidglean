@@ -32,6 +32,7 @@ const ROUTES = {
   'POST /yt-test': settingsRoutes.ytTest,
   'POST /settings': settingsRoutes.settings,
   'POST /jobs': jobRoutes.start,
+  'POST /ask-all': libraryRoutes.askAll,
   'GET /jobs': jobRoutes.list,
   'GET /job': jobRoutes.get,
   'POST /jobs/cancel': jobRoutes.cancel,

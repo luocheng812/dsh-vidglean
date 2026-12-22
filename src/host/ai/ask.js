@@ -4,6 +4,8 @@ import { metaBlock, ASK_SYSTEM } from './prompts.js';
 import { clock } from '../shared/clock.js';
 import { throwIfAborted } from '../shared/abort.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
+import * as store from '../library/store.js';
+import { searchLibraryScored } from '../library/knowledge.js';
 
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -168,4 +170,198 @@ export async function answerQuestion(ctx, route, { meta, transcript, notes, ques
   throwIfAborted(signal);
   const citations = citationsFromAnswer(text, segments);
   return { text, citations, retrieved: ranked };
+}
+
+/* ------------------------------ cross-video Q&A ------------------------------ */
+
+/** Default number of videos and per-video segments fed to the cross-video answer. */
+export const CROSS_TOP_K = 4;
+export const CROSS_SEGMENTS_PER_VIDEO = 4;
+/** Char budget for all cross-video context lines together (keeps the prompt bounded). */
+export const CROSS_CONTEXT_CHARS = 12000;
+const CROSS_SEGMENT_CHARS = 320;
+
+/** Fallback answer when no video transcript contains anything relevant (no LLM call is made). */
+export const NO_CROSS_MATCH_ANSWER = '资料库里没有明显提到相关内容的视频。可以换个问法，或换更具体的关键词/主题再试。';
+
+export const CROSS_ASK_SYSTEM =
+  '你是视频学习助理。用户会针对整个视频资料库提问；下面给出从多个视频的转写稿里按相关度检索到的带 [mm:ss] 时间戳的片段，每个来源有编号 #1、#2…以及标题、视频 ID。\n' +
+  '要求：\n' +
+  '1. 只依据给出的片段回答，不要编造视频里没有的内容；片段不足以回答时明确说「资料库里没有明显提到」。\n' +
+  '2. 问题可能要求比较多个视频：请按来源区分观点（例如「视频 #1 认为…」「#1 和 #2 都提到…」），并指出相同点与差异。\n' +
+  '3. 引用视频内容时，必须在句末标出来源编号和时间戳，格式为 [#编号 mm:ss]（例如 [#1 01:30]，可连写多个如 [#1 01:30][#2 02:05]）。时间戳必须逐字来自该编号来源的片段；不要引用没有给出编号的视频，也不要只写视频里的裸 [mm:ss]。\n' +
+  '4. 回答要具体、有结构；如果解释概念需要补充一般性知识，标注「补充（非视频内容）」。\n' +
+  '5. 用用户提问的语言回答（默认中文）。';
+
+/** Format seconds as [mm:ss] / [h:mm:ss] for prompt lines. */
+function stamp(sec) {
+  const total = Math.max(0, Math.round(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** Parse a [mm:ss] / [h:mm:ss] literal into seconds (NaN when malformed). */
+function parseStamp(text) {
+  const m = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/.exec(String(text || ''));
+  if (!m) return NaN;
+  return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+/**
+ * Retrieve the context for a cross-video question: rank library videos by IDF-weighted query-token
+ * coverage (searchLibraryScored — partial matches allowed, unlike the AND search), then for each
+ * candidate rank its transcript segments with the same BM25-lite `rankSegments` used for single-video
+ * Q&A. A candidate whose transcript has no matching segment is skipped (its matched notes/summary are
+ * not enough to answer with timestamps); retrieval continues down the ranked list until `topK`
+ * videos with evidence are found or the context char budget is exhausted.
+ * @param {string} question
+ * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string }} [opts]
+ * @returns {Promise<{ sources: Array<any>, candidates: number }>}
+ */
+export async function retrieveCrossSources(
+  question,
+  { topK = CROSS_TOP_K, perVideo = CROSS_SEGMENTS_PER_VIDEO, maxChars = CROSS_CONTEXT_CHARS, platform = '', tag = '', collection = '' } = {}
+) {
+  const q = String(question ?? '').trim();
+  if (!q) return { sources: [], candidates: 0 };
+  const maxVideos = Math.max(1, Math.min(8, Math.trunc(Number(topK)) || CROSS_TOP_K));
+  const per = Math.max(1, Math.min(8, Math.trunc(Number(perVideo)) || CROSS_SEGMENTS_PER_VIDEO));
+  // Pull a wider candidate list than topK: high-scoring videos whose transcript does not match are skipped.
+  const candidates = await searchLibraryScored(q, { limit: Math.max(20, maxVideos * 5), platform, tag, collection });
+  if (!candidates.length) return { sources: [], candidates: 0 };
+  let budget = Math.max(600, Math.trunc(Number(maxChars)) || CROSS_CONTEXT_CHARS);
+  const sources = [];
+  for (const c of candidates) {
+    if (sources.length >= maxVideos || budget <= 0) break;
+    const data = await store.getVideo(c.id);
+    const segs = data?.transcript?.segments || [];
+    const ranked = rankSegments(segs, q, per);
+    if (!ranked.length) continue;
+    const picked = [];
+    for (const s of ranked) {
+      const text = String(s.text ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, CROSS_SEGMENT_CHARS);
+      if (!text) continue;
+      const cost = text.length + 12;
+      if (cost > budget) break;
+      budget -= cost;
+      const start = Math.round(Number(s.start) || 0);
+      const rawEnd = Number(s.end);
+      picked.push({ start, end: Number.isFinite(rawEnd) && rawEnd >= start ? rawEnd : start, text, score: s.score });
+    }
+    if (!picked.length) continue;
+    picked.sort((a, b) => a.start - b.start);
+    sources.push({
+      label: sources.length + 1,
+      id: c.id,
+      title: c.title || c.id,
+      author: c.author || '',
+      duration: c.duration || 0,
+      platform: c.platform || 'bilibili',
+      score: c.score,
+      matchedTerms: c.matchedTerms || [],
+      segments: picked,
+    });
+  }
+  return { sources, candidates: candidates.length };
+}
+
+/**
+ * Build the cross-video prompt: per-source header (#n, title, video id, author, duration) and its
+ * chronological [mm:ss] lines, then the question and the [#n mm:ss] citation instruction.
+ * @param {Array<any>} sources
+ * @param {string} question
+ */
+export function buildCrossPrompt(sources, question) {
+  const blocks = (Array.isArray(sources) ? sources : []).map((s) => {
+    const header = [
+      `【来源 #${s.label}】${s.title || ''}`,
+      `视频 ID：${s.id}`,
+      `作者：${s.author || '未知'}；时长：${stamp(s.duration)}（${s.duration || 0} 秒）；平台：${s.platform || 'bilibili'}`,
+    ].join('\n');
+    return `${header}\n${(s.segments || []).map((seg) => `[${stamp(seg.start)}] ${seg.text}`).join('\n')}`;
+  });
+  return [
+    `【跨视频检索到的资料片段（来源编号 #1..#${blocks.length}；每个片段的时间戳是该视频内的时间）】`,
+    blocks.join('\n\n'),
+    '',
+    `【用户问题】${question}`,
+    '',
+    '请回答。引用某个视频的内容时，必须用 [#编号 mm:ss] 的形式在句末标出来源编号和该视频片段里真实出现过的时间戳（例如 [#1 01:30]），不要写片段里没有的时间戳。',
+  ].join('\n');
+}
+
+/**
+ * Verify the model's cross-video citations against the RETRIEVED sources only: `[#n mm:ss]` maps to
+ * a segment of source #n (timestamp inside that segment, or a small gap tolerance as single-video
+ * citations); a label without a matching source is dropped. A bare `[mm:ss]` without a [#n] label is
+ * NOT accepted for cross-video answers (it has no source attribution); a timestamp-less `[#n]` is
+ * not a verifiable citation either and is dropped. Each citation carries its source id/title.
+ * @param {string} answer
+ * @param {Array<any>} sources
+ */
+export function parseCrossCitations(answer, sources) {
+  const list = Array.isArray(sources) ? sources : [];
+  const byLabel = new Map(list.map((s, i) => [Number(s.label ?? i + 1), s]));
+  const seen = new Set();
+  const out = [];
+  for (const m of String(answer ?? '').matchAll(/\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g)) {
+    const label = Number(m[1]);
+    const src = byLabel.get(label);
+    if (!src) continue;
+    if (!m[2]) continue;
+    const t = parseStamp(m[2]);
+    if (!Number.isFinite(t)) continue;
+    const segs = src.segments || [];
+    let idx = -1;
+    for (let i = 0; i < segs.length; i++) {
+      const st = Number(segs[i]?.start) || 0;
+      const rawEnd = Number(segs[i]?.end);
+      const en = Number.isFinite(rawEnd) && rawEnd >= st ? rawEnd : st;
+      if (t >= st && t <= en) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx < 0) {
+      // Small gap tolerance (same rule as single-video citationsFromAnswer): attach to the closest
+      // earlier retrieved segment when within 30s, otherwise treat the timestamp as unverified.
+      let best = -1;
+      for (let i = 0; i < segs.length; i++) if ((Number(segs[i]?.start) || 0) <= t) best = i;
+      if (best >= 0) {
+        const st = Number(segs[best]?.start) || 0;
+        const rawEnd = Number(segs[best]?.end);
+        const en = Number.isFinite(rawEnd) && rawEnd >= st ? rawEnd : st;
+        if (t - en <= 30) idx = best;
+      }
+    }
+    if (idx < 0) continue;
+    const seg = segs[idx];
+    const st = Math.round(Number(seg?.start) || 0);
+    const key = `${label}:${st}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const rawEnd = Number(seg?.end);
+    out.push({ label, id: src.id, title: src.title || src.id, t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 160) });
+  }
+  out.sort((a, b) => a.label - b.label || (a.t ?? -1) - (b.t ?? -1));
+  return out;
+}
+
+/**
+ * Answer a question across the retrieved sources with a timestamp + source-verified citation list.
+ * @param {any} ctx @param {{ provider: string, model: string } | null} route
+ * @param {{ question?: string, sources?: Array<any>, signal?: AbortSignal, sessionId?: string }} [opts]
+ */
+export async function answerAcrossVideos(ctx, route, { question = '', sources = [], signal, sessionId } = {}) {
+  throwIfAborted(signal);
+  const prompt = buildCrossPrompt(sources, question);
+  const text = await streamCompletion(ctx, route, { system: CROSS_ASK_SYSTEM, prompt, maxTokens: 2048, signal, sessionId: sessionId || 'vidglean-ask-all' });
+  throwIfAborted(signal);
+  return { text, citations: parseCrossCitations(text, sources) };
 }

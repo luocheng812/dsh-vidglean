@@ -328,52 +328,62 @@
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
-        cards.map((c, i) =>
-          h(
+        cards.map((c, i) => {
+          const open = Boolean(flashOpen[i]);
+          // The expanded/collapsed state is announced: the card is a disclosure
+          // button controlling the answer region, which keeps a stable id.
+          const answerId = 'vg-flash-a-' + i;
+          return h(
             'div',
             {
               key: i,
               className: 'vg-flash',
               role: 'button',
               tabIndex: 0,
+              'aria-expanded': open,
+              'aria-controls': answerId,
               onClick: () => setFlashOpen((o) => ({ ...o, [i]: !o[i] })),
               onKeyDown: (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (isActivationKey(e)) {
                   e.preventDefault();
                   setFlashOpen((o) => ({ ...o, [i]: !o[i] }));
                 }
               },
             },
             h('div', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
-            flashOpen[i]
-              ? h(
-                  'div',
-                  { className: 'vg-flash-a' },
-                  c.a,
-                  c.t
-                    ? h(
-                        'div',
-                        { style: { marginTop: 6 } },
-                        h(
-                          'span',
-                          {
-                            className: 'vg-ts',
-                            ...tsA11y(
-                              (e) => {
-                                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                                openAt(meta, c.t);
-                              },
-                              {}
-                            ),
-                          },
-                          t('cards.review', { time: clock(c.t) })
+            h(
+              'div',
+              { id: answerId },
+              open
+                ? h(
+                    'div',
+                    { className: 'vg-flash-a' },
+                    c.a,
+                    c.t
+                      ? h(
+                          'div',
+                          { style: { marginTop: 6 } },
+                          h(
+                            'span',
+                            {
+                              className: 'vg-ts',
+                              ...tsA11y(
+                                (e) => {
+                                  if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                                  openAt(meta, c.t);
+                                },
+                                {}
+                              ),
+                            },
+                            t('cards.review', { time: clock(c.t) })
+                          )
                         )
-                      )
-                    : null
-                )
-              : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
-          )
-        )
+                      : null
+                  )
+                : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
+            )
+          );
+        })
       );
     }
 

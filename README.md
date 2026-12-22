@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.5.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.6.0 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -223,7 +223,8 @@ shared  → node:* only
 
 ## 边界（诚实说明）
 
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、持久倒排索引、跨视频问答、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）。
+- 0.6.0 已做：持久搜索索引（`cache/search-index.json`）、跨视频问答（`vidglean(action="ask")` 不带 id 或 `action="ask-all"`、`POST /ask-all`）、多进程 meta 文件锁、job 重启自动续跑（summary/notes/cards/quiz/export）、B 站 durl 多段拼接、per-site generic 代理/画质、a11y 专项（tablist/aria/方向键/闪回 aria-expanded/label）。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、向量 embedding / 真倒排 posting list（现为每视频 token 数组全量快照）、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）、真实浏览器 E2E。
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；与 YouTube 共享 proxy/maxHeight 设置（**不再共享 cookies**）。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。

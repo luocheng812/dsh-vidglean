@@ -3,7 +3,7 @@ import { promises as fs, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../../library/store.js';
 import * as kb from '../../library/knowledge.js';
-import { loadVideo } from '../../ops.js';
+import { loadVideo, opAskAll } from '../../ops.js';
 import { json, readBody } from '../http.js';
 
 export async function videoTags({ req, res, url, settings, ctx }) {
@@ -128,4 +128,29 @@ export async function cover({ req, res, url, settings, ctx }) {
   const buf = Buffer.from(await r.arrayBuffer());
   res.writeHead(200, { 'content-type': r.headers.get('content-type') || 'image/jpeg', 'cache-control': 'public, max-age=3600' });
   res.end(buf);
+}
+
+/**
+ * POST /ask-all { question, topK?, platform?, tag?, collection? } — cross-video Q&A over the whole
+ * library (retrieval + one LLM call, source-attributed verified citations).
+ * NOTE: registration lives in router.js ('POST /ask-all': libraryRoutes.askAll); the route is only
+ * reachable once that table entry exists. Kept here so the HTTP surface matches the tool action.
+ */
+export async function askAll({ req, res, url, settings, ctx }) {
+  const body = await readBody(req);
+  const question = String(body?.question ?? '').trim();
+  if (!question) {
+    json(res, 400, { ok: false, error: 'missing question' });
+    return;
+  }
+  const logs = [];
+  try {
+    const value = await opAskAll(
+      { question, topK: body.topK, platform: body.platform || '', tag: body.tag || '', collection: body.collection || '', perVideo: body.perVideo },
+      { settings, log: (m) => logs.push(m), ctx }
+    );
+    json(res, 200, { ok: true, value, logs });
+  } catch (e) {
+    json(res, 400, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR', logs });
+  }
 }

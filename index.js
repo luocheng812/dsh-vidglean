@@ -5,7 +5,8 @@ import { toolsFor } from './src/host/tools.js';
 import { createApiHandler } from './src/host/http/router.js';
 import { API_PREFIX } from './src/host/shared/constants.js';
 import { VERSION } from './src/host/shared/version.js';
-import { recoverJobs } from './src/host/runtime/jobs.js';
+import { resumeJobs } from './src/host/runtime/jobs.js';
+import { createResumeDispatch } from './src/host/http/routes/jobs.js';
 
 export const name = 'dsh-vidglean';
 export const inject = ['tools'];
@@ -63,8 +64,15 @@ export function apply(ctx) {
 
   ctx.effect(() => {
     store.ensureRoot().catch(() => {});
-    recoverJobs().catch(() => {});
-    settingsStore.ensureMigrated().catch(() => {});
+    // Restart recovery. ensureMigrated must finish before resumed ops load settings; safe
+    // jobs (summary/notes/cards/quiz/export) are re-enqueued under their original job id.
+    const migrated = settingsStore.ensureMigrated().catch(() => {});
+    migrated
+      .then(() => {
+        const dispatch = createResumeDispatch({ getCtx: () => ctxRefRef.current, getSettings: () => settingsStore.loadSettings() });
+        return resumeJobs({ dispatch });
+      })
+      .catch(() => {});
     settingsStore.cleanupStaleTempCookies().catch(() => {});
     return () => {
       // Only drop the binding if nobody replaced it after us; the previous value is

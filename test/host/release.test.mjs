@@ -131,7 +131,7 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
   assert.equal(pkg.scripts.release, 'bumpp');
   assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
-  assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp 10 uses %s, not {version}');
+  assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp uses %s, not {version} (verified on bumpp 12.3.0)');
   assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes(pkg.version), 'ARCHITECTURE should name the current version');
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
   assert.ok(arch.includes('shared/abort.js'), 'ARCHITECTURE should document the shared host layer');

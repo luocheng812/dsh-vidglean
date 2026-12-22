@@ -380,6 +380,11 @@ test('pickDurl prefers url, exposes backups minus the chosen one, and carries si
   assert.equal(out.quality, 32);
   assert.equal(out.format, 'flv');
   assert.equal(out.duration, 91);
+  assert.deepEqual(
+    out.parts,
+    [{ url: 'https://a/1.flv', backupUrls: ['https://b/1.flv', 'https://c/1.flv'], size: 12345, length: 6789 }],
+    'single durl is exposed as a 1-element parts list'
+  );
 });
 
 test('pickDurl falls back to backup_url when url is empty; no durl → NO_DURL', () => {
@@ -387,6 +392,7 @@ test('pickDurl falls back to backup_url when url is empty; no durl → NO_DURL',
   assert.equal(out.url, 'https://b/1.mp4');
   assert.deepEqual(out.backupUrls, ['https://c/1.mp4']);
   assert.equal(out.duration, 0);
+  assert.deepEqual(out.parts, [{ url: 'https://b/1.mp4', backupUrls: ['https://c/1.mp4'], size: 7, length: 0 }]);
   assert.throws(
     () => bili.pickDurl({}),
     (e) => err(e).code === 'NO_DURL'
@@ -399,6 +405,91 @@ test('pickDurl falls back to backup_url when url is empty; no durl → NO_DURL',
     () => bili.pickDurl({ durl: [{ url: '', backup_url: [] }] }),
     (e) => err(e).code === 'NO_DURL'
   );
+});
+
+test('pickDurl returns every durl segment in order with per-part backupUrls, and aggregates size/length', () => {
+  const out = bili.pickDurl(
+    {
+      durl: [
+        { url: 'https://a/p0.mp4', backup_url: ['https://b/p0.mp4', 'https://a/p0.mp4', '', 42], size: 100, length: 5000 },
+        { url: '', backup_url: ['https://b/p1.mp4', 'https://c/p1.mp4'], size: 200, length: 6000 },
+        { url: 'https://a/p2.mp4', backup_url: [], size: 300, length: 7000 },
+      ],
+      quality: 80,
+      format: 'mp4',
+      timelength: 182000,
+    },
+    { duration: 170 }
+  );
+  assert.equal(out.parts.length, 3);
+  assert.deepEqual(
+    out.parts.map((p) => p.url),
+    ['https://a/p0.mp4', 'https://b/p1.mp4', 'https://a/p2.mp4']
+  );
+  // 第一段：主 url 优先，备用里与主 url 相同的地址被去掉；空/非字符串 backup_url 项被忽略
+  assert.deepEqual(out.parts[0], { url: 'https://a/p0.mp4', backupUrls: ['https://b/p0.mp4'], size: 100, length: 5000 });
+  // 第二段：url 为空时用 backup_url[0]，其余备用留给调用方逐个尝试
+  assert.deepEqual(out.parts[1], { url: 'https://b/p1.mp4', backupUrls: ['https://c/p1.mp4'], size: 200, length: 6000 });
+  assert.deepEqual(out.parts[2], { url: 'https://a/p2.mp4', backupUrls: [], size: 300, length: 7000 });
+  // 顶层字段保持单段时代语义（第一段）兼容旧调用方；size/length 是全部段之和
+  assert.equal(out.url, 'https://a/p0.mp4');
+  assert.deepEqual(out.backupUrls, ['https://b/p0.mp4']);
+  assert.equal(out.size, 600);
+  assert.equal(out.length, 18000);
+  assert.equal(out.quality, 80);
+  assert.equal(out.format, 'mp4');
+  assert.equal(out.duration, 182);
+});
+
+test('pickDurl rejects a durl list with a missing segment instead of silently dropping it', () => {
+  assert.throws(
+    () => bili.pickDurl({ durl: [{ url: 'https://a/0.mp4' }, { url: '', backup_url: [] }, { url: 'https://a/2.mp4' }] }),
+    (e) => err(e).code === 'NO_DURL' && /第 2\/3 段/.test(err(e).message)
+  );
+  // 单段无地址保持原有的 NO_DURL 文案
+  assert.throws(
+    () => bili.pickDurl({ durl: [{ url: '' }] }),
+    (e) => err(e).code === 'NO_DURL' && /没有可用的单文件播放流/.test(err(e).message)
+  );
+});
+
+test('getDurl maps every durl segment from the playurl response', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = /** @type {any} */ (
+    async () =>
+      new Response(
+        JSON.stringify({
+          code: 0,
+          data: {
+            durl: [
+              { url: 'https://cdn/p0.mp4', backup_url: ['https://cdn/p0.bak'], size: 10, length: 1000 },
+              { url: 'https://cdn/p1.mp4', backup_url: [], size: 20, length: 2000 },
+            ],
+            quality: 32,
+            format: 'mp4',
+            timelength: 3000,
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      )
+  );
+  try {
+    const d = await bili.getDurl({ bvid: 'BV1testtest1', aid: 123 }, 456, {});
+    assert.equal(d.parts.length, 2);
+    assert.deepEqual(
+      d.parts.map((p) => [p.url, p.size, p.length]),
+      [
+        ['https://cdn/p0.mp4', 10, 1000],
+        ['https://cdn/p1.mp4', 20, 2000],
+      ]
+    );
+    assert.equal(d.url, 'https://cdn/p0.mp4');
+    assert.equal(d.size, 30);
+    assert.equal(d.length, 3000);
+    assert.equal(d.duration, 3);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test('getDurl requests playurl with fnval=1 and maps the response', async () => {

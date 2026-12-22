@@ -9,6 +9,28 @@ import * as ops from './ops.js';
 import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
 
+/** Render a cross-video answer: text, source-attributed citations, then the source video list. */
+function formatAskAll(question, res) {
+  const lines = [`问题：${question}`, '', res.text];
+  const sources = Array.isArray(res.sources) ? res.sources : [];
+  const citations = Array.isArray(res.citations) ? res.citations : [];
+  if (citations.length) {
+    lines.push('', '【依据】');
+    for (const c of citations) {
+      const src = sources.find((s) => s.id === c.id);
+      const label = c.label ?? src?.label;
+      const prefix = label !== undefined ? `[#${label}] ` : '';
+      if (c.t === null || c.t === undefined) lines.push(`- ${prefix}${c.title || c.id}（${c.id}）`);
+      else lines.push(`- ${prefix}[${store.clock(c.t)}] ${c.title || c.id}（${c.id}） ${c.text || ''}`);
+    }
+  }
+  if (sources.length) {
+    lines.push('', '【来源视频】');
+    for (const s of sources) lines.push(`- [#${s.label}] ${s.title}（${s.id}，${store.clock(s.duration)}）`);
+  }
+  return lines.join('\n');
+}
+
 export function toolsFor(ctxRefArg, deps = {}) {
   const resolveId = deps.resolveIdFromUrl || resolveIdFromUrl;
   // toolsFor receives ctxRefRef from index.js; tolerate either the ref or a plain ctx in tests.
@@ -29,6 +51,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
     cards: deps.opCards || ops.opCards,
     quiz: deps.opQuiz || ops.opQuiz,
     ask: deps.opAsk || ops.opAsk,
+    askAll: deps.opAskAll || ops.opAskAll,
     export: deps.opExport || ops.opExport,
     learn: deps.opLearn || ops.opLearn,
     delete: deps.opDelete || ops.opDelete,
@@ -48,7 +71,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
       action: {
         type: 'string',
         required: true,
-        description: 'learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack',
+        description: 'learn | ingest | summary | notes | cards | quiz | ask | ask-all | export | list | show | doctor | delete | search | tag | pack | import-pack',
       },
       query: { type: 'string', description: 'action=search 的关键词：跨资料库搜标题/作者/标签/总结/笔记/概念/转写正文' },
       tags: { type: 'string', description: 'action=tag 时的标签（逗号分隔，覆盖该视频标签）' },
@@ -65,7 +88,8 @@ export function toolsFor(ctxRefArg, deps = {}) {
           '视频链接：B 站链接 / BV 号 / b23.tv 短链，YouTube 链接（watch?v=、youtu.be、shorts、live）或 11 位视频 ID，或任意 yt-dlp 支持的站点 URL（Vimeo/TED 等，platform=generic）；learn/ingest 时必填；其他 action 可用 id 指定本地视频',
       },
       id: { type: 'string', description: '本地视频 ID（B 站如 BV1xxxx-p1；YouTube 如 yt-dQw4w9WgXcQ），可由 list/show/ingest 返回' },
-      question: { type: 'string', description: 'action=ask 时的问题' },
+      question: { type: 'string', description: 'action=ask 时针对单个视频（带 id/url）的问题；ask 不带 id/url 或 action=ask-all 时跨资料库多个视频检索并带来源引用回答' },
+      topK: { type: 'integer', description: 'action=ask-all（或 ask 不带 id/url）时最多参考几个视频，默认 4（1-8）' },
       page: { type: 'integer', description: 'B 站分 P 序号，默认 1（YouTube 忽略）' },
       force: { type: 'boolean', description: '强制重新转写或重新生成' },
       keepMedia: { type: 'boolean', description: '是否保留 video.mp4 / audio.m4a（默认保留）' },
@@ -149,9 +173,28 @@ export function toolsFor(ctxRefArg, deps = {}) {
           return `已删除 ${id}`;
         }
         if (a === 'ask') {
+          // No id/url: this is a library-wide question across videos, not a single-video follow-up.
+          if (!args.id && !args.url) {
+            const question = String(args.question ?? '').trim();
+            if (!question) return '缺少 question：请提供要跨资料库提问的问题';
+            const res = await op.askAll(
+              { question, topK: args.topK, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
+              { settings, log, ctx: ctxRef, signal }
+            );
+            return formatAskAll(args.question, res);
+          }
           const id = await idOf(args);
           const res = await op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal });
           return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
+        }
+        if (a === 'ask-all') {
+          const question = String(args.question ?? '').trim();
+          if (!question) return '缺少 question：请提供要跨资料库提问的问题';
+          const res = await op.askAll(
+            { question, topK: args.topK, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
+            { settings, log, ctx: ctxRef, signal }
+          );
+          return formatAskAll(args.question, res);
         }
         if (a === 'export') {
           const id = await idOf(args);
@@ -200,7 +243,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
               .join('\n\n');
           }
         }
-        return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | export | list | show | doctor | delete | search | tag | pack | import-pack`;
+        return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | ask-all | export | list | show | doctor | delete | search | tag | pack | import-pack`;
       } catch (e) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
         if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;

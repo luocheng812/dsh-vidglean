@@ -147,7 +147,7 @@
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
-        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight };
+        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight, genericProxy: settings.genericProxy || '', genericMaxHeight: settings.genericMaxHeight || 720 };
         try {
           await apiPost('settings', saved);
           clearDirtyIfSaved(saved);

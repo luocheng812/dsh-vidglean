@@ -1,7 +1,7 @@
 # 发布流程（PUBLISHING）
 
 > 适用于 dsh-vidglean / 观笺。维护者按本清单发版：**先绿门禁 → 再 bump → 再验证 tag → 建 Release → 最后才是 npm publish**。
-> 当前最新：**v0.5.0**（2026-12-22；npm 尚未发布）。
+> 当前最新：**v0.6.0**（2026-12-22；npm 尚未发布）。
 
 ## 0. 一句话
 
@@ -46,7 +46,7 @@ pnpm run check
 1. **冻结**：`git status` 干净，`main` 与 `origin/main` 同步。
 2. **写 CHANGELOG**：把 `[Unreleased]` 改成 `[X.Y.Z] - 日期`；写清 breaking/迁移/新增依赖/未验证项。
 3. **改版本文档**：README 顶部、`docs/ARCHITECTURE.md` 三处（见 §1）；**先提交**（`docs: record vX.Y.Z`）。
-4. **bump**：`pnpm run release`（bumpp，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
+4. **bump**：`pnpm run release`（bumpp 12.3.0，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
 5. **把 tag 指向最终 commit**：如果 docs 改动在 bump 之前就提交了，tag 已经指向最终版；若你在 bump 之后还有改动（如补文档），重新 `git tag -f -a vX.Y.Z -m "…" <final>` 并 `git push origin vX.Y.Z --force`（0.1.2 就因 docs 提交在 bump 之后，重打过三次 tag——**以后先改 docs 再 bump 可避免**）。
 6. **推送**：`git push --follow-tags origin main`（或 `git push origin main && git push origin vX.Y.Z`）。
 7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个 job success（用 GitHub API `actions/runs`）。
@@ -60,7 +60,8 @@ pnpm run check
 - `pnpm pack`（或 `pnpm pack --dry-run`）看 tarball 清单；`verify-pack.mjs` 用临时目录真实打包并自动校验。
 - 若发错：**已发布的 npm 版本不可回退**（只能 deprecate 或发下一个 patch），GitHub Release 可编辑或删；tag 移动仅限未推送前的本地。
 - 回滚代码：`git revert <bump commit>`，不要强推 main。
-- 发布前建议在 **临时 clone** 试一次 `pnpm run release`（bumpp 历史踩过 `{version}` → `%s` 占位符坑；`release.test.mjs` 已守）。**临时 clone 里要先 `pnpm install --frozen-lockfile`**。
+- 发布前建议在 **临时 clone** 试一次 `pnpm run release`（bumpp 历史踩过 `{version}` → `%s` 占位符坑；`release.test.mjs` 已守；bumpp 12.3.0 已在临时 clone 实测 patch → commit `chore(release): v0.5.1` → tag 流程通过）。**临时 clone 里要先 `pnpm install --frozen-lockfile`**。
+- **bumpp 12 升级注意**：bumpp 12 依赖 `unconfig`/`verkit` 会重新解析 peer 图；用 `pnpm add -D bumpp@^12.3.0` 首次可能报 `ERR_PNPM_PEER_DEP_ISSUES`（@deepseek-ai/dsh-tools 的 peer 缺声明）。本轮用 `pnpm add -D bumpp@^12.3.0 --config.strict-peer-dependencies=false` 生成新 lockfile 后，`pnpm install --frozen-lockfile` 恢复通过（lockfile 内的 dsh-tools peer suffix 变简）。`pnpm peers check` 现在「satisfied，只有 declaration warnings」（dsh-tools 的 peer 未在本项目 package.json 声明，属既有状态）。
 
 ## 5. 发版核对清单（勾）
 

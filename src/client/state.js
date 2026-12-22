@@ -23,6 +23,8 @@
         hasYoutubeCookies: false,
         youtubeProxy: '',
         youtubeMaxHeight: 720,
+        genericProxy: '',
+        genericMaxHeight: 720,
         asrModel: 'small',
         language: 'zh',
         keepMedia: true,
@@ -108,6 +110,8 @@
             const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
             if (!dirty.youtubeProxy) next.youtubeProxy = s.settings.youtubeProxy || '';
             if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+            if (!dirty.genericProxy) next.genericProxy = s.settings.genericProxy || '';
+            if (!dirty.genericMaxHeight) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
             if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
             if (!dirty.language) next.language = s.settings.language;
             if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
@@ -120,7 +124,7 @@
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
-      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'asrModel', 'language', 'keepMedia'];
       const editSettings = useCallback((updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;

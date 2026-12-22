@@ -35,6 +35,9 @@
         ['ask', t('tabs.ask')],
       ];
       const meta = current?.meta;
+      const studyKeys = tabs.map(([k]) => k);
+      if (busy || tab === 'progress') studyKeys.push('progress');
+      const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
 
       const q = libQuery.trim().toLowerCase();
       const statusOf = (v) => {
@@ -145,18 +148,18 @@
             current && tab !== 'settings'
               ? h(
                   'div',
-                  { className: 'vg-tabs' },
-                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), onClick: () => setTab(k) }, l)),
+                  { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
+                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
                   h(
                     'button',
-                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), onClick: () => setTab('progress'), style: { display: busy ? undefined : 'none' } },
+                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
                     t('tabs.progress')
                   )
                 )
               : null,
             h(
               'div',
-              { className: 'vg-content' },
+              { className: 'vg-content', ...(current && tab !== 'settings' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}) },
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'progress'

@@ -43,6 +43,8 @@ export async function status({ req, res, url, settings, ctx }) {
         hasYoutubeCookies,
         youtubeProxy: settings.youtubeProxy || '',
         youtubeMaxHeight: settings.youtubeMaxHeight || 720,
+        genericProxy: settings.genericProxy || '',
+        genericMaxHeight: settings.genericMaxHeight || 720,
         asrModel: settings.asrModel,
         language: settings.language,
         keepMedia: settings.keepMedia,

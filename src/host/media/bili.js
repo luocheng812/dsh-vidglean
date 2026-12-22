@@ -236,10 +236,11 @@ export async function getDash(view, cid, { cookie = '', qn = 80, signal } = {}) 
 
 /**
  * durl 回退：部分视频/画质拿不到 DASH（data.dash 缺失或没有音轨），改用 fnval=1 的单文件 FLV/MP4（含音视频）。
+ * durl.length > 1 时（旧版/超长分 P 等）返回完整的有序分段列表（parts），由 ingest-bili 逐段下载后拼接。
  * @param {any} view
  * @param {number} cid
  * @param {{ cookie?: string, qn?: number, signal?: AbortSignal }} [opts]
- * @returns {Promise<{ url: string, backupUrls: string[], size: number, length: number, quality: number, format: string, duration: number }>}
+ * @returns {Promise<{ url: string, backupUrls: string[], size: number, length: number, quality: number, format: string, duration: number, parts: { url: string, backupUrls: string[], size: number, length: number }[] }>}
  */
 export async function getDurl(view, cid, { cookie = '', qn = 80, signal } = {}) {
   throwIfAborted(signal);
@@ -249,26 +250,38 @@ export async function getDurl(view, cid, { cookie = '', qn = 80, signal } = {}) 
 }
 
 /**
- * 纯函数：从 playurl fnval=1 的 data 中选出首个可用 durl（优先 url，其次 backup_url）。
- * 返回的 url 之外，其余备用地址放进 backupUrls 供调用方逐个尝试。
+ * 纯函数：从 playurl fnval=1 的 data 中取出全部 durl 分段（保持接口返回顺序；优先 url，其次 backup_url）。
+ * parts 是完整的有序分段列表（每段带自己的 url / backupUrls / size / length）；顶层 url / backupUrls
+ * 仍指向第一段（兼容旧调用方），size / length 为全部段之和，quality / format / duration 为整个视频的元数据。
+ * 任意一段没有可用地址（durl 有洞）时抛 NO_DURL，而不是悄悄跳过该段拼出不完整的文件。
  * @param {any} data playurl 响应的 data
  * @param {{ duration?: number }} [view]
  */
 export function pickDurl(data, view = {}) {
   const list = Array.isArray(data?.durl) ? data.durl : [];
   const hasUrl = (u) => typeof u === 'string' && u.length > 0;
-  const hit = list.find((d) => d && (hasUrl(d.url) || (Array.isArray(d.backup_url) && d.backup_url.some(hasUrl))));
-  if (!hit) throw new BiliError('NO_DURL', '这个视频没有可用的单文件播放流（durl）');
-  const backups = Array.isArray(hit.backup_url) ? hit.backup_url.filter(hasUrl) : [];
-  const url = hasUrl(hit.url) ? hit.url : backups[0];
+  /** @type {{ url: string, backupUrls: string[], size: number, length: number }[]} */
+  const parts = [];
+  for (let i = 0; i < list.length; i++) {
+    const d = list[i];
+    const backups = Array.isArray(d?.backup_url) ? d.backup_url.filter(hasUrl) : [];
+    const url = hasUrl(d?.url) ? d.url : backups[0];
+    if (!url) {
+      throw new BiliError('NO_DURL', list.length > 1 ? `durl 分段不完整（第 ${i + 1}/${list.length} 段没有可用地址）` : '这个视频没有可用的单文件播放流（durl）');
+    }
+    parts.push({ url, backupUrls: backups.filter((u) => u !== url), size: Number(d.size) || 0, length: Number(d.length) || 0 });
+  }
+  if (!parts.length) throw new BiliError('NO_DURL', '这个视频没有可用的单文件播放流（durl）');
+  const first = parts[0];
   return {
-    url,
-    backupUrls: backups.filter((u) => u !== url),
-    size: Number(hit.size) || 0,
-    length: Number(hit.length) || 0,
+    url: first.url,
+    backupUrls: first.backupUrls,
+    size: parts.reduce((n, p) => n + p.size, 0),
+    length: parts.reduce((n, p) => n + p.length, 0),
     quality: Number(data?.quality) || 0,
     format: String(data?.format || 'mp4'),
     duration: Math.round((Number(data?.timelength) || 0) / 1000) || Number(view?.duration) || 0,
+    parts,
   };
 }
 

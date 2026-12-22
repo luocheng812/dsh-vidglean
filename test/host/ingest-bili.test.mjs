@@ -1,7 +1,7 @@
 /** Ingest coverage tests for prepareBili: subtitle happy path/fallback, ASR fallback, reuse, force, error mapping, and ensureMedia copy fallbacks. */
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ingest-bili-'));
 process.env.VIDGLEAN_HOME = HOME;
 
-const { prepareBili, ensureMedia } = await import('../../src/host/media/ingest-bili.js');
+const { prepareBili, ensureMedia, concatDurlParts, buildConcatList } = await import('../../src/host/media/ingest-bili.js');
 const bili = await import('../../src/host/media/bili.js');
 const store = await import('../../src/host/library/store.js');
 
@@ -60,7 +60,7 @@ function viewOf(overrides = {}) {
 /**
  * Build a fake bili API + injectable transcode deps. Unconfigured I/O throws so no real network
  * or subprocess can ever be reached.
- * @param {{ view?: any, ref?: any, subs?: any[], segments?: (item: any) => any, meta?: (url: string, opts: any) => Promise<any>, getDash?: any, getDurl?: any, downloadTo?: any, asrTranscribe?: any, extractAudioWav?: any, mux?: any }} [cfg]
+ * @param {{ view?: any, ref?: any, subs?: any[], segments?: (item: any) => any, meta?: (url: string, opts: any) => Promise<any>, getDash?: any, getDurl?: any, downloadTo?: any, asrTranscribe?: any, extractAudioWav?: any, mux?: any, concatDurlParts?: any }} [cfg]
  */
 function makeDeps(cfg = {}) {
   const view = cfg.view || viewOf();
@@ -76,6 +76,7 @@ function makeDeps(cfg = {}) {
     asr: /** @type {any[]} */ ([]),
     extract: /** @type {any[]} */ ([]),
     mux: 0,
+    concat: /** @type {any[]} */ ([]),
   };
   const api = {
     resolveInput: async (input, opts) => {
@@ -139,6 +140,14 @@ function makeDeps(cfg = {}) {
       calls.mux += 1;
       if (cfg.mux) return cfg.mux(audioPath, videoPath, outPath, opts);
       await writeFile(outPath, 'MUXED');
+      return { ok: true };
+    },
+    concatDurlParts: async (partPaths, outPath, opts) => {
+      if (cfg.concatDurlParts) return cfg.concatDurlParts(partPaths, outPath, opts, calls);
+      calls.concat.push({ partPaths, outPath, opts });
+      let text = '';
+      for (const p of partPaths) text += await readFile(p, 'utf8');
+      await writeFile(outPath, text);
       return { ok: true };
     },
   };
@@ -631,4 +640,476 @@ test('ensureMedia: durl 单文件复用时 fs.link 失败则回退 copyFile 生�
   assert.equal(out.videoPath, join(dir, 'video.mp4'));
   assert.equal(out.mp4Path, join(dir, 'video.mp4'));
   assert.equal(await readFile(join(dir, 'video.mp4'), 'utf8'), 'SINGLE');
+});
+
+/* ------------------------------ durl multi-part concat ------------------------------ */
+
+/** @param {number} n */
+function multiDurl(n, prefix = 'https://cdn/seg') {
+  return {
+    url: `${prefix}0.mp4`,
+    backupUrls: [`${prefix}0.bak`],
+    size: n * 10,
+    length: n * 1000,
+    parts: Array.from({ length: n }, (_, i) => ({ url: `${prefix}${i}.mp4`, backupUrls: [`${prefix}${i}.bak`], size: 10, length: 1000 })),
+  };
+}
+
+/** Fail the first two DASH attempts with PLAYURL so ensureMedia goes straight to durl. */
+const dashFails = () => {
+  throw new bili.BiliError('PLAYURL', 'DASH 不可用');
+};
+
+test('ensureMedia 多段 durl：逐段下载→按序拼接→audio.m4a 完整落盘，临时段与列表全部清理', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const ac = new AbortController();
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(3) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    await writeFile(dest, `SEG:${url}`);
+    return { path: dest, bytes: 20 };
+  };
+  const { lines, log } = logSink();
+  const out = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log, signal: ac.signal }, deps);
+
+  assert.equal(calls.getDash, 1);
+  assert.equal(calls.getDurl, 1);
+  assert.deepEqual(
+    calls.downloads.map((d) => d.url),
+    ['https://cdn/seg0.mp4', 'https://cdn/seg1.mp4', 'https://cdn/seg2.mp4'],
+    'segments are downloaded in interface (playback) order, primary URL first'
+  );
+  const segPaths = [0, 1, 2].map((i) => join(dir, '.durl-parts', `part${i}.m4s`));
+  assert.deepEqual(
+    calls.downloads.map((d) => d.dest),
+    segPaths,
+    'each segment goes to its own temp file under .durl-parts'
+  );
+  assert.equal(calls.concat.length, 1, 'one concat call for all three segments');
+  assert.deepEqual(calls.concat[0].partPaths, segPaths, 'concat receives segments in order');
+  assert.equal(calls.concat[0].outPath, join(dir, '.durl-parts', 'merged.mp4'));
+  assert.equal(calls.concat[0].opts.signal, ac.signal);
+  assert.equal(calls.concat[0].opts.log, log);
+  assert.equal(calls.mux, 0, 'durl already carries audio+video');
+
+  assert.equal(out.audioPath, join(dir, 'audio.m4a'));
+  assert.equal(out.videoPath, null);
+  assert.equal(out.mp4Path, null);
+  assert.equal(await readFile(out.audioPath, 'utf8'), 'SEG:https://cdn/seg0.mp4SEG:https://cdn/seg1.mp4SEG:https://cdn/seg2.mp4');
+  assert.equal(existsSync(join(dir, '.durl-parts')), false, 'temp segment dir is removed after concat');
+  assert.equal(existsSync(join(dir, '.durl-single')), true);
+  assert.deepEqual((await readdir(dir)).sort(), ['.durl-single', 'audio.m4a']);
+  assert.ok(lines.some((m) => m.includes('下载 durl 多段（共 3 段，逐段下载后用 ffmpeg 拼接）')));
+  assert.ok(lines.includes('下载 durl 第 1/3 段...') && lines.includes('下载 durl 第 3/3 段...'));
+});
+
+test('ensureMedia 多段 durl + keepMedia：拼接结果同时作为 audio.m4a 与 video.mp4，缓存命中后不再联网', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(2) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    await writeFile(dest, `[${url}]`);
+    return { path: dest, bytes: 10 };
+  };
+  const out = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: true, log: () => {} }, deps);
+  assert.equal(calls.concat.length, 1);
+  assert.equal(out.audioPath, join(dir, 'audio.m4a'));
+  assert.equal(out.videoPath, join(dir, 'video.mp4'));
+  assert.equal(out.mp4Path, join(dir, 'video.mp4'));
+  const merged = '[https://cdn/seg0.mp4][https://cdn/seg1.mp4]';
+  assert.equal(await readFile(out.audioPath, 'utf8'), merged);
+  assert.equal(await readFile(out.mp4Path, 'utf8'), merged);
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(calls.mux, 0);
+
+  // Second call: complete artifact (audio.m4a + video.mp4 + .durl-single) is served from cache.
+  let network = 0;
+  const offline = {
+    async getDash() {
+      network += 1;
+      throw new Error('must not fetch');
+    },
+    async getDurl() {
+      network += 1;
+      throw new Error('must not fetch');
+    },
+    async downloadTo() {
+      network += 1;
+      throw new Error('must not fetch');
+    },
+    partPath: bili.partPath,
+  };
+  const cache = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: true, log: () => {} }, { api: offline });
+  assert.equal(network, 0);
+  assert.equal(cache.audioPath, out.audioPath);
+  assert.equal(cache.mp4Path, out.mp4Path);
+});
+
+test('prepareBili: 无字幕+DASH 失败+多段 durl → ASR 阶段拼接一次，keepMedia 阶段复用不再下载', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(3) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    await writeFile(dest, `P${url.at(-5)}`);
+    return { path: dest, bytes: 2 };
+  };
+  const { lines, log } = logSink();
+  const meta = await prepareBili('BV1test00001', { keepMedia: true, log }, deps);
+
+  assert.equal(calls.getDurl, 1, 'getDurl is fetched once; the keepMedia pass reuses audio.m4a');
+  assert.equal(calls.downloads.length, 3);
+  assert.equal(calls.concat.length, 1, 'concat runs once in the ASR pass');
+  assert.equal(calls.extract.length, 1);
+  assert.equal(calls.extract[0].audioPath, join(dir, 'audio.m4a'), 'ASR extracts from the concatenated full audio');
+  assert.equal(calls.mux, 0);
+  assert.equal(await readFile(join(dir, 'audio.m4a'), 'utf8'), 'P0P1P2');
+  assert.equal(await readFile(join(dir, 'video.mp4'), 'utf8'), 'P0P1P2');
+  assert.deepEqual(meta.files, { audio: join(dir, 'audio.m4a'), video: join(dir, 'video.mp4'), mp4: join(dir, 'video.mp4') });
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(existsSync(join(dir, '.durl-single')), true);
+  assert.ok(lines.some((m) => m.includes('下载 durl 多段（共 3 段，逐段下载后用 ffmpeg 拼接）')));
+});
+
+test('ensureMedia 已有 DASH 音频 + keepMedia 多段 durl：拼接到 video.mp4，保留原 audio.m4a', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'audio.m4a'), 'DASH-AUDIO');
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(2) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    await writeFile(dest, url.includes('seg0') ? 'V0' : 'V1');
+    return { path: dest, bytes: 2 };
+  };
+  const out = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: true, log: () => {} }, deps);
+  assert.equal(await readFile(out.audioPath, 'utf8'), 'DASH-AUDIO');
+  assert.equal(await readFile(out.mp4Path, 'utf8'), 'V0V1');
+  assert.equal(out.videoPath, out.mp4Path);
+  assert.deepEqual(
+    calls.downloads.map((d) => d.dest),
+    [join(dir, '.durl-parts', 'part0.m4s'), join(dir, '.durl-parts', 'part1.m4s')]
+  );
+  assert.equal(calls.concat.length, 1);
+  assert.equal(existsSync(join(dir, '.durl-single')), false, 'existing DASH audio is not replaced by a durl marker');
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+});
+
+test('ensureMedia 多段 durl：某段主地址失败时回退该段备用地址，不影响其它段与拼接顺序', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const durl = {
+    parts: [
+      { url: 'https://cdn/seg0.mp4', backupUrls: [], size: 1, length: 1 },
+      { url: 'https://cdn/seg1-bad.mp4', backupUrls: ['https://cdn/seg1-good.mp4'], size: 1, length: 1 },
+    ],
+  };
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => durl });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    if (url.includes('bad')) {
+      await writeFile(`${dest}.part`, 'stale');
+      throw new bili.BiliError('DOWNLOAD', '下载失败 HTTP 403');
+    }
+    await writeFile(dest, url.includes('seg0') ? 'A' : 'B');
+    return { path: dest, bytes: 1 };
+  };
+  const out = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log: () => {} }, deps);
+  assert.deepEqual(
+    calls.downloads.map((d) => d.url),
+    ['https://cdn/seg0.mp4', 'https://cdn/seg1-bad.mp4', 'https://cdn/seg1-good.mp4']
+  );
+  assert.equal(calls.concat.length, 1);
+  assert.deepEqual(calls.concat[0].partPaths, [join(dir, '.durl-parts', 'part0.m4s'), join(dir, '.durl-parts', 'part1.m4s')]);
+  assert.equal(await readFile(out.audioPath, 'utf8'), 'AB');
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+});
+
+test('ensureMedia 多段 durl：第 2 段下载失败 → 报错并清理已下载的临时段，不留不完整 audio.m4a', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(2) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    if (url.includes('seg1')) throw new bili.BiliError('DOWNLOAD', '下载失败 HTTP 500');
+    await writeFile(dest, 'SEG0');
+    return { path: dest, bytes: 4 };
+  };
+  const { lines, log } = logSink();
+  await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log }, deps), (e) => err(e).code === 'DOWNLOAD');
+  assert.equal(calls.concat.length, 0, 'concat must not run after a failed segment');
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(existsSync(join(dir, 'audio.m4a')), false);
+  assert.equal(existsSync(join(dir, '.durl-single')), false);
+  assert.ok(lines.includes('下载 durl 第 2/2 段...'));
+});
+
+test('ensureMedia 多段 durl：拼接失败或未产出文件 → StudyError DURL_CONCAT，清理临时文件且不落盘不完整音频', async () => {
+  for (const concatImpl of [
+    async () => ({ ok: false, error: `${'x'.repeat(500)}TAIL-FFMPEG` }),
+    async () => ({ ok: true }),
+    async (_paths, outPath) => {
+      await writeFile(outPath, '');
+      return { ok: true };
+    },
+  ]) {
+    const id = `${BVID}-p1`;
+    const dir = store.videoDir(id);
+    await rm(dir, { recursive: true, force: true });
+    await mkdir(dir, { recursive: true });
+    const { deps } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(3), concatDurlParts: concatImpl });
+    const { lines, log } = logSink();
+    await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log }, deps), (e) => {
+      assert.equal(err(e).name, 'StudyError');
+      assert.equal(err(e).code, 'DURL_CONCAT');
+      assert.match(err(e).message, /durl 多段拼接失败/);
+      assert.ok(err(e).message.includes('3 段'));
+      return true;
+    });
+    assert.equal(existsSync(join(dir, '.durl-parts')), false, 'temp parts dir is cleaned on concat failure');
+    assert.equal(existsSync(join(dir, 'audio.m4a')), false, 'no partial audio.m4a is left behind');
+    assert.equal(existsSync(join(dir, '.durl-single')), false);
+    assert.deepEqual(await readdir(dir), []);
+    assert.ok(lines.some((m) => m.includes('下载 durl 多段（共 3 段')));
+  }
+});
+
+test('ensureMedia 多段 durl：concat 抛非 abort 异常也清理临时文件并原样传播', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const boom = new bili.BiliError('DURL_CONCAT', 'ffmpeg 不可用');
+  const { deps } = makeDeps({
+    subs: [],
+    getDash: dashFails,
+    getDurl: async () => multiDurl(2),
+    concatDurlParts: async () => {
+      throw boom;
+    },
+  });
+  await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log: () => {} }, deps), (e) => e === boom);
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(existsSync(join(dir, 'audio.m4a')), false);
+});
+
+test('ensureMedia 多段 durl：下载中被取消 → 抛 AbortError，清理临时段，不调用 concat', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const ac = new AbortController();
+  const { deps, calls } = makeDeps({ subs: [], getDash: dashFails, getDurl: async () => multiDurl(3) });
+  deps.api.downloadTo = async (url, dest) => {
+    calls.downloads.push({ url, dest });
+    if (url.includes('seg1')) {
+      ac.abort();
+      throw Object.assign(new Error('操作已取消'), { name: 'AbortError', code: 'ABORTED' });
+    }
+    await writeFile(dest, 'SEG');
+    return { path: dest, bytes: 3 };
+  };
+  await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log: () => {}, signal: ac.signal }, deps), (e) => err(e).name === 'AbortError');
+  assert.equal(calls.downloads.length, 2, 'no further segments are downloaded after abort');
+  assert.equal(calls.concat.length, 0);
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(existsSync(join(dir, 'audio.m4a')), false);
+  assert.equal(existsSync(join(dir, '.durl-single')), false);
+});
+
+test('ensureMedia 多段 durl：拼接阶段被取消 → 抛 AbortError 并清理临时段与输出', async () => {
+  const id = `${BVID}-p1`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  const ac = new AbortController();
+  const { deps } = makeDeps({
+    subs: [],
+    getDash: dashFails,
+    getDurl: async () => multiDurl(2),
+    concatDurlParts: async (_paths, outPath, opts) => {
+      await writeFile(outPath, 'partial');
+      assert.equal(opts.signal, ac.signal);
+      ac.abort();
+      return { ok: false, error: 'killed' };
+    },
+  });
+  await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log: () => {}, signal: ac.signal }, deps), (e) => err(e).name === 'AbortError');
+  assert.equal(existsSync(join(dir, '.durl-parts')), false);
+  assert.equal(existsSync(join(dir, 'audio.m4a')), false);
+});
+
+/* ------------------------------ concatDurlParts / buildConcatList ------------------------------ */
+
+test('buildConcatList: forward slashes, spaces preserved, single quotes escaped for ffmpeg demuxer', () => {
+  assert.equal(
+    buildConcatList(['C:\\Users\\a b\\video.part0.m4s', 'C:\\Users\\a b\\video.part1.m4s']),
+    "file 'C:/Users/a b/video.part0.m4s'\nfile 'C:/Users/a b/video.part1.m4s'\n"
+  );
+  assert.equal(buildConcatList(["D:\\it's\\0.m4s", "D:\\it's\\1.m4s"]), "file 'D:/it'\\''s/0.m4s'\nfile 'D:/it'\\''s/1.m4s'\n");
+  assert.equal(buildConcatList([]), '');
+});
+
+test('concatDurlParts: injectable ffmpeg run gets concat demuxer args and an existing list file with ordered segments; list file is cleaned', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-concat-'));
+  try {
+    const p0 = join(dir, 'part0.m4s');
+    const p1 = join(dir, 'part1.m4s');
+    await writeFile(p0, 'A');
+    await writeFile(p1, 'B');
+    const out = join(dir, 'merged.mp4');
+    const runs = [];
+    const logs = [];
+    const ac = new AbortController();
+    const res = await concatDurlParts(
+      [p0, p1],
+      out,
+      { log: (m) => logs.push(m), signal: ac.signal },
+      {
+        findFfmpeg: () => 'C:/fake/ffmpeg.exe',
+        run: async (ff, args, opts) => {
+          runs.push({ ff, args, opts });
+          const listIdx = args.indexOf('-i');
+          const listPath = args[listIdx + 1];
+          assert.ok(existsSync(listPath), 'list file exists while ffmpeg runs');
+          assert.equal(await readFile(listPath, 'utf8'), buildConcatList([p0, p1]));
+          await writeFile(out, 'MERGED');
+          return { code: 0, stdout: '', stderr: '' };
+        },
+      }
+    );
+    assert.deepEqual(res, { ok: true });
+    assert.equal(runs.length, 1);
+    assert.equal(runs[0].ff, 'C:/fake/ffmpeg.exe');
+    const args = runs[0].args;
+    assert.equal(args[0], '-y');
+    assert.deepEqual(args.slice(1, 6), ['-f', 'concat', '-safe', '0', '-i']);
+    const listPath = args[6];
+    assert.ok(listPath.startsWith(dir) && listPath.endsWith('.txt'));
+    assert.deepEqual(args.slice(7), ['-c', 'copy', '-f', 'mp4', out]);
+    assert.equal(runs[0].opts.timeoutMs, 1800000);
+    assert.equal(runs[0].opts.signal, ac.signal);
+    assert.equal(existsSync(listPath), false, 'concat list file is removed after success');
+    assert.equal(existsSync(out), true);
+    assert.ok(logs.some((m) => m.includes('ffmpeg 拼接 durl 2 段')));
+    assert.deepEqual(
+      (await readdir(dir)).filter((n) => n.startsWith('.durl-concat-')),
+      []
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('concatDurlParts: non-zero ffmpeg → {ok:false, error tail}, list cleaned; too few parts → StudyError', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-concat-'));
+  try {
+    const p0 = join(dir, 'p0.m4s');
+    const p1 = join(dir, 'p1.m4s');
+    await writeFile(p0, 'A');
+    await writeFile(p1, 'B');
+    let seenList = '';
+    const res = await concatDurlParts(
+      [p0, p1],
+      join(dir, 'out.mp4'),
+      {},
+      {
+        findFfmpeg: () => 'ffmpeg',
+        run: async (_ff, args) => {
+          seenList = args[args.indexOf('-i') + 1];
+          return { code: 1, stdout: '', stderr: `${'e'.repeat(900)}TAIL-ERROR` };
+        },
+      }
+    );
+    assert.equal(res.ok, false);
+    assert.equal(res.error.length, 400);
+    assert.ok(res.error.endsWith('TAIL-ERROR'));
+    assert.equal(existsSync(seenList), false, 'list file is removed after failure');
+
+    const ran = { value: false };
+    const runThatShouldNotRun = async () => {
+      ran.value = true;
+      return { code: 0, stdout: '', stderr: '' };
+    };
+    for (const bad of [[], [p0]]) {
+      await assert.rejects(
+        concatDurlParts(
+          bad,
+          join(dir, 'out2.mp4'),
+          {},
+          {
+            findFfmpeg: () => 'ffmpeg',
+            run: runThatShouldNotRun,
+          }
+        ),
+        (e) => err(e).name === 'StudyError' && err(e).code === 'DURL_CONCAT'
+      );
+    }
+    assert.equal(ran.value, false, 'ffmpeg is not invoked for fewer than two parts');
+    assert.deepEqual(
+      (await readdir(dir)).filter((n) => n.startsWith('.durl-concat-')),
+      []
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('concatDurlParts: pre-aborted signal never spawns ffmpeg; aborted run throws AbortError and cleans list', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'vg-concat-'));
+  try {
+    const p0 = join(dir, 'p0.m4s');
+    const p1 = join(dir, 'p1.m4s');
+    await writeFile(p0, 'A');
+    await writeFile(p1, 'B');
+    let called = false;
+    let ran = false;
+    await assert.rejects(
+      concatDurlParts(
+        [p0, p1],
+        join(dir, 'out.mp4'),
+        { signal: AbortSignal.abort() },
+        {
+          findFfmpeg: () => {
+            called = true;
+            return 'ffmpeg';
+          },
+          run: async () => {
+            ran = true;
+            return { code: 0, stdout: '', stderr: '' };
+          },
+        }
+      ),
+      (e) => err(e).name === 'AbortError'
+    );
+    assert.equal(called, false);
+    assert.equal(ran, false);
+    assert.deepEqual(
+      (await readdir(dir)).filter((n) => n.startsWith('.durl-concat-')),
+      []
+    );
+
+    let seenList = '';
+    await assert.rejects(
+      concatDurlParts(
+        [p0, p1],
+        join(dir, 'out.mp4'),
+        {},
+        {
+          findFfmpeg: () => 'ffmpeg',
+          run: async (_ff, args) => {
+            seenList = args[args.indexOf('-i') + 1];
+            return { code: -1, stdout: '', stderr: '', aborted: true };
+          },
+        }
+      ),
+      (e) => err(e).name === 'AbortError'
+    );
+    assert.equal(existsSync(seenList), false, 'list file is removed after an aborted run');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

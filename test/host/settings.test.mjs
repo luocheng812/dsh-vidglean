@@ -177,3 +177,35 @@ test('cleanupStaleTempCookies removes only old temporary cookie files', async ()
   await assert.rejects(stat(oldFile));
   await stat(newFile);
 });
+
+test('0.6.0 per-site settings: genericProxy/genericMaxHeight round-trip and legacy fallback', async () => {
+  const dir = await makeTempDir();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => fakeCreds() });
+  assert.equal((await store.loadSettings()).genericProxy, '');
+  assert.equal((await store.loadSettings()).genericMaxHeight, 720);
+  await store.saveSettings({ genericProxy: 'http://127.0.0.1:7890', genericMaxHeight: 480 });
+  const cur = await store.loadSettings();
+  assert.equal(cur.genericProxy, 'http://127.0.0.1:7890');
+  assert.equal(cur.genericMaxHeight, 480);
+  // schema 3 doc must have its own generic section, not overwrite youtube.*
+  const raw = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8'));
+  assert.equal(raw.generic.proxy, 'http://127.0.0.1:7890');
+  assert.equal(raw.generic.maxHeight, 480);
+  assert.equal(raw.youtube.proxy, '');
+  assert.equal(raw.youtube.maxHeight, 720);
+  // Legacy schema-3 file with no generic block still normalizes to defaults.
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ schema: 3, youtube: { proxy: 'http://x:1', maxHeight: 720 } }));
+  const legacy = await store.loadSettings();
+  assert.equal(legacy.genericProxy, '');
+  assert.equal(legacy.genericMaxHeight, 720);
+  assert.equal(legacy.youtubeProxy, 'http://x:1');
+});
+
+test('0.6.0 validateSettingsPatch accepts generic fields and rejects bad values', async () => {
+  const { validateSettingsPatch } = await import('../../src/host/settings/validate.js');
+  assert.equal(validateSettingsPatch({ genericProxy: 'http://127.0.0.1:7890', genericMaxHeight: 480 }), null);
+  assert.equal(validateSettingsPatch({ genericProxy: '' }), null);
+  assert.match(validateSettingsPatch({ genericProxy: 'not a proxy' }), /genericProxy/);
+  assert.match(validateSettingsPatch({ genericMaxHeight: 999 }), /genericMaxHeight/);
+  assert.match(validateSettingsPatch({ genericMaxHeight: '720' }), /genericMaxHeight/);
+});

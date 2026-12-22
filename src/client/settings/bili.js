@@ -33,7 +33,7 @@
       });
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('bili.panelAria') },
+        { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'bilibili', account, loadAccount }),
         h(
           'div',

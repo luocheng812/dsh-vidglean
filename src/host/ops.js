@@ -9,10 +9,11 @@ import { summarize } from './ai/summarize.js';
 import { buildNotes } from './ai/notes.js';
 import { buildCards } from './ai/cards.js';
 import { buildQuiz } from './ai/quiz.js';
-import { answerQuestion } from './ai/ask.js';
+import { answerQuestion, answerAcrossVideos, retrieveCrossSources, NO_CROSS_MATCH_ANSWER, CROSS_TOP_K } from './ai/ask.js';
+import { forgetSearchVideo } from './library/knowledge.js';
 import { renderNotesMarkdown } from './ai/markdown.js';
 import * as yt from './media/youtube.js';
-import { needsYoutubeCookies } from './media/adapters.js';
+import { needsYoutubeCookies, getAdapter } from './media/adapters.js';
 import { withTempYoutubeCookies } from './settings/cookie-files.js';
 import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
@@ -62,6 +63,27 @@ async function syncNotesMarkdown(id) {
   } catch {}
 }
 
+/**
+ * Per-site network options for ingest (0.6.0): generic yt-dlp sites (everything that is not
+ * YouTube/Bilibili) use their own genericProxy / genericMaxHeight when set, falling back to the
+ * YouTube values (and process/env proxy autodetection) so existing single-setting users keep working.
+ * @param {any} settings
+ * @param {string} [platform] adapter id (explicit params.platform wins over detection)
+ * @param {string} [input]
+ * @returns {{ platform: string, proxy: string|undefined, useGenericProxy: boolean, maxHeight: number }}
+ */
+export function ingestSiteSettings(settings, platform, input) {
+  const pid = String(platform || (input ? getAdapter(input)?.id || '' : ''));
+  const isGeneric = pid === 'generic';
+  const explicit = isGeneric ? String(settings?.genericProxy || '').trim() : '';
+  return {
+    platform: pid,
+    proxy: explicit || undefined,
+    useGenericProxy: Boolean(explicit),
+    maxHeight: isGeneric ? Number(settings?.genericMaxHeight) || 720 : Number(settings?.youtubeMaxHeight) || 720,
+  };
+}
+
 export async function opIngest(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const tap = stageTap(setProgress);
@@ -69,9 +91,12 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
     tap(m);
     log(m);
   };
-  const proxy = settings.youtubeProxy || (await yt.resolveProxy(settings));
-  const secrets = await readSecrets();
   const input = params.input ?? params.url;
+  const site = ingestSiteSettings(settings, params.platform, input);
+  // Generic sites use their own proxy when configured; otherwise both platforms use YouTube's/auto.
+  const proxy = site.proxy || settings.youtubeProxy || (await yt.resolveProxy(settings));
+  const maxHeight = site.maxHeight;
+  const secrets = await readSecrets();
   // Only real YouTube jobs get the YouTube cookies file; generic sites and Bilibili never do.
   const ytCookies = params.platform === 'youtube' || needsYoutubeCookies(input) ? secrets.youtube.content : '';
   try {
@@ -86,7 +111,7 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
         log: stageLog,
         proxy,
         cookies: cookiesFile,
-        maxHeight: settings.youtubeMaxHeight || 720,
+        maxHeight,
         signal,
       });
       return { id: meta.id, meta };
@@ -235,6 +260,49 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
   return { id: params.id, ...res };
 }
 
+/**
+ * Cross-video Q&A: retrieve evidence from several videos in the library, answer with citations that
+ * carry their source video (id/title/t) and never call the LLM when nothing relevant was found.
+ * Unlike opAsk, no per-video chat entry is written (the answer spans several videos).
+ * @param {{ question?: string, topK?: number, perVideo?: number, platform?: string, tag?: string, collection?: string }} params
+ * @param {{ settings: any, log: (m: string) => void, ctx: any, signal?: AbortSignal }} deps
+ */
+export async function opAskAll(params, { settings, log, ctx, signal }) {
+  throwIfAborted(signal);
+  const question = String(params?.question ?? '').trim();
+  if (!question) throw new Error('缺少 question：请提供要跨资料库提问的问题');
+  log('检索全库并筛选相关视频片段...');
+  const topK = params?.topK === undefined || params?.topK === null ? CROSS_TOP_K : Number(params.topK);
+  const { sources } = await retrieveCrossSources(question, {
+    topK,
+    perVideo: params?.perVideo,
+    platform: params?.platform || '',
+    tag: params?.tag || '',
+    collection: params?.collection || '',
+  });
+  throwIfAborted(signal);
+  if (!sources.length) return { text: NO_CROSS_MATCH_ANSWER, citations: [], sources: [], retrieved: 0 };
+  const route = currentRoute(ctx, settings);
+  const res = await answerAcrossVideos(ctx, route, { question, sources, signal, sessionId: 'vidglean-ask-all' });
+  throwIfAborted(signal);
+  return {
+    text: res.text,
+    citations: res.citations,
+    // Full retrieval detail (id/title/matched segments) for the tool rendering and API callers.
+    sources: sources.map((s) => ({
+      label: s.label,
+      id: s.id,
+      title: s.title,
+      author: s.author,
+      duration: s.duration,
+      platform: s.platform,
+      score: s.score,
+      segments: s.segments,
+    })),
+    retrieved: sources.reduce((n, s) => n + s.segments.length, 0),
+  };
+}
+
 export async function opLearn(params, { settings, log, ctx, signal, setProgress }) {
   const ing = await opIngest(params, { settings, log, ctx, signal, setProgress });
   const id = ing.id;
@@ -298,5 +366,7 @@ export async function opDelete(params) {
   try {
     await fs.rm(join(store.DATA_ROOT, 'cache', store.safeId(params.id)), { recursive: true, force: true });
   } catch {}
+  // Drop the video from the persistent search index now, not just on the next search.
+  await forgetSearchVideo(params.id);
   return { id: params.id, deleted: true };
 }

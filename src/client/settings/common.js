@@ -20,26 +20,17 @@
         if (k === 'bili' || k === 'youtube') loadAccount();
         if (k === 'storage') loadStorage();
       }
+      const keys = SETTINGS_TABS.map(([k]) => k);
       return h(
         'div',
         { className: 'vg-subtabs', role: 'tablist', 'aria-label': t('settings.tablistAria') },
         SETTINGS_TABS.map(([k, lk]) =>
           h(
             'button',
-            {
+            tabButtonProps('settings', k, settingsTab === k, keys, switchSettingsTab, {
               key: k,
-              type: 'button',
-              role: 'tab',
-              'aria-selected': settingsTab === k,
               className: 'vg-subtab' + (settingsTab === k ? ' on' : ''),
-              onClick: () => switchSettingsTab(k),
-              onKeyDown: (ev) => {
-                if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-                const idx = SETTINGS_TABS.findIndex(([kk]) => kk === settingsTab);
-                const next = SETTINGS_TABS[(idx + (ev.key === 'ArrowRight' ? 1 : SETTINGS_TABS.length - 1)) % SETTINGS_TABS.length][0];
-                switchSettingsTab(next);
-              },
-            },
+            }),
             h('span', null, t(lk)),
             h('span', { className: 'vg-subtab-sub' }, ' · ' + settingsTabSub(k, { account, settings, status, storage }))
           )

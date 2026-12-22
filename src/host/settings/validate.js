@@ -11,8 +11,8 @@ export function validateSettingsPatch(body) {
       if (typeof v !== 'boolean') return 'keepMedia 必须是布尔值';
       continue;
     }
-    if (k === 'youtubeMaxHeight') {
-      if (typeof v !== 'number' || !Number.isInteger(v) || !MAX_HEIGHT_CHOICES.has(v)) return 'youtubeMaxHeight 只能是 360 / 480 / 720 / 1080';
+    if (k === 'youtubeMaxHeight' || k === 'genericMaxHeight') {
+      if (typeof v !== 'number' || !Number.isInteger(v) || !MAX_HEIGHT_CHOICES.has(v)) return `${k} 只能是 360 / 480 / 720 / 1080`;
       continue;
     }
     if (typeof v !== 'string') return `${k} 必须是字符串`;
@@ -21,9 +21,9 @@ export function validateSettingsPatch(body) {
       if (!ASR_MODELS.has(v)) return `asrModel 不支持：${v}（可选 tiny/base/small/medium/large-v3）`;
     } else if (k === 'language') {
       if (!SETTING_LANGS.has(v)) return `language 不支持：${v}（可选 zh/en/auto/ja/ko）`;
-    } else if (k === 'youtubeProxy') {
+    } else if (k === 'youtubeProxy' || k === 'genericProxy') {
       const t = v.trim();
-      if (t && !/^(https?|socks5h?|socks4a?):\/\/[^\s]+$/i.test(t)) return 'youtubeProxy 需要形如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890 的地址';
+      if (t && !/^(https?|socks5h?|socks4a?):\/\/[^\s]+$/i.test(t)) return `${k} 需要形如 http://127.0.0.1:7890 或 socks5://127.0.0.1:7890 的地址`;
     } else if (k === 'provider' || k === 'model') {
       if (v.trim() && /\s/.test(v.trim())) return `${k} 不能包含空白字符`;
     }

@@ -18,6 +18,44 @@
     const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
     /** Keyboard activation helper for role=button elements: Enter or Space. */
     const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
+    /* ---- shared ARIA tab machinery: ids, selected state and arrow/Home/End keys ---- */
+    const tabId = (group, key) => 'vg-' + group + '-tab-' + key;
+    const tabPanelId = (group) => 'vg-' + group + '-panel';
+    /** Text keys for an ARIA tab button: roving tabindex + selection + controls + keyboard. */
+    function tabButtonProps(group, key, selected, keys, activate, extra) {
+      return {
+        type: 'button',
+        role: 'tab',
+        id: tabId(group, key),
+        'aria-selected': Boolean(selected),
+        'aria-controls': tabPanelId(group),
+        tabIndex: selected ? 0 : -1,
+        onClick: () => activate(key),
+        onKeyDown: (ev) => tabKeyDown(ev, group, keys, key, activate),
+        ...extra,
+      };
+    }
+    /** ArrowLeft/ArrowRight wrap, Home/End jump: activate the tab and move focus to it. */
+    function tabKeyDown(ev, group, keys, activeKey, activate) {
+      if (!ev || !keys || !keys.length) return false;
+      const i = Math.max(0, keys.indexOf(activeKey));
+      let next = -1;
+      if (ev.key === 'ArrowRight') next = (i + 1) % keys.length;
+      else if (ev.key === 'ArrowLeft') next = (i - 1 + keys.length) % keys.length;
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = keys.length - 1;
+      else return false;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      const key = keys[next];
+      activate(key);
+      try {
+        if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function') {
+          const el = document.getElementById(tabId(group, key));
+          if (el && typeof el.focus === 'function') el.focus();
+        }
+      } catch (e) {}
+      return true;
+    }
     function openAt(meta, sec) {
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);

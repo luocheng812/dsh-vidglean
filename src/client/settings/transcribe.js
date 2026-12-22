@@ -3,19 +3,25 @@
       const m = status?.model;
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('tr.panelAria') },
+        { className: 'vg-settings-pane' },
         h('div', { className: 'vg-hint' }, t('tr.scopeHint')),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.modelLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-model-label' }, t('tr.modelLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-model-label' },
             ['base', 'small', 'medium'].map((mm) =>
               h(
                 'button',
-                { key: mm, type: 'button', className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''), onClick: () => setSettings((s) => ({ ...s, asrModel: mm })) },
+                {
+                  key: mm,
+                  type: 'button',
+                  className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
+                  'aria-pressed': settings.asrModel === mm,
+                  onClick: () => setSettings((s) => ({ ...s, asrModel: mm })),
+                },
                 mm
               )
             )
@@ -25,10 +31,10 @@
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.langLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-lang-label' }, t('tr.langLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-lang-label' },
             [
               ['zh', t('tr.lang.zh')],
               ['en', t('tr.lang.en')],
@@ -36,7 +42,13 @@
             ].map(([v, l]) =>
               h(
                 'button',
-                { key: v, type: 'button', className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''), onClick: () => setSettings((s) => ({ ...s, language: v })) },
+                {
+                  key: v,
+                  type: 'button',
+                  className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
+                  'aria-pressed': settings.language === v,
+                  onClick: () => setSettings((s) => ({ ...s, language: v })),
+                },
                 l
               )
             )
@@ -46,10 +58,10 @@
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.mediaLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-media-label' }, t('tr.mediaLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-media-label' },
             [
               [true, t('tr.keepBoth')],
               [false, t('tr.audioOnly')],
@@ -60,6 +72,7 @@
                   key: String(v),
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
+                  'aria-pressed': settings.keepMedia === v,
                   onClick: () => setSettings((s) => ({ ...s, keepMedia: v })),
                 },
                 l

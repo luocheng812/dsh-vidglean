@@ -87,6 +87,7 @@
           { className: 'vg-askbar' },
           h('input', {
             className: 'vg-input',
+            'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
             onChange: (e) => setQuestion(e.target.value),
@@ -160,7 +161,7 @@
           ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn', onClick: cancelJob }, t('progress.cancel')))
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
-        h('div', { className: 'vg-log' }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
+        h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
         // Always offer a way back when idle, even if no video is loaded (e.g. a
         // learn job failed before the first ingest produced a current video).
         !running

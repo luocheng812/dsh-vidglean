@@ -25,7 +25,7 @@ window.__ModuleLoader__.load({
       .vg-btn-danger{background:var(--dsw-alias-state-error-primary);border-color:var(--dsw-alias-state-error-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
       .vg-btn-danger:hover{background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base));border-color:color-mix(in srgb, var(--dsw-alias-state-error-primary) 85%, var(--dsw-alias-bg-base))}
       .vg-btn-delete{color:var(--dsw-alias-state-error-primary)}
-      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-btn:focus-visible,.vg-pill:focus-visible,.vg-tab:focus-visible,.vg-filter-btn:focus-visible,.vg-seg-btn:focus-visible,.vg-subtab:focus-visible,.vg-link-btn:focus-visible,.vg-lib-item:focus-visible,.vg-ts:focus-visible,.vg-flash:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       .vg-btn-sm{padding:4px 9px;font-size:12px;border-radius:6px}
       .vg-body{flex:1;min-height:0;display:flex;overflow:hidden}
       .vg-lib{width:260px;flex:none;border-right:1px solid var(--dsw-alias-border-l1);display:flex;flex-direction:column;overflow:hidden}
@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
       .vg-askbar{display:flex;gap:8px;margin-top:12px}
       .vg-settings{max-width:620px}
       .vg-field{margin:14px 0}
-      .vg-field label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
+      .vg-field label,.vg-field-label{display:block;font-size:13px;font-weight:600;margin-bottom:5px}
       .vg-field .vg-hint,.vg-hint{font-size:11px;opacity:.55;margin-top:4px;line-height:1.5}
       .vg-details summary{cursor:pointer;font-size:12px;opacity:.75}
       .vg-summary{font-size:13px}
@@ -184,6 +184,7 @@ window.__ModuleLoader__.load({
       'header.urlPlaceholder': '粘贴 B 站 / YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED 等）...',
       'header.processing': '处理中...',
       'header.learn': '一键学习',
+      'header.urlAria': '视频链接',
       'header.ingestOnlyTitle': '只下载/转写，不调用模型',
       'header.ingestOnly': '仅转写',
       'header.settingsAria': '打开设置',
@@ -234,6 +235,7 @@ window.__ModuleLoader__.load({
       'tabs.transcript': '原文',
       'tabs.ask': '追问',
       'tabs.progress': '进度',
+      'tabs.studyAria': '学习视图',
       'dialog.defaultTitle': '确认操作',
       'dialog.defaultConfirm': '确认',
       'dialog.defaultCancel': '取消',
@@ -313,6 +315,7 @@ window.__ModuleLoader__.load({
       'progress.cancel': '取消任务',
       'progress.whisperHint': '首次转写需要下载 Whisper 模型，可能较慢；可以在下方看到实时日志。',
       'progress.waitingLogs': '等待日志...',
+      'progress.logAria': '任务日志',
       'progress.backOverview': '← 回到概览',
       'progress.phase.fetchInfo': '获取视频信息',
       'progress.phase.fetchSubtitle': '获取字幕',
@@ -467,6 +470,12 @@ window.__ModuleLoader__.load({
       'yt.testBtn': '测试 YouTube 连通性',
       'yt.qualityLabel': '下载画质（仅影响 mp4，不影响字幕与转写）',
       'yt.saveSettings': '保存 YouTube 设置',
+      'yt.genericTitle': '其他站点（generic / yt-dlp）',
+      'yt.genericHint': '非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；留空或默认时沿用 YouTube 的设置。',
+      'yt.genericProxyLabel': '其他站点代理地址（可选）',
+      'yt.genericProxyPlaceholder': '留空沿用 YouTube 代理或自动探测；也可填 http://127.0.0.1:7890',
+      'yt.genericProxyHint': '只对 generic 适配器站点生效；B 站与 YouTube 不使用此代理。',
+      'yt.genericQualityLabel': '其他站点下载画质（仅影响 mp4）',
       'tr.panelAria': '转写与模型设置',
       'tr.scopeHint': '以下设置对 B 站和 YouTube 都生效。',
       'tr.modelLabel': '语音转写模型（sherpa-onnx Whisper，本机 CPU）',
@@ -601,6 +610,7 @@ window.__ModuleLoader__.load({
       'header.urlPlaceholder': 'Paste a Bilibili / YouTube link, or any yt-dlp-supported site URL (Vimeo, TED, etc.)...',
       'header.processing': 'Processing...',
       'header.learn': 'Learn',
+      'header.urlAria': 'Video URL',
       'header.ingestOnlyTitle': 'Only download/transcribe; do not call the model',
       'header.ingestOnly': 'Transcribe only',
       'header.settingsAria': 'Open settings',
@@ -651,6 +661,7 @@ window.__ModuleLoader__.load({
       'tabs.transcript': 'Transcript',
       'tabs.ask': 'Q&A',
       'tabs.progress': 'Progress',
+      'tabs.studyAria': 'Study views',
       'dialog.defaultTitle': 'Confirm',
       'dialog.defaultConfirm': 'Confirm',
       'dialog.defaultCancel': 'Cancel',
@@ -730,6 +741,7 @@ window.__ModuleLoader__.load({
       'progress.cancel': 'Cancel task',
       'progress.whisperHint': 'The first transcription downloads the Whisper model and may be slow; live logs appear below.',
       'progress.waitingLogs': 'Waiting for logs...',
+      'progress.logAria': 'Task log',
       'progress.backOverview': '← Back to overview',
       'progress.phase.fetchInfo': 'Fetching video info',
       'progress.phase.fetchSubtitle': 'Fetching captions',
@@ -891,6 +903,12 @@ window.__ModuleLoader__.load({
       'yt.testBtn': 'Test YouTube connectivity',
       'yt.qualityLabel': 'Download quality (affects mp4 only, not captions or transcription)',
       'yt.saveSettings': 'Save YouTube settings',
+      'yt.genericTitle': 'Other sites (generic / yt-dlp)',
+      'yt.genericHint': 'Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. Empty or default values fall back to the YouTube settings.',
+      'yt.genericProxyLabel': 'Proxy for other sites (optional)',
+      'yt.genericProxyPlaceholder': 'Blank reuses the YouTube proxy or auto-detection; e.g. http://127.0.0.1:7890',
+      'yt.genericProxyHint': 'Only used for generic adapter sites; Bilibili and YouTube ignore this proxy.',
+      'yt.genericQualityLabel': 'Download quality for other sites (mp4 only)',
       'tr.panelAria': 'Transcription and model settings',
       'tr.scopeHint': 'These settings apply to both Bilibili and YouTube.',
       'tr.modelLabel': 'Speech-to-text model (sherpa-onnx Whisper, local CPU)',
@@ -1091,6 +1109,44 @@ window.__ModuleLoader__.load({
     const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
     /** Keyboard activation helper for role=button elements: Enter or Space. */
     const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
+    /* ---- shared ARIA tab machinery: ids, selected state and arrow/Home/End keys ---- */
+    const tabId = (group, key) => 'vg-' + group + '-tab-' + key;
+    const tabPanelId = (group) => 'vg-' + group + '-panel';
+    /** Text keys for an ARIA tab button: roving tabindex + selection + controls + keyboard. */
+    function tabButtonProps(group, key, selected, keys, activate, extra) {
+      return {
+        type: 'button',
+        role: 'tab',
+        id: tabId(group, key),
+        'aria-selected': Boolean(selected),
+        'aria-controls': tabPanelId(group),
+        tabIndex: selected ? 0 : -1,
+        onClick: () => activate(key),
+        onKeyDown: (ev) => tabKeyDown(ev, group, keys, key, activate),
+        ...extra,
+      };
+    }
+    /** ArrowLeft/ArrowRight wrap, Home/End jump: activate the tab and move focus to it. */
+    function tabKeyDown(ev, group, keys, activeKey, activate) {
+      if (!ev || !keys || !keys.length) return false;
+      const i = Math.max(0, keys.indexOf(activeKey));
+      let next = -1;
+      if (ev.key === 'ArrowRight') next = (i + 1) % keys.length;
+      else if (ev.key === 'ArrowLeft') next = (i - 1 + keys.length) % keys.length;
+      else if (ev.key === 'Home') next = 0;
+      else if (ev.key === 'End') next = keys.length - 1;
+      else return false;
+      if (typeof ev.preventDefault === 'function') ev.preventDefault();
+      const key = keys[next];
+      activate(key);
+      try {
+        if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function') {
+          const el = document.getElementById(tabId(group, key));
+          if (el && typeof el.focus === 'function') el.focus();
+        }
+      } catch (e) {}
+      return true;
+    }
     function openAt(meta, sec) {
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
@@ -1248,6 +1304,8 @@ window.__ModuleLoader__.load({
         hasYoutubeCookies: false,
         youtubeProxy: '',
         youtubeMaxHeight: 720,
+        genericProxy: '',
+        genericMaxHeight: 720,
         asrModel: 'small',
         language: 'zh',
         keepMedia: true,
@@ -1333,6 +1391,8 @@ window.__ModuleLoader__.load({
             const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
             if (!dirty.youtubeProxy) next.youtubeProxy = s.settings.youtubeProxy || '';
             if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+            if (!dirty.genericProxy) next.genericProxy = s.settings.genericProxy || '';
+            if (!dirty.genericMaxHeight) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
             if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
             if (!dirty.language) next.language = s.settings.language;
             if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
@@ -1345,7 +1405,7 @@ window.__ModuleLoader__.load({
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
-      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'asrModel', 'language', 'keepMedia'];
       const editSettings = useCallback((updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;
@@ -2183,7 +2243,12 @@ window.__ModuleLoader__.load({
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
-        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight };
+        const saved = {
+          youtubeProxy: settings.youtubeProxy,
+          youtubeMaxHeight: settings.youtubeMaxHeight,
+          genericProxy: settings.genericProxy || '',
+          genericMaxHeight: settings.genericMaxHeight || 720,
+        };
         try {
           await apiPost('settings', saved);
           clearDirtyIfSaved(saved);
@@ -2852,49 +2917,59 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
-        cards.map((c, i) =>
-          h(
+        cards.map((c, i) => {
+          const open = Boolean(flashOpen[i]);
+          // The expanded/collapsed state is announced: the card is a disclosure
+          // button controlling the answer region, which keeps a stable id.
+          const answerId = 'vg-flash-a-' + i;
+          return h(
             'div',
             {
               key: i,
               className: 'vg-flash',
               role: 'button',
               tabIndex: 0,
+              'aria-expanded': open,
+              'aria-controls': answerId,
               onClick: () => setFlashOpen((o) => ({ ...o, [i]: !o[i] })),
               onKeyDown: (e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (isActivationKey(e)) {
                   e.preventDefault();
                   setFlashOpen((o) => ({ ...o, [i]: !o[i] }));
                 }
               },
             },
             h('div', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
-            flashOpen[i]
-              ? h(
-                  'div',
-                  { className: 'vg-flash-a' },
-                  c.a,
-                  c.t
-                    ? h(
-                        'div',
-                        { style: { marginTop: 6 } },
-                        h(
-                          'span',
-                          {
-                            className: 'vg-ts',
-                            ...tsA11y((e) => {
-                              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
-                              openAt(meta, c.t);
-                            }, {}),
-                          },
-                          t('cards.review', { time: clock(c.t) })
+            h(
+              'div',
+              { id: answerId },
+              open
+                ? h(
+                    'div',
+                    { className: 'vg-flash-a' },
+                    c.a,
+                    c.t
+                      ? h(
+                          'div',
+                          { style: { marginTop: 6 } },
+                          h(
+                            'span',
+                            {
+                              className: 'vg-ts',
+                              ...tsA11y((e) => {
+                                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                                openAt(meta, c.t);
+                              }, {}),
+                            },
+                            t('cards.review', { time: clock(c.t) })
+                          )
                         )
-                      )
-                    : null
-                )
-              : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
-          )
-        )
+                      : null
+                  )
+                : h('div', { className: 'vg-flash-tip' }, t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
+            )
+          );
+        })
       );
     }
 
@@ -3038,6 +3113,7 @@ window.__ModuleLoader__.load({
           { className: 'vg-askbar' },
           h('input', {
             className: 'vg-input',
+            'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
             onChange: (e) => setQuestion(e.target.value),
@@ -3111,7 +3187,7 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn', onClick: cancelJob }, t('progress.cancel')))
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
-        h('div', { className: 'vg-log' }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
+        h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
         // Always offer a way back when idle, even if no video is loaded (e.g. a
         // learn job failed before the first ingest produced a current video).
         !running
@@ -3172,26 +3248,17 @@ window.__ModuleLoader__.load({
         if (k === 'bili' || k === 'youtube') loadAccount();
         if (k === 'storage') loadStorage();
       }
+      const keys = SETTINGS_TABS.map(([k]) => k);
       return h(
         'div',
         { className: 'vg-subtabs', role: 'tablist', 'aria-label': t('settings.tablistAria') },
         SETTINGS_TABS.map(([k, lk]) =>
           h(
             'button',
-            {
+            tabButtonProps('settings', k, settingsTab === k, keys, switchSettingsTab, {
               key: k,
-              type: 'button',
-              role: 'tab',
-              'aria-selected': settingsTab === k,
               className: 'vg-subtab' + (settingsTab === k ? ' on' : ''),
-              onClick: () => switchSettingsTab(k),
-              onKeyDown: (ev) => {
-                if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
-                const idx = SETTINGS_TABS.findIndex(([kk]) => kk === settingsTab);
-                const next = SETTINGS_TABS[(idx + (ev.key === 'ArrowRight' ? 1 : SETTINGS_TABS.length - 1)) % SETTINGS_TABS.length][0];
-                switchSettingsTab(next);
-              },
-            },
+            }),
             h('span', null, t(lk)),
             h('span', { className: 'vg-subtab-sub' }, ' · ' + settingsTabSub(k, { account, settings, status, storage }))
           )
@@ -3269,7 +3336,7 @@ window.__ModuleLoader__.load({
       });
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('bili.panelAria') },
+        { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'bilibili', account, loadAccount }),
         h(
           'div',
@@ -3373,13 +3440,13 @@ window.__ModuleLoader__.load({
       const envYt = status?.env?.youtube || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('yt.panelAria') },
+        { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
         h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.whyNoQr')),
         h(
           'div',
-          { className: 'vg-field' },
-          h('label', null, t('yt.method1')),
+          { className: 'vg-field', role: 'group', 'aria-labelledby': 'vg-yt-method1' },
+          h('div', { className: 'vg-field-label', id: 'vg-yt-method1' }, t('yt.method1')),
           h(
             'div',
             { className: 'vg-row' },
@@ -3394,7 +3461,14 @@ window.__ModuleLoader__.load({
               },
               t('yt.chooseFile')
             ),
-            h('input', { ref: ytFileRef, type: 'file', accept: '.txt,text/plain', style: { display: 'none' }, onChange: onPickYtCookieFile }),
+            h('input', {
+              ref: ytFileRef,
+              type: 'file',
+              accept: '.txt,text/plain',
+              style: { display: 'none' },
+              'aria-label': t('yt.chooseFile'),
+              onChange: onPickYtCookieFile,
+            }),
             h('span', { className: 'vg-hint' }, t('yt.fileHint'))
           ),
           h('div', { className: 'vg-hint' }, t('yt.exportHow'))
@@ -3441,10 +3515,10 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('yt.qualityLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-yt-quality-label' }, t('yt.qualityLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-yt-quality-label' },
             [360, 480, 720, 1080].map((hgt) =>
               h(
                 'button',
@@ -3452,6 +3526,7 @@ window.__ModuleLoader__.load({
                   key: hgt,
                   type: 'button',
                   className: 'vg-seg-btn' + ((settings.youtubeMaxHeight || 720) === hgt ? ' on' : ''),
+                  'aria-pressed': (settings.youtubeMaxHeight || 720) === hgt,
                   onClick: () => setSettings((s) => ({ ...s, youtubeMaxHeight: hgt })),
                 },
                 hgt + 'p'
@@ -3461,9 +3536,49 @@ window.__ModuleLoader__.load({
         ),
         h(
           'div',
-          { className: 'vg-row' },
-          h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, t('yt.saveSettings')),
-          settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
+          { className: 'vg-sep' },
+          // Other yt-dlp sites (generic adapter): own proxy and max height, falling
+          // back to YouTube's values when left empty/default.
+          h(
+            'div',
+            { className: 'vg-field' },
+            h('h3', { style: { fontSize: 13, margin: '0 0 4px' } }, t('yt.genericTitle')),
+            h('div', { className: 'vg-hint', style: { marginBottom: 4 } }, t('yt.genericHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-field' },
+            h('label', { htmlFor: 'vg-generic-proxy' }, t('yt.genericProxyLabel')),
+            h('input', {
+              id: 'vg-generic-proxy',
+              className: 'vg-input',
+              placeholder: t('yt.genericProxyPlaceholder'),
+              value: settings.genericProxy || '',
+              onChange: (e) => setSettings((s) => ({ ...s, genericProxy: e.target.value })),
+            }),
+            h('div', { className: 'vg-hint' }, t('yt.genericProxyHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-field' },
+            h('label', { htmlFor: 'vg-generic-maxheight' }, t('yt.genericQualityLabel')),
+            h(
+              'select',
+              {
+                id: 'vg-generic-maxheight',
+                className: 'vg-input',
+                value: settings.genericMaxHeight || 720,
+                onChange: (e) => setSettings((s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
+              },
+              [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
+            )
+          ),
+          h(
+            'div',
+            { className: 'vg-row' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: ownYoutubeSave }, t('yt.saveSettings')),
+            settingsMsg ? h('span', { className: 'vg-muted', role: 'status' }, settingsMsg) : null
+          )
         )
       );
     }
@@ -3473,19 +3588,25 @@ window.__ModuleLoader__.load({
       const m = status?.model;
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('tr.panelAria') },
+        { className: 'vg-settings-pane' },
         h('div', { className: 'vg-hint' }, t('tr.scopeHint')),
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.modelLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-model-label' }, t('tr.modelLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-model-label' },
             ['base', 'small', 'medium'].map((mm) =>
               h(
                 'button',
-                { key: mm, type: 'button', className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''), onClick: () => setSettings((s) => ({ ...s, asrModel: mm })) },
+                {
+                  key: mm,
+                  type: 'button',
+                  className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
+                  'aria-pressed': settings.asrModel === mm,
+                  onClick: () => setSettings((s) => ({ ...s, asrModel: mm })),
+                },
                 mm
               )
             )
@@ -3495,10 +3616,10 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.langLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-lang-label' }, t('tr.langLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-lang-label' },
             [
               ['zh', t('tr.lang.zh')],
               ['en', t('tr.lang.en')],
@@ -3506,7 +3627,13 @@ window.__ModuleLoader__.load({
             ].map(([v, l]) =>
               h(
                 'button',
-                { key: v, type: 'button', className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''), onClick: () => setSettings((s) => ({ ...s, language: v })) },
+                {
+                  key: v,
+                  type: 'button',
+                  className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
+                  'aria-pressed': settings.language === v,
+                  onClick: () => setSettings((s) => ({ ...s, language: v })),
+                },
                 l
               )
             )
@@ -3516,10 +3643,10 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('tr.mediaLabel')),
+          h('div', { className: 'vg-field-label', id: 'vg-tr-media-label' }, t('tr.mediaLabel')),
           h(
             'div',
-            { className: 'vg-seg' },
+            { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-media-label' },
             [
               [true, t('tr.keepBoth')],
               [false, t('tr.audioOnly')],
@@ -3530,6 +3657,7 @@ window.__ModuleLoader__.load({
                   key: String(v),
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
+                  'aria-pressed': settings.keepMedia === v,
                   onClick: () => setSettings((s) => ({ ...s, keepMedia: v })),
                 },
                 l
@@ -3576,11 +3704,11 @@ window.__ModuleLoader__.load({
       const env = status?.env || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('st.panelAria') },
+        { className: 'vg-settings-pane' },
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('st.dataDir')),
+          h('div', { className: 'vg-field-label', id: 'vg-st-datadir-label' }, t('st.dataDir')),
           h('div', { className: 'vg-kv' }, h('code', { className: 'vg-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/vidglean')),
           h('div', { className: 'vg-hint' }, t('st.dataDirHint'))
         ),
@@ -3682,8 +3810,14 @@ window.__ModuleLoader__.load({
           ),
           h(
             'label',
-            { className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
-            h('input', { type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
+            { htmlFor: 'vg-st-import-overwrite', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
+            h('input', {
+              id: 'vg-st-import-overwrite',
+              type: 'checkbox',
+              checked: Boolean(importOverwrite),
+              onChange: (e) => setImportOverwrite(e.target.checked),
+              disabled: Boolean(importBusy),
+            }),
             h('span', null, t('st.importPackOverwrite'))
           )
         ),
@@ -3733,6 +3867,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- settings dispatcher ---------------- */
+    const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
     function viewSettings(props) {
       const { settingsTab } = props;
       return h(
@@ -3750,13 +3885,22 @@ window.__ModuleLoader__.load({
           setSettingsTab: props.setSettingsTab,
           setSettingsMsg: props.setSettingsMsg,
         }),
-        settingsTab === 'bili'
-          ? h(settingsBili, props)
-          : settingsTab === 'youtube'
-            ? h(settingsYoutube, props)
-            : settingsTab === 'transcribe'
-              ? h(settingsTranscribe, props)
-              : h(settingsStorage, props)
+        h(
+          'div',
+          {
+            role: 'tabpanel',
+            id: tabPanelId('settings'),
+            'aria-labelledby': tabId('settings', settingsTab),
+            'aria-label': t(SETTINGS_PANEL_ARIA[settingsTab] || 'settings.tablistAria'),
+          },
+          settingsTab === 'bili'
+            ? h(settingsBili, props)
+            : settingsTab === 'youtube'
+              ? h(settingsYoutube, props)
+              : settingsTab === 'transcribe'
+                ? h(settingsTranscribe, props)
+                : h(settingsStorage, props)
+        )
       );
     }
 
@@ -3840,6 +3984,7 @@ window.__ModuleLoader__.load({
               { className: 'vg-row', style: { marginTop: 10 } },
               h('input', {
                 className: 'vg-input',
+                'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
@@ -3923,19 +4068,16 @@ window.__ModuleLoader__.load({
                 ['youtube', t('library.filter.youtube')],
               ];
               if (hasGeneric) tabs.push(['generic', t('library.filter.generic')]);
+              const tabKeys = tabs.map(([k]) => k);
               return tabs.map(([k, l]) => {
                 const n =
                   k === 'all' ? library.length : library.filter((v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
                 return h(
                   'button',
-                  {
+                  tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
                     key: k,
-                    type: 'button',
-                    role: 'tab',
-                    'aria-selected': libFilter === k,
                     className: 'vg-filter-btn' + (libFilter === k ? ' on' : ''),
-                    onClick: () => setLibFilter(k),
-                  },
+                  }),
                   l + ' ' + n
                 );
               });
@@ -4029,7 +4171,7 @@ window.__ModuleLoader__.load({
         ),
         h(
           'div',
-          { className: 'vg-lib-list' },
+          { className: 'vg-lib-list', id: tabPanelId('libfilter'), role: 'tabpanel', 'aria-labelledby': tabId('libfilter', libFilter) },
           !library.length
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
@@ -4253,6 +4395,9 @@ window.__ModuleLoader__.load({
         ['ask', t('tabs.ask')],
       ];
       const meta = current?.meta;
+      const studyKeys = tabs.map(([k]) => k);
+      if (busy || tab === 'progress') studyKeys.push('progress');
+      const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
 
       const q = libQuery.trim().toLowerCase();
       const statusOf = (v) => {
@@ -4395,18 +4540,18 @@ window.__ModuleLoader__.load({
             current && tab !== 'settings'
               ? h(
                   'div',
-                  { className: 'vg-tabs' },
-                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), onClick: () => setTab(k) }, l)),
+                  { className: 'vg-tabs', role: 'tablist', 'aria-label': t('tabs.studyAria') },
+                  tabs.map(([k, l]) => h('button', { key: k, className: 'vg-tab' + (tab === k ? ' on' : ''), ...studyTabProps(k) }, l)),
                   h(
                     'button',
-                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), onClick: () => setTab('progress'), style: { display: busy ? undefined : 'none' } },
+                    { key: 'progress', className: 'vg-tab' + (tab === 'progress' ? ' on' : ''), ...studyTabProps('progress'), style: { display: busy ? undefined : 'none' } },
                     t('tabs.progress')
                   )
                 )
               : null,
             h(
               'div',
-              { className: 'vg-content' },
+              { className: 'vg-content', ...(current && tab !== 'settings' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}) },
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'progress'

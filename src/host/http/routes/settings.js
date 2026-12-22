@@ -59,6 +59,8 @@ export async function settings({ req, res, url, settings: currentSettings, ctx }
       hasYoutubeCookies: Boolean(secrets.youtube.content),
       youtubeProxy: next.youtubeProxy || '',
       youtubeMaxHeight: next.youtubeMaxHeight || 720,
+      genericProxy: next.genericProxy || '',
+      genericMaxHeight: next.genericMaxHeight || 720,
       asrModel: next.asrModel,
       language: next.language,
       keepMedia: next.keepMedia,

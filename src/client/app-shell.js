@@ -78,6 +78,7 @@
               { className: 'vg-row', style: { marginTop: 10 } },
               h('input', {
                 className: 'vg-input',
+                'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
@@ -136,6 +137,7 @@
                 ['youtube', t('library.filter.youtube')],
               ];
               if (hasGeneric) tabs.push(['generic', t('library.filter.generic')]);
+              const tabKeys = tabs.map(([k]) => k);
               return tabs.map(([k, l]) => {
                 const n =
                   k === 'all'
@@ -143,14 +145,10 @@
                     : library.filter((v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
                 return h(
                   'button',
-                  {
+                  tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
                     key: k,
-                    type: 'button',
-                    role: 'tab',
-                    'aria-selected': libFilter === k,
                     className: 'vg-filter-btn' + (libFilter === k ? ' on' : ''),
-                    onClick: () => setLibFilter(k),
-                  },
+                  }),
                   l + ' ' + n
                 );
               });
@@ -242,7 +240,7 @@
         ),
         h(
           'div',
-          { className: 'vg-lib-list' },
+          { className: 'vg-lib-list', id: tabPanelId('libfilter'), role: 'tabpanel', 'aria-labelledby': tabId('libfilter', libFilter) },
           !library.length
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length

@@ -4,11 +4,11 @@
       const env = status?.env || {};
       return h(
         'div',
-        { role: 'tabpanel', 'aria-label': t('st.panelAria') },
+        { className: 'vg-settings-pane' },
         h(
           'div',
           { className: 'vg-field' },
-          h('label', null, t('st.dataDir')),
+          h('div', { className: 'vg-field-label', id: 'vg-st-datadir-label' }, t('st.dataDir')),
           h('div', { className: 'vg-kv' }, h('code', { className: 'vg-path' }, (st && st.dataRoot) || env.dataRoot || '~/.dsh/vidglean')),
           h('div', { className: 'vg-hint' }, t('st.dataDirHint'))
         ),
@@ -110,8 +110,8 @@
           ),
           h(
             'label',
-            { className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
-            h('input', { type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
+            { htmlFor: 'vg-st-import-overwrite', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
+            h('input', { id: 'vg-st-import-overwrite', type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
             h('span', null, t('st.importPackOverwrite'))
           )
         ),

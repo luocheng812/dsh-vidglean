@@ -17,6 +17,63 @@ const JOB_HANDLERS = {
   export: ops.opExport,
   delete: ops.opDelete,
 };
+/** Actions whose result is also written to exports/<id>-<action>.json and referenced by resultRef. */
+const SNAPSHOT_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn']);
+/** Actions that need the LLM service; a boot-time resume may race with service injection. */
+const LLM_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'learn']);
+
+/**
+ * Wait briefly for the async llm/agentDefaultModel injection at plugin boot before a
+ * resumed AI job starts. Never throws: if it times out the operation reports its normal
+ * NO_LLM / NO_MODEL error and the job settles to status "error".
+ * @param {any} ctx
+ * @param {AbortSignal | undefined} signal
+ * @param {number} [ms]
+ */
+async function waitForLlm(ctx, signal, ms = 8000) {
+  const deadline = Date.now() + ms;
+  while (!ctx?.llm?.stream && Date.now() < deadline && !signal?.aborted) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
+}
+
+/**
+ * Build the executor for one job action. Shared by POST /jobs and boot-time resume so a
+ * resumed job performs exactly what a fresh one would (including the exports snapshot).
+ * Returns null for unknown actions (own-property lookup only; prototype members must not match).
+ * @param {string} action
+ * @param {any} params
+ * @param {{ getSettings: () => Promise<any>, getCtx: () => any, getJob?: () => any }} deps
+ */
+export function jobExecutor(action, params, { getSettings, getCtx, getJob }) {
+  const handler = Object.hasOwn(JOB_HANDLERS, action) ? JOB_HANDLERS[action] : null;
+  if (!handler) return null;
+  return async (log, signal, setProgress) => {
+    if (LLM_ACTIONS.has(action)) await waitForLlm(getCtx(), signal);
+    const ctx = getCtx();
+    const settings = await getSettings();
+    const result = await handler(params, { settings, log, ctx, signal, setProgress });
+    if (SNAPSHOT_ACTIONS.has(action)) {
+      try {
+        const snapId = params.id || result?.id || 'latest';
+        await store.writeExportSnapshot(snapId, action, result);
+        const job = getJob?.();
+        if (job) job.resultRef = `exports/${store.safeId(snapId)}-${action}.json`;
+      } catch {}
+    }
+    return result;
+  };
+}
+
+/**
+ * Dispatch callback for recoverJobs/resumeJobs: maps an auto-resume whitelisted action to
+ * an executor. getCtx is a live getter because the boot-time injected LLM proxy and the
+ * bound DSH context are only valid once apply() finishes wiring them.
+ * @param {{ getCtx: () => any, getSettings: () => Promise<any> }} deps
+ */
+export function createResumeDispatch({ getCtx, getSettings }) {
+  return (action, params, rec = null) => jobExecutor(action, params, { getSettings, getCtx, getJob: () => rec });
+}
 
 export async function start({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
@@ -35,17 +92,7 @@ export async function start({ req, res, url, settings, ctx }) {
   }
   /** @type {any} */
   let jobRef = null;
-  const job = startJob(body.action, params, async (log, signal, setProgress) => {
-    const result = await handler(params, { settings, log, ctx, signal, setProgress });
-    if (['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn'].includes(body.action)) {
-      try {
-        const snapId = params.id || result?.id || 'latest';
-        await store.writeExportSnapshot(snapId, body.action, result);
-        if (jobRef) jobRef.resultRef = `exports/${store.safeId(snapId)}-${body.action}.json`;
-      } catch {}
-    }
-    return result;
-  });
+  const job = startJob(body.action, params, jobExecutor(body.action, params, { getSettings: async () => settings, getCtx: () => ctx, getJob: () => jobRef }));
   jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });
 }

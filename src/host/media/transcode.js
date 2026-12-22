@@ -13,12 +13,16 @@ import { findFfmpeg, run } from './exec.js';
  * @param {string} audioPath
  * @param {string} outJson
  * @param {{ model?: string, language?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
+ * @param {{ sherpaAvailable?: typeof sherpaAvailable, ensureWhisperModel?: typeof ensureWhisperModel, spawn?: typeof spawn }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
  */
-export async function asrTranscribe(audioPath, outJson, { model = 'small', language = 'zh', log = () => {}, signal, proxy = '' } = {}) {
+export async function asrTranscribe(audioPath, outJson, { model = 'small', language = 'zh', log = () => {}, signal, proxy = '' } = {}, deps = {}) {
+  const sherpaReady = deps.sherpaAvailable || sherpaAvailable;
+  const ensureModel = deps.ensureWhisperModel || ensureWhisperModel;
+  const spawnChild = deps.spawn || spawn;
   throwIfAborted(signal);
-  if (!sherpaAvailable())
+  if (!sherpaReady())
     throw new StudyError('ASR_UNAVAILABLE', '缺少 sherpa-onnx-node 原生模块（当前平台没有预编译构建）。请运行 pnpm install --frozen-lockfile 重新安装（本仓库强制 pnpm）。');
-  await ensureWhisperModel(model, { log, signal, proxy });
+  await ensureModel(model, { log, signal, proxy });
   throwIfAborted(signal);
   const worker = join(import.meta.dirname, 'whisper-worker.js');
   log(`本地语音转写中（sherpa-onnx Whisper ${model} int8，CPU）...`);
@@ -26,7 +30,7 @@ export async function asrTranscribe(audioPath, outJson, { model = 'small', langu
   /** @type {{ code: number, stderr: string }} */
   const out = await new Promise((resolve) => {
     // Under DSH Desktop process.execPath is the Electron binary; ELECTRON_RUN_AS_NODE makes it run as plain Node.
-    const child = spawn(process.execPath, [worker, audioPath, outJson, model, language, '4'], {
+    const child = spawnChild(process.execPath, [worker, audioPath, outJson, model, language, '4'], {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
@@ -68,22 +72,36 @@ export async function asrTranscribe(audioPath, outJson, { model = 'small', langu
   return data;
 }
 
-/** @param {string} audioPath @param {string} videoPath @param {string} outPath @param {{ log?: (m: string) => void, signal?: AbortSignal }} [opts] */
-export async function muxAudioVideo(audioPath, videoPath, outPath, { log = () => {}, signal } = {}) {
+/**
+ * @param {string} audioPath
+ * @param {string} videoPath
+ * @param {string} outPath
+ * @param {{ log?: (m: string) => void, signal?: AbortSignal }} [opts]
+ * @param {{ findFfmpeg?: typeof findFfmpeg, run?: typeof run }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
+ */
+export async function muxAudioVideo(audioPath, videoPath, outPath, { log = () => {}, signal } = {}, deps = {}) {
   throwIfAborted(signal);
-  const ff = findFfmpeg();
+  const ff = (deps.findFfmpeg || findFfmpeg)();
   log('ffmpeg 合并音视频为 mp4...');
-  const r = await run(ff, ['-y', '-i', videoPath, '-i', audioPath, '-c', 'copy', '-map', '0:v:0', '-map', '1:a:0', '-shortest', outPath], { timeoutMs: 600000, signal });
+  const r = await (deps.run || run)(ff, ['-y', '-i', videoPath, '-i', audioPath, '-c', 'copy', '-map', '0:v:0', '-map', '1:a:0', '-shortest', outPath], {
+    timeoutMs: 600000,
+    signal,
+  });
   if (r.aborted) throw abortError();
   if (r.code !== 0) return { ok: false, error: (r.stderr || '').slice(-400) };
   return { ok: true };
 }
 
-/** @param {string} ffmpegIn @param {string} outWav @param {{ signal?: AbortSignal }} [opts] */
-export async function extractAudioWav(ffmpegIn, outWav, { signal } = {}) {
+/**
+ * @param {string} ffmpegIn
+ * @param {string} outWav
+ * @param {{ signal?: AbortSignal }} [opts]
+ * @param {{ findFfmpeg?: typeof findFfmpeg, run?: typeof run }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
+ */
+export async function extractAudioWav(ffmpegIn, outWav, { signal } = {}, deps = {}) {
   throwIfAborted(signal);
-  const ff = findFfmpeg();
-  const r = await run(ff, ['-y', '-i', ffmpegIn, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', outWav], { timeoutMs: 600000, signal });
+  const ff = (deps.findFfmpeg || findFfmpeg)();
+  const r = await (deps.run || run)(ff, ['-y', '-i', ffmpegIn, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', outWav], { timeoutMs: 600000, signal });
   if (r.aborted) throw abortError();
   return r.code === 0;
 }

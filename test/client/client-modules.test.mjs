@@ -553,7 +553,17 @@ const ACCOUNT = {
 
 const STATUS = {
   version: '0.1.1',
-  settings: { hasCookie: true, hasYoutubeCookies: true, youtubeProxy: '', youtubeMaxHeight: 720, asrModel: 'small', language: 'zh', keepMedia: true },
+  settings: {
+    hasCookie: true,
+    hasYoutubeCookies: true,
+    youtubeProxy: '',
+    youtubeMaxHeight: 720,
+    genericProxy: '',
+    genericMaxHeight: 720,
+    asrModel: 'small',
+    language: 'zh',
+    keepMedia: true,
+  },
   account: { bilibili: { loggedIn: true, title: '测试用户' }, youtube: { cookiesOk: true, title: '已配置' } },
   env: {
     dataRoot: 'C:/data',
@@ -2680,4 +2690,375 @@ test('A10: vg-h1 wraps long titles, dead CSS removed, and en aboutLine carries t
   assert.ok(aboutLine, 'en st.aboutLine exists');
   assert.ok(/^Guanjian · VidGlean v\{version\}/.test(aboutLine[1]), `en aboutLine carries brand prefix: ${aboutLine[1]}`);
   assert.equal(aboutLine[1].includes('{version}'), true);
+});
+
+// ---------------------------------------------------------------------------
+// v0.6.0 a11y: tabs (tablist/tab/tabpanel + roving tabindex), flashcards, labels, live regions
+// ---------------------------------------------------------------------------
+
+const tabsFor = (tree, group) =>
+  collectNodes(tree, (n) => n.props.role === 'tab' && String(n.props.id || '').startsWith(`vg-${group}-tab-`) && !(n.props.style && n.props.style.display === 'none'));
+const panelFor = (tree, id) => collectNodes(tree, (n) => n.props.role === 'tabpanel' && n.props.id === id)[0];
+
+test('a11y tabs: platform filter is a complete ARIA tablist/tab/tabpanel with roving tabindex', async () => {
+  const app = createAppHarness();
+  await app.render();
+  const list = collectNodes(app.tree, (n) => n.props.role === 'tablist' && String(n.props.className || '').includes('vg-lib-filter'))[0];
+  assert.ok(list, 'platform filter exposes role=tablist');
+  assert.ok(list.props['aria-label'], 'tablist has an accessible name');
+  const tabs = tabsFor(app.tree, 'libfilter');
+  assert.deepEqual(
+    tabs.map((n) => n.props.id),
+    ['vg-libfilter-tab-all', 'vg-libfilter-tab-bilibili', 'vg-libfilter-tab-youtube', 'vg-libfilter-tab-generic']
+  );
+  assert.equal(tabs.filter((n) => n.props['aria-selected'] === true).length, 1, 'exactly one tab is selected');
+  assert.equal(tabs[0].props['aria-selected'], true, 'the all tab is selected initially');
+  assert.deepEqual(
+    tabs.map((n) => n.props.tabIndex),
+    [0, -1, -1, -1],
+    'roving tabindex: only the selected tab is in the tab order'
+  );
+  assert.ok(
+    tabs.every((n) => n.props['aria-controls'] === 'vg-libfilter-panel'),
+    'every tab points at the tabpanel'
+  );
+  const panel = panelFor(app.tree, 'vg-libfilter-panel');
+  assert.ok(panel, 'the library tabpanel exists');
+  assert.equal(panel.props['aria-labelledby'], 'vg-libfilter-tab-all');
+  assert.ok(panel.props.className.includes('vg-lib-list'), 'the library list is the tabpanel content');
+  app.hooks.dispose();
+});
+
+test('a11y tabs: platform filter ArrowRight/ArrowLeft/Home/End rove selection, focus and tabindex', async () => {
+  const app = createAppHarness();
+  await app.render();
+  const focused = [];
+  app.document.getElementById = (id) => ({ focus: () => focused.push(id) });
+  let tabs = tabsFor(app.tree, 'libfilter');
+  let prevented = 0;
+  tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault: () => prevented++ });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'bilibili', 'ArrowRight activates the next tab');
+  assert.equal(prevented, 1, 'arrow key default scrolling is prevented');
+  assert.deepEqual(focused, ['vg-libfilter-tab-bilibili'], 'focus moves to the newly selected tab');
+  tabs = tabsFor(app.tree, 'libfilter');
+  assert.deepEqual(
+    tabs.map((n) => n.props.tabIndex),
+    [-1, 0, -1, -1],
+    'roving tabindex follows the selection'
+  );
+  assert.equal(tabs[1].props['aria-selected'], true);
+  app.document.getElementById = (id) => ({ focus: () => focused.push(id) });
+  tabs[1].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'youtube');
+  tabs = tabsFor(app.tree, 'libfilter');
+  tabs[2].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'generic', 'End jumps to the last tab');
+  tabs = tabsFor(app.tree, 'libfilter');
+  tabs[3].props.onKeyDown({ key: 'Home', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'all', 'Home jumps to the first tab');
+  tabs = tabsFor(app.tree, 'libfilter');
+  tabs[0].props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'generic', 'ArrowLeft wraps from the first to the last tab');
+  // unrelated keys are left alone
+  tabs = tabsFor(app.tree, 'libfilter');
+  tabs[3].props.onKeyDown({ key: 'ArrowDown', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'generic', 'ArrowDown does not change the platform filter');
+  app.hooks.dispose();
+});
+
+test('a11y tabs: study views expose tablist/tab/tabpanel wiring and keyboard navigation', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  await app.render();
+  const list = collectNodes(app.tree, (n) => n.props.role === 'tablist' && String(n.props.className || '').includes('vg-tabs'))[0];
+  assert.ok(list, 'study tab bar exposes role=tablist');
+  assert.ok(list.props['aria-label'], 'study tablist has an accessible name');
+  let tabs = tabsFor(app.tree, 'study');
+  assert.deepEqual(
+    tabs.map((n) => n.props.id),
+    ['overview', 'summary', 'notes', 'mindmap', 'cards', 'quiz', 'transcript', 'ask'].map((k) => `vg-study-tab-${k}`)
+  );
+  assert.equal(tabs.filter((n) => n.props['aria-selected'] === true).length, 1, 'exactly one study tab is selected');
+  assert.equal(tabs[0].props['aria-selected'], true);
+  assert.deepEqual(
+    tabs.map((n) => n.props.tabIndex),
+    [0, -1, -1, -1, -1, -1, -1, -1],
+    'roving tabindex on study tabs'
+  );
+  let panel = panelFor(app.tree, 'vg-study-panel');
+  assert.ok(panel, 'study content is a tabpanel');
+  assert.equal(panel.props['aria-labelledby'], 'vg-study-tab-overview');
+  tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'summary', 'ArrowRight activates the next study view');
+  tabs = tabsFor(app.tree, 'study');
+  assert.equal(tabs[1].props['aria-selected'], true);
+  assert.equal(tabs[1].props.tabIndex, 0);
+  panel = panelFor(app.tree, 'vg-study-panel');
+  assert.equal(panel.props['aria-labelledby'], 'vg-study-tab-summary', 'tabpanel is labelled by the active tab');
+  tabs[1].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'ask', 'End activates the last study tab');
+  tabs = tabsFor(app.tree, 'study');
+  tabs[7].props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'transcript', 'ArrowLeft moves to the previous study view');
+  tabs = tabsFor(app.tree, 'study');
+  tabs[6].props.onKeyDown({ key: 'Home', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview', 'Home returns to overview');
+  app.hooks.dispose();
+});
+
+test('a11y tabs: the progress tab joins the study tablist while busy and is reachable with End', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  app.set('busy', '学习中...');
+  app.set('activeJobId', 'job-1');
+  await app.render();
+  let tabs = tabsFor(app.tree, 'study');
+  assert.equal(tabs.length, 9, 'progress tab is part of the tablist while a job runs');
+  assert.equal(tabs[8].props.id, 'vg-study-tab-progress');
+  assert.equal(tabs[8].props.tabIndex, -1);
+  tabs[0].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'progress', 'End activates the progress tab');
+  tabs = tabsFor(app.tree, 'study');
+  assert.equal(tabs[8].props['aria-selected'], true);
+  assert.equal(tabs[8].props.tabIndex, 0);
+  assert.equal(panelFor(app.tree, 'vg-study-panel').props['aria-labelledby'], 'vg-study-tab-progress');
+  app.hooks.dispose();
+});
+
+test('a11y tabs: settings tablist has aria-controls, one tabpanel, roving tabindex and keyboard switching', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  await app.render();
+  let tabs = tabsFor(app.tree, 'settings');
+  assert.equal(tabs.length, 4, 'four settings tabs');
+  assert.ok(tabs.every((n) => n.props['aria-controls'] === 'vg-settings-panel'));
+  assert.equal(tabs.filter((n) => n.props['aria-selected'] === true).length, 1);
+  assert.equal(tabs[0].props['aria-selected'], true);
+  assert.deepEqual(
+    tabs.map((n) => n.props.tabIndex),
+    [0, -1, -1, -1],
+    'roving tabindex on settings tabs'
+  );
+  const panels = collectNodes(app.tree, (n) => n.props.role === 'tabpanel' && String(n.props.id || '').startsWith('vg-settings'));
+  assert.equal(panels.length, 1, 'exactly one settings tabpanel (no nested duplicates)');
+  assert.equal(panels[0].props.id, 'vg-settings-panel');
+  assert.equal(panels[0].props['aria-labelledby'], 'vg-settings-tab-bili');
+  assert.equal(panels[0].props['aria-label'], 'B 站设置');
+  tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('settingsTab'), 'youtube', 'ArrowRight switches the settings pane');
+  tabs = tabsFor(app.tree, 'settings');
+  assert.equal(tabs[1].props['aria-selected'], true);
+  assert.equal(tabs[1].props.tabIndex, 0);
+  assert.equal(panelFor(app.tree, 'vg-settings-panel').props['aria-labelledby'], 'vg-settings-tab-youtube');
+  tabs[1].props.onKeyDown({ key: 'End', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('settingsTab'), 'storage', 'End jumps to the storage pane');
+  tabs = tabsFor(app.tree, 'settings');
+  tabs[3].props.onKeyDown({ key: 'Home', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('settingsTab'), 'bili', 'Home returns to the first settings tab');
+  tabs = tabsFor(app.tree, 'settings');
+  tabs[0].props.onKeyDown({ key: 'ArrowLeft', preventDefault() {} });
+  await app.render();
+  assert.equal(app.hooks.state('settingsTab'), 'storage', 'ArrowLeft from the first tab wraps to the last');
+  app.hooks.dispose();
+});
+
+test('a11y flashcards: aria-expanded/aria-controls track the flipper and point at a stable answer region id', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'cards');
+  let text = await app.render();
+  let card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
+  assert.ok(card, 'flashcard button exists');
+  assert.equal(card.props['aria-expanded'], false, 'collapsed card reports aria-expanded=false');
+  assert.equal(card.props['aria-controls'], 'vg-flash-a-0');
+  assert.ok(collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0').length === 1, 'the controlled answer region exists while collapsed');
+  assert.equal(text.includes('答案一'), false, 'the answer text is not rendered while collapsed');
+  assert.equal(card.props.tabIndex, 0);
+  card.props.onClick();
+  text = await app.render();
+  card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
+  assert.equal(card.props['aria-expanded'], true, 'expanded card reports aria-expanded=true');
+  assert.equal(card.props['aria-controls'], 'vg-flash-a-0');
+  assert.ok(text.includes('答案一'), 'the answer is shown after flipping');
+  assert.equal(collectNodes(app.tree, (n) => n.props.id === 'vg-flash-a-0').length, 1, 'the controlled answer region is unique');
+  let prevented = 0;
+  card.props.onKeyDown({ key: ' ', preventDefault: () => prevented++ });
+  await app.render();
+  card = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-flash'))[0];
+  assert.equal(prevented, 1, 'Space default is prevented when flipping');
+  assert.equal(card.props['aria-expanded'], false, 'Space flips the card back to collapsed');
+  app.hooks.dispose();
+});
+
+test('a11y labels: every settings label has a matching control id and every control has an accessible name', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'settings');
+  for (const settingsTab of ['bili', 'youtube', 'transcribe', 'storage']) {
+    app.set('settingsTab', settingsTab);
+    await app.render();
+    const labels = collectNodes(app.tree, (n) => n.type === 'label' && n.props.htmlFor);
+    if (settingsTab !== 'transcribe') assert.ok(labels.length > 0, `${settingsTab}: has associated labels`);
+    const controls = collectNodes(app.tree, (n) => ['input', 'select', 'textarea'].includes(n.type));
+    const ids = new Map(controls.map((n) => [n.props.id, n]));
+    for (const label of labels) {
+      assert.ok(ids.has(label.props.htmlFor), `${settingsTab}: label htmlFor=${label.props.htmlFor} points at a real control`);
+    }
+    const labelFors = new Set(labels.map((l) => l.props.htmlFor));
+    for (const c of controls) {
+      const name = c.props['aria-label'] || c.props['aria-labelledby'];
+      assert.ok(Boolean(name) || (c.props.id && labelFors.has(c.props.id)), `${settingsTab}: ${c.type}${c.props.id ? `#${c.props.id}` : ''} has an accessible name`);
+    }
+  }
+  app.hooks.dispose();
+});
+
+test('a11y labels: transcribe and YouTube segmented controls are named groups with aria-pressed state', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'transcribe');
+  await app.render();
+  const groups = collectNodes(app.tree, (n) => n.props.role === 'group' && n.props['aria-labelledby']);
+  assert.ok(groups.length >= 3, 'three transcribe groups are labelled');
+  for (const g of groups) assert.ok(collectNodes(app.tree, (n) => n.props.id === g.props['aria-labelledby']).length === 1, `group label ${g.props['aria-labelledby']} exists`);
+  const pressed = collectNodes(app.tree, (n) => n.props['aria-pressed'] === true);
+  assert.equal(pressed.length, 3, 'one pressed choice per transcribe group');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const quality = collectNodes(app.tree, (n) => n.props.role === 'group' && n.props['aria-labelledby'] === 'vg-yt-quality-label');
+  assert.equal(quality.length, 1, 'YouTube quality group is labelled');
+  assert.equal(
+    collectNodes(app.tree, (n) => n.props['aria-pressed'] === true && String(n.props.className || '').includes('vg-seg-btn')).length,
+    1,
+    'one YouTube quality is pressed'
+  );
+  app.hooks.dispose();
+});
+
+test('a11y: URL, ask, library search and import inputs have accessible names; progress log is a live region', async () => {
+  const app = createAppHarness();
+  await app.render();
+  const inputs = collectNodes(app.tree, (n) => n.type === 'input');
+  assert.ok(
+    inputs.every((n) => n.props['aria-label'] || n.props['aria-labelledby'] || n.props.id),
+    'every visible input is named'
+  );
+  app.set('current', VIDEO);
+  app.set('tab', 'ask');
+  await app.render();
+  const askInput = collectNodes(app.tree, (n) => n.type === 'input' && String(n.props.placeholder || '').includes('提问'))[0];
+  assert.ok(askInput && askInput.props['aria-label'], 'ask input has an aria-label');
+  app.set('tab', 'progress');
+  app.set('busy', '学习中...');
+  app.set('activeJobId', 'job-1');
+  app.set('logs', ['转写中']);
+  await app.render();
+  const log = collectNodes(app.tree, (n) => n.props.role === 'log')[0];
+  assert.ok(log, 'progress log has role=log');
+  assert.equal(log.props['aria-live'], 'polite');
+  assert.ok(log.props['aria-label'], 'progress log has a name');
+  app.hooks.dispose();
+});
+
+test('v0.6.0 generic settings: source defaults exist for genericProxy/genericMaxHeight', () => {
+  const src = fragmentSource('state.js');
+  assert.ok(src.includes("genericProxy: ''"), 'default genericProxy is empty string');
+  assert.ok(src.includes('genericMaxHeight: 720'), 'default genericMaxHeight is 720');
+  assert.ok(src.includes("'genericProxy'") && src.includes("'genericMaxHeight'"), 'both generic fields are in DRAFT_FIELDS');
+});
+
+test('v0.6.0 generic settings: defaults, loadStatus merge and draft protection for genericProxy/genericMaxHeight', async () => {
+  let statusCalls = 0;
+  const fetch = recordingFetch((u) => {
+    if (u.startsWith('api/vidglean/status')) {
+      statusCalls++;
+      return {
+        ...STATUS,
+        settings: { ...STATUS.settings, genericProxy: statusCalls > 1 ? 'http://host-g:5555' : 'http://host-g:1111', genericMaxHeight: statusCalls > 1 ? 1080 : 480 },
+      };
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  assert.equal(app.hooks.state('settings').genericProxy, 'http://host-g:1111', 'loadStatus adopts genericProxy');
+  assert.equal(app.hooks.state('settings').genericMaxHeight, 480, 'loadStatus adopts genericMaxHeight');
+  // Editing the generic proxy marks only that field dirty: a later loadStatus must not clobber it.
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-generic-proxy')[0];
+  assert.ok(input);
+  input.props.onChange({ target: { value: 'http://draft-g:9999' } });
+  await app.render();
+  app.set('settingsTab', 'bili');
+  app.set('settings', { ...app.hooks.state('settings'), cookie: 'SESSDATA=x' });
+  await app.render();
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('保存 B 站设置'))[0];
+  await saveBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.ok(statusCalls >= 2);
+  assert.equal(app.hooks.state('settings').genericProxy, 'http://draft-g:9999', 'unsaved genericProxy draft survives loadStatus');
+  assert.equal(app.hooks.state('settings').genericMaxHeight, 1080, 'untouched genericMaxHeight still syncs from the host');
+  app.hooks.dispose();
+});
+
+test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height controls and ownYoutubeSave posts them', async () => {
+  const fetch = recordingFetch((u) => baseApiValue(u));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const proxyInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-generic-proxy')[0];
+  assert.ok(proxyInput, 'generic proxy input exists');
+  assert.equal(proxyInput.props.value, '', 'default genericProxy is empty');
+  const labels = collectNodes(app.tree, (n) => n.type === 'label' && n.props.htmlFor === 'vg-generic-proxy');
+  assert.equal(labels.length, 1, 'generic proxy has a real label');
+  const select = collectNodes(app.tree, (n) => n.type === 'select' && n.props.id === 'vg-generic-maxheight')[0];
+  assert.ok(select, 'generic max-height select exists');
+  assert.deepEqual(
+    Array.from(select.props.children, (o) => String(o.props.value)),
+    ['360', '480', '720', '1080']
+  );
+  assert.equal(select.props.value, 720, 'default genericMaxHeight is 720');
+  proxyInput.props.onChange({ target: { value: 'http://g:2222' } });
+  select.props.onChange({ target: { value: '480' } });
+  await app.render();
+  assert.equal(app.hooks.state('settings').genericProxy, 'http://g:2222');
+  assert.equal(app.hooks.state('settings').genericMaxHeight, 480, 'select value is stored as a number');
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '保存 YouTube 设置')[0];
+  assert.ok(saveBtn, 'YouTube save button exists');
+  await saveBtn.props.onClick();
+  await app.render();
+  const post = fetch.calls.find((c) => c.url === 'api/vidglean/settings' && c.method === 'POST');
+  assert.ok(post, 'settings POST issued');
+  assert.equal(post.body.genericProxy, 'http://g:2222');
+  assert.equal(post.body.genericMaxHeight, 480);
+  assert.equal(post.body.youtubeProxy, '', 'youtubeProxy still sent');
+  assert.equal(post.body.youtubeMaxHeight, 720, 'youtubeMaxHeight still sent');
+  app.hooks.dispose();
 });
