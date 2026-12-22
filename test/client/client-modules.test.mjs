@@ -454,8 +454,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (53 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 53, 'expected 53 useState slots in src/client/state.js (50 + home + seek + homeAll)');
+test('state slot map is derived from state.js (56 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 56, 'expected 56 useState slots in src/client/state.js (50 + home + seek + homeAll + 3 Chrome-login slots)');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -3694,5 +3694,121 @@ test('YouTube settings: loadStatus adopts youtubeBrowser unless the draft is dir
   await app.render();
   const sel = collectNodes(app.tree, (n) => n.type === 'select' && n.props.id === 'vg-yt-browser')[0];
   assert.equal(sel.props.value, 'firefox');
+  app.hooks.dispose();
+});
+
+test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies and updates status', async () => {
+  let loggedIn = false;
+  let tick = null;
+  const fetch = recordingFetch((u, init) => {
+    if (u === 'api/vidglean/yt-login') {
+      if ((init && init.method) === 'POST') return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
+      return loggedIn ? { active: true, phase: 'logged-in', loggedIn: true, browser: 'chrome' } : { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
+    }
+    if (u === 'api/vidglean/yt-login/finish') return { configured: true, bytes: 300, cookieCount: 5, ytCookieCount: 4 };
+    if (u === 'api/vidglean/yt-login/cancel') return { active: false, phase: 'idle' };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setInterval: (fn) => {
+      tick = fn;
+      return 1;
+    },
+    clearInterval: () => {},
+  });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  let text = await app.render();
+  assert.ok(text.includes('用 Chrome 登录 YouTube'), 'the one-click Chrome sign-in button is shown');
+  const startBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('用 Chrome 登录 YouTube'))[0];
+  assert.ok(startBtn, 'start button exists');
+  await startBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(
+    fetch.calls.some((c) => c.url === 'api/vidglean/yt-login' && c.method === 'POST'),
+    'POST /yt-login issued'
+  );
+  assert.equal(typeof tick, 'function', 'a poll timer was installed');
+  text = await app.render();
+  assert.ok(text.includes('请在弹出的 Chrome 窗口里登录 YouTube'), 'waiting hint rendered');
+  const cancelBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '取消登录窗口')[0];
+  assert.ok(cancelBtn, 'a cancel button appears while the window is open');
+  loggedIn = true;
+  await tick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.ok(
+    fetch.calls.some((c) => c.url === 'api/vidglean/yt-login/finish' && c.method === 'POST'),
+    'finish POST issued after login is detected'
+  );
+  text = await app.render();
+  assert.ok(text.includes('已从 Chrome 登录窗口导入 YouTube 登录态（4 条 cookies）'), 'success message rendered');
+  assert.ok(text.includes('用 Chrome 登录 YouTube'), 'start button returns after finishing');
+  // Cancel path: start again, click cancel, POST /yt-login/cancel and clear the session.
+  loggedIn = false;
+  tick = null;
+  const startBtn2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('用 Chrome 登录 YouTube'))[0];
+  await startBtn2.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  const cancelBtn2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '取消登录窗口')[0];
+  assert.ok(cancelBtn2, 'cancel button exists while waiting');
+  await cancelBtn2.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.ok(
+    fetch.calls.some((c) => c.url === 'api/vidglean/yt-login/cancel' && c.method === 'POST'),
+    'cancel POST issued'
+  );
+  text = await app.render();
+  assert.ok(text.includes('已关闭 Chrome 登录窗口'), 'cancel message rendered');
+  app.hooks.dispose();
+});
+
+test('knowledge home: clicking a concept source seeks to the concept timestamp', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/knowledge-home') return HOME_FIXTURE;
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const srcs = collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-concept-src'));
+  assert.equal(srcs.length, 12);
+  assert.ok(nodeText(srcs[1]).includes('00:01'), 'concept source shows its timestamp');
+  await srcs[1].props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  const seek = app.hooks.state('seek');
+  assert.ok(seek, 'setSeek was called');
+  assert.equal(seek.sec, 1, 'seek seconds equal the concept timestamp');
+  assert.equal(seek.id, 'v2', 'seek targets the concept source video');
+  app.hooks.dispose();
+});
+
+test('overview: saving a review state refreshes the knowledge home stats', async () => {
+  let homeGets = 0;
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/knowledge-home') {
+      homeGets++;
+      return HOME_FIXTURE;
+    }
+    if (u === 'api/vidglean/video-review') return { id: 'v1', state: 'mastered', count: 10, lastReviewedAt: '2026-12-22T10:00:00.000Z' };
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    if (u === 'api/vidglean/video-tags') return { tags: ['tagA'], collections: [], favorite: false };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const before = homeGets;
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  await app.render();
+  const mastered = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '已掌握')[0];
+  await mastered.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.ok(homeGets > before, 'knowledge-home is refetched after a review is saved');
   app.hooks.dispose();
 });

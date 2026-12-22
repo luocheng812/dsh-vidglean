@@ -202,6 +202,100 @@ window.__ModuleLoader__.load({
       .vg-player-time{font-family:ui-monospace,Consolas,monospace;color:var(--dsw-alias-state-business-primary)}
       .vg-link-btn .vg-home-more:focus-visible,.vg-queue-title:focus-visible,.vg-concept-src:focus-visible,.vg-lib-home:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
       @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
+
+      /* ---------------- visual refresh: layered surfaces, accent gradients, richer home ---------------- */
+      .vg-root{background:color-mix(in srgb, var(--dsw-alias-bg-base) 94%, var(--dsw-alias-state-business-primary) 6%);line-height:1.55}
+      .vg-head{position:relative;padding:18px 24px 12px;border-bottom:1px solid var(--dsw-alias-border-l1);background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1) 62%)}
+      .vg-head::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:linear-gradient(90deg,var(--dsw-alias-state-business-primary),color-mix(in srgb,var(--dsw-alias-state-business-primary) 2%,transparent) 62%)}
+      .vg-title{font-size:23px;font-weight:700;letter-spacing:.3px}
+      .vg-ver{padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,transparent);color:var(--dsw-alias-state-business-primary);font-size:10px;vertical-align:middle;opacity:1}
+      .vg-sub{font-size:12px;opacity:.58;line-height:1.65;max-width:760px}
+      .vg-head-top{align-items:center}
+      .vg-pills{gap:7px}
+      .vg-pill{padding:5px 11px;font-size:11px;border-radius:999px;background:var(--dsw-alias-bg-layer-1);opacity:.85;transition:border-color .15s ease,transform .15s ease}
+      .vg-pill:hover{transform:translateY(-1px)}
+      .vg-pill.ok{border-color:color-mix(in srgb,var(--dsw-alias-state-success-primary) 58%,transparent);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 10%,var(--dsw-alias-bg-layer-1))}
+      .vg-head .vg-row{margin-top:12px!important;gap:7px}
+      .vg-head .vg-input{min-height:36px;border-radius:10px;box-shadow:inset 0 1px 2px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 18%,transparent)}
+      .vg-btn{border-radius:9px;transition:border-color .15s ease,background .15s ease,transform .1s ease}
+      .vg-btn:active{transform:translateY(1px)}
+      .vg-btn-primary{background:linear-gradient(135deg,var(--dsw-alias-button-primary-fill),color-mix(in srgb,var(--dsw-alias-button-primary-fill) 78%,var(--dsw-alias-state-business-primary)));box-shadow:0 1px 4px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 22%,transparent)}
+      .vg-body{background:color-mix(in srgb,var(--dsw-alias-bg-base) 97%,var(--dsw-alias-state-business-primary) 3%)}
+      .vg-lib{width:292px;background:var(--dsw-alias-bg-layer-1);border-right:1px solid var(--dsw-alias-border-l1)}
+      .vg-lib-head{padding:12px 12px 8px;gap:8px;background:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 5%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1))}
+      .vg-lib-head .vg-link-btn{font-size:11px}
+      .vg-filter-btn{padding:4px 0;border-radius:8px;font-size:11px;transition:background .15s ease}
+      .vg-filter-btn:hover{background:var(--dsw-alias-bg-layer-2);opacity:1}
+      .vg-lib-list{padding:10px 10px 16px}
+      .vg-lib-item{padding:11px 12px;margin-bottom:7px;border-radius:12px;border:1px solid transparent;transition:background .15s ease,border-color .15s ease,box-shadow .15s ease}
+      .vg-lib-item:hover{background:var(--dsw-alias-bg-layer-2);border-color:var(--dsw-alias-border-l1)}
+      .vg-lib-item.on{background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 9%,var(--dsw-alias-bg-layer-1));border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 45%,transparent);box-shadow:inset 3px 0 0 var(--dsw-alias-state-business-primary)}
+      .vg-lib-t{font-size:13px;font-weight:650;line-height:1.45}
+      .vg-lib-m{gap:5px;opacity:.62;font-size:10px;margin-top:6px;line-height:1.7}
+      .vg-badge{font-weight:500;letter-spacing:.1px}
+      .vg-main{background:transparent}
+      .vg-tabs{gap:4px;padding:10px 22px 0;background:var(--dsw-alias-bg-layer-1);border-bottom:1px solid var(--dsw-alias-border-l1)}
+      .vg-tab{padding:8px 13px 10px;border-radius:9px 9px 0 0;font-size:13px;opacity:.62;transition:background .15s ease,opacity .15s ease}
+      .vg-tab:hover{opacity:1;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 6%,transparent)}
+      .vg-tab.on{opacity:1;color:var(--dsw-alias-state-business-primary);border-bottom-color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 8%,transparent)}
+      .vg-content{padding:22px 28px 48px}
+      .vg-player-bar{padding:10px 28px 12px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 80%,var(--dsw-alias-bg-base));border-bottom:1px solid var(--dsw-alias-border-l1)}
+      .vg-player{max-height:260px;border-radius:12px;box-shadow:0 6px 22px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 28%,transparent)}
+      .vg-card{border-radius:14px;padding:16px 18px;box-shadow:0 1px 2px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 10%,transparent)}
+      .vg-home{padding:22px 28px 44px}
+      .vg-home-hero{padding:20px 22px 18px;border-radius:18px;border:1px solid var(--dsw-alias-border-l1);background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 13%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1) 58%,color-mix(in srgb,var(--dsw-alias-state-success-primary) 8%,var(--dsw-alias-bg-layer-1)));box-shadow:0 2px 10px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 8%,transparent)}
+      .vg-home-head{margin-bottom:14px}
+      .vg-home-eyebrow{font-size:10px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--dsw-alias-state-business-primary);margin-bottom:4px}
+      .vg-home-title{margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:.2px}
+      .vg-home-sub{font-size:13px;opacity:.7;line-height:1.7;margin:2px 0}
+      .vg-home-sub-dim{opacity:.6}
+      .vg-stat-grid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:4px 0 0}
+      .vg-stat{position:relative;padding:12px 13px 11px;border-radius:13px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);transition:transform .15s ease,border-color .15s ease}
+      .vg-stat:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 40%,transparent)}
+      .vg-stat-hot{border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 55%,transparent)}
+      .vg-stat-ico{position:absolute;top:11px;right:11px;font-size:15px;opacity:.8}
+      .vg-stat-n{font-size:26px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+      .vg-stat-l{font-size:11px;opacity:.6;margin-top:1px}
+      .vg-home-cols{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px;margin-top:20px;align-items:start}
+      .vg-home-sec{margin:0;padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:16px;background:var(--dsw-alias-bg-layer-1);box-shadow:0 1px 3px color-mix(in srgb,var(--dsw-alias-bg-mask-1) 7%,transparent)}
+      .vg-home-sec-recent{margin-top:20px}
+      .vg-home-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}
+      .vg-home-sec-h{margin:0;font-size:15px;font-weight:700;letter-spacing:.2px}
+      .vg-home-sec-n{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,transparent);color:var(--dsw-alias-state-business-primary);font-variant-numeric:tabular-nums}
+      .vg-home-list{gap:8px;margin-top:10px}
+      .vg-queue-item{gap:12px;padding:10px 12px;border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,var(--dsw-alias-bg-layer-1));transition:border-color .15s ease,background .15s ease}
+      .vg-queue-item:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent);background:var(--dsw-alias-bg-layer-2)}
+      .vg-queue-idx{flex:none;width:22px;height:22px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 12%,transparent)}
+      .vg-queue-title{font-size:13px;font-weight:650;line-height:1.45}
+      .vg-queue-title:hover{text-decoration:underline}
+      .vg-queue-side{gap:7px}
+      .vg-home-meta{gap:7px;opacity:.62;margin-top:5px}
+      .vg-reason-new{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-secondary)}
+      .vg-reason-due{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-label-secondary)}
+      .vg-reason-stale{background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent);color:var(--dsw-alias-state-error-primary)}
+      .vg-concept-list{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:7px;max-height:520px;overflow:auto}
+      .vg-concept{padding:9px 11px;border-radius:11px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,var(--dsw-alias-bg-layer-1));transition:border-color .15s ease}
+      .vg-concept:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent)}
+      .vg-concept-term{gap:7px}
+      .vg-concept-term strong{font-size:13px;color:var(--dsw-alias-state-business-primary)}
+      .vg-badge-credit{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 15%,transparent);color:var(--dsw-alias-state-success-secondary)}
+      .vg-concept-meaning{opacity:.72;font-size:12px;line-height:1.65;margin-top:3px}
+      .vg-concept-src{font-size:11px;margin-top:5px;text-decoration:none;opacity:.85}
+      .vg-concept-src:hover{text-decoration:underline;opacity:1}
+      .vg-home-more{margin:10px 0 0;font-size:12px;font-weight:600}
+      .vg-recent-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+      .vg-recent-item{padding:11px 13px;border-radius:12px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-base) 55%,var(--dsw-alias-bg-layer-1));transition:border-color .15s ease,transform .15s ease}
+      .vg-recent-item:hover{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent);transform:translateY(-1px)}
+      .vg-yt-chrome{padding:12px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--dsw-alias-state-business-primary) 42%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1))}
+      .vg-yt-chrome-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+      .vg-focus-ring,.vg-lib-open:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-status-card{border-radius:12px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-empty{padding:56px 24px;opacity:.6;background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 7%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1));border:1px dashed var(--dsw-alias-border-l2);border-radius:16px}
+      .vg-settings-pane{max-width:680px}
+      .vg-doc{max-width:900px}
+      *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent) transparent}
+      @media (max-width:1120px){.vg-home-cols{grid-template-columns:1fr}.vg-lib{width:250px}}
+      @media (max-width: 900px){.vg-head{padding:14px 14px 10px}.vg-content{padding:16px 14px 32px}.vg-home{padding:16px 14px 30px}.vg-home-hero{padding:16px}.vg-home-title{font-size:20px}.vg-content{padding:14px 14px 30px}}
     `;
 
     /* ---------------- i18n zh dictionary (every user-visible Chinese string lives here) ---------------- */
@@ -495,7 +589,8 @@ window.__ModuleLoader__.load({
       'bili.sessdataHow': '获取方式：浏览器登录 B 站 → 开发者工具 → Application → Cookies → 复制 SESSDATA。只保存这一个值，不会上传。',
       'bili.saveSettings': '保存 B 站设置',
       'yt.panelAria': 'YouTube 设置',
-      'yt.whyNoQr': '为什么 YouTube 没有二维码登录？YouTube 不提供类似 B 站 passport 的本地扫码接口，Google 登录还有风控；这里改为导入浏览器导出的 cookies.txt（Netscape 格式）。',
+      'yt.whyNoQr':
+        '为什么「从浏览器读取」对 Chrome/Edge 不管用？新版 Chrome/Edge 的 YouTube Cookie 是 v20 App-Bound 加密，yt-dlp 的 --cookies-from-browser 不支持解密（不是浏览器没退出）。其他工具能读，是因为它们自带解密或直接复用登录会话。本插件改为「用 Chrome 登录 YouTube」：另开一个独立的临时 Chrome 窗口，登录后自动导入 cookies——不碰你平时用的浏览器配置。也可继续用 cookies.txt 导入。',
       'yt.method1': '方式 1：导入 cookies.txt 文件',
       'yt.chooseFile': '选择 cookies.txt 并导入',
       'yt.fileHint': '文件内容只保存到 DSH 凭据库（本机），不上传。',
@@ -647,6 +742,7 @@ window.__ModuleLoader__.load({
       'error.code.noModel': '还没有可用的默认模型，请先在 DSH 里选一个模型。',
       'jobs.interrupted': '上次任务因插件重启而中断，可重新提交。',
       'home.title': '知识库首页',
+      'home.eyebrow': '我的学习工作台',
       'home.stat.videos': '视频',
       'home.stat.cards': '闪卡',
       'home.stat.quiz': '自测题',
@@ -677,12 +773,25 @@ window.__ModuleLoader__.load({
       'yt.freeHint': '多数公开视频不用登录也能学：粘贴链接直接点「学习」即可。只有遇到「确认不是机器人」、私有或会员视频时，才需要读取浏览器里的 YouTube 登录态。',
       'yt.browserLabel': '从浏览器读取 YouTube 登录态',
       'yt.browserNone': '不使用（仅公开视频）',
+      'yt.chromeLogin': '用 Chrome 登录 YouTube',
+      'yt.chromeLoginHint': '会打开一个独立的 Chrome 窗口（用临时配置，不动你平时用的浏览器与登录）。在里面登录 Google/YouTube 后自动保存登录态并关闭窗口。',
+      'yt.chromeLoginWaiting': '请在弹出的 Chrome 窗口里登录 YouTube…登录完成后会自动保存。',
+      'yt.chromeLoginOpening': '正在打开 Chrome 登录窗口…',
+      'yt.chromeLoginSaving': '检测到已登录，正在保存 cookies…',
+      'yt.chromeLoginDone': '✅ 已从 Chrome 登录窗口导入 YouTube 登录态（{n} 条 cookies）',
+      'yt.chromeLoginCancel': '取消登录窗口',
+      'yt.chromeLoginCanceled': '已关闭 Chrome 登录窗口。',
+      'yt.chromeLoginClosed': 'Chrome 登录窗口已关闭。',
+      'yt.chromeLoginExpired': '登录窗口已超时关闭，请重新点一次。',
+      'yt.chromeLoginNoBrowser': '没找到 Chrome 或 Edge：请先安装 Chrome，或用下面的 cookies.txt 导入。',
+      'yt.chromeLoginFail': 'Chrome 登录未完成：{message}',
       'yt.browserHint':
-        '由 yt-dlp 直接读取本机所选浏览器的 YouTube Cookie，不上传、不写入插件数据。Chrome / Edge 运行时可能锁住 Cookie 数据库：请先完全退出该浏览器再试；失败可换 Firefox，或导入 cookies.txt（两者都有时以 cookies.txt 为准）。',
+        '旧版 Chrome/Edge 或 Firefox 可让 yt-dlp 直接读取；新版 Chrome/Edge 的 v20 Cookie 读不了（点上面「用 Chrome 登录 YouTube」更稳）。有 cookies.txt 时以 cookies.txt 为准。',
       'yt.browserTestBtn': '读取该浏览器并测试',
       'yt.testOkBrowser': '已从 {browser} 读取 cookies：YouTube 可访问（{ms} ms）：{title}',
       'error.code.cookieDbLocked': '读取浏览器 Cookie 数据库失败：浏览器正在运行占用了数据库。请完全退出该浏览器（含后台托盘）后重试，或换 Firefox，或导入 cookies.txt。',
-      'error.code.cookieDecrypt': '读取浏览器 Cookie 失败：Cookie 加密（DPAPI）无法解密。请换 Firefox，或导入 cookies.txt。',
+      'error.code.cookieDecrypt':
+        '读取浏览器 Cookie 失败：新版 Chrome/Edge 的 Cookie 是 v20 App-Bound 加密，yt-dlp 无法解密（不是没关浏览器）。请用「用 Chrome 登录 YouTube」独立窗口登录，或导入 cookies.txt。',
       'error.code.cookieDbMissing': '找不到该浏览器的 Cookie 数据库：可能未安装这个浏览器，或还没打开过它。请换一个已登录过 YouTube 的浏览器，或导入 cookies.txt。',
       'error.code.youtubeBot': 'YouTube 要求确认不是机器人：请到「设置 → YouTube」选择浏览器读取 cookies，或导入 cookies.txt，或更换代理节点。',
       'error.code.youtubePrivate': '这是私有视频，需要登录后才有权限：请从浏览器读取 cookies 或导入 cookies.txt。',
@@ -987,7 +1096,7 @@ window.__ModuleLoader__.load({
       'bili.saveSettings': 'Save Bilibili settings',
       'yt.panelAria': 'YouTube settings',
       'yt.whyNoQr':
-        "Why no QR sign-in for YouTube? YouTube has no local QR endpoint like Bilibili's passport, and Google sign-in has bot protection; import a browser-exported cookies.txt (Netscape format) instead.",
+        "Why doesn't 'Read from browser' work for Chrome/Edge? New Chrome/Edge store YouTube cookies with v20 App-Bound encryption, which yt-dlp's --cookies-from-browser cannot decrypt (quitting the browser does not help). Other tools can read them because they bundle a decryptor or reuse a live session. Here, use 'Sign in to YouTube with Chrome': it opens a separate temporary Chrome window, imports the cookies after you sign in, and never touches your normal profile. cookies.txt import still works too.",
       'yt.method1': 'Option 1: import a cookies.txt file',
       'yt.chooseFile': 'Choose cookies.txt and import',
       'yt.fileHint': 'File contents are stored only in the DSH credential store on this machine; nothing is uploaded.',
@@ -1144,6 +1253,7 @@ window.__ModuleLoader__.load({
       'error.code.noModel': 'No default model is available. Choose a model in DSH first.',
       'jobs.interrupted': 'The previous task was interrupted by a plugin restart; you can resubmit it.',
       'home.title': 'Knowledge home',
+      'home.eyebrow': 'My study desk',
       'home.stat.videos': 'Videos',
       'home.stat.cards': 'Flashcards',
       'home.stat.quiz': 'Quiz questions',
@@ -1175,13 +1285,27 @@ window.__ModuleLoader__.load({
         "Most public videos work without signing in: paste a link and click Learn. Only bot checks, private or members-only videos need your browser's YouTube sign-in.",
       'yt.browserLabel': 'Read YouTube sign-in from a browser',
       'yt.browserNone': 'None (public videos only)',
+      'yt.chromeLogin': 'Sign in to YouTube with Chrome',
+      'yt.chromeLoginHint':
+        'Opens a separate Chrome window with a throwaway profile (your normal browser and sign-ins are untouched). Sign in to Google/YouTube there; the cookies are saved automatically and the window closes.',
+      'yt.chromeLoginWaiting': 'Sign in to YouTube in the Chrome window that opened… it will be saved automatically.',
+      'yt.chromeLoginOpening': 'Opening the Chrome sign-in window…',
+      'yt.chromeLoginSaving': 'Signed in — saving cookies…',
+      'yt.chromeLoginDone': '✅ Imported YouTube sign-in from the Chrome window ({n} cookies)',
+      'yt.chromeLoginCancel': 'Cancel sign-in window',
+      'yt.chromeLoginCanceled': 'Chrome sign-in window closed.',
+      'yt.chromeLoginClosed': 'The Chrome sign-in window was closed.',
+      'yt.chromeLoginExpired': 'The sign-in window timed out; please try again.',
+      'yt.chromeLoginNoBrowser': 'Chrome or Edge was not found. Install Chrome, or import cookies.txt below.',
+      'yt.chromeLoginFail': 'Chrome sign-in did not finish: {message}',
       'yt.browserHint':
-        'yt-dlp reads YouTube cookies directly from the chosen local browser; nothing is uploaded or stored by the plugin. Chrome / Edge can lock the cookie database while running: quit the browser completely and retry, or switch to Firefox or import cookies.txt (a cookies.txt file wins when both exist).',
+        "Older Chrome/Edge or Firefox can be read directly by yt-dlp; new Chrome/Edge v20 cookies cannot (prefer 'Sign in to YouTube with Chrome' above). A cookies.txt file wins when both exist.",
       'yt.browserTestBtn': 'Test with this browser',
       'yt.testOkBrowser': 'Cookies read from {browser}; YouTube reachable ({ms} ms): {title}',
       'error.code.cookieDbLocked':
         "Could not read the browser's cookie database: the browser is running and holds a lock. Quit it completely (including tray/background) and retry, switch to Firefox, or import cookies.txt.",
-      'error.code.cookieDecrypt': "Could not read the browser's cookies: the cookie encryption (DPAPI) could not be decrypted. Try Firefox, or import cookies.txt.",
+      'error.code.cookieDecrypt':
+        "Could not read the browser's cookies: new Chrome/Edge use v20 App-Bound encryption that yt-dlp cannot decrypt (quitting the browser does not help). Use 'Sign in to YouTube with Chrome' or import cookies.txt.",
       'error.code.cookieDbMissing':
         "Could not find this browser's cookie database: it may not be installed or was never opened. Pick a browser you have signed in to YouTube with, or import cookies.txt.",
       'error.code.youtubeBot':
@@ -1560,11 +1684,15 @@ window.__ModuleLoader__.load({
       const [home, setHome] = useState(null);
       const [seek, setSeek] = useState(null);
       const [homeAll, setHomeAll] = useState(false);
+      const [ytLogin, setYtLogin] = useState(null);
+      const [ytLoginMsg, setYtLoginMsg] = useState('');
+      const [ytLoginBusy, setYtLoginBusy] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const ytLoginTimerRef = useRef(null);
       const mediaRef = useRef(null);
       const dialogResolveRef = useRef(null);
       // Latest-value refs for async callbacks: a closure from an earlier render
@@ -1700,6 +1828,7 @@ window.__ModuleLoader__.load({
           if (pollRef.current) clearTimeout(pollRef.current);
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
+          if (ytLoginTimerRef.current) clearInterval(ytLoginTimerRef.current);
           // Invalidate any in-flight QR request/poll so late responses do not set state.
           qrSessionRef.current++;
         };
@@ -1780,6 +1909,7 @@ window.__ModuleLoader__.load({
         settingsRef,
         qrSessionRef,
         importRef,
+        ytLoginTimerRef,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -1790,6 +1920,12 @@ window.__ModuleLoader__.load({
         setYtTestBusy,
         setYtTestMsg,
         setSettings,
+        setYtLogin,
+        setYtLoginMsg,
+        setYtLoginBusy,
+        ytLogin,
+        ytLoginMsg,
+        ytLoginBusy,
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
@@ -1958,6 +2094,12 @@ window.__ModuleLoader__.load({
         home,
         seek,
         homeAll,
+        ytLogin,
+        ytLoginMsg,
+        ytLoginBusy,
+        setYtLogin,
+        setYtLoginMsg,
+        setYtLoginBusy,
         // setters used by the shell and the extracted views
         setTab,
         setUrl,
@@ -2153,6 +2295,8 @@ window.__ModuleLoader__.load({
           setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
+          // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
+          if (typeof loadHome === 'function') loadHome();
         } catch (e) {
           setError(t('error.review', { message: errorText(e) }));
         } finally {
@@ -2479,6 +2623,7 @@ window.__ModuleLoader__.load({
         settingsRef,
         qrSessionRef,
         importRef,
+        ytLoginTimerRef,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -2489,6 +2634,10 @@ window.__ModuleLoader__.load({
         setYtTestBusy,
         setYtTestMsg,
         setSettings,
+        setYtLogin,
+        setYtLoginMsg,
+        setYtLoginBusy,
+        ytLoginBusy,
         setSettingsMsg,
         setYtCookieText,
         setStorageMsg,
@@ -2809,6 +2958,96 @@ window.__ModuleLoader__.load({
         }
       }
 
+      /* ---------------- YouTube: sign in with a throwaway Chrome profile ----------------
+       * The host opens a separate Chrome window (temp profile) and polls the CDP cookie jar;
+       * once Google auth cookies exist it writes a cookies.txt into the DSH credential store.
+       * We only talk to our own /yt-login endpoints; no cookie value ever reaches the client.
+       */
+      function stopYtLoginTimer() {
+        if (ytLoginTimerRef.current) {
+          clearInterval(ytLoginTimerRef.current);
+          ytLoginTimerRef.current = null;
+        }
+      }
+      async function finishChromeLogin() {
+        stopYtLoginTimer();
+        setYtLoginBusy(true);
+        setYtLoginMsg(t('yt.chromeLoginSaving'));
+        try {
+          const r = await apiPost('yt-login/finish', {});
+          if (r && r.configured) {
+            setYtLogin(null);
+            setYtLoginMsg(t('yt.chromeLoginDone', { n: r.ytCookieCount || r.cookieCount || 0 }));
+            loadStatus();
+            loadAccount();
+            loadStorage();
+          } else {
+            setYtLoginMsg(t('yt.chromeLoginFail', { message: t('error.unknownError') }));
+          }
+        } catch (e) {
+          const code = e && e.code;
+          if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
+          else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
+        } finally {
+          setYtLoginBusy(false);
+        }
+      }
+      async function pollChromeLogin() {
+        try {
+          const r = await apiGet('yt-login');
+          setYtLogin(r || null);
+          if (!r || !r.active) {
+            stopYtLoginTimer();
+            if (r && r.phase === 'expired') setYtLoginMsg(t('yt.chromeLoginExpired'));
+            else if (r && (r.phase === 'closed' || r.phase === 'error') && !ytLoginBusy) setYtLoginMsg(t('yt.chromeLoginClosed'));
+            return;
+          }
+          if (r.loggedIn) {
+            stopYtLoginTimer();
+            await finishChromeLogin();
+          } else {
+            setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          }
+        } catch (e) {
+          // Transient poll errors are fine; the next tick retries.
+        }
+      }
+      async function startChromeLogin() {
+        if (ytLoginBusy) return;
+        stopYtLoginTimer();
+        setYtLoginBusy(true);
+        setYtLoginMsg(t('yt.chromeLoginOpening'));
+        try {
+          const r = await apiPost('yt-login', {});
+          setYtLogin(r || null);
+          if (r && r.phase === 'no-browser') {
+            setYtLoginMsg(t('yt.chromeLoginNoBrowser'));
+            return;
+          }
+          if (!r || !r.active) {
+            setYtLoginMsg(t('yt.chromeLoginFail', { message: (r && r.error) || t('error.unknownError') }));
+            return;
+          }
+          setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          ytLoginTimerRef.current = setInterval(pollChromeLogin, 1800);
+          // Probe once right away so an already-signed-in temp window (rare) is handled.
+          pollChromeLogin();
+        } catch (e) {
+          setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
+        } finally {
+          setYtLoginBusy(false);
+        }
+      }
+      async function cancelChromeLogin() {
+        stopYtLoginTimer();
+        try {
+          await apiPost('yt-login/cancel', {});
+        } catch (e) {}
+        setYtLogin(null);
+        setYtLoginMsg(t('yt.chromeLoginCanceled'));
+      }
+
       return {
         openBiliQr,
         closeBiliQr,
@@ -2825,6 +3064,9 @@ window.__ModuleLoader__.load({
         openFolder,
         copyPath,
         importKnowledgePack,
+        startChromeLogin,
+        cancelChromeLogin,
+        finishChromeLogin,
       };
     }
 
@@ -3426,7 +3668,7 @@ window.__ModuleLoader__.load({
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
     function viewHome(props) {
-      const { home, library, openVideo, openFromHome, homeAll, setHomeAll } = props;
+      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
       const queue = homeList(hh.queue);
@@ -3434,12 +3676,12 @@ window.__ModuleLoader__.load({
       const recent = homeList(hh.recent);
       const libCount = homeList(library).length;
       const statItems = [
-        ['videos', 'home.stat.videos'],
-        ['cards', 'home.stat.cards'],
-        ['quiz', 'home.stat.quiz'],
-        ['chapters', 'home.stat.chapters'],
-        ['concepts', 'home.stat.concepts'],
-        ['reviewCount', 'home.stat.reviews'],
+        ['videos', 'home.stat.videos', '🎬'],
+        ['cards', 'home.stat.cards', '🃏'],
+        ['quiz', 'home.stat.quiz', '✅'],
+        ['chapters', 'home.stat.chapters', '📑'],
+        ['concepts', 'home.stat.concepts', '💡'],
+        ['reviewCount', 'home.stat.reviews', '🔁'],
       ];
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
       const goReview = (it) => {
@@ -3447,104 +3689,152 @@ window.__ModuleLoader__.load({
         if (typeof openFromHome === 'function') openFromHome(it.id, target);
         else openVideo(it.id);
       };
+      // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
+      const openConcept = (c) => {
+        const sec = Math.max(0, Math.floor(Number(c.t) || 0));
+        const p = openVideo(c.id);
+        if (p && typeof p.then === 'function') {
+          return p.then((data) => {
+            if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
+            return data;
+          });
+        }
+        if (typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
+        return p;
+      };
 
       return h(
         'div',
         { className: 'vg-home' },
         h(
-          'div',
-          { className: 'vg-home-head' },
-          h('h2', { className: 'vg-home-title' }, t('home.title')),
-          h('p', { className: 'vg-home-sub' }, t('app.emptyLine1')),
-          libCount ? null : h('p', { className: 'vg-home-sub' }, t('app.emptyLine2'), ' ', t('home.emptyHint'))
-        ),
-        h(
-          'div',
-          { className: 'vg-stat-grid', 'aria-label': t('home.title') },
-          statItems.map(([k, lk]) =>
-            h('div', { key: k, className: 'vg-stat' }, h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))), h('div', { className: 'vg-stat-l' }, t(lk)))
+          'section',
+          { className: 'vg-home-hero' },
+          h(
+            'div',
+            { className: 'vg-home-head' },
+            h('div', { className: 'vg-home-eyebrow' }, t('home.eyebrow')),
+            h('h2', { className: 'vg-home-title' }, t('home.title')),
+            h('p', { className: 'vg-home-sub' }, t('app.emptyLine1')),
+            libCount ? null : h('p', { className: 'vg-home-sub vg-home-sub-dim' }, t('app.emptyLine2'), ' ', t('home.emptyHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-stat-grid', 'aria-label': t('home.title') },
+            statItems.map(([k, lk, icon]) =>
+              h(
+                'div',
+                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(stats[k]) > 0 ? ' vg-stat-hot' : '') },
+                h('span', { className: 'vg-stat-ico', 'aria-hidden': 'true' }, icon),
+                h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
+                h('div', { className: 'vg-stat-l' }, t(lk))
+              )
+            )
           )
         ),
         libCount
           ? h(
               'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.queueTitle')),
-              h('div', { className: 'vg-hint' }, t('home.queueHint')),
-              queue.length
-                ? h(
-                    'ul',
-                    { className: 'vg-home-list' },
-                    queue.map((it) =>
-                      h(
-                        'li',
-                        { key: it.id, className: 'vg-queue-item' },
+              { className: 'vg-home-cols' },
+              h(
+                'section',
+                { className: 'vg-home-sec vg-home-sec-queue' },
+                h(
+                  'div',
+                  { className: 'vg-home-sec-head' },
+                  h('h3', { className: 'vg-home-sec-h' }, '📌 ' + t('home.queueTitle')),
+                  h('span', { className: 'vg-home-sec-n' }, String(queue.length))
+                ),
+                h('div', { className: 'vg-hint' }, t('home.queueHint')),
+                queue.length
+                  ? h(
+                      'ul',
+                      { className: 'vg-home-list' },
+                      queue.map((it, i) =>
                         h(
-                          'div',
-                          { className: 'vg-queue-main' },
-                          h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                          'li',
+                          { key: it.id, className: 'vg-queue-item' },
+                          h('span', { className: 'vg-queue-idx', 'aria-hidden': 'true' }, String(i + 1)),
                           h(
                             'div',
-                            { className: 'vg-home-meta' },
-                            h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
-                            h('span', null, homeStateText(it.state)),
-                            h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
-                            h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                            { className: 'vg-queue-main' },
+                            h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                            h(
+                              'div',
+                              { className: 'vg-home-meta' },
+                              h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
+                              h('span', null, homeStateText(it.state)),
+                              h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
+                              h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                            )
+                          ),
+                          h(
+                            'div',
+                            { className: 'vg-queue-side' },
+                            h(
+                              'span',
+                              { className: 'vg-badge vg-reason-' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due') },
+                              t('home.reason.' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due'))
+                            ),
+                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-primary', onClick: () => goReview(it) }, t('home.reviewNow'))
                           )
-                        ),
-                        h(
-                          'div',
-                          { className: 'vg-queue-side' },
-                          h('span', { className: 'vg-badge' }, t('home.reason.' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due'))),
-                          h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => goReview(it) }, t('home.reviewNow'))
                         )
                       )
                     )
-                  )
-                : h('div', { className: 'vg-muted' }, t('home.queueEmpty'))
-            )
-          : null,
-        libCount && concepts.length
-          ? h(
-              'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.conceptTitle')),
-              h('div', { className: 'vg-hint' }, t('home.conceptHint')),
-              h(
-                'ul',
-                { className: 'vg-home-list' },
-                shownConcepts.map((c) =>
-                  h(
-                    'li',
-                    { key: c.term + '|' + c.id, className: 'vg-concept' },
+                  : h('div', { className: 'vg-muted vg-home-note' }, t('home.queueEmpty'))
+              ),
+              concepts.length
+                ? h(
+                    'section',
+                    { className: 'vg-home-sec vg-home-sec-concepts' },
                     h(
                       'div',
-                      { className: 'vg-concept-term' },
-                      h('strong', null, c.term),
-                      homeCount(c.credits) > 1 ? h('span', { className: 'vg-badge' }, t('home.crossVideos', { n: homeCount(c.credits) })) : null
+                      { className: 'vg-home-sec-head' },
+                      h('h3', { className: 'vg-home-sec-h' }, '💡 ' + t('home.conceptTitle')),
+                      h('span', { className: 'vg-home-sec-n' }, String(concepts.length))
                     ),
-                    c.meaning ? h('div', { className: 'vg-concept-meaning' }, c.meaning) : null,
-                    h('button', { type: 'button', className: 'vg-link-btn vg-concept-src', onClick: () => openVideo(c.id) }, t('home.fromVideo', { title: c.title || c.id }))
-                  )
-                )
-              ),
-              concepts.length > 12
-                ? h(
-                    'button',
-                    { type: 'button', className: 'vg-link-btn vg-home-more', 'aria-expanded': Boolean(homeAll), onClick: () => setHomeAll(!homeAll) },
-                    homeAll ? t('home.showLess') : t('home.showAll', { n: concepts.length })
+                    h('div', { className: 'vg-hint' }, t('home.conceptHint')),
+                    h(
+                      'ul',
+                      { className: 'vg-concept-list' },
+                      shownConcepts.map((c) =>
+                        h(
+                          'li',
+                          { key: c.term + '|' + c.id, className: 'vg-concept' },
+                          h(
+                            'div',
+                            { className: 'vg-concept-term' },
+                            h('strong', null, c.term),
+                            homeCount(c.credits) > 1 ? h('span', { className: 'vg-badge vg-badge-credit' }, t('home.crossVideos', { n: homeCount(c.credits) })) : null
+                          ),
+                          c.meaning ? h('div', { className: 'vg-concept-meaning' }, c.meaning) : null,
+                          h(
+                            'button',
+                            { type: 'button', className: 'vg-link-btn vg-concept-src', onClick: () => openConcept(c) },
+                            t('home.fromVideo', { title: c.title || c.id }),
+                            homeCount(c.t) > 0 ? ' · ' + clock(c.t) : ''
+                          )
+                        )
+                      )
+                    ),
+                    concepts.length > 12
+                      ? h(
+                          'button',
+                          { type: 'button', className: 'vg-link-btn vg-home-more', 'aria-expanded': Boolean(homeAll), onClick: () => setHomeAll(!homeAll) },
+                          homeAll ? t('home.showLess') : t('home.showAll', { n: concepts.length })
+                        )
+                      : null
                   )
                 : null
             )
           : null,
         libCount && recent.length
           ? h(
-              'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.recentTitle')),
+              'section',
+              { className: 'vg-home-sec vg-home-sec-recent' },
+              h('div', { className: 'vg-home-sec-head' }, h('h3', { className: 'vg-home-sec-h' }, '🕘 ' + t('home.recentTitle'))),
               h(
                 'ul',
-                { className: 'vg-home-list' },
+                { className: 'vg-home-list vg-recent-grid' },
                 recent.map((it) =>
                   h(
                     'li',
@@ -4013,10 +4303,37 @@ window.__ModuleLoader__.load({
         ownYoutubeSave,
       } = props;
       const envYt = status?.env?.youtube || {};
+      const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
+      const loginWaiting = loginOn && !props.ytLogin.loggedIn;
       return h(
         'div',
         { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
+        h(
+          'div',
+          { className: 'vg-yt-chrome', role: 'region', 'aria-label': t('yt.chromeLogin') },
+          h(
+            'div',
+            { className: 'vg-yt-chrome-head' },
+            h('strong', null, '🔐 ' + t('yt.chromeLogin')),
+            loginOn ? h('span', { className: 'vg-badge' }, t('yt.chromeLoginWaiting')) : null
+          ),
+          h('p', { className: 'vg-hint', style: { margin: '4px 0 8px' } }, t('yt.chromeLoginHint')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            loginOn
+              ? h('button', { type: 'button', className: 'vg-btn', onClick: props.cancelChromeLogin }, t('yt.chromeLoginCancel'))
+              : h(
+                  'button',
+                  { type: 'button', className: 'vg-btn vg-btn-primary', onClick: props.startChromeLogin, disabled: Boolean(props.ytLoginBusy) },
+                  props.ytLoginBusy ? t('yt.chromeLoginOpening') : '🔐 ' + t('yt.chromeLogin')
+                ),
+            loginWaiting ? null : h('span', { className: 'vg-hint' }, t('yt.freeHint'))
+          ),
+          props.ytLoginMsg ? h('div', { className: 'vg-muted', role: 'status', style: { marginTop: 6 } }, props.ytLoginMsg) : null
+        ),
+        h('div', { className: 'vg-sep' }),
         h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.freeHint')),
         h(
           'div',
@@ -5050,6 +5367,9 @@ window.__ModuleLoader__.load({
         home,
         seek,
         homeAll,
+        ytLogin,
+        ytLoginMsg,
+        ytLoginBusy,
         setTab,
         setUrl,
         setError,
@@ -5076,6 +5396,7 @@ window.__ModuleLoader__.load({
         setImportBusy,
         setAskAllQ,
         setHomeAll,
+        setSeek,
         mediaRef,
         ytFileRef,
         loadStatus,
@@ -5117,6 +5438,9 @@ window.__ModuleLoader__.load({
         openFolder,
         copyPath,
         importKnowledgePack,
+        startChromeLogin,
+        cancelChromeLogin,
+        finishChromeLogin,
       } = state;
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
@@ -5203,6 +5527,12 @@ window.__ModuleLoader__.load({
         setYtCookieText,
         ytTestBusy,
         ytTestMsg,
+        ytLogin,
+        ytLoginMsg,
+        ytLoginBusy,
+        startChromeLogin,
+        cancelChromeLogin,
+        finishChromeLogin,
         authedYt,
         ytFileRef,
         openBiliQr,
@@ -5324,7 +5654,7 @@ window.__ModuleLoader__.load({
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll })
+                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek })
                         : tab === 'overview'
                           ? h(viewOverview, {
                               meta,

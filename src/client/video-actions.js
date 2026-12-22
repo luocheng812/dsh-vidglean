@@ -97,6 +97,8 @@
           setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
+          // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
+          if (typeof loadHome === 'function') loadHome();
         } catch (e) {
           setError(t('error.review', { message: errorText(e) }));
         } finally {

@@ -1,10 +1,28 @@
     function settingsYoutube(props) {
       const { status, settings, settingsMsg, setSettings, account, loadAccount, authedYt, ytFileRef, ytCookieText, setYtCookieText, ytTestBusy, ytTestMsg, testYoutube, saveYtCookieText, onPickYtCookieFile, clearYtCookies, ownYoutubeSave } = props;
       const envYt = status?.env?.youtube || {};
+      const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
+      const loginWaiting = loginOn && !props.ytLogin.loggedIn;
       return h(
         'div',
         { className: 'vg-settings-pane' },
         h(accountCard, { kind: 'youtube', account, loadAccount }),
+        h(
+          'div',
+          { className: 'vg-yt-chrome', role: 'region', 'aria-label': t('yt.chromeLogin') },
+          h('div', { className: 'vg-yt-chrome-head' }, h('strong', null, '🔐 ' + t('yt.chromeLogin')), loginOn ? h('span', { className: 'vg-badge' }, t('yt.chromeLoginWaiting')) : null),
+          h('p', { className: 'vg-hint', style: { margin: '4px 0 8px' } }, t('yt.chromeLoginHint')),
+          h(
+            'div',
+            { className: 'vg-row' },
+            loginOn
+              ? h('button', { type: 'button', className: 'vg-btn', onClick: props.cancelChromeLogin }, t('yt.chromeLoginCancel'))
+              : h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: props.startChromeLogin, disabled: Boolean(props.ytLoginBusy) }, props.ytLoginBusy ? t('yt.chromeLoginOpening') : '🔐 ' + t('yt.chromeLogin')),
+            loginWaiting ? null : h('span', { className: 'vg-hint' }, t('yt.freeHint'))
+          ),
+          props.ytLoginMsg ? h('div', { className: 'vg-muted', role: 'status', style: { marginTop: 6 } }, props.ytLoginMsg) : null
+        ),
+        h('div', { className: 'vg-sep' }),
         h('div', { className: 'vg-hint', style: { margin: '8px 0 0', lineHeight: 1.7 } }, t('yt.freeHint')),
         h(
           'div',

@@ -4,7 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
-### Added
+### Changed (UX round 2 — 2026-12-23)
+
+- **YouTube：新增「用 Chrome 登录 YouTube」（独立临时 Chrome 窗口 + CDP）**：新版 Chrome/Edge 的 YouTube Cookie 是 **v20 App-Bound 加密**，yt-dlp `--cookies-from-browser` 会报 `Failed to decrypt with DPAPI`（实测 Chrome 158 / Edge 159，Chrome 351 条 cookie 全为 v20，其中 YouTube 24 条）；这不是「浏览器没退出」。
+  - host：`media/chrome-login.js`（`findChrome`、`toNetscapeCookies`、`summarizeCookies`、`createChromeLogin`）与 `http/routes/yt-login.js`；新增 4 条路由 `POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`（29 → **33**）。只为插件自己 spawn 的临时 profile 开 CDP；用 `Storage.getCookies` 读 cookie → Netscape cookies.txt → `settingsStore.setYoutubeCookies`；从不解密/读取用户真实浏览器 profile，日志与 HTTP 响应只回 cookie 数量与登录态，不回显 cookie 值；15 分钟 TTL，`finish`/`cancel` 关闭窗口并删临时目录。
+  - client：设置 → YouTube 顶部新增「🔐 用 Chrome 登录 YouTube」卡片（开始 / 取消登录窗口 / 轮询状态 / 已登录自动保存并 `loadStatus/loadAccount`）；新增 3 个 state 槽位 `ytLogin` / `ytLoginMsg` / `ytLoginBusy`（53 → **56**）；i18n 新增 13 个 `yt.chromeLogin*` key（479 → **492**）。
+  - 文案纠正：`yt.whyNoQr` / `yt.browserHint` / `error.code.cookieDecrypt` 与 host `friendlyError` 的 DPAPI 文案改为如实说明 v20 限制并引导用 Chrome 登录窗口或 cookies.txt；旧的浏览器 select 仍保留（旧版 Chrome / Firefox 可用）。
+  - 知识库：概念来源按钮带时间戳，点击打开视频并 `setSeek({id,sec})` 跳到对应进度；`setReviewState` 成功后调用 `loadHome()` 刷新首页统计（之前标「已复习」后首页数字不变）。
+  - 视觉：`styles.js` 末尾新增视觉层（顶部渐变标题栏、胶囊状态、分层卡片、首页 hero + 6 统计瓦片带图标、两栏「今日复习 / 概念索引」、最近学习网格、概念 churn、播放器圆角阴影、设置卡片等；仍只用 `--dsw-alias-*` token，hex 4 / rgba 3 不超限）；`views-home.js` 重排（`svg-stat-ico`、`vg-home-hero`、`vg-home-cols`、`vg-recent-grid`、`vg-concept-list`、`vg-queue-idx` 等）。
+  - 测试：新增 `test/host/yt-chrome-login.test.mjs`（7 用例，注入 fake spawn/CDP）与 3 个 client 用例（Chrome 登录流程、概念跳转 seek、复习后刷新首页）；文档计数更新（57 host modules / 10,688 host lines / 25 client fragments / 5,043 client lines / 34 test files / 577 tests / 33 routes / 492 i18n keys；state 56 槽位）。
 
 - **知识库首页（默认视图）+ 站内播放器 + YouTube 浏览器登录（UX 三点反馈）**：
   - **host**：`library/home.js` 的 `buildKnowledgeHome()/knowledgeHome({now})`（只读聚合 stats / 今日复习 queue / 跨视频概念 concepts / recent；queue 只收有闪卡或自测的视频，静态排序非 SM-2，`reason:new|due|stale`）；`GET /knowledge-home`；`GET /media?id=&kind=video|audio`（单段 `Range` 200/206/416，`Content-Range`/`Accept-Ranges`，词法 + realpath 双检只允许 `library/<id>/` 内文件，流式 `createReadStream`，abort 销毁）；路由 27 → **29**。`settings.youtubeBrowser`（空/chrome/edge/firefox/brave/chromium/opera/vivaldi，schema3/2 归一化，`POST /settings` 白名单+校验）；`youtubeCookieSource(settings, secrets)`（cookies 文件优先，否则 browser）；`netArgs` 在无 cookies 文件时加 `--cookies-from-browser <browser>`；`/yt-test` 支持 `{browser}` 并返回 `{ok, proxy, browser, mode, ms, title}`；`/status` 与 `/account` 的 youtube 带 `browser`；新增错误码 `YOUTUBE_COOKIE_DB_LOCKED` / `YOUTUBE_COOKIE_DECRYPT` / `YOUTUBE_COOKIE_DB_MISSING`（并改写 `YOUTUBE_BOT` / `YOUTUBE_PRIVATE` / `YOUTUBE_MEMBERS` 文案引导先试浏览器读取）；未配置 cookies 的状态标题改「未登录（多数公开视频可学）」。

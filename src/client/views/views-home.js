@@ -18,7 +18,7 @@
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
     function viewHome(props) {
-      const { home, library, openVideo, openFromHome, homeAll, setHomeAll } = props;
+      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
       const queue = homeList(hh.queue);
@@ -26,12 +26,12 @@
       const recent = homeList(hh.recent);
       const libCount = homeList(library).length;
       const statItems = [
-        ['videos', 'home.stat.videos'],
-        ['cards', 'home.stat.cards'],
-        ['quiz', 'home.stat.quiz'],
-        ['chapters', 'home.stat.chapters'],
-        ['concepts', 'home.stat.concepts'],
-        ['reviewCount', 'home.stat.reviews'],
+        ['videos', 'home.stat.videos', '🎬'],
+        ['cards', 'home.stat.cards', '🃏'],
+        ['quiz', 'home.stat.quiz', '✅'],
+        ['chapters', 'home.stat.chapters', '📑'],
+        ['concepts', 'home.stat.concepts', '💡'],
+        ['reviewCount', 'home.stat.reviews', '🔁'],
       ];
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
       const goReview = (it) => {
@@ -39,102 +39,148 @@
         if (typeof openFromHome === 'function') openFromHome(it.id, target);
         else openVideo(it.id);
       };
+      // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
+      const openConcept = (c) => {
+        const sec = Math.max(0, Math.floor(Number(c.t) || 0));
+        const p = openVideo(c.id);
+        if (p && typeof p.then === 'function') {
+          return p.then((data) => {
+            if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
+            return data;
+          });
+        }
+        if (typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
+        return p;
+      };
 
       return h(
         'div',
         { className: 'vg-home' },
         h(
-          'div',
-          { className: 'vg-home-head' },
-          h('h2', { className: 'vg-home-title' }, t('home.title')),
-          h('p', { className: 'vg-home-sub' }, t('app.emptyLine1')),
-          libCount ? null : h('p', { className: 'vg-home-sub' }, t('app.emptyLine2'), ' ', t('home.emptyHint'))
-        ),
-        h(
-          'div',
-          { className: 'vg-stat-grid', 'aria-label': t('home.title') },
-          statItems.map(([k, lk]) => h('div', { key: k, className: 'vg-stat' }, h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))), h('div', { className: 'vg-stat-l' }, t(lk))))
+          'section',
+          { className: 'vg-home-hero' },
+          h(
+            'div',
+            { className: 'vg-home-head' },
+            h('div', { className: 'vg-home-eyebrow' }, t('home.eyebrow')),
+            h('h2', { className: 'vg-home-title' }, t('home.title')),
+            h('p', { className: 'vg-home-sub' }, t('app.emptyLine1')),
+            libCount ? null : h('p', { className: 'vg-home-sub vg-home-sub-dim' }, t('app.emptyLine2'), ' ', t('home.emptyHint'))
+          ),
+          h(
+            'div',
+            { className: 'vg-stat-grid', 'aria-label': t('home.title') },
+            statItems.map(([k, lk, icon]) =>
+              h(
+                'div',
+                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(stats[k]) > 0 ? ' vg-stat-hot' : '') },
+                h('span', { className: 'vg-stat-ico', 'aria-hidden': 'true' }, icon),
+                h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
+                h('div', { className: 'vg-stat-l' }, t(lk))
+              )
+            )
+          )
         ),
         libCount
           ? h(
               'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.queueTitle')),
-              h('div', { className: 'vg-hint' }, t('home.queueHint')),
-              queue.length
-                ? h(
-                    'ul',
-                    { className: 'vg-home-list' },
-                    queue.map((it) =>
-                      h(
-                        'li',
-                        { key: it.id, className: 'vg-queue-item' },
+              { className: 'vg-home-cols' },
+              h(
+                'section',
+                { className: 'vg-home-sec vg-home-sec-queue' },
+                h(
+                  'div',
+                  { className: 'vg-home-sec-head' },
+                  h('h3', { className: 'vg-home-sec-h' }, '📌 ' + t('home.queueTitle')),
+                  h('span', { className: 'vg-home-sec-n' }, String(queue.length))
+                ),
+                h('div', { className: 'vg-hint' }, t('home.queueHint')),
+                queue.length
+                  ? h(
+                      'ul',
+                      { className: 'vg-home-list' },
+                      queue.map((it, i) =>
                         h(
-                          'div',
-                          { className: 'vg-queue-main' },
-                          h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                          'li',
+                          { key: it.id, className: 'vg-queue-item' },
+                          h('span', { className: 'vg-queue-idx', 'aria-hidden': 'true' }, String(i + 1)),
                           h(
                             'div',
-                            { className: 'vg-home-meta' },
-                            h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
-                            h('span', null, homeStateText(it.state)),
-                            h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
-                            h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                            { className: 'vg-queue-main' },
+                            h('button', { type: 'button', className: 'vg-link-btn vg-queue-title', onClick: () => openVideo(it.id) }, it.title || it.id),
+                            h(
+                              'div',
+                              { className: 'vg-home-meta' },
+                              h('span', { className: 'vg-platform ' + platformClass(it.platform) }, platformLabel(it.platform)),
+                              h('span', null, homeStateText(it.state)),
+                              h('span', null, t('home.cardsN', { n: homeCount(it.cardCount) })),
+                              h('span', null, t('home.quizN', { n: homeCount(it.quiz) }))
+                            )
+                          ),
+                          h(
+                            'div',
+                            { className: 'vg-queue-side' },
+                            h('span', { className: 'vg-badge vg-reason-' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due') }, t('home.reason.' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due'))),
+                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-primary', onClick: () => goReview(it) }, t('home.reviewNow'))
                           )
-                        ),
-                        h(
-                          'div',
-                          { className: 'vg-queue-side' },
-                          h('span', { className: 'vg-badge' }, t('home.reason.' + (['new', 'due', 'stale'].includes(it.reason) ? it.reason : 'due'))),
-                          h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => goReview(it) }, t('home.reviewNow'))
                         )
                       )
                     )
-                  )
-                : h('div', { className: 'vg-muted' }, t('home.queueEmpty'))
-            )
-          : null,
-        libCount && concepts.length
-          ? h(
-              'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.conceptTitle')),
-              h('div', { className: 'vg-hint' }, t('home.conceptHint')),
-              h(
-                'ul',
-                { className: 'vg-home-list' },
-                shownConcepts.map((c) =>
-                  h(
-                    'li',
-                    { key: c.term + '|' + c.id, className: 'vg-concept' },
+                  : h('div', { className: 'vg-muted vg-home-note' }, t('home.queueEmpty'))
+              ),
+              concepts.length
+                ? h(
+                    'section',
+                    { className: 'vg-home-sec vg-home-sec-concepts' },
                     h(
                       'div',
-                      { className: 'vg-concept-term' },
-                      h('strong', null, c.term),
-                      homeCount(c.credits) > 1 ? h('span', { className: 'vg-badge' }, t('home.crossVideos', { n: homeCount(c.credits) })) : null
+                      { className: 'vg-home-sec-head' },
+                      h('h3', { className: 'vg-home-sec-h' }, '💡 ' + t('home.conceptTitle')),
+                      h('span', { className: 'vg-home-sec-n' }, String(concepts.length))
                     ),
-                    c.meaning ? h('div', { className: 'vg-concept-meaning' }, c.meaning) : null,
-                    h('button', { type: 'button', className: 'vg-link-btn vg-concept-src', onClick: () => openVideo(c.id) }, t('home.fromVideo', { title: c.title || c.id }))
-                  )
-                )
-              ),
-              concepts.length > 12
-                ? h(
-                    'button',
-                    { type: 'button', className: 'vg-link-btn vg-home-more', 'aria-expanded': Boolean(homeAll), onClick: () => setHomeAll(!homeAll) },
-                    homeAll ? t('home.showLess') : t('home.showAll', { n: concepts.length })
+                    h('div', { className: 'vg-hint' }, t('home.conceptHint')),
+                    h(
+                      'ul',
+                      { className: 'vg-concept-list' },
+                      shownConcepts.map((c) =>
+                        h(
+                          'li',
+                          { key: c.term + '|' + c.id, className: 'vg-concept' },
+                          h(
+                            'div',
+                            { className: 'vg-concept-term' },
+                            h('strong', null, c.term),
+                            homeCount(c.credits) > 1 ? h('span', { className: 'vg-badge vg-badge-credit' }, t('home.crossVideos', { n: homeCount(c.credits) })) : null
+                          ),
+                          c.meaning ? h('div', { className: 'vg-concept-meaning' }, c.meaning) : null,
+                          h(
+                            'button',
+                            { type: 'button', className: 'vg-link-btn vg-concept-src', onClick: () => openConcept(c) },
+                            t('home.fromVideo', { title: c.title || c.id }),
+                            homeCount(c.t) > 0 ? ' · ' + clock(c.t) : ''
+                          )
+                        )
+                      )
+                    ),
+                    concepts.length > 12
+                      ? h(
+                          'button',
+                          { type: 'button', className: 'vg-link-btn vg-home-more', 'aria-expanded': Boolean(homeAll), onClick: () => setHomeAll(!homeAll) },
+                          homeAll ? t('home.showLess') : t('home.showAll', { n: concepts.length })
+                        )
+                      : null
                   )
                 : null
             )
           : null,
         libCount && recent.length
           ? h(
-              'div',
-              { className: 'vg-home-sec' },
-              h('h3', { className: 'vg-home-sec-h' }, t('home.recentTitle')),
+              'section',
+              { className: 'vg-home-sec vg-home-sec-recent' },
+              h('div', { className: 'vg-home-sec-head' }, h('h3', { className: 'vg-home-sec-h' }, '🕘 ' + t('home.recentTitle'))),
               h(
                 'ul',
-                { className: 'vg-home-list' },
+                { className: 'vg-home-list vg-recent-grid' },
                 recent.map((it) =>
                   h(
                     'li',

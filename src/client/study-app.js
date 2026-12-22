@@ -11,17 +11,18 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
-        askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll,
+        askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
         setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setHomeAll, mediaRef,
+        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setHomeAll, setSeek, mediaRef,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
         askAll, openAskAll, closeAskAll,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
+        startChromeLogin, cancelChromeLogin, finishChromeLogin,
       } = state;
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
@@ -108,6 +109,12 @@
         setYtCookieText,
         ytTestBusy,
         ytTestMsg,
+        ytLogin,
+        ytLoginMsg,
+        ytLoginBusy,
+        startChromeLogin,
+        cancelChromeLogin,
+        finishChromeLogin,
         authedYt,
         ytFileRef,
         openBiliQr,
@@ -189,7 +196,7 @@
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll })
+                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek })
                         : tab === 'overview'
                           ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                           : tab === 'summary'

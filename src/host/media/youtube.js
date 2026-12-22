@@ -386,7 +386,7 @@ export function friendlyError(raw, maxHeight) {
   if (/failed to decrypt.*dpapi|decrypt.*cookie/i.test(s))
     return new YouTubeError(
       'YOUTUBE_COOKIE_DECRYPT',
-      '读取浏览器 Cookie 失败：Chrome/Edge 的 Cookie 加密（DPAPI）无法解密。请改试其它浏览器（如 Firefox），或在「设置 → YouTube」手动导入 cookies.txt。'
+      '读取浏览器 Cookie 失败：新版 Chrome/Edge 的 Cookie 已升级为 v20 App-Bound 加密（DPAPI 解密失败），yt-dlp 的 --cookies-from-browser 无法解密（不是没关浏览器的问题）。请在「设置 → YouTube」点「用 Chrome 登录 YouTube」在独立窗口登录后自动导入，或手动导入 cookies.txt。'
     );
   if (/could not find .*cookies database|cookies database.*not found/i.test(s))
     return new YouTubeError(

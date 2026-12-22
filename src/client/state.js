@@ -70,11 +70,15 @@
       const [home, setHome] = useState(null);
       const [seek, setSeek] = useState(null);
       const [homeAll, setHomeAll] = useState(false);
+      const [ytLogin, setYtLogin] = useState(null);
+      const [ytLoginMsg, setYtLoginMsg] = useState('');
+      const [ytLoginBusy, setYtLoginBusy] = useState(false);
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
+      const ytLoginTimerRef = useRef(null);
       const mediaRef = useRef(null);
       const dialogResolveRef = useRef(null);
       // Latest-value refs for async callbacks: a closure from an earlier render
@@ -210,6 +214,7 @@
           if (pollRef.current) clearTimeout(pollRef.current);
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
+          if (ytLoginTimerRef.current) clearInterval(ytLoginTimerRef.current);
           // Invalidate any in-flight QR request/poll so late responses do not set state.
           qrSessionRef.current++;
         };
@@ -239,9 +244,9 @@
         setJobProgress, confirmDialog,
       });
       const settingsActions = createSettingsActions({
-        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
-        setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
+        setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLogin, ytLoginMsg, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,
         importDir, importOverwrite, importBusy,
         setImportDir, setImportOverwrite, setImportBusy,
@@ -343,7 +348,8 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
-        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll,
+        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
+        setYtLogin, setYtLoginMsg, setYtLoginBusy,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,

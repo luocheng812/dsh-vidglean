@@ -9,6 +9,7 @@ import * as accountRoutes from './routes/account.js';
 import * as settingsRoutes from './routes/settings.js';
 import * as jobRoutes from './routes/jobs.js';
 import * as homeRoutes from './routes/home.js';
+import * as ytLoginRoutes from './routes/yt-login.js';
 
 const ROUTES = {
   'GET /': statusRoutes.status,
@@ -33,6 +34,10 @@ const ROUTES = {
   'POST /bili-qr': accountRoutes.biliQr,
   'POST /bili-qr-poll': accountRoutes.biliQrPoll,
   'POST /yt-test': settingsRoutes.ytTest,
+  'POST /yt-login': ytLoginRoutes.ytLoginStart,
+  'GET /yt-login': ytLoginRoutes.ytLoginStatus,
+  'POST /yt-login/finish': ytLoginRoutes.ytLoginFinish,
+  'POST /yt-login/cancel': ytLoginRoutes.ytLoginCancel,
   'POST /settings': settingsRoutes.settings,
   'POST /jobs': jobRoutes.start,
   'POST /ask-all': libraryRoutes.askAll,

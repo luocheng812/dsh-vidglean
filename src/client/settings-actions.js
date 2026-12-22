@@ -1,9 +1,9 @@
     /* ---------------- settings, QR login and storage actions ---------------- */
     function createSettingsActions(ctx) {
       const {
-        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
-        setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
+        setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,
         importDir, importOverwrite, importBusy,
         setImportBusy,
@@ -310,9 +310,99 @@
         }
       }
 
+      /* ---------------- YouTube: sign in with a throwaway Chrome profile ----------------
+       * The host opens a separate Chrome window (temp profile) and polls the CDP cookie jar;
+       * once Google auth cookies exist it writes a cookies.txt into the DSH credential store.
+       * We only talk to our own /yt-login endpoints; no cookie value ever reaches the client.
+       */
+      function stopYtLoginTimer() {
+        if (ytLoginTimerRef.current) {
+          clearInterval(ytLoginTimerRef.current);
+          ytLoginTimerRef.current = null;
+        }
+      }
+      async function finishChromeLogin() {
+        stopYtLoginTimer();
+        setYtLoginBusy(true);
+        setYtLoginMsg(t('yt.chromeLoginSaving'));
+        try {
+          const r = await apiPost('yt-login/finish', {});
+          if (r && r.configured) {
+            setYtLogin(null);
+            setYtLoginMsg(t('yt.chromeLoginDone', { n: r.ytCookieCount || r.cookieCount || 0 }));
+            loadStatus();
+            loadAccount();
+            loadStorage();
+          } else {
+            setYtLoginMsg(t('yt.chromeLoginFail', { message: t('error.unknownError') }));
+          }
+        } catch (e) {
+          const code = e && e.code;
+          if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
+          else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
+        } finally {
+          setYtLoginBusy(false);
+        }
+      }
+      async function pollChromeLogin() {
+        try {
+          const r = await apiGet('yt-login');
+          setYtLogin(r || null);
+          if (!r || !r.active) {
+            stopYtLoginTimer();
+            if (r && r.phase === 'expired') setYtLoginMsg(t('yt.chromeLoginExpired'));
+            else if (r && (r.phase === 'closed' || r.phase === 'error') && !ytLoginBusy) setYtLoginMsg(t('yt.chromeLoginClosed'));
+            return;
+          }
+          if (r.loggedIn) {
+            stopYtLoginTimer();
+            await finishChromeLogin();
+          } else {
+            setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          }
+        } catch (e) {
+          // Transient poll errors are fine; the next tick retries.
+        }
+      }
+      async function startChromeLogin() {
+        if (ytLoginBusy) return;
+        stopYtLoginTimer();
+        setYtLoginBusy(true);
+        setYtLoginMsg(t('yt.chromeLoginOpening'));
+        try {
+          const r = await apiPost('yt-login', {});
+          setYtLogin(r || null);
+          if (r && r.phase === 'no-browser') {
+            setYtLoginMsg(t('yt.chromeLoginNoBrowser'));
+            return;
+          }
+          if (!r || !r.active) {
+            setYtLoginMsg(t('yt.chromeLoginFail', { message: (r && r.error) || t('error.unknownError') }));
+            return;
+          }
+          setYtLoginMsg(t('yt.chromeLoginWaiting'));
+          ytLoginTimerRef.current = setInterval(pollChromeLogin, 1800);
+          // Probe once right away so an already-signed-in temp window (rare) is handled.
+          pollChromeLogin();
+        } catch (e) {
+          setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
+        } finally {
+          setYtLoginBusy(false);
+        }
+      }
+      async function cancelChromeLogin() {
+        stopYtLoginTimer();
+        try {
+          await apiPost('yt-login/cancel', {});
+        } catch (e) {}
+        setYtLogin(null);
+        setYtLoginMsg(t('yt.chromeLoginCanceled'));
+      }
+
       return {
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, importYtCookies, saveYtCookieText, onPickYtCookieFile, clearYtCookies,
-        cleanStorage, openFolder, copyPath, importKnowledgePack,
+        cleanStorage, openFolder, copyPath, importKnowledgePack, startChromeLogin, cancelChromeLogin, finishChromeLogin,
       };
     }
