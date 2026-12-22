@@ -1,5 +1,23 @@
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
+    // Timestamp chips are keyboard-operable: role=button + Enter/Space. The click
+    // handler is passed separately because in-card chips must stopPropagation.
+    function tsA11y(onActivate, extra) {
+      const o = extra || {};
+      return {
+        role: 'button',
+        tabIndex: 0,
+        onKeyDown: (e) => {
+          if (isActivationKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            onActivate();
+          }
+        },
+        onClick: onActivate,
+        ...o,
+      };
+    }
     function viewOverview(props) {
       const { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
@@ -55,7 +73,7 @@
                 'aria-label': t('overview.tagsAria'),
                 onChange: (e) => setTagEdit(e.target.value),
                 onKeyDown: async (e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   }
                 },
@@ -87,7 +105,7 @@
                 'aria-label': t('overview.collectionsAria'),
                 onChange: (e) => setCollectionEdit(e.target.value),
                 onKeyDown: async (e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
                   }
                 },
@@ -184,7 +202,7 @@
           h('br'),
           h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
-      const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', onClick: () => openAt(meta, sec) }, '[' + clock(sec) + ']');
+      const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
       const chapterEls = (n.chapters || []).map((c, i) => {
         const points = (c.points || []).map((p, j) =>
           h(
@@ -193,7 +211,7 @@
             h('strong', null, p.title),
             t('punct.colon'),
             renderInline(p.detail, meta),
-            (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, onClick: () => openAt(meta, e.t) }, '[' + clock(e.t) + ']'))
+            (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']'))
           )
         );
         return h(
@@ -279,12 +297,12 @@
             h(
               'div',
               { key: i, className: 'vg-map-branch' },
-              h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', onClick: () => openAt(meta, c.start) }, clock(c.start)), h('strong', null, c.title)),
+              h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.start)) }, clock(c.start)), h('strong', null, c.title)),
               (c.points || []).map((p, j) =>
                 h(
                   'div',
                   { key: j, className: 'vg-map-branch vg-map-leaf' },
-                  h('span', { className: 'vg-ts', onClick: () => openAt(meta, p.evidence?.[0]?.t || c.start) }, clock(p.evidence?.[0]?.t || c.start)),
+                  h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, p.evidence?.[0]?.t || c.start)) }, clock(p.evidence?.[0]?.t || c.start)),
                   ' ' + p.title
                 )
               )
@@ -340,10 +358,13 @@
                           'span',
                           {
                             className: 'vg-ts',
-                            onClick: (e) => {
-                              e.stopPropagation();
-                              openAt(meta, c.t);
-                            },
+                            ...tsA11y(
+                              (e) => {
+                                if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
+                                openAt(meta, c.t);
+                              },
+                              {}
+                            ),
                           },
                           t('cards.review', { time: clock(c.t) })
                         )
@@ -392,7 +413,7 @@
                 { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
                 quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
               ),
-              q.t ? h('span', { className: 'vg-ts', onClick: () => openAt(meta, q.t) }, '[' + clock(q.t) + ']') : null
+              q.t ? h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, q.t)) }, '[' + clock(q.t) + ']') : null
             ),
             quizShow[i]
               ? h(

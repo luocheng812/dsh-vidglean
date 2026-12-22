@@ -58,7 +58,7 @@ window.__ModuleLoader__.load({
       .vg-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;opacity:.65;margin:6px 0 2px}
       .vg-hero{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
       .vg-cover{width:168px;height:96px;object-fit:cover;border-radius:10px;flex:none;background:var(--dsw-alias-bg-module-platform)}
-      .vg-h1{font-size:19px;font-weight:650;line-height:1.35;margin:0 0 6px}
+      .vg-h1{font-size:19px;font-weight:650;line-height:1.35;margin:0 0 6px;overflow-wrap:anywhere}
       .vg-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
       .vg-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);opacity:.8}
       .vg-map{font-size:13px;line-height:1.7}
@@ -72,7 +72,6 @@ window.__ModuleLoader__.load({
       .vg-flash-tip{font-size:11px;opacity:.5;margin-top:8px}
       .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
       .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
-      .vg-opt.bad{border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
       .vg-seg-btn:disabled{opacity:.5;cursor:default}
       .vg-seg{display:flex;gap:0;margin:4px 0}
       .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:12px;cursor:pointer}
@@ -160,7 +159,6 @@ window.__ModuleLoader__.load({
       .vg-dialog-desc{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}
       .vg-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
       .vg-dialog-actions .vg-btn:focus-visible,.vg-dialog:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
-      .vg-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
       @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
     `;
 
@@ -220,6 +218,8 @@ window.__ModuleLoader__.load({
       'library.kbSearchSummary': '全库正文搜索「{q}」：{n} 条命中 ',
       'library.clear': '清除',
       'library.emptyTitle': '还没有学习记录。',
+      'library.invalidMeta': 'meta 损坏',
+      'library.invalidMetaTitle': 'meta.json 无法解析，条目已按目录名占位显示；修复或删除该目录后刷新',
       'library.emptyHint': '在上方粘贴 B 站或 YouTube 链接，点「一键学习」。',
       'library.noMatches': '没有符合条件的视频。',
       'library.favoriteTitle': '已收藏',
@@ -314,6 +314,20 @@ window.__ModuleLoader__.load({
       'progress.whisperHint': '首次转写需要下载 Whisper 模型，可能较慢；可以在下方看到实时日志。',
       'progress.waitingLogs': '等待日志...',
       'progress.backOverview': '← 回到概览',
+      'progress.phase.fetchInfo': '获取视频信息',
+      'progress.phase.fetchSubtitle': '获取字幕',
+      'progress.phase.download': '下载媒体',
+      'progress.phase.transcribe': '语音转写',
+      'progress.phase.summary': '生成 AI 总结',
+      'progress.phase.notes': '提取知识点',
+      'progress.phase.cards': '生成闪卡',
+      'progress.phase.quiz': '生成自测题',
+      'progress.phase.ask': '检索与回答',
+      'progress.phase.export': '导出',
+      'progress.phase.chunkSummary': '分块总结 {current} / {total}',
+      'progress.phase.chunkNotes': '分块提取知识点 {current} / {total}',
+      'progress.phase.chunkCards': '分块生成闪卡 {current} / {total}',
+      'progress.phase.chunkQuiz': '分块生成自测题 {current} / {total}',
       'partial.failed': '部分内容没有生成成功：{labels}。 ',
       'partial.retry': '重试失败项',
       'error.search': '搜索失败：{message}',
@@ -621,6 +635,8 @@ window.__ModuleLoader__.load({
       'library.kbSearchSummary': 'Full-library text search "{q}": {n} matches ',
       'library.clear': 'Clear',
       'library.emptyTitle': 'No learning records yet.',
+      'library.invalidMeta': 'broken meta',
+      'library.invalidMetaTitle': 'meta.json could not be parsed; showing a placeholder from the folder name. Fix or delete the folder, then refresh.',
       'library.emptyHint': 'Paste a Bilibili or YouTube link above and click "Learn".',
       'library.noMatches': 'No videos match the current filters.',
       'library.favoriteTitle': 'Favorited',
@@ -715,6 +731,20 @@ window.__ModuleLoader__.load({
       'progress.whisperHint': 'The first transcription downloads the Whisper model and may be slow; live logs appear below.',
       'progress.waitingLogs': 'Waiting for logs...',
       'progress.backOverview': '← Back to overview',
+      'progress.phase.fetchInfo': 'Fetching video info',
+      'progress.phase.fetchSubtitle': 'Fetching captions',
+      'progress.phase.download': 'Downloading media',
+      'progress.phase.transcribe': 'Transcribing audio',
+      'progress.phase.summary': 'Generating AI summary',
+      'progress.phase.notes': 'Extracting study notes',
+      'progress.phase.cards': 'Generating flashcards',
+      'progress.phase.quiz': 'Generating quiz',
+      'progress.phase.ask': 'Searching transcript and answering',
+      'progress.phase.export': 'Exporting',
+      'progress.phase.chunkSummary': 'Summarizing chunk {current} / {total}',
+      'progress.phase.chunkNotes': 'Extracting notes chunk {current} / {total}',
+      'progress.phase.chunkCards': 'Generating flashcards chunk {current} / {total}',
+      'progress.phase.chunkQuiz': 'Generating quiz chunk {current} / {total}',
       'partial.failed': 'Some items failed to generate: {labels}. ',
       'partial.retry': 'Retry failed items',
       'error.search': 'Search failed: {message}',
@@ -933,7 +963,7 @@ window.__ModuleLoader__.load({
       'st.dep.rootLine': 'Data directory: {path} · plugin v{version}',
       'st.checking': 'Checking...',
       'st.aboutTitle': 'About this plugin',
-      'st.aboutLine': 'VidGlean v{version} · native DSH plugin · multi-platform video learning and knowledge base',
+      'st.aboutLine': 'Guanjian · VidGlean v{version} · native DSH plugin · multi-platform video learning and knowledge base',
       'st.depsLine':
         'Dependencies: DSH host + FFmpeg; runtime npm dependencies are only uqr · sherpa-onnx-node · https-proxy-agent; the standalone yt-dlp binary and Whisper ONNX model auto-download on first use. define-tool comes from the official @deepseek-ai/dsh-tools peer dependency (MIT).',
       'st.docsLine': 'Docs: README.md (usage), docs/ARCHITECTURE.md (architecture), docs/PROVENANCE.md (provenance), CHANGELOG.md (changelog).',
@@ -1057,6 +1087,10 @@ window.__ModuleLoader__.load({
     };
     /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:). */
     const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
+    /** True while an IME (e.g. Chinese composition) is active: Enter confirms the candidate, not the form. */
+    const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
+    /** Keyboard activation helper for role=button elements: Enter or Space. */
+    const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
     function openAt(meta, sec) {
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
@@ -1266,10 +1300,20 @@ window.__ModuleLoader__.load({
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
+      // Draft fields the user has edited but not saved yet (field -> true).
+      // loadStatus merges host values field by field and must skip these.
+      const settingsDirtyRef = useRef(/** @type {Record<string, boolean>} */ ({}));
+      const settingsRef = useRef(settings);
+      // QR polling session token (0 = no active session) and import in-flight lock.
+      const qrSessionRef = useRef(0);
+      const importRef = useRef(false);
+      // One in-flight tag/collection save at a time (Enter and button share it).
+      const tagSaveRef = useRef(false);
       currentRef.current = current;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
+      settingsRef.current = settings;
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -1281,19 +1325,35 @@ window.__ModuleLoader__.load({
           // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
           const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
           setStatus(s);
-          setSettings((p) => ({
-            ...p,
-            hasCookie: s.settings.hasCookie,
-            hasYoutubeCookies: s.settings.hasYoutubeCookies,
-            youtubeProxy: s.settings.youtubeProxy || '',
-            youtubeMaxHeight: s.settings.youtubeMaxHeight || 720,
-            asrModel: s.settings.asrModel,
-            language: s.settings.language,
-            keepMedia: s.settings.keepMedia,
-          }));
+          setSettings((p) => {
+            // Credentials flags always follow the host. Each draft field is only
+            // adopted when the user has no unsaved edit for it (editing the YouTube
+            // proxy and then saving SESSDATA must not reset the proxy).
+            const dirty = settingsDirtyRef.current;
+            const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
+            if (!dirty.youtubeProxy) next.youtubeProxy = s.settings.youtubeProxy || '';
+            if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+            if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
+            if (!dirty.language) next.language = s.settings.language;
+            if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
+            return next;
+          });
         } catch (e) {
           setError(String(e.message || e));
         }
+      }, []);
+      // Settings-view setter: marks the draft dirty when a draft field changes, so a
+      // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
+      // SESSDATA text field) are not a draft and must not freeze settings sync.
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const editSettings = useCallback((updater) => {
+        const prev = settingsRef.current || {};
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (next) {
+          const dirty = settingsDirtyRef.current;
+          for (const k of DRAFT_FIELDS) if (next[k] !== prev[k]) dirty[k] = true;
+        }
+        setSettings(updater);
       }, []);
       const loadAccount = useCallback(async () => {
         try {
@@ -1345,6 +1405,8 @@ window.__ModuleLoader__.load({
           if (pollRef.current) clearTimeout(pollRef.current);
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
+          // Invalidate any in-flight QR request/poll so late responses do not set state.
+          qrSessionRef.current++;
         };
       }, []);
 
@@ -1369,6 +1431,7 @@ window.__ModuleLoader__.load({
         askRef,
         openSeqRef,
         searchSeqRef,
+        tagSaveRef,
         refreshLibrary,
         loadStatus,
         loadAccount,
@@ -1404,6 +1467,10 @@ window.__ModuleLoader__.load({
         ytCookieText,
         qrTimer,
         qrTick,
+        settingsDirtyRef,
+        settingsRef,
+        qrSessionRef,
+        importRef,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -1480,6 +1547,7 @@ window.__ModuleLoader__.load({
         setError,
         setSettingsTab,
         setSettings,
+        editSettings,
         setSettingsMsg,
         setStorageMsg,
         setYtCookieText,
@@ -1541,6 +1609,7 @@ window.__ModuleLoader__.load({
         askRef,
         openSeqRef,
         searchSeqRef,
+        tagSaveRef,
         refreshLibrary,
         loadStatus,
         loadAccount,
@@ -1612,7 +1681,11 @@ window.__ModuleLoader__.load({
         setKbSearchQ('');
         setLibQuery('');
       }
+      // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
+      // Enter and the button (or a double Enter) in the same tick must not double-POST.
       async function saveTagsFor(id, tags) {
+        if (tagSaveRef.current) return false;
+        tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, tags });
           setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, tags: r.tags } : v)));
@@ -1621,9 +1694,13 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setError(t('error.saveTags', { message: e.message || e }));
           return false;
+        } finally {
+          tagSaveRef.current = false;
         }
       }
       async function saveCollectionsFor(id, collections) {
+        if (tagSaveRef.current) return false;
+        tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, collections });
           setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
@@ -1632,6 +1709,8 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setError(t('error.saveCollections', { message: e.message || e }));
           return false;
+        } finally {
+          tagSaveRef.current = false;
         }
       }
       async function setReviewState(state) {
@@ -1943,6 +2022,10 @@ window.__ModuleLoader__.load({
         ytCookieText,
         qrTimer,
         qrTick,
+        settingsDirtyRef,
+        settingsRef,
+        qrSessionRef,
+        importRef,
         loadStatus,
         loadAccount,
         loadStorage,
@@ -1963,16 +2046,25 @@ window.__ModuleLoader__.load({
         confirmDialog,
       } = ctx;
 
+      // Each openBiliQr gets a session token. A stale response (QR generation or a
+      // poll) from a closed/regenerated session must never write QR state or
+      // (re)start timers for the newer session.
       async function openBiliQr() {
+        const session = ++qrSessionRef.current;
         setQrMsg(t('qr.generating'));
         setQr(null);
         setQrLeft(0);
+        if (qrTimer.current) {
+          clearInterval(qrTimer.current);
+          qrTimer.current = null;
+        }
         if (qrTick.current) {
           clearInterval(qrTick.current);
           qrTick.current = null;
         }
         try {
           const r = await apiPost('bili-qr', {});
+          if (session !== qrSessionRef.current) return;
           if (!r || !r.key) {
             setQrMsg(t('error.qrGenerate', { message: (r && r.error) || t('qr.noCode') }));
             return;
@@ -1980,11 +2072,16 @@ window.__ModuleLoader__.load({
           setQr(r);
           setQrLeft(180);
           setQrMsg(t('qr.scanHint'));
-          qrTick.current = setInterval(() => setQrLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
+          qrTick.current = setInterval(() => {
+            if (session !== qrSessionRef.current) return;
+            setQrLeft((n) => (n > 0 ? n - 1 : 0));
+          }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
+            if (session !== qrSessionRef.current) return;
             try {
               const p = await apiPost('bili-qr-poll', { key: r.key });
+              if (session !== qrSessionRef.current) return;
               if (!p || p.ok === false) {
                 setQrMsg(t('error.qrPoll', { message: (p && p.error) || t('error.unknown') }));
                 return;
@@ -1995,6 +2092,8 @@ window.__ModuleLoader__.load({
                 setQrMsg(t('qr.scanned'));
               } else if (p.state === 'expired') {
                 setQrMsg(t('qr.expired'));
+                // Terminal: invalidate in-flight duplicate polls for this session.
+                qrSessionRef.current++;
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
                 if (qrTick.current) {
@@ -2003,6 +2102,7 @@ window.__ModuleLoader__.load({
                 }
                 setQrLeft(0);
               } else if (p.state === 'ok') {
+                qrSessionRef.current++;
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
                 setQrMsg(p.userId ? t('qr.loginSuccessUid', { uid: p.userId }) : t('qr.loginSuccess'));
@@ -2018,14 +2118,18 @@ window.__ModuleLoader__.load({
                 setQrMsg(t('qr.status', { state: p.message || p.state }));
               }
             } catch (e) {
+              if (session !== qrSessionRef.current) return;
               setQrMsg(t('error.qrPollError', { message: e.message || e }));
             }
           }, 2000);
         } catch (e) {
+          if (session !== qrSessionRef.current) return;
           setQrMsg(t('error.qrGenerate', { message: e.message || e }));
         }
       }
       function closeBiliQr() {
+        // Invalidate the session first so any response still in flight is ignored.
+        qrSessionRef.current++;
         if (qrTimer.current) {
           clearInterval(qrTimer.current);
           qrTimer.current = null;
@@ -2070,10 +2174,19 @@ window.__ModuleLoader__.load({
           setSettingsMsg(t('error.save', { message: e.message || e }));
         }
       }
+      // A successfully saved field is no longer a draft unless the user kept editing
+      // it while the request was in flight (compare with the saved snapshot).
+      function clearDirtyIfSaved(saved) {
+        const cur = settingsRef.current || {};
+        const dirty = settingsDirtyRef.current;
+        for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
+      }
       async function ownYoutubeSave() {
         setSettingsMsg('');
+        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight };
         try {
-          await apiPost('settings', { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight });
+          await apiPost('settings', saved);
+          clearDirtyIfSaved(saved);
           setSettingsMsg(t('settings.youtubeSaved'));
           loadStatus();
           loadAccount();
@@ -2083,8 +2196,10 @@ window.__ModuleLoader__.load({
       }
       async function ownTranscribeSave() {
         setSettingsMsg('');
+        const saved = { asrModel: settings.asrModel, language: settings.language, keepMedia: settings.keepMedia };
         try {
-          await apiPost('settings', { asrModel: settings.asrModel, language: settings.language, keepMedia: settings.keepMedia });
+          await apiPost('settings', saved);
+          clearDirtyIfSaved(saved);
           setSettingsMsg(t('settings.transcribeSaved'));
           loadStatus();
         } catch (e) {
@@ -2190,7 +2305,10 @@ window.__ModuleLoader__.load({
           setStorageMsg(t('st.importPackNeedDir'));
           return;
         }
-        if (importBusy) return;
+        // importRef is the synchronous twin of importBusy: two clicks in the same
+        // tick both see the old closure value importBusy=false.
+        if (importBusy || importRef.current) return;
+        importRef.current = true;
         setImportBusy(true);
         setStorageMsg('');
         try {
@@ -2205,6 +2323,7 @@ window.__ModuleLoader__.load({
         } catch (e) {
           setStorageMsg(t('error.importPack', { message: e.message || e }));
         } finally {
+          importRef.current = false;
           setImportBusy(false);
         }
       }
@@ -2381,6 +2500,24 @@ window.__ModuleLoader__.load({
 
     /* ---------------- study views (all data arrives via one props object) ---------------- */
 
+    // Timestamp chips are keyboard-operable: role=button + Enter/Space. The click
+    // handler is passed separately because in-card chips must stopPropagation.
+    function tsA11y(onActivate, extra) {
+      const o = extra || {};
+      return {
+        role: 'button',
+        tabIndex: 0,
+        onKeyDown: (e) => {
+          if (isActivationKey(e)) {
+            e.preventDefault();
+            e.stopPropagation();
+            onActivate();
+          }
+        },
+        onClick: onActivate,
+        ...o,
+      };
+    }
     function viewOverview(props) {
       const {
         meta,
@@ -2454,7 +2591,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('overview.tagsAria'),
                 onChange: (e) => setTagEdit(e.target.value),
                 onKeyDown: async (e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   }
                 },
@@ -2486,7 +2623,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('overview.collectionsAria'),
                 onChange: (e) => setCollectionEdit(e.target.value),
                 onKeyDown: async (e) => {
-                  if (e.key === 'Enter') {
+                  if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
                   }
                 },
@@ -2587,7 +2724,7 @@ window.__ModuleLoader__.load({
           h('br'),
           h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
-      const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', onClick: () => openAt(meta, sec) }, '[' + clock(sec) + ']');
+      const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
       const chapterEls = (n.chapters || []).map((c, i) => {
         const points = (c.points || []).map((p, j) =>
           h(
@@ -2596,7 +2733,7 @@ window.__ModuleLoader__.load({
             h('strong', null, p.title),
             t('punct.colon'),
             renderInline(p.detail, meta),
-            (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, onClick: () => openAt(meta, e.t) }, '[' + clock(e.t) + ']'))
+            (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']'))
           )
         );
         return h(
@@ -2684,12 +2821,12 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { key: i, className: 'vg-map-branch' },
-              h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', onClick: () => openAt(meta, c.start) }, clock(c.start)), h('strong', null, c.title)),
+              h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.start)) }, clock(c.start)), h('strong', null, c.title)),
               (c.points || []).map((p, j) =>
                 h(
                   'div',
                   { key: j, className: 'vg-map-branch vg-map-leaf' },
-                  h('span', { className: 'vg-ts', onClick: () => openAt(meta, p.evidence?.[0]?.t || c.start) }, clock(p.evidence?.[0]?.t || c.start)),
+                  h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, p.evidence?.[0]?.t || c.start)) }, clock(p.evidence?.[0]?.t || c.start)),
                   ' ' + p.title
                 )
               )
@@ -2745,10 +2882,10 @@ window.__ModuleLoader__.load({
                           'span',
                           {
                             className: 'vg-ts',
-                            onClick: (e) => {
-                              e.stopPropagation();
+                            ...tsA11y((e) => {
+                              if (e && typeof e.stopPropagation === 'function') e.stopPropagation();
                               openAt(meta, c.t);
-                            },
+                            }, {}),
                           },
                           t('cards.review', { time: clock(c.t) })
                         )
@@ -2797,7 +2934,7 @@ window.__ModuleLoader__.load({
                 { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
                 quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
               ),
-              q.t ? h('span', { className: 'vg-ts', onClick: () => openAt(meta, q.t) }, '[' + clock(q.t) + ']') : null
+              q.t ? h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, q.t)) }, '[' + clock(q.t) + ']') : null
             ),
             quizShow[i]
               ? h(
@@ -2825,7 +2962,23 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
-            h('span', { className: 'vg-ts', style: { flex: 'none' }, onClick: () => openAt(meta, s.start) }, clock(s.start)),
+            h(
+              'span',
+              {
+                className: 'vg-ts',
+                style: { flex: 'none' },
+                role: 'button',
+                tabIndex: 0,
+                onKeyDown: (e) => {
+                  if (isActivationKey(e)) {
+                    e.preventDefault();
+                    openAt(meta, s.start);
+                  }
+                },
+                onClick: () => openAt(meta, s.start),
+              },
+              clock(s.start)
+            ),
             h('span', { style: { flex: 1 } }, s.text)
           )
         )
@@ -2852,7 +3005,29 @@ window.__ModuleLoader__.load({
                       'details',
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                       h('summary', null, t('ask.citations', { n: c.citations.length })),
-                      c.citations.map((ct, j) => h('div', { key: j }, h('span', { className: 'vg-ts', onClick: () => openAt(meta, ct.t) }, '[' + clock(ct.t) + ']'), ' ' + ct.text))
+                      c.citations.map((ct, j) =>
+                        h(
+                          'div',
+                          { key: j },
+                          h(
+                            'span',
+                            {
+                              className: 'vg-ts',
+                              role: 'button',
+                              tabIndex: 0,
+                              onKeyDown: (e) => {
+                                if (isActivationKey(e)) {
+                                  e.preventDefault();
+                                  openAt(meta, ct.t);
+                                }
+                              },
+                              onClick: () => openAt(meta, ct.t),
+                            },
+                            '[' + clock(ct.t) + ']'
+                          ),
+                          ' ' + ct.text
+                        )
+                      )
                     )
                   : null
               )
@@ -2867,7 +3042,7 @@ window.__ModuleLoader__.load({
             value: question,
             onChange: (e) => setQuestion(e.target.value),
             onKeyDown: (e) => {
-              if (e.key === 'Enter') ask();
+              if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
           }),
@@ -2894,7 +3069,9 @@ window.__ModuleLoader__.load({
       const measured = Boolean(p && p.mode === 'measured');
       const pct = measured ? progressPercent(p) : null;
       const hasPct = pct !== null;
-      const phase = (p && p.phase) || busy || t('progress.defaultPhase');
+      // Prefer the host's i18n key so the phase follows the active UI locale; fall
+      // back to the host's Chinese label for older hosts without phaseKey.
+      const phase = (p && p.phaseKey && t(p.phaseKey, p.phaseParams)) || (p && p.phase) || busy || t('progress.defaultPhase');
       const barProps = {
         className: 'vg-progress' + (hasPct ? '' : ' vg-progress-indeterminate'),
         role: 'progressbar',
@@ -3493,7 +3670,7 @@ window.__ModuleLoader__.load({
               value: importDir || '',
               onChange: (e) => setImportDir(e.target.value),
               onKeyDown: (e) => {
-                if (e.key === 'Enter' && !importBusy) importKnowledgePack();
+                if (e.key === 'Enter' && !importBusy && !isImeComposing(e)) importKnowledgePack();
               },
               disabled: Boolean(importBusy),
             }),
@@ -3667,7 +3844,7 @@ window.__ModuleLoader__.load({
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter' && !busy) doLearn(false);
+                  if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
               }),
@@ -3797,7 +3974,7 @@ window.__ModuleLoader__.load({
               value: libQuery,
               onChange: (e) => setLibQuery(e.target.value),
               onKeyDown: (e) => {
-                if (e.key === 'Enter') runKbSearch();
+                if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
             }),
@@ -3883,6 +4060,7 @@ window.__ModuleLoader__.load({
                       'div',
                       { className: 'vg-lib-m' },
                       v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
+                      v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
                       h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),
@@ -4005,7 +4183,7 @@ window.__ModuleLoader__.load({
         setUrl,
         setError,
         setSettingsTab,
-        setSettings,
+        editSettings,
         setSettingsMsg,
         setStorageMsg,
         setYtCookieText,
@@ -4079,8 +4257,11 @@ window.__ModuleLoader__.load({
       const q = libQuery.trim().toLowerCase();
       const statusOf = (v) => {
         if (v.error) return 'failed';
+        // Imported knowledge packs have no local transcript/media (transcriptSource
+        // is null) but do carry study artifacts. Treat them by their artifacts,
+        // otherwise a pack with summary+notes would be filed as "not transcribed".
+        if (v.hasSummary || v.hasNotes) return v.hasSummary && v.hasNotes ? 'done' : 'pending';
         if (!v.transcriptSource) return 'untranscribed';
-        if (v.hasSummary && v.hasNotes) return 'done';
         return 'pending';
       };
       const visibleLibrary = library.filter((v) => {
@@ -4119,7 +4300,7 @@ window.__ModuleLoader__.load({
         status,
         settings,
         settingsMsg,
-        setSettings,
+        setSettings: editSettings,
         setSettingsTab,
         setSettingsMsg,
         account,

@@ -3,6 +3,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { existsSync as existsSyncCompatLocal } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -192,7 +193,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
     for (let i = 0; i < 5; i++) posts.push(post(base, '/video-review', { id, state: 'learning' }));
     posts.push(post(base, '/video-tags', { id, tags: ['x', 'y'], collections: ['col'], favorite: true }));
     const results = await Promise.all(posts);
-    for (const r of results) assert.equal(r.status, 200);
+    for (const r of results) assert.equal(r.status, 200, `unexpected response: ${JSON.stringify(r.json)}`);
     const meta = await readMeta(id);
     assert.equal(meta.review.count, 5);
     assert.deepEqual(meta.tags, ['x', 'y']);
@@ -243,4 +244,45 @@ test('opSummary writes only summary fields: tags/review present at start survive
   assert.equal(meta.review.state, 'mastered');
   assert.ok(meta.summary.chars > 0);
   assert.equal(calls.length, 1);
+});
+
+test('atomicWrite/renameWithRetry: transient Windows EPERM on rename is retried and temp files are cleaned on final failure', async () => {
+  const { promises: fsp } = await import('node:fs');
+  const realRename = fsp.rename;
+  const src = join(HOME, 'rw-src.tmp');
+  const dst = join(HOME, 'rw-dst.json');
+  await writeFile(src, 'v1');
+  let calls = 0;
+  fsp.rename = async (a, b) => {
+    calls++;
+    if (calls <= 2) {
+      /** @type {any} */ const e = new Error('EPERM: operation not permitted');
+      e.code = 'EPERM';
+      throw e;
+    }
+    return realRename(a, b);
+  };
+  try {
+    await store.renameWithRetry(src, dst);
+    assert.equal(calls, 3, 'retried twice then succeeded');
+    assert.equal(await readFile(dst, 'utf8'), 'v1');
+  } finally {
+    fsp.rename = realRename;
+  }
+
+  // Exhaust the retry budget: the original error is surfaced and the stray temp file removed.
+  const src2 = join(HOME, 'rw-src2.tmp');
+  const dst2 = join(HOME, 'rw-dst2.json');
+  await writeFile(src2, 'v2');
+  fsp.rename = async () => {
+    /** @type {any} */ const e = new Error('EPERM: operation not permitted');
+    e.code = 'EPERM';
+    throw e;
+  };
+  try {
+    await assert.rejects(() => store.renameWithRetry(src2, dst2), /EPERM/);
+  } finally {
+    fsp.rename = realRename;
+  }
+  assert.equal(existsSyncCompatLocal(src2), false, 'temp file cleaned after giving up');
 });

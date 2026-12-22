@@ -6,7 +6,7 @@
     function createVideoActions(ctx) {
       const {
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
-        prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef,
+        prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
@@ -54,7 +54,11 @@
         setKbSearchQ('');
         setLibQuery('');
       }
+      // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
+      // Enter and the button (or a double Enter) in the same tick must not double-POST.
       async function saveTagsFor(id, tags) {
+        if (tagSaveRef.current) return false;
+        tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, tags });
           setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, tags: r.tags } : v)));
@@ -63,9 +67,13 @@
         } catch (e) {
           setError(t('error.saveTags', { message: e.message || e }));
           return false;
+        } finally {
+          tagSaveRef.current = false;
         }
       }
       async function saveCollectionsFor(id, collections) {
+        if (tagSaveRef.current) return false;
+        tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, collections });
           setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
@@ -74,6 +82,8 @@
         } catch (e) {
           setError(t('error.saveCollections', { message: e.message || e }));
           return false;
+        } finally {
+          tagSaveRef.current = false;
         }
       }
       async function setReviewState(state) {

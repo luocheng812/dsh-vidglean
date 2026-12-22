@@ -105,7 +105,7 @@ for (const locale of ['en', 'zh']) {
   if ('detail' in meta) problems.push(`${locale} locale still declares meta.detail`);
 }
 if (!/^\^0\.3\.0-rc\.4$/.test(pkg.engines?.dsh || '')) problems.push(`engines.dsh must be ^0.3.0-rc.4, got ${pkg.engines?.dsh}`);
-if (pkg.engines?.node !== '>=20.11') problems.push(`engines.node must be >=20.11, got ${pkg.engines?.node}`);
+if (pkg.engines?.node !== '>=22.18') problems.push(`engines.node must be >=22.18, got ${pkg.engines?.node}`);
 if (!pkg.dsh?.bundle?.patch || !pkg.dsh?.client?.platform) problems.push('package.json is missing the dsh bundle/client manifest');
 if (pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files still lists docs/DETAIL.md');
 if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports['./icon'] || !pkg.exports['.']) problems.push('package.json exports are incomplete');

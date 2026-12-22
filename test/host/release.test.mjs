@@ -119,14 +119,14 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.ok(lock.includes('espree'), 'espree is an explicit devDependency (used by the client token test)');
   assert.equal(/^version:/m.test(lock), false, 'pnpm-lock has no top-level root version field; package.json is the only version source');
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
-  assert.equal(pkg.engines.node, '>=20.11');
+  assert.equal(pkg.engines.node, '>=22.18');
   assert.ok(!pkg.files.includes('docs/DETAIL.md'));
   assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
   // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node), and a proxy agent.
   assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'sherpa-onnx-node', 'uqr']);
   assert.equal(pkg.dependencies.uqr, '^0.1.3');
   assert.equal(pkg.dependencies['sherpa-onnx-node'], '^1.13.8');
-  assert.equal(pkg.dependencies['https-proxy-agent'], '^7.0.5');
+  assert.equal(pkg.dependencies['https-proxy-agent'], '^9.1.0');
   assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '^0.3.0-rc.4');
   assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
   assert.equal(pkg.scripts.release, 'bumpp');
@@ -204,8 +204,18 @@ test('release files: CI, license text, peer dependency pin', () => {
   assert.match(ci, /cancel-in-progress: true/);
   assert.match(ci, /pnpm install --frozen-lockfile/);
   assert.match(ci, /cache: pnpm/);
-  assert.match(ci, /20\.x/);
+  assert.match(ci, /22\.x/);
   assert.match(ci, /26\.x/);
+  assert.equal(/20\.x/.test(ci), false, 'Node 20 cannot install the eslint 10 transitive deps (hookified/qified need >=22.18)');
+  assert.match(ci, /coverage:/, 'CI runs a dedicated coverage gate job');
+  assert.match(ci, /pnpm run coverage:gate/);
+  const pkgCov = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  assert.match(pkgCov.scripts['coverage:gate'] || '', /--test-coverage-lines=\d+/);
+  assert.match(pkgCov.scripts['coverage:gate'] || '', /--test-coverage-branches=\d+/);
+  assert.match(pkgCov.scripts['coverage:gate'] || '', /--test-coverage-functions=\d+/);
+  const dep = readFileSync(join(ROOT, '.github/dependabot.yml'), 'utf8');
+  assert.match(dep, /package-ecosystem: npm/);
+  assert.match(dep, /package-ecosystem: github-actions/);
   const notices = readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   assert.match(notices, /Permission is hereby granted, free of charge/);
   assert.match(notices, /@deepseek-ai\/dsh-tools@0\.3\.0-rc\.4/);

@@ -1,7 +1,7 @@
     /* ---------------- settings, QR login and storage actions ---------------- */
     function createSettingsActions(ctx) {
       const {
-        settings, ytCookieText, qrTimer, qrTick,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
         setSettingsMsg, setYtCookieText, setStorageMsg,
@@ -10,16 +10,25 @@
         confirmDialog,
       } = ctx;
 
+      // Each openBiliQr gets a session token. A stale response (QR generation or a
+      // poll) from a closed/regenerated session must never write QR state or
+      // (re)start timers for the newer session.
       async function openBiliQr() {
+        const session = ++qrSessionRef.current;
         setQrMsg(t('qr.generating'));
         setQr(null);
         setQrLeft(0);
+        if (qrTimer.current) {
+          clearInterval(qrTimer.current);
+          qrTimer.current = null;
+        }
         if (qrTick.current) {
           clearInterval(qrTick.current);
           qrTick.current = null;
         }
         try {
           const r = await apiPost('bili-qr', {});
+          if (session !== qrSessionRef.current) return;
           if (!r || !r.key) {
             setQrMsg(t('error.qrGenerate', { message: (r && r.error) || t('qr.noCode') }));
             return;
@@ -27,11 +36,16 @@
           setQr(r);
           setQrLeft(180);
           setQrMsg(t('qr.scanHint'));
-          qrTick.current = setInterval(() => setQrLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
+          qrTick.current = setInterval(() => {
+            if (session !== qrSessionRef.current) return;
+            setQrLeft((n) => (n > 0 ? n - 1 : 0));
+          }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
+            if (session !== qrSessionRef.current) return;
             try {
               const p = await apiPost('bili-qr-poll', { key: r.key });
+              if (session !== qrSessionRef.current) return;
               if (!p || p.ok === false) {
                 setQrMsg(t('error.qrPoll', { message: (p && p.error) || t('error.unknown') }));
                 return;
@@ -42,6 +56,8 @@
                 setQrMsg(t('qr.scanned'));
               } else if (p.state === 'expired') {
                 setQrMsg(t('qr.expired'));
+                // Terminal: invalidate in-flight duplicate polls for this session.
+                qrSessionRef.current++;
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
                 if (qrTick.current) {
@@ -50,6 +66,7 @@
                 }
                 setQrLeft(0);
               } else if (p.state === 'ok') {
+                qrSessionRef.current++;
                 clearInterval(qrTimer.current);
                 qrTimer.current = null;
                 setQrMsg(p.userId ? t('qr.loginSuccessUid', { uid: p.userId }) : t('qr.loginSuccess'));
@@ -65,14 +82,18 @@
                 setQrMsg(t('qr.status', { state: p.message || p.state }));
               }
             } catch (e) {
+              if (session !== qrSessionRef.current) return;
               setQrMsg(t('error.qrPollError', { message: e.message || e }));
             }
           }, 2000);
         } catch (e) {
+          if (session !== qrSessionRef.current) return;
           setQrMsg(t('error.qrGenerate', { message: e.message || e }));
         }
       }
       function closeBiliQr() {
+        // Invalidate the session first so any response still in flight is ignored.
+        qrSessionRef.current++;
         if (qrTimer.current) {
           clearInterval(qrTimer.current);
           qrTimer.current = null;
@@ -117,10 +138,19 @@
           setSettingsMsg(t('error.save', { message: e.message || e }));
         }
       }
+      // A successfully saved field is no longer a draft unless the user kept editing
+      // it while the request was in flight (compare with the saved snapshot).
+      function clearDirtyIfSaved(saved) {
+        const cur = settingsRef.current || {};
+        const dirty = settingsDirtyRef.current;
+        for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
+      }
       async function ownYoutubeSave() {
         setSettingsMsg('');
+        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight };
         try {
-          await apiPost('settings', { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight });
+          await apiPost('settings', saved);
+          clearDirtyIfSaved(saved);
           setSettingsMsg(t('settings.youtubeSaved'));
           loadStatus();
           loadAccount();
@@ -130,8 +160,10 @@
       }
       async function ownTranscribeSave() {
         setSettingsMsg('');
+        const saved = { asrModel: settings.asrModel, language: settings.language, keepMedia: settings.keepMedia };
         try {
-          await apiPost('settings', { asrModel: settings.asrModel, language: settings.language, keepMedia: settings.keepMedia });
+          await apiPost('settings', saved);
+          clearDirtyIfSaved(saved);
           setSettingsMsg(t('settings.transcribeSaved'));
           loadStatus();
         } catch (e) {
@@ -233,7 +265,10 @@
           setStorageMsg(t('st.importPackNeedDir'));
           return;
         }
-        if (importBusy) return;
+        // importRef is the synchronous twin of importBusy: two clicks in the same
+        // tick both see the old closure value importBusy=false.
+        if (importBusy || importRef.current) return;
+        importRef.current = true;
         setImportBusy(true);
         setStorageMsg('');
         try {
@@ -248,6 +283,7 @@
         } catch (e) {
           setStorageMsg(t('error.importPack', { message: e.message || e }));
         } finally {
+          importRef.current = false;
           setImportBusy(false);
         }
       }

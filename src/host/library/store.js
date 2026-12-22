@@ -36,11 +36,32 @@ async function readJson(file, fallback) {
   }
 }
 
+/**
+ * Windows can transiently fail rename() with EPERM/EBUSY when another request/AV has the
+ * destination open for a moment (observed as rare HTTP 500s under concurrent review/tag
+ * writes). Retry briefly, then clean up the temp file on final failure.
+ */
+export async function renameWithRetry(from, to, attempts = 6) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      await fs.rename(from, to);
+      return;
+    } catch (e) {
+      lastErr = e;
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i === attempts - 1) break;
+      await new Promise((r) => setTimeout(r, 5 * (i + 1)));
+    }
+  }
+  await fs.rm(from, { force: true }).catch(() => {});
+  throw lastErr;
+}
+
 export async function atomicWrite(file, text) {
   const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await fs.mkdir(join(file, '..'), { recursive: true });
   await fs.writeFile(tmp, text, 'utf8');
-  await fs.rename(tmp, file);
+  await renameWithRetry(tmp, file);
 }
 
 export async function writeJson(file, value) {
@@ -160,6 +181,43 @@ export async function mergeIngestMeta(id, snapshot) {
   });
 }
 
+/** Names whose broken meta.json has already been warned about (one console.warn per entry until it parses). */
+const invalidMetaWarned = new Set();
+
+/**
+ * listVideos-only meta reader. Unlike readJson() it tells 'no meta.json' (skip the dir) apart from
+ * 'meta.json exists but is unparseable' (return an invalid marker summary so the entry stays visible
+ * instead of silently disappearing from the library). getVideo() intentionally keeps its old null behaviour.
+ * @param {string} name directory name under LIB_DIR
+ * @returns {Promise<any | null>} summary or null when the directory has no meta.json
+ */
+async function readListMeta(name) {
+  const file = join(LIB_DIR, name, 'meta.json');
+  let raw;
+  try {
+    raw = await fs.readFile(file, 'utf8');
+  } catch {
+    return null; // no meta.json: not a video (temp/half-created dir), keep skipping it
+  }
+  try {
+    const meta = JSON.parse(raw);
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('meta.json 不是 JSON 对象');
+    invalidMetaWarned.delete(name);
+    return summaryOf(meta);
+  } catch (e) {
+    if (!invalidMetaWarned.has(name)) {
+      invalidMetaWarned.add(name);
+      console.warn(`[vidglean] meta.json 无法解析，条目已按无效记录显示：${file}（${String(e?.message || e)}）`);
+    }
+    const summary = summaryOf({ id: name, title: name });
+    summary.platform = ''; // unknown: don't claim a platform for an unreadable meta
+    summary.updatedAt = ''; // unknown; sorts after dated entries
+    summary.invalid = true;
+    summary.metaError = `meta.json 无法解析：${String(e?.message || e)}`;
+    return summary;
+  }
+}
+
 export async function listVideos() {
   await ensureRoot();
   let names = [];
@@ -170,9 +228,10 @@ export async function listVideos() {
   }
   // Read meta.json with bounded concurrency: sequential reads were O(n) round trips
   // (200 videos ~55 ms on Windows; at 500+ this is visible in every panel open).
-  const metas = await mapLimit(names, 16, (name) => readJson(join(LIB_DIR, name, 'meta.json'), null));
+  for (const warned of invalidMetaWarned) if (!names.includes(warned)) invalidMetaWarned.delete(warned);
+  const metas = await mapLimit(names, 16, readListMeta);
   const out = [];
-  for (const meta of metas) if (meta) out.push(summaryOf(meta));
+  for (const meta of metas) if (meta) out.push(meta);
   out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return out;
 }

@@ -1,7 +1,58 @@
 /** 0.3.0 caption format fallback tests: VTT/SRT parsing and getCaptions file preference. */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseVtt, parseSrt, parseCueTime } from '../../src/host/media/youtube.js';
+import childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+import { syncBuiltinESMExports } from 'node:module';
+import { mkdtemp, mkdir, writeFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseVtt, parseSrt, parseCueTime, getCaptions, cleanupCaptionFiles } from '../../src/host/media/youtube.js';
+
+// Hermetic: getCaptions writes into an explicit temp outDir; set a fake yt-dlp binary path so
+// ensureYtdlp() never downloads a real one. No network or real captions are involved (spawn is faked).
+const HOME = await mkdtemp(join(tmpdir(), 'vg-captions-'));
+process.env.VIDGLEAN_HOME = HOME;
+const FAKE_YTDLP = join(HOME, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
+await writeFile(FAKE_YTDLP, '');
+process.env.VIDGLEAN_YTDLP_BIN = FAKE_YTDLP;
+after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
+
+/** Patch child_process.spawn with an in-process child that runs `onSpawn(args)` and exits 0. */
+function withFakeSpawn(onSpawn, fn) {
+  const calls = [];
+  const cp = /** @type {any} */ (childProcess);
+  const original = cp.spawn;
+  cp.spawn = (cmd, args = [], opts = {}) => {
+    calls.push({ cmd, args: [...args], opts });
+    const child = /** @type {any} */ (new EventEmitter());
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.kill = () => {};
+    child.unref = () => child;
+    process.nextTick(() => {
+      Promise.resolve(onSpawn(args, calls.length)).then(
+        () => {
+          child.stdout.end();
+          child.stderr.end();
+          setImmediate(() => child.emit('close', 0, null));
+        },
+        () => {
+          child.emit('error', new Error('fake spawn failed'));
+        }
+      );
+    });
+    return child;
+  };
+  syncBuiltinESMExports();
+  return Promise.resolve()
+    .then(() => fn(calls))
+    .finally(() => {
+      cp.spawn = original;
+      syncBuiltinESMExports();
+    });
+}
 
 test('parseCueTime handles h:m:s.mmm and m:s,mmm', () => {
   assert.equal(parseCueTime('00:01:02.500'), 62.5);
@@ -82,4 +133,67 @@ test('parseVtt: cue settings on their own line are skipped, real text is kept', 
   const segs = parseVtt(vtt);
   assert.equal(segs.length, 1);
   assert.equal(segs[0].text, 'hello world');
+});
+
+/* ---------------- cap.* temp cleanup (0.5.0): subtitle text must not linger in library/<id>/ ---------------- */
+
+test('cleanupCaptionFiles removes only cap.* subtitle artifacts and tolerates a missing dir', async () => {
+  const dir = join(HOME, 'cleanup-direct');
+  await mkdir(dir, { recursive: true });
+  await writeFile(join(dir, 'cap.en.json3'), '{}');
+  await writeFile(join(dir, 'cap.zh-Hans.vtt'), 'WEBVTT');
+  await writeFile(join(dir, 'cap.ja.srt'), '1');
+  await writeFile(join(dir, 'meta.json'), '{}');
+  await writeFile(join(dir, 'notes.json'), '{}');
+  await writeFile(join(dir, 'audio.m4a'), 'AUDIO');
+  assert.equal(await cleanupCaptionFiles(dir), 3);
+  assert.deepEqual((await readdir(dir)).sort(), ['audio.m4a', 'meta.json', 'notes.json']);
+  assert.equal(await cleanupCaptionFiles(join(HOME, 'does-not-exist')), 0);
+});
+
+test('getCaptions: successful run returns segments and removes cap.* from outDir', async () => {
+  const outDir = join(HOME, 'cap-success');
+  const json3 = JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: 'hello' }] }] });
+  await withFakeSpawn(
+    async (args) => {
+      assert.ok(args.includes('--write-subs'));
+      await writeFile(join(outDir, 'cap.en.json3'), json3);
+      await writeFile(join(outDir, 'meta.json'), '{}');
+    },
+    async (calls) => {
+      const cap = await getCaptions('https://www.youtube.com/watch?v=abcdefghijk', { outDir, langs: ['en'] });
+      assert.equal(cap.lang, 'en');
+      assert.equal(cap.segments.length, 1);
+      assert.equal(cap.segments[0].text, 'hello');
+      assert.equal('file' in cap, false, 'the temp file path is not returned once it is removed');
+      assert.equal(calls.length, 1);
+    }
+  );
+  assert.deepEqual(await readdir(outDir), ['meta.json'], 'cap.* must be removed after a successful parse');
+});
+
+test('getCaptions: unparseable/empty captions still clean cap.* before throwing', async () => {
+  const outDir = join(HOME, 'cap-empty');
+  await withFakeSpawn(
+    async () => {
+      await writeFile(join(outDir, 'cap.en.vtt'), 'not a caption file');
+    },
+    async () => {
+      await assert.rejects(getCaptions('https://www.youtube.com/watch?v=abcdefghijk', { outDir, langs: ['en'] }), (e) => /** @type {any} */ (e).code === 'YOUTUBE_EMPTY_CAPTIONS');
+    }
+  );
+  assert.deepEqual(await readdir(outDir), [], 'failed caption attempts must not leave subtitle files behind');
+});
+
+test('getCaptions: abort path cleans pre-existing cap.* files too', async () => {
+  const outDir = join(HOME, 'cap-abort');
+  await mkdir(outDir, { recursive: true });
+  await writeFile(join(outDir, 'cap.zh-Hans.vtt'), 'WEBVTT stale');
+  const ac = new AbortController();
+  ac.abort();
+  await assert.rejects(
+    getCaptions('https://www.youtube.com/watch?v=abcdefghijk', { outDir, langs: ['zh-Hans'], signal: ac.signal }),
+    (e) => /** @type {any} */ (e).name === 'AbortError'
+  );
+  assert.deepEqual(await readdir(outDir), [], 'aborted caption fetch must remove the stale cap.* files');
 });

@@ -1,7 +1,7 @@
 # 发布流程（PUBLISHING）
 
 > 适用于 dsh-vidglean / 观笺。维护者按本清单发版：**先绿门禁 → 再 bump → 再验证 tag → 建 Release → 最后才是 npm publish**。
-> 当前最新：**v0.4.1**（2026-12-22；npm 尚未发布）。
+> 当前最新：**v0.5.0**（2026-12-22；npm 尚未发布）。
 
 ## 0. 一句话
 
@@ -26,7 +26,7 @@ npm publish --access public                    # 需已 npm login；prepublishOn
   2. `pnpm-lock.yaml`：**没有 root 版本字段，bumpp 不改**（`bump.config.mjs` 的 `files` 只含 `package.json`）；
   3. `README.md` 顶部 `> `dsh-vidglean` X.Y.Z — …`；
   4. `docs/ARCHITECTURE.md` 标题 `# 架构（VidGlean / 观笺 X.Y.Z）`、`> 以 X.Y.Z 为准` 段、§13「版本：package.json X.Y.Z」。
-- 包管理：**pnpm 12**（`packageManager: pnpm@12.18.0`），lockfile 是 `pnpm-lock.yaml`（v9；pnpm 12 写出的是多文档 YAML：第 1 份是 packageManagerDependencies，第 2 份才是 importers/packages）。CI 用 `pnpm/action-setup@v6` + `actions/checkout@v7` + `actions/setup-node@v7`（`cache: pnpm`） + `pnpm install --frozen-lockfile`。
+- 包管理：**pnpm 12**（`packageManager: pnpm@12.30.1`），lockfile 是 `pnpm-lock.yaml`（v9；pnpm 12 写出的是多文档 YAML：第 1 份是 packageManagerDependencies，第 2 份才是 importers/packages）。CI 用 `pnpm/action-setup@v6` + `actions/checkout@v7` + `actions/setup-node@v7`（`cache: pnpm`） + `pnpm install --frozen-lockfile`。
 - 写完 docs 后跑 `pnpm run check`（含 `release.test.mjs` 的版本断言）。
 - `CHANGELOG.md` 最后加 `**Full Changelog**: <repo>/compare/vPrev...vNew`？可选；`scripts/release-notes.mjs` 会自动生成 compare 链接。
 
@@ -37,7 +37,7 @@ pnpm run check
 # = verify:pnpm → build:check → format:check → typecheck → lint（--max-warnings=0）→ test（node --test）→ verify:pack
 ```
 
-- CI：`.github/workflows/ci.yml` 的 8 矩阵（ubuntu-latest + windows-latest × Node 20/22/24/26，`timeout-minutes: 25`，同 ref 并发会取消旧 run）在**发版 commit/tag 上**必须 success：`gh run list --limit 3`。
+- CI：`.github/workflows/ci.yml` 的 7 个 job：6 矩阵（ubuntu-latest + windows-latest × Node 22/24/26）+ 1 个 ubuntu Node 24 覆盖率门禁 `coverage`（`timeout-minutes: 25`，同 ref 并发会取消旧 run）在**发版 commit/tag 上**必须 success：`gh run list --limit 3`。
 - `pnpm run verify:pack`（内部 `pnpm pack` 到临时目录后读 JSON 清单）校验 tarball 白名单：必须含 `index.js`、`client.js`、`src/host/**`、`locale/*.json`、`icon.svg`、`cordis.patch.yml`、`README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md`、`docs/PROVENANCE.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`package.json`；不打包 `src/client/**`、`test/`、`scripts/`、`.github/`。`docs/PUBLISHING.md` 已列入 `files`（随包分发，方便维护者）。
 - `package.json` 的 `prepublishOnly` = `pnpm run check`（npm publish 前自动再跑一次）。
 
@@ -49,7 +49,7 @@ pnpm run check
 4. **bump**：`pnpm run release`（bumpp，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
 5. **把 tag 指向最终 commit**：如果 docs 改动在 bump 之前就提交了，tag 已经指向最终版；若你在 bump 之后还有改动（如补文档），重新 `git tag -f -a vX.Y.Z -m "…" <final>` 并 `git push origin vX.Y.Z --force`（0.1.2 就因 docs 提交在 bump 之后，重打过三次 tag——**以后先改 docs 再 bump 可避免**）。
 6. **推送**：`git push --follow-tags origin main`（或 `git push origin main && git push origin vX.Y.Z`）。
-7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 8 个 job success（用 GitHub API `actions/runs`）。
+7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个 job success（用 GitHub API `actions/runs`）。
 8. **GitHub Release**：`node scripts/release-notes.mjs --out notes.md` 生成 UTF-8 notes（从 CHANGELOG 该版本段 + compare 链接；Windows 上别用 `>` 重定向，PowerShell 会写 UTF-16LE 带 NUL），再 `gh release create vX.Y.Z --title "vX.Y.Z — <一句话>" --notes-file notes.md`；核对 `gh release view vX.Y.Z --json tagName,isDraft,isPrerelease`。**不是 draft、不是 prerelease** 才是正式发布。
 9. **npm publish**（可选 / 需要凭据）：`npm login` → `npm publish --access public`。`prepublishOnly` 自动跑 `pnpm run check`。发布后 `npm view dsh-vidglean version` 应为 X.Y.Z；再在 DSH 里用 `dsh plugin --profile desktop add dsh-vidglean` 验证可安装（发布后）。
    - **当前未发布**：本机 `npm whoami` 未登录（ENEEDAUTH）、无 `~/.npmrc` / `NPM_TOKEN`；npm registry 对 `dsh-vidglean` 返回 404。要发布得先有 npm 账号登录态（或让维护者配 token）。
@@ -68,7 +68,7 @@ pnpm run check
 - [ ] `CHANGELOG.md` 顶部是 `## [X.Y.Z] - YYYY-MM-DD`，无 `[Unreleased]` 残留条目
 - [ ] README / ARCHITECTURE / package.json 三处版本一致（pnpm-lock 无 root 版本）；`pnpm-lock.yaml` 已随依赖变更更新
 - [ ] `pnpm run check` 全绿（build:check / format / typecheck / lint / test / verify:pack）
-- [ ] CI 8 矩阵（ubuntu/windows × 20/22/24/26）success
+- [ ] CI 9 job：6 矩阵（ubuntu/windows × 22/24/26）+ coverage 门禁 success
 - [ ] tag 是 annotated 且指向 `main` 最新 commit；`gh release view` 非 draft 非 prerelease
 - [ ] Release notes 含「新增/修复/未验证」
 - [ ] 若要发 npm：`npm whoami` 已登录；`npm publish --access public` 后 `npm view dsh-vidglean version` 一致

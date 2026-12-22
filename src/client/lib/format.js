@@ -14,6 +14,10 @@
     };
     /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:). */
     const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
+    /** True while an IME (e.g. Chinese composition) is active: Enter confirms the candidate, not the form. */
+    const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
+    /** Keyboard activation helper for role=button elements: Enter or Space. */
+    const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
     function openAt(meta, sec) {
       if (!meta || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);

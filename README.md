@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.4.1 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.5.0 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -32,7 +32,7 @@ winget install Gyan.FFmpeg
 
 模型可选 `base` / `small` / `medium`（设置 → 转写与模型）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
-已实测平台：Windows x64（Node 20/22/24/26）与 Linux x64（Node 22，Docker Debian）。macOS 尚未实测。
+已实测平台：Windows x64（Node 22/24/26）与 Linux x64（Node 22，Docker Debian）。macOS 尚未实测。
 
 ### 为什么不再需要 Python？
 
@@ -98,10 +98,10 @@ winget install Gyan.FFmpeg
 ## 依赖
 
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots` / `locale`，不依赖其他 DSH 插件。
-- **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^7.0.5`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
+- **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^9.1.0`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
 - **TypeScript 类型门禁**：`pnpm run typecheck` 跑 `tsc -p tsconfig.json`（`allowJs + checkJs + noEmit`，覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`）与 `tsc -p tsconfig.client.json`（把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查，strict:false）；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不直接纳入 tsc，由构建脚本产出 `client.js` 后整体检查。
-- **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 20.11（DSH 自带）。
+- **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 22.18（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
 ## 版本与发布
@@ -137,7 +137,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 **工程约束（0.4.0 起）**
 
-- **只能用 pnpm**：`packageManager: pnpm@12.18.0` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.mjs`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
+- **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.mjs`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
 - **TS 子项**：`strict:false` 保留，但已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`（host + client 两个 tsconfig）。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.mjs` 守预算。

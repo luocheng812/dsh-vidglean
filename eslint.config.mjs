@@ -14,6 +14,10 @@ const strictRules = {
   'no-useless-concat': 'error',
   'object-shorthand': ['error', 'always'],
   'prefer-template': 'error',
+  // ESLint 10 added no-useless-assignment to recommended. It flags defensive
+  // `let x = fallback; try { x = ... } catch { x = fallback }` initializers that are
+  // deliberate here; the rest of the eslint 10 recommended set stays on.
+  'no-useless-assignment': 'off',
 };
 
 /** Host/test/script-only rules (src/client fragments are concatenated and linted only as client.js). */

@@ -1,7 +1,7 @@
 /** Ingest coverage tests for prepareYtdlp: metadata, json3/vtt/srt captions, ASR fallback, media reuse, force, and error mapping. */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -460,6 +460,37 @@ test('prepareYtdlp: 已存在字幕与完整媒体时复用，不调用字幕/AS
   const saved = await store.getVideo(id);
   assert.ok(saved);
   assert.deepEqual(saved.transcript.segments, [{ start: 0, end: 1, text: '旧字幕' }]);
+});
+
+test('prepareYtdlp: 已有转写的 re-ingest 会清掉遗留的 cap.* 字幕临时文件', async () => {
+  const vid = 'stale000001';
+  const input = `https://www.youtube.com/watch?v=${vid}`;
+  const id = `yt-${vid}`;
+  const dir = store.videoDir(id);
+  await mkdir(dir, { recursive: true });
+  await store.writeMeta(id, { id, platform: 'youtube', vid, title: '旧标题', status: 'transcribed', transcriptSource: 'youtube-sub:zh-Hans', transcriptChars: 2, files: {} });
+  await store.saveTranscript(id, { source: 'youtube-sub:zh-Hans', language: 'zh-Hans', duration: 100, segments: [{ start: 0, end: 1, text: '旧字幕' }] });
+  // Leftovers from an interrupted earlier caption fetch (plus unrelated files that must stay).
+  await writeFile(join(dir, 'cap.zh-Hans.vtt'), 'WEBVTT stale subtitle text');
+  await writeFile(join(dir, 'cap.en.json3'), '{}');
+  await writeFile(join(dir, 'audio.m4a'), 'AUDIO');
+  let captionCalls = 0;
+  const deps = makeDeps({
+    getMeta: async () => infoOf({ title: '旧标题' }),
+    getCaptions: async () => {
+      captionCalls += 1;
+      throw new Error('must not fetch captions when a transcript already exists');
+    },
+  });
+  const meta = await prepareYtdlp(input, { keepMedia: false }, deps);
+  assert.equal(captionCalls, 0);
+  assert.equal(meta.transcriptSource, 'youtube-sub:zh-Hans');
+  const left = (await readdir(dir)).sort();
+  assert.equal(left.includes('cap.zh-Hans.vtt'), false, 'stale VTT caption left by a previous run must be removed');
+  assert.equal(left.includes('cap.en.json3'), false, 'all cap.* leftovers are removed, not just one language');
+  assert.ok(left.includes('meta.json'));
+  assert.ok(left.includes('transcript.json'));
+  assert.ok(left.includes('audio.m4a'), 'unrelated media files are untouched');
 });
 
 test('prepareYtdlp: force=true 时重新抓取字幕并覆盖旧转写', async () => {

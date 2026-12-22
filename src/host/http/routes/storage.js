@@ -60,24 +60,29 @@ export async function storageClean({ req, res, url, settings, ctx }) {
   // (the check above). Completed videos keep no .part; these are left for resume and
   // can otherwise sit forever.
   let partRemoved = 0;
+  let captionRemoved = 0;
   const libNames = await fs.readdir(store.LIB_DIR).catch(() => []);
   for (const id of libNames) {
     const dir = join(store.LIB_DIR, id);
     const files = await fs.readdir(dir).catch(() => []);
     for (const f of files) {
-      if (!f.endsWith('.part')) continue;
+      const isPart = f.endsWith('.part');
+      // Leftover yt-dlp caption temp files from older versions (0.5.0 cleans on ingest too).
+      const isCaption = /^cap\..*\.(json3|vtt|srt)$/i.test(f);
+      if (!isPart && !isCaption) continue;
       const p = join(dir, f);
       try {
         const st = await fs.stat(p);
         freed += st.size;
         removed += 1;
-        partRemoved += 1;
+        if (isPart) partRemoved += 1;
+        else captionRemoved += 1;
         names.push(`library/${id}/${f}`);
         await fs.rm(p, { force: true });
       } catch {}
     }
   }
-  json(res, 200, { ok: true, value: { removed, freed, names, partRemoved } });
+  json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved } });
 }
 
 export async function storage({ req, res, url, settings, ctx }) {

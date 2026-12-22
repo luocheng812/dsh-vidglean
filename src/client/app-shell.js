@@ -82,7 +82,7 @@
                 value: url,
                 onChange: (e) => setUrl(e.target.value),
                 onKeyDown: (e) => {
-                  if (e.key === 'Enter' && !busy) doLearn(false);
+                  if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
               }),
@@ -189,7 +189,7 @@
               value: libQuery,
               onChange: (e) => setLibQuery(e.target.value),
               onKeyDown: (e) => {
-                if (e.key === 'Enter') runKbSearch();
+                if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
             }),
@@ -273,6 +273,7 @@
                       'div',
                       { className: 'vg-lib-m' },
                       v.favorite ? h('span', { title: t('library.favoriteTitle') }, '★') : null,
+                      v.invalid ? h('span', { className: 'vg-badge vg-badge-invalid', title: v.metaError || t('library.invalidMetaTitle') }, t('library.invalidMeta')) : null,
                       h('span', { className: 'vg-platform ' + platformClass(v.platform) }, platformLabel(v.platform)),
                       h('span', null, v.author || ''),
                       h('span', null, clock(v.duration)),

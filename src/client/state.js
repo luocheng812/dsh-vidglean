@@ -75,10 +75,20 @@
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
+      // Draft fields the user has edited but not saved yet (field -> true).
+      // loadStatus merges host values field by field and must skip these.
+      const settingsDirtyRef = useRef(/** @type {Record<string, boolean>} */ ({}));
+      const settingsRef = useRef(settings);
+      // QR polling session token (0 = no active session) and import in-flight lock.
+      const qrSessionRef = useRef(0);
+      const importRef = useRef(false);
+      // One in-flight tag/collection save at a time (Enter and button share it).
+      const tagSaveRef = useRef(false);
       currentRef.current = current;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
+      settingsRef.current = settings;
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -90,19 +100,35 @@
           // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
           const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
           setStatus(s);
-          setSettings((p) => ({
-            ...p,
-            hasCookie: s.settings.hasCookie,
-            hasYoutubeCookies: s.settings.hasYoutubeCookies,
-            youtubeProxy: s.settings.youtubeProxy || '',
-            youtubeMaxHeight: s.settings.youtubeMaxHeight || 720,
-            asrModel: s.settings.asrModel,
-            language: s.settings.language,
-            keepMedia: s.settings.keepMedia,
-          }));
+          setSettings((p) => {
+            // Credentials flags always follow the host. Each draft field is only
+            // adopted when the user has no unsaved edit for it (editing the YouTube
+            // proxy and then saving SESSDATA must not reset the proxy).
+            const dirty = settingsDirtyRef.current;
+            const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
+            if (!dirty.youtubeProxy) next.youtubeProxy = s.settings.youtubeProxy || '';
+            if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+            if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
+            if (!dirty.language) next.language = s.settings.language;
+            if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
+            return next;
+          });
         } catch (e) {
           setError(String(e.message || e));
         }
+      }, []);
+      // Settings-view setter: marks the draft dirty when a draft field changes, so a
+      // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
+      // SESSDATA text field) are not a draft and must not freeze settings sync.
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'asrModel', 'language', 'keepMedia'];
+      const editSettings = useCallback((updater) => {
+        const prev = settingsRef.current || {};
+        const next = typeof updater === 'function' ? updater(prev) : updater;
+        if (next) {
+          const dirty = settingsDirtyRef.current;
+          for (const k of DRAFT_FIELDS) if (next[k] !== prev[k]) dirty[k] = true;
+        }
+        setSettings(updater);
       }, []);
       const loadAccount = useCallback(async () => {
         try {
@@ -154,13 +180,15 @@
           if (pollRef.current) clearTimeout(pollRef.current);
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
+          // Invalidate any in-flight QR request/poll so late responses do not set state.
+          qrSessionRef.current++;
         };
       }, []);
 
       const videoActions = createVideoActions({
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef,
-        currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef,
+        currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
@@ -168,7 +196,7 @@
         setJobProgress, confirmDialog,
       });
       const settingsActions = createSettingsActions({
-        settings, ytCookieText, qrTimer, qrTick,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings,
         setSettingsMsg, setYtCookieText, setStorageMsg,
@@ -186,7 +214,7 @@
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
         jobProgress, dialog,
         // setters used by the shell and the extracted views
-        setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
+        setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
         setImportDir, setImportOverwrite, setImportBusy,

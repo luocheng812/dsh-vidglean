@@ -47,7 +47,7 @@
       .vg-meta{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;opacity:.65;margin:6px 0 2px}
       .vg-hero{display:flex;gap:16px;align-items:flex-start;margin-bottom:14px}
       .vg-cover{width:168px;height:96px;object-fit:cover;border-radius:10px;flex:none;background:var(--dsw-alias-bg-module-platform)}
-      .vg-h1{font-size:19px;font-weight:650;line-height:1.35;margin:0 0 6px}
+      .vg-h1{font-size:19px;font-weight:650;line-height:1.35;margin:0 0 6px;overflow-wrap:anywhere}
       .vg-chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
       .vg-chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);opacity:.8}
       .vg-map{font-size:13px;line-height:1.7}
@@ -61,7 +61,6 @@
       .vg-flash-tip{font-size:11px;opacity:.5;margin-top:8px}
       .vg-opt{padding:7px 10px;border:1px solid var(--dsw-alias-border-l2);border-radius:7px;margin:4px 0;font-size:13px}
       .vg-opt.ok{border-color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb, var(--dsw-alias-state-success-primary) 12%, transparent)}
-      .vg-opt.bad{border-color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent)}
       .vg-seg-btn:disabled{opacity:.5;cursor:default}
       .vg-seg{display:flex;gap:0;margin:4px 0}
       .vg-seg-btn{padding:4px 10px;border:1px solid var(--dsw-alias-border-l2);background:transparent;color:inherit;font-size:12px;cursor:pointer}
@@ -149,6 +148,5 @@
       .vg-dialog-desc{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}
       .vg-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
       .vg-dialog-actions .vg-btn:focus-visible,.vg-dialog:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
-      .vg-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
       @media (max-width: 900px){.vg-body{flex-direction:column}.vg-lib{width:100%;max-height:38vh;border-right:none;border-bottom:1px solid var(--dsw-alias-border-l1)}.vg-lib-list{max-height:28vh}.vg-main{min-height:0}.vg-content{padding:14px 14px 30px}}
     `;

@@ -146,6 +146,13 @@ export async function prepareYtdlp(
   });
 
   const hasTranscript = prior?.transcript?.segments?.length && !force;
+  if (hasTranscript) {
+    // A cached transcript skips getCaptions(), so remove any cap.* subtitles left by an older
+    // fetch or an interrupted run. Bookkeeping only: a cleanup failure must never break ingest.
+    try {
+      await yt.cleanupCaptionFiles(dir);
+    } catch {}
+  }
   if (!hasTranscript) {
     log(`尝试获取 ${siteLabel} 字幕...`);
     let captionOk = false;

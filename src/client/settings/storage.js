@@ -102,7 +102,7 @@
               value: importDir || '',
               onChange: (e) => setImportDir(e.target.value),
               onKeyDown: (e) => {
-                if (e.key === 'Enter' && !importBusy) importKnowledgePack();
+                if (e.key === 'Enter' && !importBusy && !isImeComposing(e)) importKnowledgePack();
               },
               disabled: Boolean(importBusy),
             }),

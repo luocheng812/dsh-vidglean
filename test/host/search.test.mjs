@@ -1,6 +1,6 @@
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, utimes, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -163,6 +163,45 @@ test('searchLibrary: in-process cache rebuilds only when a read file changes (mt
   await writeFile(join(dir, 'transcript.json'), JSON.stringify({ segments: [{ start: 0, end: 1, text: 'transcriptonlytoken' }] }));
   assert.equal((await kb.searchLibrary('transcriptonlytoken')).length, 1);
   assert.equal(kb.searchCacheStats().builds, buildsBeforeTouch + 2);
+});
+
+test('searchLibrary: same-size rewrite with the mtime restored is invalidated via ctime/inode', async () => {
+  kb.clearSearchCache();
+  const { dir } = await seedVideo({ title: '同长改写', summary: { text: 'placeholder' } });
+  const file = join(dir, 'summary.json');
+  const fixed = new Date(Date.now() - 60000);
+  const one = JSON.stringify({ text: 'alphaone' });
+  const two = JSON.stringify({ text: 'betatwo!' });
+  assert.equal(Buffer.byteLength(one), Buffer.byteLength(two), 'fixture must use same-length bodies');
+  await writeFile(file, one);
+  await utimes(file, fixed, fixed);
+  const s1 = await stat(file);
+  assert.equal((await kb.searchLibrary('alphaone')).length, 1);
+  const builds1 = kb.searchCacheStats().builds;
+  // Same size and same mtime, but a new write: only ctime/inode can tell the content changed.
+  await writeFile(file, two);
+  await utimes(file, fixed, fixed);
+  const s2 = await stat(file);
+  assert.equal(s2.size, s1.size);
+  assert.equal(s2.mtimeMs, s1.mtimeMs);
+  assert.ok(s2.ctimeMs !== s1.ctimeMs || s2.ino !== s1.ino, 'fixture must change ctime or inode');
+  assert.equal((await kb.searchLibrary('alphaone')).length, 0, 'old keyword must disappear after the same-size rewrite');
+  assert.equal(kb.searchCacheStats().builds, builds1 + 1, 'the cache entry must be rebuilt');
+  assert.equal((await kb.searchLibrary('betatwo!')).length, 1);
+});
+
+test('searchLibrary: cache size stays bounded by SEARCH_CACHE_MAX, evicting oldest-inserted entries', async () => {
+  kb.clearSearchCache();
+  const n = kb.SEARCH_CACHE_MAX + 5;
+  for (let i = 0; i < n; i++) await seedVideo({ id: `cap-${String(i).padStart(3, '0')}`, title: `容量测试 ${i}` });
+  const all = await kb.searchLibrary('', { limit: n + 50 });
+  assert.equal(all.length, n);
+  const st = kb.searchCacheStats();
+  assert.equal(st.size, kb.SEARCH_CACHE_MAX, `cache must not exceed SEARCH_CACHE_MAX (${kb.SEARCH_CACHE_MAX})`);
+  // Every entry can be re-served; the cache never returns stale/missing docs for evicted entries.
+  const again = await kb.searchLibrary('', { limit: n + 50 });
+  assert.equal(again.length, n);
+  assert.ok(kb.searchCacheStats().size <= kb.SEARCH_CACHE_MAX);
 });
 
 test('searchLibrary: filters by platform/tag and honors limit', async () => {

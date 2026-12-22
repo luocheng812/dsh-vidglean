@@ -11,7 +11,7 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
-        setTab, setUrl, setError, setSettingsTab, setSettings, setSettingsMsg, setStorageMsg,
+        setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
         setImportDir, setImportOverwrite, setImportBusy,
@@ -39,8 +39,11 @@
       const q = libQuery.trim().toLowerCase();
       const statusOf = (v) => {
         if (v.error) return 'failed';
+        // Imported knowledge packs have no local transcript/media (transcriptSource
+        // is null) but do carry study artifacts. Treat them by their artifacts,
+        // otherwise a pack with summary+notes would be filed as "not transcribed".
+        if (v.hasSummary || v.hasNotes) return v.hasSummary && v.hasNotes ? 'done' : 'pending';
         if (!v.transcriptSource) return 'untranscribed';
-        if (v.hasSummary && v.hasNotes) return 'done';
         return 'pending';
       };
       const visibleLibrary = library.filter((v) => {
@@ -79,7 +82,7 @@
         status,
         settings,
         settingsMsg,
-        setSettings,
+        setSettings: editSettings,
         setSettingsTab,
         setSettingsMsg,
         account,

@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        node: ['20.x', '22.x', '24.x', '26.x']
+        node: ['22.x', '24.x', '26.x']
     steps:
       - uses: actions/checkout@v7
       # pnpm version comes from package.json#packageManager (pnpm/action-setup reads it).
@@ -34,3 +34,18 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
+
+  # Coverage gate on one modern matrix entry. Node 20 has no --test-coverage-* flags, so this
+  # job pins Node 24 and sets conservative floors (current: ~87% lines, ~76% branches, ~84% funcs).
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run coverage:gate

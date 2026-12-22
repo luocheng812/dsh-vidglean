@@ -6,8 +6,8 @@
 ## 0. 30 秒上手
 
 ```bash
-node --version         # ≥ 20.11（CI：20 / 22 / 24 / 26）
-pnpm --version         # 12.18.0（package.json#packageManager）
+node --version         # ≥ 22.18（CI：22 / 24 / 26）
+pnpm --version         # 12.30.1（package.json#packageManager）
 ffmpeg -version        # 唯一系统依赖
 pnpm install --frozen-lockfile
 pnpm run check         # 全门禁：verify:pnpm → build:check → format:check → typecheck → lint → test → verify:pack
@@ -17,13 +17,13 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 
 ## 1. 开发环境
 
-| 组件    | 要求                                                           | 说明                                                                                     |
-| ------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Node.js | ≥ 20.11                                                        | CI 矩阵 Node 20 / 22 / 24 / 26；本机开发也在 26 上跑过。见 `package.json#engines.node`。 |
-| pnpm    | 12.18.0                                                        | `package.json#packageManager` 固定；CI 用 `pnpm/action-setup@v6` 自动读取。              |
-| FFmpeg  | 较新版本，PATH 可见                                            | 唯一系统依赖：抽 16 kHz WAV、合并音视频、供 yt-dlp 合并格式。                            |
-| DSH     | 带 `tools` / `llm` / `webServer` / `credentials` 的 0.3.x 宿主 | 只在手工联调时需要；单测不依赖 DSH。`engines.dsh: ^0.3.0-rc.4`。                         |
-| Python  | 不需要                                                         | 0.1.2 起已删除：Whisper 走 sherpa-onnx-node、下载走独立 yt-dlp、二维码走 uqr。           |
+| 组件    | 要求                                                           | 说明                                                                                |
+| ------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Node.js | ≥ 22.18                                                        | CI 矩阵 Node 22 / 24 / 26；本机开发也在 26 上跑过。见 `package.json#engines.node`。 |
+| pnpm    | 12.30.1                                                        | `package.json#packageManager` 固定；CI 用 `pnpm/action-setup@v6` 自动读取。         |
+| FFmpeg  | 较新版本，PATH 可见                                            | 唯一系统依赖：抽 16 kHz WAV、合并音视频、供 yt-dlp 合并格式。                       |
+| DSH     | 带 `tools` / `llm` / `webServer` / `credentials` 的 0.3.x 宿主 | 只在手工联调时需要；单测不依赖 DSH。`engines.dsh: ^0.3.0-rc.4`。                    |
+| Python  | 不需要                                                         | 0.1.2 起已删除：Whisper 走 sherpa-onnx-node、下载走独立 yt-dlp、二维码走 uqr。      |
 
 - 其余运行时资源**首次使用时自动下载**到数据根，不随 npm 包分发：yt-dlp 独立二进制（`bin/`，约 23 MB）、Whisper ONNX + Silero VAD（`models/`，small 约 360 MiB）。单测不会触发这些下载。
 - 运行期 npm 依赖只有 3 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`；peer 依赖只有 `@deepseek-ai/dsh-tools`（DSH 提供，同时是 devDependency，供测试 / 类型门禁用）。新增运行期依赖请先讨论。
@@ -45,12 +45,12 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 | ------------------------------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `package.json#scripts['verify:pnpm']` + `check` 第一步 | `node scripts/check-pnpm.mjs`                              | 0.4.1 起：不是经 pnpm 启动的（npm / yarn，或 IDE 改了 `npm_config_user_agent` / `npm_execpath`）就让 `pnpm run check` 失败。脚本会打印这两个环境变量与一行提示。0.4.0 的 `preinstall` 已移除（`scripts/` 不进 tarball，消费者安装必败）。 |
 | `pnpm-workspace.yaml`                                  | `verifyDepsBeforeRun: error`                               | `pnpm run` / `pnpm exec` 前若 `node_modules` 与 lockfile / `package.json` 不一致就报错，不会偷偷安装。先 `pnpm install --frozen-lockfile`。                                                                                               |
-| `pnpm-workspace.yaml`                                  | `engineStrict: true`                                       | 依赖声明不兼容当前 Node 引擎时安装失败。升级 Node（≥ 20.11）。                                                                                                                                                                            |
+| `pnpm-workspace.yaml`                                  | `engineStrict: true`                                       | 依赖声明不兼容当前 Node 引擎时安装失败。升级 Node（≥ 22.18）。                                                                                                                                                                            |
 | `pnpm-workspace.yaml`                                  | `strictPeerDependencies: true` + `autoInstallPeers: false` | 缺 peer（如 `@deepseek-ai/dsh-tools`）或 peer 不合法时安装报错，不会静默自动装。用 pnpm 正常安装，不要关掉严格检查。                                                                                                                      |
 | `pnpm-workspace.yaml`                                  | `strictDepBuilds: true`                                    | 有未审批的依赖生命周期构建脚本时安装失败。本仓库的 `sherpa-onnx-node` 没有 install 脚本，不需要 build 审批；新增依赖若需要，按 pnpm 提示显式批准，不要靠关闭严格模式绕过。                                                                |
 | `package.json`                                         | `preinstall` / `postinstall` **都不存在**                  | 不要新增 install 期生命周期脚本来「自动修环境」（`scripts/` 不进 tarball）；发版测试与 `verify-pack` 断言它们为 undefined。                                                                                                               |
 
-**禁止**：`npm install` / `npm ci` / `yarn`、手改 `pnpm-lock.yaml`、提交 `package-lock.json`。install 期不再有脚本守卫：npm 仍能装（只是不受支持），`pnpm run check` 会由 `pnpm run verify:pnpm` 拒绝非 pnpm 运行；`--ignore-scripts` 也绕不过它。增删依赖用 `pnpm add <pkg>` / `pnpm add -D <pkg>` / `pnpm remove <pkg>`，并把 lockfile 一起提交。若 pnpm 版本不对：装 12.18.0（或让 Corepack 按 `packageManager` 切换）。
+**禁止**：`npm install` / `npm ci` / `yarn`、手改 `pnpm-lock.yaml`、提交 `package-lock.json`。install 期不再有脚本守卫：npm 仍能装（只是不受支持），`pnpm run check` 会由 `pnpm run verify:pnpm` 拒绝非 pnpm 运行；`--ignore-scripts` 也绕不过它。增删依赖用 `pnpm add <pkg>` / `pnpm add -D <pkg>` / `pnpm remove <pkg>`，并把 lockfile 一起提交。若 pnpm 版本不对：装 12.30.1（或让 Corepack 按 `packageManager` 切换）。
 
 ## 3. 开发命令表
 
@@ -209,7 +209,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 | 性能预算        | `test/host/perf.test.mjs`                     | 120 条合成库的宽松预算（如 `listVideos` < 4s、warm search < 1s），并断言顺序 / 缓存复用 / 并发上限；见 [PERFORMANCE.md](PERFORMANCE.md)。                                                                                                                            |
 | 回归保护        | 各文件内                                      | 每个修过的 bug 都应有一个会先失败、修后通过的用例。                                                                                                                                                                                                                  |
 
-测试数量持续增长（0.4.1 实测 330 条 / 27 个文件；不要写死数字，以 `pnpm test` 输出为准）。
+测试数量持续增长（0.5.0 实测 393 条 / 28 个文件；不要写死数字，以 `pnpm test` 输出为准）。
 
 ### 7.2 怎么加一个测试
 
@@ -245,7 +245,7 @@ test('示例：空资料库 listVideos 返回空数组', async () => {
 
 ### 7.3 覆盖率与「门槛」
 
-- `pnpm run test:coverage` = `node --test --experimental-test-coverage`，只生成报告。**仓库当前没有配置数值型覆盖率阈值**：`package.json` 没有 `--test-coverage-lines` 之类的参数，CI 的 `pnpm run check` 也不跑覆盖率；所以覆盖率不是自动门禁，靠 review。
+- `pnpm run test:coverage` = `node --test --experimental-test-coverage`，只生成报告。**0.5.0 起**有独立覆盖率门禁：`pnpm run coverage:gate` 用 `--test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80` 的保守阈值（`--test-coverage-*` 只在较新 Node 可用；单列一个 Ubuntu + Node 24 的 CI job `coverage`）；`pnpm run check` 本身仍不跑覆盖率（矩阵的 Node 20/22 兼容）。
 - 约定上的「门槛」：新增 / 修改的逻辑要有测试；不要降低总体行覆盖率；修 bug 带回归用例；新增路由 / 注入分支优先补上（0.4.0 补了 ingest 与 routes 覆盖率）；大段未覆盖分支要说明。历史参考：0.3.1 的 `test:coverage` 报告为 78.61% line（`ops.js` 靠新增 ops 测试到 100% line）；0.4.0 实测数字以本机 `pnpm run test:coverage` 为准，不要引用旧数字。
 - 不要为了让数字好看写无断言测试，也不要私自把硬阈值加进 `check` / CI（先和维护者讨论）。
 - `test/host/perf.test.mjs` 的数字是防回退的**宽松预算**，不是性能承诺；不要为了过测试随意调大预算。优化前后对比用 `pnpm run bench` 与 [PERFORMANCE.md](PERFORMANCE.md)。
@@ -255,6 +255,12 @@ test('示例：空资料库 listVideos 返回空数组', async () => {
 - 安装后设好 FFmpeg：`vidglean(action=doctor)` 看 `ffmpeg.ok` / `ytDlp.ok`；面板「设置 → 存储与依赖 → 重新检测依赖」。
 - 用一个公开短视频：B 站视频（无字幕可走本机 Whisper；首次会下载模型）或 YouTube（首次会下载 yt-dlp；可能需要代理）。先 `ingest` 再 `summary` / `notes` / `cards` / `quiz` / `ask`，或用 `learn` 一条龙。
 - AI 步骤要真实的 DSH 模型与额度；不要用真账号 Cookie 做自动化，尽量小号；日志 / issue 里不要贴 Cookie、key、本机绝对路径。
+
+## 7.5 CI、依赖更新与覆盖率门禁
+
+- `.github/workflows/ci.yml`：6 矩阵（ubuntu + windows × Node 22/24/26）跑 `pnpm run check`；另 1 个 `coverage` job（ubuntu + Node 24）跑 `pnpm run coverage:gate`。同 ref 新 push 会 `concurrency` 取消旧 run，单 job `timeout-minutes: 25`。
+- `.github/dependabot.yml`（0.5.0 起）：npm 开发依赖按月分组（`dev-toolchain`）提 PR；GitHub Actions 也按月更新。运行期依赖 `sherpa-onnx-node` 为 native，不自动升——升级前必须实机 smoke。
+- 覆盖率门禁阈值（0.5.0 基线：line 90.4% / branch 78.3% / funcs 87.1%）：`--test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80`。改阈值请单独 PR 并说明理由。
 
 ## 8. 提交规范
 

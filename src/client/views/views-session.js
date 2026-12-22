@@ -11,7 +11,23 @@
           h(
             'div',
             { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
-            h('span', { className: 'vg-ts', style: { flex: 'none' }, onClick: () => openAt(meta, s.start) }, clock(s.start)),
+            h(
+              'span',
+              {
+                className: 'vg-ts',
+                style: { flex: 'none' },
+                role: 'button',
+                tabIndex: 0,
+                onKeyDown: (e) => {
+                  if (isActivationKey(e)) {
+                    e.preventDefault();
+                    openAt(meta, s.start);
+                  }
+                },
+                onClick: () => openAt(meta, s.start),
+              },
+              clock(s.start)
+            ),
             h('span', { style: { flex: 1 } }, s.text)
           )
         )
@@ -39,7 +55,27 @@
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                       h('summary', null, t('ask.citations', { n: c.citations.length })),
                       c.citations.map((ct, j) =>
-                        h('div', { key: j }, h('span', { className: 'vg-ts', onClick: () => openAt(meta, ct.t) }, '[' + clock(ct.t) + ']'), ' ' + ct.text)
+                        h(
+                          'div',
+                          { key: j },
+                          h(
+                            'span',
+                            {
+                              className: 'vg-ts',
+                              role: 'button',
+                              tabIndex: 0,
+                              onKeyDown: (e) => {
+                                if (isActivationKey(e)) {
+                                  e.preventDefault();
+                                  openAt(meta, ct.t);
+                                }
+                              },
+                              onClick: () => openAt(meta, ct.t),
+                            },
+                            '[' + clock(ct.t) + ']'
+                          ),
+                          ' ' + ct.text
+                        )
                       )
                     )
                   : null
@@ -55,7 +91,7 @@
             value: question,
             onChange: (e) => setQuestion(e.target.value),
             onKeyDown: (e) => {
-              if (e.key === 'Enter') ask();
+              if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
           }),
@@ -82,7 +118,9 @@
       const measured = Boolean(p && p.mode === 'measured');
       const pct = measured ? progressPercent(p) : null;
       const hasPct = pct !== null;
-      const phase = (p && p.phase) || busy || t('progress.defaultPhase');
+      // Prefer the host's i18n key so the phase follows the active UI locale; fall
+      // back to the host's Chinese label for older hosts without phaseKey.
+      const phase = (p && p.phaseKey && t(p.phaseKey, p.phaseParams)) || (p && p.phase) || busy || t('progress.defaultPhase');
       const barProps = {
         className: 'vg-progress' + (hasPct ? '' : ' vg-progress-indeterminate'),
         role: 'progressbar',

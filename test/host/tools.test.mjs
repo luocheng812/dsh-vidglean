@@ -1,6 +1,6 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -10,6 +10,7 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 const { toolsFor } = await import('../../src/host/tools.js');
+const kb = await import('../../src/host/library/knowledge.js');
 
 function harness(overrides = {}) {
   const calls = [];
@@ -187,4 +188,257 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
     },
   });
   await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => /** @type {any} */ (e).name === 'AbortError');
+});
+
+/* ---------- real-library action coverage: list / show / search / tag / import-pack ---------- */
+
+const LIB = join(HOME, 'library');
+let seq = 0;
+
+/** Seed one video directory under the temp data root with the fields list/show/search read. */
+async function seedVideo(over = {}) {
+  const id = over.id || `seed-${++seq}`;
+  const dir = join(LIB, id);
+  await mkdir(dir, { recursive: true });
+  const meta = {
+    id,
+    platform: 'youtube',
+    title: over.title ?? '视频标题',
+    author: over.author ?? '作者',
+    duration: over.duration ?? 125,
+    url: `https://example.test/${id}`,
+    tags: over.tags || [],
+    collections: over.collections || [],
+    favorite: false,
+    transcriptSource: 'youtube-auto:en',
+    transcriptChars: 9,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: over.updatedAt || '2026-01-01T00:00:00.000Z',
+    ...(over.meta || {}),
+  };
+  await writeFile(join(dir, 'meta.json'), JSON.stringify(meta));
+  const files = { 'summary.json': over.summary, 'notes.json': over.notes, 'cards.json': over.cards, 'quiz.json': over.quiz, 'transcript.json': over.transcript };
+  for (const [name, value] of Object.entries(files)) {
+    if (value !== undefined) await writeFile(join(dir, name), JSON.stringify(value));
+  }
+  return { id, dir, meta };
+}
+
+test('list returns the empty-library hint when there are no videos', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { tool } = harness();
+  const out = await tool.execute({ action: 'list' });
+  assert.match(String(out), /资料库还是空的/);
+});
+
+test('list renders one compact line per video with platform, transcript, summary and card state', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const a = await seedVideo({
+    id: 'list-a',
+    title: '列表甲',
+    author: '甲作者',
+    duration: 65,
+    tags: ['T'],
+    meta: { summary: { chars: 5 }, notes: { title: 'n', chapters: 2 }, cardCount: 3 },
+  });
+  await seedVideo({ id: 'list-b', title: '列表乙', author: '', duration: 3700, meta: { platform: 'bilibili', transcriptSource: null }, updatedAt: '2026-01-02T00:00:00.000Z' });
+  const { tool } = harness();
+  const out = String(await tool.execute({ action: 'list' }));
+  const rows = out.split('\n');
+  assert.equal(rows.length, 2, 'one line per video, newest first');
+  assert.match(rows[0], /list-b \[B站\] · 列表乙（未知作者，1:01:40）· 转写:无 · 总结:无 · 笔记:无 · 卡片:0/);
+  assert.match(rows[1], /list-a \[YouTube\] · 列表甲（甲作者，01:05）· 转写:youtube-auto:en · 总结:有 · 笔记:有 · 卡片:3/);
+  assert.ok(out.includes(a.id));
+});
+
+test('show reports friendly not-found for an unknown id and JSON detail for a seeded video', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { tool, calls } = harness();
+  assert.match(String(await tool.execute({ action: 'show', id: 'missing-x' })), /找不到视频 missing-x/);
+  assert.equal(calls.length, 0);
+  const { id, dir } = await seedVideo({
+    id: 'show-a',
+    title: '展示视频',
+    summary: { text: 'S'.repeat(900) },
+    notes: {
+      title: '我的笔记',
+      chapters: [
+        { start: 0, title: 'c1', points: [] },
+        { start: 10, title: 'c2', points: [] },
+      ],
+    },
+    cards: [
+      { q: 'Q', a: 'A' },
+      { q: 'Q2', a: 'A2' },
+    ],
+    quiz: [{ q: 'Q', options: ['a'], answer: 'A', explain: 'E' }],
+    transcript: {
+      segments: [
+        { start: 0, end: 2, text: 'hi' },
+        { start: 2, end: 4, text: 'there' },
+      ],
+    },
+  });
+  const out = String(await tool.execute({ action: 'show', id }));
+  const got = JSON.parse(out);
+  assert.equal(got.meta.id, 'show-a');
+  assert.equal(got.transcriptSegments, 2);
+  assert.equal(got.summary, 'S'.repeat(800), 'summary is truncated to 800 chars in show');
+  assert.equal(got.notesTitle, '我的笔记');
+  assert.equal(got.chapterCount, 2);
+  assert.equal(got.cardCount, 2);
+  assert.equal(got.quizCount, 1);
+  assert.equal(got.dataRoot, dir);
+  assert.deepEqual(got.files, null, 'missing meta.files renders as null');
+});
+
+test('show resolves a YouTube URL through the default adapter when args.id is absent', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { id } = await seedVideo({ id: 'yt-dQw4w9WgXcQ', title: 'URL 展示' });
+  const { tool } = harness();
+  const got = JSON.parse(String(await tool.execute({ action: 'show', url: 'https://youtu.be/dQw4w9WgXcQ' })));
+  assert.equal(got.meta.id, id);
+});
+
+test('search returns a friendly miss and formatted hits with tags and snippet', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  kb.clearSearchCache();
+  const { tool } = harness();
+  assert.match(String(await tool.execute({ action: 'search', query: '量子隧穿' })), /没有匹配「量子隧穿」/);
+  await seedVideo({ id: 'search-a', title: '线性代数导论', author: '数学老师', duration: 65, tags: ['数学', '矩阵'], summary: { text: '矩阵乘法与特征值' } });
+  await seedVideo({ id: 'search-b', title: '另一个视频', author: '别的', tags: ['数学'] });
+  const out = String(await tool.execute({ action: 'search', query: '矩阵' }));
+  assert.match(out, /- search-a \[YouTube\] 线性代数导论（数学老师，01:05） 标签:数学\/矩阵/);
+  assert.match(out, /矩阵乘法与特征值/);
+  assert.ok(!out.includes('search-b'));
+  // Filters are passed through to searchLibrary: tag=数学 matches both, platform=youtube narrows nothing, platform=bilibili misses.
+  assert.match(String(await tool.execute({ action: 'search', query: '', tag: '数学' })), /search-a[\s\S]*search-b/);
+  assert.match(String(await tool.execute({ action: 'search', query: '矩阵', platform: 'bilibili' })), /没有匹配/);
+});
+
+test('tag normalizes comma-separated tags and persists them into meta.json', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { id } = await seedVideo({ id: 'tag-a', tags: ['old'] });
+  const { tool, calls } = harness();
+  assert.match(String(await tool.execute({ action: 'tag', id: 'missing-tag', tags: 'x' })), /找不到视频 missing-tag/);
+  const out = String(await tool.execute({ action: 'tag', id, tags: '数学 , 矩阵,数学, #数学,  ' }));
+  assert.match(out, /已更新标签：tag-a → 数学, 矩阵/);
+  const saved = JSON.parse(await readFile(join(LIB, id, 'meta.json'), 'utf8'));
+  assert.deepEqual(saved.tags, ['数学', '矩阵']);
+  // Blank tags clear the list and render the explicit empty marker.
+  assert.match(String(await tool.execute({ action: 'tag', id, tags: '' })), /（无）/);
+  assert.deepEqual(JSON.parse(await readFile(join(LIB, id, 'meta.json'), 'utf8')).tags, []);
+  assert.equal(calls.length, 0);
+});
+
+test('import-pack requires dir, reports a successful import, and appends per-item errors', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { tool, calls } = harness();
+  assert.match(String(await tool.execute({ action: 'import-pack' })), /缺少 dir/);
+  assert.equal(calls.length, 0);
+  const pack = join(HOME, 'pack-ok');
+  await mkdir(join(pack, 'videos', 'pack-a'), { recursive: true });
+  await writeFile(join(pack, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'pack-a', title: '包里标题' }] }));
+  await writeFile(join(pack, 'videos', 'pack-a', 'meta.json'), JSON.stringify({ id: 'pack-a', title: '包里标题', url: 'https://example.test/pack-a' }));
+  await writeFile(join(pack, 'videos', 'pack-a', 'summary.md'), '# 包里标题\n\n包总结\n');
+  const ok = String(await tool.execute({ action: 'import-pack', dir: pack }));
+  assert.match(ok, /已导入知识包：.*（共 1 个，导入 1 个，跳过已存在 0 个）/);
+  assert.ok(ok.includes(pack));
+  assert.ok(await readFile(join(LIB, 'pack-a', 'meta.json'), 'utf8'));
+  // Second import skips the existing id; include one invalid item to exercise the error suffix.
+  const pack2 = join(HOME, 'pack-mixed');
+  await mkdir(join(pack2, 'videos', 'pack-a'), { recursive: true });
+  await writeFile(join(pack2, 'videos', 'pack-a', 'meta.json'), JSON.stringify({ id: 'pack-a', title: '包里标题' }));
+  await mkdir(join(pack2, 'videos', 'bad id'), { recursive: true });
+  await writeFile(join(pack2, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'pack-a' }, { id: 'bad id' }] }));
+  const mixed = String(await tool.execute({ action: 'import-pack', dir: pack2 }));
+  assert.match(mixed, /共 2 个，导入 0 个，跳过已存在 1 个；失败 1 项：bad id/);
+  assert.match(mixed, /非法的视频 ID/);
+});
+
+test('summary / notes / cards / quiz return friendly not-found for unknown ids', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { tool, calls } = harness();
+  for (const action of ['summary', 'notes', 'cards', 'quiz']) {
+    assert.match(String(await tool.execute({ action, id: 'missing-op' })), /找不到视频 missing-op/);
+  }
+  assert.equal(calls.length, 0, 'no AI op is called for a missing video');
+});
+
+test('summary / notes / cards / quiz render the op results once a video exists', async () => {
+  await rm(LIB, { recursive: true, force: true });
+  const { id } = await seedVideo({ id: 'op-a', title: '操作视频', meta: { url: 'https://example.test/op-a' } });
+  const seen = [];
+  const { tool } = harness({
+    opSummary: async () => {
+      seen.push('summary');
+      return { text: '总结正文' };
+    },
+    opNotes: async () => {
+      seen.push('notes');
+      return {
+        notes: {
+          title: '我的笔记',
+          overview: '概览',
+          chapters: [{ start: 5, title: '第一节', summary: '小结', points: [{ title: '要点', detail: '细节', evidence: [{ t: 65, quote: '原文' }] }] }],
+          concepts: [{ term: '概念', meaning: '含义', t: 2 }],
+          tips: ['易错'],
+        },
+      };
+    },
+    opCards: async () => {
+      seen.push('cards');
+      return {
+        cards: [
+          { q: '问', a: '答', t: 65 },
+          { q: '问2', a: '答2' },
+        ],
+      };
+    },
+    opQuiz: async () => {
+      seen.push('quiz');
+      return { quiz: [{ q: '题目？', options: ['A选项', 'B. 已带前缀'], answer: 'B', explain: '因为' }] };
+    },
+  });
+  const summary = String(await tool.execute({ action: 'summary', id }));
+  assert.match(summary, /【操作视频】\nhttps:\/\/example\.test\/op-a\n\n总结正文/);
+  const notes = String(await tool.execute({ action: 'notes', id }));
+  assert.match(notes, /# 我的笔记/);
+  assert.match(notes, /## \[00:05\] 第一节/);
+  assert.match(notes, /\*\*要点\*\*：细节 \[01:05\]/);
+  assert.match(notes, /\*\*概念\*\*：含义 \[00:02\]/);
+  const cards = String(await tool.execute({ action: 'cards', id }));
+  assert.match(cards, /1\. Q: 问\n {3}A: 答 \[01:05\]\n2\. Q: 问2\n {3}A: 答2/);
+  const quiz = String(await tool.execute({ action: 'quiz', id }));
+  assert.match(quiz, /1\. 题目？\n {3}A\. A选项\n {3}B\. 已带前缀\n {3}答案: B\n {3}解析: 因为/);
+  assert.deepEqual(seen, ['summary', 'notes', 'cards', 'quiz']);
+});
+
+test('doctor returns the environment probe as pretty JSON without touching the library', async () => {
+  const { tool } = harness();
+  const out = String(await tool.execute({ action: 'doctor' }));
+  const env = JSON.parse(out);
+  assert.equal(typeof env.ffmpeg.ok, 'boolean');
+  assert.equal(env.asr.engine, 'sherpa-onnx-whisper');
+  assert.equal(env.qrcode.engine, 'uqr');
+  assert.equal(env.dataRoot, HOME);
+  assert.ok(out.includes('\n  "ffmpeg"'), 'pretty-printed with two-space indent');
+});
+
+test('a thrown dependency error is rendered as a friendly code/message string (non-abort)', async () => {
+  const { tool } = harness({
+    opAsk: async () => {
+      const e = /** @type {Error & { code?: string }} */ (new Error('模型不可用'));
+      e.code = 'NO_MODEL';
+      throw e;
+    },
+  });
+  const out = String(await tool.execute({ action: 'ask', id: 'yt-abc', question: 'why' }));
+  assert.match(out, /VidGlean（观笺）出错（NO_MODEL）：模型不可用/);
+  const { tool: t2 } = harness({
+    opAsk: async () => {
+      throw new Error('plain failure');
+    },
+  });
+  assert.match(String(await t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' })), /出错（ERROR）：plain failure/);
 });

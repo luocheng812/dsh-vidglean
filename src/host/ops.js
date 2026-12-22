@@ -20,28 +20,33 @@ import { findRunningJobFor } from './runtime/jobs.js';
 import { loadVideo } from './library/store.js';
 export { loadVideo };
 
-/** Map human log lines to a coarse progress phase for the UI job progress bar. */
-/** @type {Array<[RegExp, string]>} */
+/**
+ * Map human log lines to a coarse progress phase for the UI job progress bar.
+ * Each row is [log pattern, host phase label, i18n key]. `phase` stays the Chinese
+ * label for backward compatibility (ops tests and older clients read it); the client
+ * prefers `phaseKey` so the English UI can translate the progress phase.
+ * @type {Array<[RegExp, string, string]>}
+ */
 const STAGE_PATTERNS = [
-  [/获取.*视频信息|解析链接|B 站视频信息/, '获取视频信息'],
-  [/获取.*字幕|尝试获取.*字幕|字幕/, '获取字幕'],
-  [/播放流|下载音频|下载视频|合并|DASH|durl/i, '下载媒体'],
-  [/抽取音频|转写|Whisper|语音/i, '语音转写'],
-  [/生成 AI 总结|AI 总结|总结\.\.\./, '生成 AI 总结'],
-  [/提取知识点|知识点结构/, '提取知识点'],
-  [/闪卡|复习卡片/, '生成闪卡'],
-  [/自测|出题/, '生成自测题'],
-  [/检索转写稿|回答/, '检索与回答'],
-  [/导出/, '导出'],
+  [/获取.*视频信息|解析链接|B 站视频信息/, '获取视频信息', 'progress.phase.fetchInfo'],
+  [/获取.*字幕|尝试获取.*字幕|字幕/, '获取字幕', 'progress.phase.fetchSubtitle'],
+  [/播放流|下载音频|下载视频|合并|DASH|durl/i, '下载媒体', 'progress.phase.download'],
+  [/抽取音频|转写|Whisper|语音/i, '语音转写', 'progress.phase.transcribe'],
+  [/生成 AI 总结|AI 总结|总结\.\.\./, '生成 AI 总结', 'progress.phase.summary'],
+  [/提取知识点|知识点结构/, '提取知识点', 'progress.phase.notes'],
+  [/闪卡|复习卡片/, '生成闪卡', 'progress.phase.cards'],
+  [/自测|出题/, '生成自测题', 'progress.phase.quiz'],
+  [/检索转写稿|回答/, '检索与回答', 'progress.phase.ask'],
+  [/导出/, '导出', 'progress.phase.export'],
 ];
 function stageTap(setProgress) {
   let last = '';
   return (m) => {
     if (typeof setProgress !== 'function') return;
-    for (const [re, phase] of STAGE_PATTERNS) {
+    for (const [re, phase, phaseKey] of STAGE_PATTERNS) {
       if (re.test(m) && phase !== last) {
         last = phase;
-        setProgress({ mode: 'indeterminate', phase });
+        setProgress({ mode: 'indeterminate', phase, phaseKey });
         break;
       }
     }
@@ -97,14 +102,22 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成 AI 总结...');
-  setProgress?.({ mode: 'indeterminate', phase: '生成 AI 总结' });
+  setProgress?.({ mode: 'indeterminate', phase: '生成 AI 总结', phaseKey: 'progress.phase.summary' });
   const text = await summarize(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块总结 ${chunk} / ${total}`, current: chunk, total }),
+    onProgress: ({ chunk, total }) =>
+      setProgress?.({
+        mode: 'measured',
+        phase: `分块总结 ${chunk} / ${total}`,
+        phaseKey: 'progress.phase.chunkSummary',
+        phaseParams: { current: chunk, total },
+        current: chunk,
+        total,
+      }),
   });
   const summary = { chars: text.length, createdAt: new Date().toISOString() };
   await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
@@ -121,14 +134,22 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
-  setProgress?.({ mode: 'indeterminate', phase: '提取知识点' });
+  setProgress?.({ mode: 'indeterminate', phase: '提取知识点', phaseKey: 'progress.phase.notes' });
   const notes = await buildNotes(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块提取知识点 ${chunk} / ${total}`, current: chunk, total }),
+    onProgress: ({ chunk, total }) =>
+      setProgress?.({
+        mode: 'measured',
+        phase: `分块提取知识点 ${chunk} / ${total}`,
+        phaseKey: 'progress.phase.chunkNotes',
+        phaseParams: { current: chunk, total },
+        current: chunk,
+        total,
+      }),
   });
   notes.createdAt = new Date().toISOString();
   await store.saveNotes(params.id, notes);
@@ -143,7 +164,7 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
-  setProgress?.({ mode: 'indeterminate', phase: '生成闪卡' });
+  setProgress?.({ mode: 'indeterminate', phase: '生成闪卡', phaseKey: 'progress.phase.cards' });
   const cards = await buildCards(ctx, route, {
     meta: data.meta,
     notes: data.notes,
@@ -151,7 +172,15 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块生成闪卡 ${chunk} / ${total}`, current: chunk, total }),
+    onProgress: ({ chunk, total }) =>
+      setProgress?.({
+        mode: 'measured',
+        phase: `分块生成闪卡 ${chunk} / ${total}`,
+        phaseKey: 'progress.phase.chunkCards',
+        phaseParams: { current: chunk, total },
+        current: chunk,
+        total,
+      }),
   });
   await store.saveCards(params.id, cards);
   await store.patchMeta(params.id, { cardCount: cards.length });
@@ -165,7 +194,7 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成自测题...');
-  setProgress?.({ mode: 'indeterminate', phase: '生成自测题' });
+  setProgress?.({ mode: 'indeterminate', phase: '生成自测题', phaseKey: 'progress.phase.quiz' });
   const quiz = await buildQuiz(ctx, route, {
     meta: data.meta,
     notes: data.notes,
@@ -173,7 +202,15 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
-    onProgress: ({ chunk, total }) => setProgress?.({ mode: 'measured', phase: `分块生成自测题 ${chunk} / ${total}`, current: chunk, total }),
+    onProgress: ({ chunk, total }) =>
+      setProgress?.({
+        mode: 'measured',
+        phase: `分块生成自测题 ${chunk} / ${total}`,
+        phaseKey: 'progress.phase.chunkQuiz',
+        phaseParams: { current: chunk, total },
+        current: chunk,
+        total,
+      }),
   });
   await store.writeQuiz(params.id, quiz);
   await syncNotesMarkdown(params.id);

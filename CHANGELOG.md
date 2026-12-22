@@ -2,6 +2,45 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.5.0] - 2026-12-22
+
+遗留问题清账轮：把 v0.4.1 深审之后剩下的体感缺陷、隐私/健壮性小洞、测试盲区与依赖陈旧逐项处理。**工具名 / action / HTTP API 无 Breaking；但 `engines.node` 从 ≥20.11 提到 ≥22.18**（eslint 10 的传递依赖要求 ≥22.18）。
+
+### Added
+
+- **覆盖率门禁**：`pnpm run coverage:gate`（`--test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80`；Node 20 不支持这些 flag）；CI 新增独立的 `coverage` job（ubuntu + Node 24）→ 现在共 7 个 job（6 矩阵 + 1 coverage）。
+- **Dependabot**（`.github/dependabot.yml`）：npm dev 依赖按月分组（`dev-toolchain`）、GitHub Actions 按月更新。
+- **`cleanupCaptionFiles(outDir)`**（`media/youtube.js`）：清理 yt-dlp 临时字幕 `cap.*`，成功/空字幕/中止/每次语言尝试都清；cache 命中 re-ingest 也清残留；`/storage/clean` 顺带清旧版本遗留的 `cap.*`（返回 `captionRemoved`）。
+- **搜索缓存加固**（`library/knowledge.js`）：签名从 mtime+size 改为 `size+mtimeMs+ctimeMs+ino`（能发现同长同 mtime 重写）；新增 `SEARCH_CACHE_MAX = 500`（Map 插入序淘汰最旧）。
+- **坏 `meta.json` 可见**：`listVideos` 遇到存在但解析失败的 meta 不再静默跳过——返回 `invalid:true` + `metaError` 的占位 summary（id/title=目录名）、`console.warn` 一次；client 资料库条目显示「meta 损坏」徽章（新 i18n key `library.invalidMeta*`）。
+- **进度 phase 本地化**：host `setProgress` 新增 `phaseKey`/`phaseParams`（`phase` 中文保留向后兼容），client 优先 `t(phaseKey, phaseParams)`；新增 14 个 `progress.phase.*` i18n key（zh/en 各 412）。
+- **测试补齐**：新增 `test/host/json.test.mjs`（parseJsonLoose / normalizeNotes 边界）；`tools.test.mjs` 补齐 list/show/search/tag/import-pack/doctor 等 11 条；`whisper.test.mjs` 补 15 条（Range/sha256/重试/取消/共享下载）；`captions/ingest-ytdlp/search/kb/cleanup` 补 cap 清理、缓存签名与上限、坏 meta。
+
+### Fixed — 客户端
+
+- **设置草稿被 `loadStatus` 覆盖**：改 proxy 未保存 → 保存 SESSDATA 后 proxy 被 host 值重置 → per-field dirty 跟踪，`loadStatus` 只合并未被用户改过的字段，保存成功后清除对应 dirty。
+- **导入知识包被状态筛选归「未转写」**：无 transcriptSource 但有 summary/notes 的包现在按产物归 `done`/`pending`（failed 仍最优先）。
+- **IME 回车误提交**：`isImeComposing(e)`（认 `e.isComposing` 与 `nativeEvent.isComposing`）用于 URL/搜索/标签/合辑/ask/导入输入；中文输入法上屏回车不再误提交。
+- **双提交**：`saveTagsFor`/`saveCollectionsFor` 共用同步 in-flight 锁；`importKnowledgePack` 同步锁；同 tick Enter+按钮只发一次请求。
+- **QR 轮询竞态**：`qrSessionRef` token；`openBiliQr` 迟到响应、旧 poll/qrTick 回调、close/unmount 后迟到响应一律忽略；重开/终态/卸载递增 token。
+- **时间戳键盘可达**：8 处时间戳（notes/citations/transcript 等）改 `role=button` + `tabIndex=0` + Enter/Space；新增 `isActivationKey`。
+- **Windows 并发写偶发 500（EPERM rename）**：200 轮并发 review/tags 压测复现 4 次 `EPERM: operation not permitted, rename ... meta.json`（meta 锁串行化仍挡不住 Windows 上文件短时被占用/杀毒扫描）；`atomicWrite` 与 settings `persist` 的 rename 加 EPERM/EACCES/EBUSY 短暂重试（≤6 次退避），最终失败清临时文件；复测 300 轮 0 失败。这也是上一轮观察到的 meta-lock 偶发 500 的根因。
+- 小项：`.vg-h1` 加 `overflow-wrap:anywhere`；删 0 引用死 CSS（`.vg-opt.bad`/`.vg-sr-only`）；en `st.aboutLine` 品牌前缀与 zh 一致。
+
+### Changed — 依赖 / 工程
+
+- **依赖升级**：eslint 9→10.17 / @eslint/js 9→10.0.1 / espree 10→11.2 / globals 16→17.15 / @types/node 20→26.6.12；`https-proxy-agent` 7.0.6→9.1.0（本地代理到 YouTube 实测 200）；`packageManager` pnpm 12.18.0→12.30.1（lockfile 已刷新）。
+- **`engines.node` ≥20.11 → ≥22.18**：eslint 10 的传递依赖（`hookified@3.3.0` / `qified@0.13.4`）要求 Node ≥22.18，Node 20 的 CI job 安装即失败（ERR_PNPM_UNSUPPORTED_ENGINE）。**Breaking for Node 20 用户**：CI 矩阵去掉 20.x，改为 22/24/26（6 矩阵 + coverage = 7 job）。
+- **ESLint 10**：新增 recommended 规则暴露 18 处（`no-useless-assignment` 16 处、`preserve-caught-error` 2 处）。`preserve-caught-error` 两处补 `{cause:e}`；`no-useless-assignment` 在 `eslint.config.mjs` 显式关闭并写明理由（防御性 `let x = fallback; try { x = … } catch {…}` 是刻意写法）。
+- 未升：`bumpp` 12（要 Node ≥22.18/24.11）、`sherpa-onnx-node` 2.x（native，需实机重验模型/转写）。
+- 仓库卫生：删除本地陈旧分支 `refactor-baseline-0.1.1`；`Dependabot` 配置；docs 数字按 `pnpm run docs:counts` 更新（host 8,221+75=8,296；client 4,053；393 用例/28 文件；i18n 412 key）。
+
+### 仍遗留（只登记，未做）
+
+- 依赖：`bumpp` 12 需 Node ≥22.18；`sherpa-onnx-node` 2.x 需实机 smoke；npm 仍未发布（未登录）。
+- 持久倒排索引 / 向量检索 / 跨视频问答、B 站 durl 多段、多进程写锁、真实浏览器 E2E、完整 a11y 专项（tablist/tabpanel/htmlFor/aria-expanded）、per-site 设置、job 断点续跑——均需设计，见 ARCHITECTURE §12 与 `_reports` backlog。
+- 仍不覆盖：`transcode.js`（35.96%）、`whisper.js` 的 native 转写、`bilibili` 联网分支。
+
 ## [0.4.1] - 2026-12-22
 
 第二轮深审后的修复发布：修掉 0.4.0 发布前深审发现的 1 个发布阻塞缺陷与若干数据丢失/竞态/解析真 bug，清掉测试临时目录泄漏与文档漂移。无 Breaking（工具名仍是 `vidglean`）。

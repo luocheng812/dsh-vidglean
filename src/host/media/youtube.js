@@ -598,54 +598,87 @@ function parseCaptionFile(file, raw) {
   return parseVtt(raw);
 }
 
+/** Temporary caption artifacts written by yt-dlp under a video dir (cap.<lang>.<ext>). */
+const CAPTION_FILE_RE = /^cap\..*\.(json3|vtt|srt)$/i;
+
+/**
+ * Remove temporary cap.* caption files from outDir. Called after every getCaptions attempt (success,
+ * empty result or abort), before each language attempt, and from a cached re-ingest, so subtitle text
+ * never lingers in library/<id>/. Never throws.
+ * @param {string} outDir
+ * @returns {Promise<number>} number of files removed
+ */
+export async function cleanupCaptionFiles(outDir) {
+  let files = [];
+  try {
+    files = await fs.readdir(outDir);
+  } catch {
+    return 0;
+  }
+  let removed = 0;
+  for (const f of files) {
+    if (!CAPTION_FILE_RE.test(f)) continue;
+    try {
+      await fs.rm(join(outDir, f), { force: true });
+      removed++;
+    } catch {}
+  }
+  return removed;
+}
+
 /** Download the best caption track for any of `langs` and return parsed segments. */
 /** @param {string} url @param {SourceOpts & { langs?: string[] }} [opts] */
 export async function getCaptions(url, { proxy, cookies, outDir, langs = [], signal } = {}) {
-  await ensureYtdlp({ proxy });
-  await fs.mkdir(outDir, { recursive: true });
-  const ordered = [...new Set(langs)].filter(Boolean);
-  const CAPTION_RE = /^cap\..*\.(json3|vtt|srt)$/i;
-  for (const lang of ordered.length ? ordered : ['en']) {
-    for (const f of await fs.readdir(outDir)) if (CAPTION_RE.test(f)) await fs.rm(join(outDir, f), { force: true });
-    const args = [
-      '--skip-download',
-      '--no-warnings',
-      '--no-playlist',
-      '--write-subs',
-      '--write-auto-subs',
-      '--sub-langs',
-      lang,
-      // Prefer json3; fall back to VTT/SRT for sites whose extractor offers only those formats.
-      '--sub-format',
-      'json3/vtt/srt/best',
-      ...netArgs({ proxy, cookies }),
-      '-o',
-      join(outDir, 'cap.%(ext)s'),
-      url,
-    ];
-    const r = await runYtDlp(args, { timeoutMs: 180000, signal, cwd: outDir });
-    if (r.aborted) throw abortError();
-    const files = (await fs.readdir(outDir)).filter((f) => CAPTION_RE.test(f));
-    if (!files.length) continue;
-    // Prefer the exact requested language and the json3 variant when both exist.
-    const pref = ['json3', 'vtt', 'srt'];
-    files.sort((a, b) => {
-      const ea = a.split('.').pop().toLowerCase();
-      const eb = b.split('.').pop().toLowerCase();
-      return pref.indexOf(ea) - pref.indexOf(eb);
-    });
-    const exact = files.find((f) => f === `cap.${lang}.json3`) || files.find((f) => f === `cap.${lang}.vtt`) || null;
-    const file = exact ? join(outDir, exact) : join(outDir, files[0]);
-    let segments = [];
-    try {
-      segments = parseCaptionFile(file, await fs.readFile(file, 'utf8'));
-    } catch {
-      continue;
+  try {
+    await ensureYtdlp({ proxy });
+    await fs.mkdir(outDir, { recursive: true });
+    const ordered = [...new Set(langs)].filter(Boolean);
+    for (const lang of ordered.length ? ordered : ['en']) {
+      // Remove cap.* left by a previous language attempt or a crashed earlier run.
+      await cleanupCaptionFiles(outDir);
+      const args = [
+        '--skip-download',
+        '--no-warnings',
+        '--no-playlist',
+        '--write-subs',
+        '--write-auto-subs',
+        '--sub-langs',
+        lang,
+        // Prefer json3; fall back to VTT/SRT for sites whose extractor offers only those formats.
+        '--sub-format',
+        'json3/vtt/srt/best',
+        ...netArgs({ proxy, cookies }),
+        '-o',
+        join(outDir, 'cap.%(ext)s'),
+        url,
+      ];
+      const r = await runYtDlp(args, { timeoutMs: 180000, signal, cwd: outDir });
+      if (r.aborted) throw abortError();
+      const files = (await fs.readdir(outDir)).filter((f) => CAPTION_FILE_RE.test(f));
+      if (!files.length) continue;
+      // Prefer the exact requested language and the json3 variant when both exist.
+      const pref = ['json3', 'vtt', 'srt'];
+      files.sort((a, b) => {
+        const ea = a.split('.').pop().toLowerCase();
+        const eb = b.split('.').pop().toLowerCase();
+        return pref.indexOf(ea) - pref.indexOf(eb);
+      });
+      const exact = files.find((f) => f === `cap.${lang}.json3`) || files.find((f) => f === `cap.${lang}.vtt`) || null;
+      const file = exact ? join(outDir, exact) : join(outDir, files[0]);
+      let segments = [];
+      try {
+        segments = parseCaptionFile(file, await fs.readFile(file, 'utf8'));
+      } catch {
+        continue;
+      }
+      if (!segments.length) continue;
+      // cap.* are temporary: the transcript is persisted by the caller, never leave subtitle text behind.
+      return { lang, segments };
     }
-    if (!segments.length) continue;
-    return { lang, segments, file };
+    throw new YouTubeError('YOUTUBE_EMPTY_CAPTIONS', 'YouTube 返回了空字幕');
+  } finally {
+    await cleanupCaptionFiles(outDir);
   }
-  throw new YouTubeError('YOUTUBE_EMPTY_CAPTIONS', 'YouTube 返回了空字幕');
 }
 
 /**

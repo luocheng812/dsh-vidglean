@@ -141,7 +141,19 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     await fs.mkdir(dataRoot, { recursive: true });
     const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(doc, null, 2), 'utf8');
-    await fs.rename(tmp, file);
+    // Same Windows transient EPERM/EBUSY retry as library/store.js atomicWrite.
+    for (let i = 0; ; i++) {
+      try {
+        await fs.rename(tmp, file);
+        break;
+      } catch (e) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i >= 5) {
+          await fs.rm(tmp, { force: true }).catch(() => {});
+          throw e;
+        }
+        await new Promise((r) => setTimeout(r, 5 * (i + 1)));
+      }
+    }
     try {
       await fs.chmod(file, 0o600);
     } catch {}

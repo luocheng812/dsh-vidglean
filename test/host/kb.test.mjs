@@ -546,3 +546,101 @@ test('tool action import-pack imports and reports, and search accepts the collec
   const noDir = await tool.execute({ action: 'import-pack' });
   assert.match(noDir, /缺少 dir/);
 });
+
+/* ------------------------------ invalid meta.json visibility (0.5.0) ------------------------------ */
+
+test('listVideos: corrupt meta.json stays visible as an invalid placeholder and warns once', async () => {
+  await cleanLibrary();
+  const id = 'bad-meta-1';
+  await mkdir(join(store.LIB_DIR, id), { recursive: true });
+  await writeFile(join(store.LIB_DIR, id, 'meta.json'), '{not valid json');
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => warnings.push(a.join(' '));
+  try {
+    const list = await store.listVideos();
+    const entry = list.find((v) => v.id === id);
+    assert.ok(entry, 'a corrupt meta.json must not silently disappear from listVideos');
+    assert.equal(entry.invalid, true);
+    assert.match(entry.metaError, /meta\.json 无法解析/);
+    assert.equal(entry.title, id);
+    assert.equal(entry.platform, '');
+    assert.equal(entry.author, undefined);
+    assert.equal(entry.hasSummary, false);
+    assert.equal(entry.hasNotes, false);
+    assert.equal(entry.state, 'new');
+    assert.equal(entry.reviewCount, 0);
+    assert.ok(warnings.length >= 1, 'corrupt meta should be reported on console.warn');
+    assert.ok(
+      warnings.some((w) => w.includes(id) && w.includes('无法解析')),
+      warnings.join('\n')
+    );
+    // A second listVideos with the same broken file does not spam the log again.
+    await store.listVideos();
+    assert.equal(warnings.length, 1, 'one warning per corrupt entry until its meta parses');
+    // Other library entries are unaffected and remain listed next to the placeholder.
+    await mkdir(join(store.LIB_DIR, 'good-meta-1'), { recursive: true });
+    await writeFile(join(store.LIB_DIR, 'good-meta-1', 'meta.json'), JSON.stringify({ id: 'good-meta-1', title: '正常', updatedAt: '2026-01-01T00:00:00.000Z' }));
+    const list2 = await store.listVideos();
+    assert.equal(list2.length, 2);
+    const good = list2.find((v) => v.id === 'good-meta-1');
+    assert.ok(good);
+    assert.equal(good.invalid, undefined);
+    assert.equal(good.metaError, undefined);
+    assert.equal(list2[0].id, 'good-meta-1', 'dated entries sort ahead of the invalid placeholder');
+    // getVideo stays conservative: it returns null for an unreadable meta (operations report it as missing).
+    assert.equal(await store.getVideo(id), null);
+    // The cache of warned ids clears once the file becomes parseable again.
+    await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: '修复了', metaError: undefined }));
+    const fixed = (await store.listVideos()).find((v) => v.id === id);
+    assert.ok(fixed);
+    assert.equal(fixed.title, '修复了');
+    assert.equal(fixed.invalid, undefined);
+    assert.equal(fixed.metaError, undefined);
+    await writeFile(join(store.LIB_DIR, id, 'meta.json'), '[');
+    await store.listVideos();
+    assert.equal(warnings.length, 2, 'the warn-once marker resets after a successful parse');
+  } finally {
+    console.warn = origWarn;
+  }
+});
+
+test('listVideos: a directory without meta.json is still skipped silently (no placeholder, no warning)', async () => {
+  await cleanLibrary();
+  await mkdir(join(store.LIB_DIR, 'half-created'), { recursive: true });
+  await writeFile(join(store.LIB_DIR, 'half-created', 'audio.m4a'), 'x');
+  const warnings = [];
+  const origWarn = console.warn;
+  console.warn = (...a) => warnings.push(a.join(' '));
+  try {
+    const list = await store.listVideos();
+    assert.equal(
+      list.some((v) => v.id === 'half-created'),
+      false,
+      'dirs without meta.json (temp dirs) stay hidden'
+    );
+    assert.equal(warnings.length, 0);
+  } finally {
+    console.warn = origWarn;
+  }
+});
+
+test('listVideos: a meta.json that parses to a non-object (null/array) is also flagged, not dropped', async () => {
+  await cleanLibrary();
+  for (const [id, body] of [
+    ['null-meta', 'null'],
+    ['array-meta', '[1,2]'],
+  ]) {
+    await mkdir(join(store.LIB_DIR, id), { recursive: true });
+    await writeFile(join(store.LIB_DIR, id, 'meta.json'), body);
+  }
+  const origWarn = console.warn;
+  console.warn = () => {};
+  try {
+    const list = await store.listVideos();
+    assert.equal(list.length, 2);
+    for (const id of ['null-meta', 'array-meta']) assert.match(list.find((v) => v.id === id).metaError, /无法解析/);
+  } finally {
+    console.warn = origWarn;
+  }
+});

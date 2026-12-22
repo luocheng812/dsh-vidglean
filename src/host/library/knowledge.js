@@ -57,14 +57,17 @@ async function readJson(file, fallback) {
   }
 }
 
-/** Files whose content feeds the full-library search index; their mtime+size invalidates the cache. */
+/** Files whose content feeds the full-library search index; their stat signature invalidates the cache. */
 const SEARCH_FILES = ['meta.json', 'notes.json', 'cards.json', 'quiz.json', 'summary.json', 'transcript.json'];
+
+/** Upper bound for the in-process search cache; oldest-inserted entries are evicted first (Map order). */
+export const SEARCH_CACHE_MAX = 500;
 
 /** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
 const searchCache = new Map();
 let searchBuilds = 0;
 
-/** Drop the in-process search cache (tests/diagnostics; normal invalidation is mtime+size based). */
+/** Drop the in-process search cache (tests/diagnostics; normal invalidation is stat-signature based). */
 export function clearSearchCache() {
   searchCache.clear();
 }
@@ -73,19 +76,34 @@ export function searchCacheStats() {
   return { size: searchCache.size, builds: searchBuilds };
 }
 
-/** Per-video signature over every file the index reads: name + size + mtimeMs, '-' when absent. */
+/**
+ * Per-video signature over every file the index reads: name + size + mtimeMs + ctimeMs + ino, '-' when absent.
+ * mtime+size alone can miss a same-length rewrite whose mtime was restored (utimes), so ctimeMs and the
+ * inode are part of the signature too (ctime changes on every content write, inode on atomic replace).
+ */
 async function searchSignature(dir) {
   // Stat the six index files in parallel; a sequential loop cost 6 serial syscalls per video
   // and a full search() stats every video before it can replay hits from the cache.
   const stats = await Promise.all(
     SEARCH_FILES.map((f) =>
       fs.stat(join(dir, f)).then(
-        (st) => `${f}:${st.size}:${st.mtimeMs}`,
+        (st) => `${f}:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`,
         () => `${f}:-`
       )
     )
   );
   return stats.join('|');
+}
+
+/** Insert or refresh one cache entry in insertion order, evicting the oldest entries over SEARCH_CACHE_MAX. */
+function putSearchCache(name, entry) {
+  searchCache.delete(name);
+  searchCache.set(name, entry);
+  while (searchCache.size > SEARCH_CACHE_MAX) {
+    const oldest = searchCache.keys().next().value;
+    if (oldest === undefined) break;
+    searchCache.delete(oldest);
+  }
 }
 
 /** Build the in-memory document for one video from the raw JSON files (no char truncation). */
@@ -167,7 +185,7 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
     let entry = searchCache.get(name);
     if (!entry || entry.sig !== sig) {
       entry = { sig, doc: await buildSearchDoc(dir) };
-      searchCache.set(name, entry);
+      putSearchCache(name, entry);
       searchBuilds++;
     }
     return entry;
@@ -423,7 +441,7 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
   try {
     manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
   } catch (e) {
-    throw new Error(`无法读取知识包 manifest.json：${String(e?.message || e)}`);
+    throw new Error(`无法读取知识包 manifest.json：${String(e?.message || e)}`, { cause: e });
   }
   if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
   if (manifest.schema !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${String(manifest.schema)}（需要 ${PACK_SCHEMA}）`);
@@ -438,7 +456,7 @@ export async function importKnowledgePack(dir, { overwrite = false } = {}) {
     if (!vr.isDirectory() || vr.isSymbolicLink()) throw new Error('知识包的 videos/ 必须是真实目录（不能是符号链接）');
   } catch (e) {
     if (e?.message?.startsWith('知识包的 videos/')) throw e;
-    throw new Error(`知识包的 videos/ 不可用：${String(e?.message || e)}`);
+    throw new Error(`知识包的 videos/ 不可用：${String(e?.message || e)}`, { cause: e });
   }
   for (const item of manifest.items) {
     const rawId = isPackObject(item) ? item.id : '';

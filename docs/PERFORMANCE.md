@@ -1,6 +1,6 @@
 # 性能（PERFORMANCE）
 
-> 实测环境：Windows 11 / Node v26.13.1 / pnpm 12.18.0，合成资料库（每条含 meta/summary/notes/transcript ≥50 段）。
+> 实测环境：Windows 11 / Node v26.13.1 / pnpm 12.30.1，合成资料库（每条含 meta/summary/notes/transcript ≥50 段）。
 > 复现：`pnpm run bench`（默认 200 条）或 `node scripts/bench.mjs 500`。
 
 ## 1. 怎么测的

@@ -36,7 +36,7 @@ SOFTWARE.
 | ----------------- | ------- | ---------- | -------------------------------------------------------------------------------------------- |
 | uqr               | 0.1.3   | MIT        | Bilibili login QR → SVG data URL (pure JS, zero deps)                                        |
 | sherpa-onnx-node  | 1.13.8  | Apache-2.0 | Local Whisper ASR native binding (prebuilt N-API addon)                                      |
-| https-proxy-agent | 7.0.6   | MIT        | Proxy support for the model Range downloader (`^7.0.5` in package.json; lockfile pins 7.0.6) |
+| https-proxy-agent | 9.1.0   | MIT        | Proxy support for the model Range downloader (`^9.1.0` in package.json; lockfile pins 9.1.0) |
 
 sherpa-onnx-node pulls one platform binary via optionalDependencies (`sherpa-onnx-win-x64` / `sherpa-onnx-linux-x64` / `sherpa-onnx-linux-arm64` / `sherpa-onnx-darwin-x64` / `sherpa-onnx-darwin-arm64` / `sherpa-onnx-win-ia32`), which bundles ONNX Runtime.
 

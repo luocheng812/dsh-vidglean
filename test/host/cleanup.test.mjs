@@ -71,6 +71,10 @@ test('storageClean also removes stale .part downloads but never completed media 
   await writeFile(join(vdir, 'meta.json'), '{"id":"vid-part-clean"}');
   await writeFile(join(vdir, 'audio.m4a.part'), Buffer.alloc(10, 1));
   await writeFile(join(vdir, 'video.mp4'), 'complete');
+  // Leftover yt-dlp caption temp files from older versions must be cleaned too (0.5.0).
+  await writeFile(join(vdir, 'cap.en.json3'), '{"events":[]}');
+  await writeFile(join(vdir, 'cap.zh-Hans.vtt'), 'WEBVTT');
+  await writeFile(join(vdir, 'cap-keep.txt'), 'not a caption file');
   const state = { handler: null };
   const ctx = {
     get: (name) => (name === 'credentials' ? undefined : undefined),
@@ -98,8 +102,12 @@ test('storageClean also removes stale .part downloads but never completed media 
     const out = await r.json();
     assert.equal(out.ok, true);
     assert.ok(out.value.partRemoved >= 1, `partRemoved=${out.value.partRemoved}`);
+    assert.ok(out.value.captionRemoved >= 2, `captionRemoved=${out.value.captionRemoved}`);
     const left = await readdir(vdir);
     assert.equal(left.includes('audio.m4a.part'), false);
+    assert.equal(left.includes('cap.en.json3'), false);
+    assert.equal(left.includes('cap.zh-Hans.vtt'), false);
+    assert.equal(left.includes('cap-keep.txt'), true, 'non-caption files are untouched');
     assert.equal(left.includes('video.mp4'), true);
     assert.ok((await stat(join(vdir, 'video.mp4'))).size > 0);
     await readFile(join(vdir, 'meta.json'), 'utf8');

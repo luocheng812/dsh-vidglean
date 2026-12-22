@@ -146,12 +146,10 @@ function loadClientModule(options = {}) {
     navigator: { clipboard: { writeText: async () => {} } },
     fetch,
     alert() {},
-    setInterval() {
-      return 1;
-    },
-    clearInterval() {},
+    setInterval: options.setInterval || (() => 1),
+    clearInterval: options.clearInterval || (() => {}),
     setTimeout: options.setTimeout || (() => 1),
-    clearTimeout() {},
+    clearTimeout: options.clearTimeout || (() => {}),
   };
   vm.runInNewContext(clientSource, sandbox, { filename: 'client.js' });
   assert.equal(defs.length, 1, 'ModuleLoader.load must be called exactly once');
@@ -602,7 +600,15 @@ function createFetchStub() {
 function createAppHarness(options = {}) {
   const hooks = createHooksHarness();
   const fetch = options.fetch || createFetchStub();
-  const { def, React, document } = loadClientModule({ hooks: hooks.api, fetch, setTimeout: options.setTimeout, windowOpen: options.windowOpen });
+  const { def, React, document } = loadClientModule({
+    hooks: hooks.api,
+    fetch,
+    setTimeout: options.setTimeout,
+    clearTimeout: options.clearTimeout,
+    setInterval: options.setInterval,
+    clearInterval: options.clearInterval,
+    windowOpen: options.windowOpen,
+  });
   const plugin = createPlugin(def, React);
   const locale = options.locale || createLocaleStub('zh');
   let main = null;
@@ -2185,4 +2191,493 @@ test('overview: a non-http(s) video URL is never rendered as an executable link 
   await app.render();
   assert.equal(collectNodes(app.tree, (n) => n.type === 'a' && String(n.props.children) === '打开原片').length, 1, 'https links still render');
   app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// v0.5.0 client clean-up regressions (A4-A11)
+// ---------------------------------------------------------------------------
+
+test('A4 progress: phaseKey localizes the phase (en + zh + placeholders) and falls back to phase', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'progress');
+  app.set('busy', '学习中');
+  app.set('jobProgress', { mode: 'measured', phase: '分块总结 2 / 4', phaseKey: 'progress.phase.chunkSummary', phaseParams: { current: 2, total: 4 }, current: 2, total: 4 });
+  let text = await app.render();
+  assert.ok(text.includes('分块总结 2 / 4'), 'zh phaseKey text rendered');
+  app.locale.setLanguage('en');
+  text = await app.render();
+  assert.ok(text.includes('Summarizing chunk 2 / 4'), `en phaseKey text rendered: ${text.slice(0, 200)}`);
+  assert.ok(!text.includes('分块总结'), 'no Chinese phase label in en UI when phaseKey exists');
+  // Indeterminate phase keys translate too.
+  app.set('jobProgress', { mode: 'indeterminate', phase: '下载媒体', phaseKey: 'progress.phase.download' });
+  text = await app.render();
+  assert.ok(text.includes('Downloading media'));
+  // Old host payloads without phaseKey still show the Chinese phase.
+  app.set('jobProgress', { mode: 'measured', phase: '分块总结 1 / 3', current: 1, total: 3 });
+  text = await app.render();
+  assert.ok(text.includes('分块总结 1 / 3'), 'phase fallback still works');
+  app.locale.setLanguage('zh');
+  text = await app.render();
+  assert.ok(text.includes('分块总结 1 / 3'));
+  app.hooks.dispose();
+});
+
+test('A4 host: stageTap and measured phases attach i18n keys (phase kept in Chinese)', () => {
+  const opsSrc = readFileSync(path.join(ROOT, 'src', 'host', 'ops.js'), 'utf8');
+  for (const key of [
+    'progress.phase.fetchInfo',
+    'progress.phase.fetchSubtitle',
+    'progress.phase.download',
+    'progress.phase.transcribe',
+    'progress.phase.summary',
+    'progress.phase.notes',
+    'progress.phase.cards',
+    'progress.phase.quiz',
+    'progress.phase.ask',
+    'progress.phase.export',
+    'progress.phase.chunkSummary',
+    'progress.phase.chunkNotes',
+    'progress.phase.chunkCards',
+    'progress.phase.chunkQuiz',
+  ]) {
+    assert.ok(opsSrc.includes(`'${key}'`), `ops.js has ${key}`);
+  }
+  assert.ok(opsSrc.includes('const STAGE_PATTERNS = [') && opsSrc.includes('for (const [re, phase, phaseKey] of STAGE_PATTERNS)'));
+  assert.ok(opsSrc.includes("setProgress({ mode: 'indeterminate', phase, phaseKey })"), 'stageTap emits phaseKey alongside Chinese phase');
+  assert.equal((opsSrc.match(/phaseParams: \{ current: chunk, total \}/g) || []).length, 4, 'all four measured progress updates carry phaseParams');
+});
+
+test('A5 loadStatus: an unsaved settings draft survives the refresh triggered by saving SESSDATA; a clean state still syncs', async () => {
+  let statusCalls = 0;
+  const fetch = recordingFetch((u) => {
+    if (u.startsWith('api/vidglean/status')) {
+      statusCalls++;
+      return { ...STATUS, settings: { ...STATUS.settings, youtubeProxy: 'http://host:7890', asrModel: 'medium' } };
+    }
+    if (u === 'api/vidglean/account') return ACCOUNT;
+    if (u === 'api/vidglean/storage') return STORAGE;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  // Initial load (dirty=false) adopts host settings.
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://host:7890');
+  assert.equal(app.hooks.state('settings').asrModel, 'medium');
+  // User edits the proxy draft, then saves a SESSDATA (ownBiliSave calls loadStatus).
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const proxyInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-yt-proxy')[0];
+  assert.ok(proxyInput, 'proxy input exists');
+  proxyInput.props.onChange({ target: { value: 'http://draft:9999' } });
+  await app.render();
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://draft:9999', 'draft state updated');
+  app.set('settingsTab', 'bili');
+  app.set('settings', { ...app.hooks.state('settings'), cookie: 'SESSDATA=draftcookie' });
+  await app.render();
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('保存 B 站设置'))[0];
+  assert.ok(saveBtn, 'Bili save button exists');
+  await saveBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.ok(statusCalls >= 2, 'loadStatus was called again after save');
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://draft:9999', 'unsaved proxy draft is not overwritten by loadStatus');
+  assert.equal(app.hooks.state('settings').asrModel, 'medium', 'other draft fields also preserved (state kept old asrModel)');
+  app.hooks.dispose();
+});
+
+test('A5 loadStatus: dirty tracking is per field — an untouched field still syncs from the host', async () => {
+  let statusCalls = 0;
+  const fetch = recordingFetch((u) => {
+    if (u.startsWith('api/vidglean/status')) {
+      statusCalls++;
+      // The host value of asrModel changes on the second load (e.g. changed in another window).
+      return { ...STATUS, settings: { ...STATUS.settings, asrModel: statusCalls > 1 ? 'base' : 'small' } };
+    }
+    if (u === 'api/vidglean/account') return ACCOUNT;
+    if (u === 'api/vidglean/storage') return STORAGE;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  assert.equal(app.hooks.state('settings').asrModel, 'small');
+  // Edit only the proxy draft; the transcribe fields stay untouched by the user.
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const proxyInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-yt-proxy')[0];
+  proxyInput.props.onChange({ target: { value: 'http://draft:9999' } });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  app.set('settings', { ...app.hooks.state('settings'), cookie: 'SESSDATA=x' });
+  await app.render();
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('保存 B 站设置'))[0];
+  await saveBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.ok(statusCalls >= 2);
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://draft:9999', 'dirty proxy preserved');
+  assert.equal(app.hooks.state('settings').asrModel, 'base', 'untouched field adopts the new host value');
+  app.hooks.dispose();
+});
+
+test('A5 loadStatus: after a successful settings save the draft flag clears and fresh host values are adopted', async () => {
+  let hostProxy = 'http://host:7890';
+  const fetch = recordingFetch((u) => {
+    if (u.startsWith('api/vidglean/status')) return { ...STATUS, settings: { ...STATUS.settings, youtubeProxy: hostProxy } };
+    if (u === 'api/vidglean/account') return ACCOUNT;
+    if (u === 'api/vidglean/storage') return STORAGE;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const proxyInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-yt-proxy')[0];
+  proxyInput.props.onChange({ target: { value: 'http://new:8080' } });
+  await app.render();
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '保存 YouTube 设置')[0];
+  assert.ok(saveBtn, 'YouTube save button exists');
+  hostProxy = 'http://new:8080';
+  await saveBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://new:8080', 'saved value stays');
+  // After the save cleared the draft flag, loadStatus can sync a host-side change again.
+  hostProxy = 'http://changed-on-host:9999';
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  await app.render();
+  app.set('settings', { ...app.hooks.state('settings'), cookie: 'SESSDATA=again' });
+  await app.render();
+  const saveBiliBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('保存 B 站设置'))[0];
+  await saveBiliBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.equal(app.hooks.state('settings').youtubeProxy, 'http://changed-on-host:9999', 'clean state adopts fresh host values again');
+  app.hooks.dispose();
+});
+
+test('A6 status filter: imported packs without transcriptSource but with study artifacts are classified by artifact', async () => {
+  const lib = [
+    { id: 'imp1', title: 'Imported Done', platform: 'bilibili', transcriptSource: null, hasSummary: true, hasNotes: true },
+    { id: 'imp2', title: 'Imported Summary Only', platform: 'youtube', transcriptSource: undefined, hasSummary: true, hasNotes: false },
+    { id: 'imp3', title: 'Imported Empty', platform: 'generic', transcriptSource: null, hasSummary: false, hasNotes: false },
+    { id: 'bad', title: 'Failed Item', platform: 'bilibili', transcriptSource: '字幕', hasSummary: true, hasNotes: true, error: 'boom' },
+  ];
+  const fetch = recordingFetch((u) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('libStatus', 'done');
+  let text = await app.render();
+  assert.ok(text.includes('Imported Done'), 'a pack with summary+notes counts as done');
+  assert.ok(!text.includes('Imported Summary Only'), 'summary-only pack is not done yet');
+  app.set('libStatus', 'pending');
+  text = await app.render();
+  assert.ok(text.includes('Imported Summary Only'), 'summary-only pack is pending');
+  assert.ok(!text.includes('Imported Done'));
+  app.set('libStatus', 'untranscribed');
+  text = await app.render();
+  assert.ok(text.includes('Imported Empty'), 'pack without artifacts stays untranscribed');
+  assert.ok(!text.includes('Imported Done'));
+  app.set('libStatus', 'failed');
+  text = await app.render();
+  assert.ok(text.includes('Failed Item'), 'failed stays first priority');
+  assert.ok(!text.includes('Imported Done'));
+  app.hooks.dispose();
+});
+
+test('v0.5.0: a library item whose meta.json failed to parse is flagged with an invalid badge', async () => {
+  const lib = [{ id: 'broken-dir', title: 'broken-dir', platform: '', author: '', duration: 0, invalid: true, metaError: 'meta.json 无法解析：Unexpected token' }];
+  const fetch = recordingFetch((u) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  const text = await app.render();
+  assert.ok(text.includes('broken-dir'), 'placeholder entry is still listed');
+  assert.ok(text.includes('meta 损坏'), 'invalid badge is shown for a broken meta');
+  const badge = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-badge-invalid'))[0];
+  assert.ok(badge, 'invalid badge node exists');
+  assert.match(String(badge.props.title || ''), /meta\.json/);
+  app.hooks.dispose();
+});
+
+test('A7 IME: Enter while composing does not submit learn/search/tags/collections/ask', async () => {
+  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? STATUS : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('url', 'https://example.com/watch?v=1');
+  await app.render();
+  const urlInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.value === 'https://example.com/watch?v=1')[0];
+  assert.ok(urlInput, 'url input exists');
+  urlInput.props.onKeyDown({ key: 'Enter', isComposing: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'IME Enter on URL does not submit a learn job');
+  // nativeEvent.isComposing is the other form.
+  urlInput.props.onKeyDown({ key: 'Enter', nativeEvent: { isComposing: true } });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'nativeEvent.isComposing is honored');
+  // Control: a plain Enter still submits.
+  urlInput.props.onKeyDown({ key: 'Enter' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 1, 'plain Enter still submits');
+  app.hooks.dispose();
+});
+
+test('A7 IME: composing Enter does not save a tag draft; ask Enter does not submit while composing', async () => {
+  const fetch = recordingFetch((u) => baseApiValue(u));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  app.set('tagEdit', '新标签');
+  await app.render();
+  const tagInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '编辑标签')[0];
+  assert.ok(tagInput);
+  await tagInput.props.onKeyDown({ key: 'Enter', isComposing: true });
+  await app.render();
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/video-tags').length, 0, 'IME Enter does not POST video-tags');
+  app.set('tab', 'ask');
+  app.set('question', '问题');
+  await app.render();
+  const askInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props.placeholder === '针对这个视频提问...')[0];
+  assert.ok(askInput);
+  askInput.props.onKeyDown({ key: 'Enter', isComposing: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'IME Enter does not submit ask');
+  app.hooks.dispose();
+});
+
+test('A8 tags: Enter + button in the same tick submit one POST /video-tags (synchronous lock)', async () => {
+  const pending = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/video-tags') return pending.promise;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  app.set('tagEdit', '新标签');
+  await app.render();
+  const tagInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '编辑标签')[0];
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '保存标签')[0];
+  const e = tagInput.props.onKeyDown({ key: 'Enter' });
+  const b = saveBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/video-tags').length, 1, 'one POST for Enter + click in the same tick');
+  pending.resolve({ tags: ['新标签'], favorite: false });
+  await Promise.all([e, b]);
+  await app.render();
+  // After the first save settles the lock is released: a later save works.
+  app.set('tagEdit', '另一个');
+  await app.render();
+  const saveBtn2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '保存标签')[0];
+  await saveBtn2.props.onClick();
+  await app.render();
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/video-tags').length, 2, 'lock is released after completion');
+  app.hooks.dispose();
+});
+
+test('A8 import: two same-tick import clicks submit one POST /knowledge-pack-import', async () => {
+  const pending = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/knowledge-pack-import') return pending.promise;
+    if (u === 'api/vidglean/storage') return STORAGE;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'storage');
+  app.set('importDir', 'C:/packs/kp-1');
+  await app.render();
+  const btn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('导入知识包'))[0];
+  assert.ok(btn, 'import button exists');
+  const p1 = btn.props.onClick();
+  const p2 = btn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/knowledge-pack-import').length, 1, 'one POST for two same-tick clicks');
+  pending.resolve({ imported: ['a'], skipped: [], errors: [] });
+  await Promise.all([p1, p2]);
+  await app.render();
+  assert.equal(app.hooks.state('importBusy'), false, 'importBusy is false after completion');
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/knowledge-pack-import').length, 1, 'no second POST after the lock is released');
+  app.hooks.dispose();
+});
+
+test('A9 QR: a closed session ignores the late bili-qr response and starts no timers', async () => {
+  const qrPending = deferred();
+  let intervalCalls = 0;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/bili-qr') return qrPending.promise;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setInterval: () => {
+      intervalCalls++;
+      return intervalCalls;
+    },
+  });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  app.set('account', ACCOUNT);
+  await app.render();
+  const qrBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('扫码登录 B 站'))[0];
+  assert.ok(qrBtn, 'QR button exists');
+  qrBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  // close (e.g. the dialog's close or unmount) before the QR generation resolves
+  // We can call closeBiliQr via state-props path: settingsBili props was captured.
+  const biliView = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'settingsBili')[0];
+  biliView.props.closeBiliQr();
+  await app.render();
+  qrPending.resolve({ key: 'k-late', dataUrl: 'data:image/png;base64,AAAA', url: '' });
+  await new Promise((r) => setTimeout(r, 10));
+  await app.render();
+  assert.equal(app.hooks.state('qr'), null, 'late QR response is discarded after close');
+  assert.equal(intervalCalls, 0, 'no polling interval starts for a stale QR response');
+  app.hooks.dispose();
+});
+
+test('A9 QR: a stale in-flight poll after refresh cannot overwrite the new session message', async () => {
+  const pollPending = deferred();
+  const intervals = [];
+  let qrCount = 0;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/bili-qr') {
+      qrCount++;
+      return { key: `k${qrCount}`, dataUrl: 'data:image/png;base64,AAAA', url: '' };
+    }
+    if (u === 'api/vidglean/bili-qr-poll') return pollPending.promise;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setInterval: (fn) => {
+      intervals.push(fn);
+      return intervals.length;
+    },
+    clearInterval: () => {},
+  });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  app.set('account', ACCOUNT);
+  await app.render();
+  const qrBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('扫码登录 B 站'))[0];
+  await qrBtn.props.onClick();
+  await app.render();
+  // The two intervals for session 1: [qrTick, poll]. Fire its poll now (in flight).
+  assert.equal(intervals.length, 2, 'tick + poll intervals created for the first session');
+  const stalePoll = intervals[1]();
+  // Refresh before that poll resolves -> session 2 is active.
+  const qrBtn2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('刷新二维码'))[0];
+  assert.ok(qrBtn2, 'refresh QR button appears after first QR');
+  await qrBtn2.props.onClick();
+  await app.render();
+  assert.equal(intervals.length, 4, 'refresh started a fresh tick + poll pair');
+  assert.equal(app.hooks.state('qr').key, 'k2', 'new QR session is active');
+  const msgBefore = app.hooks.state('qrMsg');
+  pollPending.resolve({ state: 'ok', userId: '42' });
+  await stalePoll;
+  await app.render();
+  assert.equal(app.hooks.state('qrMsg'), msgBefore, 'stale poll response did not overwrite the new session message');
+  assert.equal(app.hooks.state('qr').key, 'k2', 'stale poll did not close the new QR');
+  assert.equal(intervals.length, 4, 'stale poll started no additional interval');
+  app.hooks.dispose();
+});
+
+test('A9 QR: unmount invalidates an in-flight QR request (late response ignored)', async () => {
+  const qrPending = deferred();
+  let intervals = 0;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/bili-qr') return qrPending.promise;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch, setInterval: () => ++intervals });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'bili');
+  await app.render();
+  const qrBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('扫码登录 B 站'))[0];
+  qrBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  app.hooks.dispose();
+  qrPending.resolve({ key: 'late', dataUrl: 'data:image/png;base64,AAAA', url: '' });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(intervals, 0, 'unmounted session started no timers');
+});
+
+test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript, notes, quiz, cards', async () => {
+  const opened = [];
+  const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'transcript');
+  await app.render();
+  const ts = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
+  assert.ok(ts, 'transcript timestamp exists');
+  assert.equal(ts.props.role, 'button', 'transcript timestamp has button role');
+  assert.equal(ts.props.tabIndex, 0, 'transcript timestamp is tabbable');
+  let prevented = 0;
+  ts.props.onKeyDown({ key: 'Enter', preventDefault: () => prevented++ });
+  assert.equal(opened.length, 1, 'Enter opens the source at the timestamp');
+  assert.equal(prevented, 1, 'Enter default is prevented');
+  ts.props.onKeyDown({ key: ' ', preventDefault() {} });
+  assert.equal(opened.length, 2, 'Space activates the timestamp too');
+  // notes view has several timestamp chips; every one must expose a keyboard path.
+  app.set('tab', 'notes');
+  await app.render();
+  const noteTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'));
+  assert.ok(noteTs.length > 0);
+  const keyboardable = (n) => n.type === 'button' || (n.props.role === 'button' && n.props.tabIndex === 0 && typeof n.props.onKeyDown === 'function');
+  assert.ok(noteTs.every(keyboardable), 'all notes timestamps are keyboard operable');
+  // quiz timestamp
+  app.set('tab', 'quiz');
+  await app.render();
+  const quizTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'));
+  assert.ok(quizTs.length > 0 && quizTs.every(keyboardable));
+  // cards timestamp: Enter must not toggle the flashcard (stopPropagation).
+  app.set('tab', 'cards');
+  app.set('flashOpen', { 0: true });
+  await app.render();
+  const cardTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
+  assert.ok(cardTs && cardTs.props.role === 'button' && cardTs.props.tabIndex === 0);
+  let stopped = 0;
+  cardTs.props.onKeyDown({ key: 'Enter', preventDefault() {}, stopPropagation: () => stopped++ });
+  assert.equal(opened.length, 3, 'card timestamp Enter opens the source');
+  assert.equal(stopped, 1, 'card timestamp keyboard activation does not toggle the card');
+  app.hooks.dispose();
+});
+
+test('A11 a11y: citation timestamps in the ask view are keyboard operable', async () => {
+  const opened = [];
+  const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'ask');
+  await app.render();
+  const ts = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
+  assert.ok(ts, 'citation timestamp exists');
+  assert.equal(ts.props.role, 'button');
+  assert.equal(ts.props.tabIndex, 0);
+  ts.props.onKeyDown({ key: 'Enter', preventDefault() {} });
+  assert.equal(opened.length, 1, 'citation timestamp Enter opens source');
+  app.hooks.dispose();
+});
+
+test('A10: vg-h1 wraps long titles, dead CSS removed, and en aboutLine carries the brand prefix', () => {
+  const css = fragmentSource('styles.js');
+  assert.ok(/\.vg-h1\{[^}]*overflow-wrap:anywhere/.test(css), '.vg-h1 has overflow-wrap:anywhere');
+  assert.equal(css.includes('.vg-sr-only'), false, 'dead .vg-sr-only rule removed');
+  assert.equal(css.includes('.vg-opt.bad'), false, 'dead .vg-opt.bad rule removed');
+  const enSrc = fragmentSource('lib/i18n-en.js');
+  const aboutLine = /"st\.aboutLine":\s*"([^"]+)"/.exec(enSrc);
+  assert.ok(aboutLine, 'en st.aboutLine exists');
+  assert.ok(/^Guanjian · VidGlean v\{version\}/.test(aboutLine[1]), `en aboutLine carries brand prefix: ${aboutLine[1]}`);
+  assert.equal(aboutLine[1].includes('{version}'), true);
 });
