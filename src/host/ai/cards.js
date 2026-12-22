@@ -14,7 +14,7 @@ import {
   transcriptNeedsChunking,
   runChunkMap,
   chunkCachePath,
-  chunkHash,
+  chunkKey,
   dedupeBy,
   dedupeKey,
   capEvenly,
@@ -117,7 +117,7 @@ export async function buildCards(ctx, route, { meta, notes, transcript, signal, 
     onProgress,
   });
   throwIfAborted(signal);
-  const parts = chunks.map((c) => values.get(chunkHash(c.text)) || []);
+  const parts = chunks.map((c) => values.get(chunkKey(c)) || []);
   emitLog(`合并 ${total} 块闪卡...`);
   const merged = mergeChunkCards(parts).slice(0, MAX_CARDS);
   return repairListTimestamps(merged, transcript, (c) => `${c.q} ${c.a}`);

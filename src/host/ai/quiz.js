@@ -14,7 +14,7 @@ import {
   transcriptNeedsChunking,
   runChunkMap,
   chunkCachePath,
-  chunkHash,
+  chunkKey,
   dedupeBy,
   dedupeKey,
   capEvenly,
@@ -137,7 +137,7 @@ export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, s
     onProgress,
   });
   throwIfAborted(signal);
-  const parts = chunks.map((c) => values.get(chunkHash(c.text)) || []);
+  const parts = chunks.map((c) => values.get(chunkKey(c)) || []);
   emitLog(`合并 ${total} 块试题...`);
   const merged = mergeChunkQuiz(parts).slice(0, MAX_QUIZ_ITEMS);
   return repairListTimestamps(merged, transcript, (q) => `${q.q} ${q.explain || ''}`);

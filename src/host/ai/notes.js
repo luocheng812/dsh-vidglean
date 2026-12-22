@@ -14,7 +14,7 @@ import {
   chunkTranscript,
   transcriptNeedsChunking,
   runChunkMap,
-  chunkHash,
+  chunkKey,
   chunkCachePath,
   dedupeBy,
   dedupeKey,
@@ -193,7 +193,7 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     onProgress,
   });
   throwIfAborted(signal);
-  const parts = chunks.map((c) => values.get(chunkHash(c.text)) || null);
+  const parts = chunks.map((c) => values.get(chunkKey(c)) || null);
   const fallback = mergeChunkNotes(parts, transcript);
   emitLog(`合并 ${total} 块笔记生成最终笔记...`);
   let reduced = null;

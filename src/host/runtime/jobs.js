@@ -2,6 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../library/store.js';
+import * as yt from '../media/youtube.js';
 
 /** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, controller?: AbortController }} Job */
 
@@ -92,9 +93,11 @@ function pruneJobs() {
     if (Number.isFinite(t) && t < cutoff) dropJob(j);
   }
   if (jobs.size >= MAX_JOBS) {
+    // Same teardown path as the age/settled pruning: dropJob also removes the on-disk
+    // record (serialized on the write chain) so it cannot be resurrected by recoverJobs.
     for (const j of [...jobs.values()]) {
       if (jobs.size < MAX_JOBS) break;
-      if (j.status !== 'running') jobs.delete(j.id);
+      if (j.status !== 'running') dropJob(j);
     }
   }
   // A status transition and its finishedAt are set in the same microtask; guard against
@@ -229,6 +232,38 @@ export async function recoverJobs() {
 }
 
 /**
+ * Stable conflict key for a running job's target: a normalized video id when it can be derived
+ * synchronously from an explicit id or URL (YouTube watch/youtu.be/shorts/live, Bilibili BV / ?p=,
+ * generic URL normalized by extracting tracking params), otherwise the raw URL string.
+ * jobConflict used to compare only the raw URL string, so youtu.be/X and watch?v=X (same video)
+ * were not considered conflicting.
+ * @param {any} params
+ * @returns {string}
+ */
+export function jobTargetKey(params = {}) {
+  const id = typeof params?.id === 'string' ? params.id.trim() : '';
+  if (id) return `id:${id}`;
+  const raw = typeof params?.url === 'string' ? params.url.trim() : typeof params?.input === 'string' ? params.input.trim() : '';
+  if (!raw) return '';
+  try {
+    if (raw.startsWith('BV') || /bilibili\.com|b23\.tv|bili2233\.cn|\/video\/BV/i.test(raw)) {
+      const bv = raw.match(/BV[0-9A-Za-z]{10}/);
+      if (bv) {
+        const page = raw.match(/[?&]p=(\d+)/);
+        return `id:${bv[0]}-p${page ? Number(page[1]) || 1 : 1}`;
+      }
+    }
+    const ytId = yt.extractId(raw);
+    if (ytId) return `id:yt-${ytId}`;
+    if (/^https?:\/\//i.test(raw)) {
+      const gid = yt.extractUrlId(raw);
+      if (gid) return `id:${gid}`;
+    }
+  } catch {}
+  return `url:${raw}`;
+}
+
+/**
  * Central per-video job mutex. Returns a user-facing conflict message, or null when the
  * job may start. Mutating jobs are serialized per video id / input URL; deleting is refused
  * while any job (read or write) still targets that video.
@@ -236,18 +271,19 @@ export async function recoverJobs() {
 export function jobConflict(action, params = {}) {
   const running = [...jobs.values()].filter((j) => j.status === 'running');
   const targetId = typeof params.id === 'string' && params.id ? params.id : null;
+  const key = jobTargetKey(params);
   if (action === 'delete' && targetId) {
-    const busy = running.find((j) => j.params?.id === targetId);
+    const busy = running.find((j) => {
+      if (j.params?.id === targetId) return true;
+      // an ingest/learn job started from a URL has no params.id yet: resolve its URL to the
+      // same stable id so deleting the video while it is downloading is refused.
+      const jk = jobTargetKey(j.params || {});
+      return jk.startsWith('id:') && (jk === `id:${targetId}` || jk === targetId);
+    });
     if (busy) return `该视频还有任务正在运行（${busy.action}），请等它结束或取消后再删除`;
   }
   if (WRITE_ACTIONS.has(action)) {
-    const busy = running.find(
-      (j) =>
-        WRITE_ACTIONS.has(j.action) &&
-        ((targetId && j.params?.id === targetId) ||
-          (typeof params.input === 'string' && params.input && j.params?.input === params.input) ||
-          (typeof params.url === 'string' && params.url && j.params?.url === params.url))
-    );
+    const busy = running.find((j) => WRITE_ACTIONS.has(j.action) && ((key && jobTargetKey(j.params || {}) === key) || (targetId && j.params?.id === targetId)));
     if (busy) return `该视频已有任务在运行（${busy.action}），请等待其完成或先取消`;
   }
   return null;
@@ -262,9 +298,12 @@ export function hasRunningJobs() {
 /** Is any running job (optionally excluding some actions) targeting this video id? */
 export function findRunningJobFor(id, { excludeActions = [] } = {}) {
   for (const j of jobs.values()) {
-    if (j.status !== 'running' || j.params?.id !== id) continue;
+    if (j.status !== 'running') continue;
     if (excludeActions.includes(j.action)) continue;
-    return j;
+    if (j.params?.id === id) return j;
+    // URL-started ingest/learn jobs carry no params.id; compare the normalized target key.
+    const jk = jobTargetKey(j.params || {});
+    if (jk && jk === `id:${id}`) return j;
   }
   return null;
 }

@@ -22,14 +22,21 @@ _*/
 # release zips are built outside the repo
 *.zip
 # runtime data dirs if VIDGLEAN_HOME ever points inside the repo
-library/
-exports/
-models/
-venv/
-bin/
-.yt-test/
-.yt-tmp-*/
-.qr-render.json
+# (anchored to the repo root: unanchored library/ would also ignore src/host/library/new-file.js)
+/library/
+/exports/
+/models/
+/venv/
+/bin/
+/.yt-test/
+/.yt-tmp-*/
+/.qr-render.json
+
+# coverage / local pnpm store
+coverage/
+.pnpm-store/
+*.part
+
 
 # package tarballs
 *.tgz

@@ -32,15 +32,15 @@
             h(
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
-              h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource')),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport }, t('overview.exportMarkdown')),
+              isHttpUrl(meta.url) ? h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource')) : null,
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport, disabled: Boolean(busy) }, t('overview.exportMarkdown')),
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: toggleFavorite, disabled: favBusy, 'aria-pressed': Boolean(meta.favorite) },
                 meta.favorite ? t('overview.favorited') : t('overview.favorite')
               ),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary') }, t('overview.redoSummary')),
-              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-delete', onClick: doDelete }, t('common.delete'))
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary'), disabled: Boolean(busy) }, t('overview.redoSummary')),
+              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-delete', onClick: doDelete, disabled: Boolean(busy) }, t('common.delete'))
             ),
             h(
               'div',

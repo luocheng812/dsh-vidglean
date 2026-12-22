@@ -12,9 +12,11 @@
       const p = t.split(':').map(Number);
       return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
     };
+    /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:). */
+    const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
     function openAt(meta, sec) {
-      if (!meta || !meta.url) return;
-      const url = meta.url + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
+      if (!meta || !isHttpUrl(meta.url)) return;
+      const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
       try {
         window.open(url, '_blank', 'noopener');
       } catch (e) {}

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, readFile, readdir, mkdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, readFile, readdir, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
@@ -9,11 +9,16 @@ const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
 process.env.VIDGLEAN_HOME = dir;
 const mod = await import('../../index.js');
 const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.js');
-const { jobs, jobConflict } = await import('../../src/host/runtime/jobs.js');
+const { jobs, jobConflict, flushJobWrites } = await import('../../src/host/runtime/jobs.js');
 const { environmentCached } = await import('../../src/host/runtime/environment.js');
 const { settingsStore } = await import('../../src/host/runtime/state.js');
 const { opDelete } = await import('../../src/host/ops.js');
 const { validateSettingsPatch } = await import('../../src/host/settings/validate.js');
+
+test.after(async () => {
+  await flushJobWrites();
+  await rm(dir, { recursive: true, force: true });
+});
 
 function fakeCreds(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -189,6 +194,12 @@ test('POST /jobs rejects unknown actions with 400 and /jobs/clear keeps state cl
   try {
     const bad = await post(base, '/jobs', { action: 'not-a-real-action' });
     assert.equal(bad.status, 400);
+    // Object.prototype members must not be treated as job handlers.
+    for (const protoAction of ['toString', 'constructor', 'hasOwnProperty', '__proto__']) {
+      const r = await post(base, '/jobs', { action: protoAction });
+      assert.equal(r.status, 400, `prototype action ${protoAction} must be rejected with 400`);
+      assert.equal(r.json.error, 'unknown action');
+    }
     const cleared = await post(base, '/jobs/clear', {});
     assert.equal(cleared.status, 200);
     const nf = await get(base, '/does-not-exist');

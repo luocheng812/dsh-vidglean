@@ -1,6 +1,6 @@
 # VidGlean（观笺）· 多平台视频学习与知识库
 
-> `dsh-vidglean` 0.4.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.4.1 — 把看过的视频，变成留得下的知识。
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
@@ -30,7 +30,7 @@ winget install Gyan.FFmpeg
 | Whisper ONNX 模型（sherpa-onnx-whisper-small int8） | `~/.dsh/vidglean/models/sherpa-onnx-whisper-small/` | ~358 MiB | 首次无字幕转写时下载，按大小 + SHA-256 校验              |
 | Silero VAD                                          | `~/.dsh/vidglean/models/silero-vad/silero_vad.onnx` | 1.7 MB   | 语音切块（Whisper 单次解码 ≤ 30 s）                      |
 
-模型可选 `base` / `small` / `medium`（设置 → 转录）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
+模型可选 `base` / `small` / `medium`（设置 → 转写与模型）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
 已实测平台：Windows x64（Node 20/22/24/26）与 Linux x64（Node 22，Docker Debian）。macOS 尚未实测。
 
@@ -90,14 +90,14 @@ winget install Gyan.FFmpeg
 - YouTube cookies 只在调用 yt-dlp 时写入 `~/.dsh/vidglean/.yt-cookies-*.txt` 临时文件（0600），调用结束后立即删除；异常退出的残留会在下次启动 / 清理临时文件时处理。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
-- **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写会从 hf-mirror.com 下载 Whisper 模型。除此之外插件没有自己的云端服务、遥测或统计。
+- **离开本机的数据**：读取视频信息 / 字幕 / 媒体时请求 B 站 web API 或通过 yt-dlp 请求 YouTube / 目标站点；转写稿与笔记片段会发送给你在 DSH 中选择的模型（总结、知识点、闪卡、自测、追问）；首次转写默认从 `https://huggingface.co` 下载 Whisper 模型（可用 `HF_ENDPOINT` 改镜像，如 `https://hf-mirror.com`）。除此之外插件没有自己的云端服务、遥测或统计。
 - 关闭插件后，`vidglean` 工具、侧边栏面板与 `/api/vidglean` 路由消失；已下载的媒体与笔记仍留在磁盘上。
 - 环境变量：`VIDGLEAN_HOME`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`（指定已有 yt-dlp 二进制）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`、`HF_ENDPOINT`（模型下载源，默认 `https://huggingface.co`）、`HTTPS_PROXY`/`ALL_PROXY`（代理回退）、`DSH_HOME`（数据根默认 `$DSH_HOME/vidglean`）。
 - 删除视频会同时删除资料库目录与该 id 的 exports 副本。
 
 ## 依赖
 
-- **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots`，不依赖其他 DSH 插件。
+- **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots` / `locale`，不依赖其他 DSH 插件。
 - **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^7.0.5`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
 - **TypeScript 类型门禁**：`pnpm run typecheck` 跑 `tsc -p tsconfig.json`（`allowJs + checkJs + noEmit`，覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`）与 `tsc -p tsconfig.client.json`（把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查，strict:false）；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不直接纳入 tsc，由构建脚本产出 `client.js` 后整体检查。
@@ -123,20 +123,21 @@ pnpm install            # 安装依赖（lockfile：pnpm-lock.yaml；含 @deepse
 pnpm run lint           # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
 pnpm run format:check   # Prettier
 pnpm run build          # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
-                        # 改 src/client/* 后先 build；pnpm run check 的第一步是只读的 build:check（不会重写 client.js）
+                        # 改 src/client/* 后先 build；pnpm run check 先是 verify:pnpm，再做只读的 build:check（不会重写 client.js）
 pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
 pnpm run typecheck      # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查，覆盖 host / scripts / test）
-pnpm run check          # build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
+pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
+pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
 
 `test/host/` 覆盖平台识别与适配器注册表、工具 action 分发、设置与凭据迁移、HTTP API、知识包与打包清单、任务持久化/进度、搜索/RAG、分块摘要、媒体下载续传、ingest 注入式测试、性能预算与文档一致性；`test/client/` 校验客户端源码分片可拼接为 `client.js`、模块加载器约定、slot 注册、视图组件、进度条/ConfirmDialog/焦点管理/CSS token/i18n 字典。云端不跑真实下载 / LLM 调用。
 
 **工程约束（0.4.0 起）**
 
-- **只能用 pnpm**：`packageManager: pnpm@12.18.0` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ `preinstall` 守卫 `scripts/check-pnpm.mjs`（用 npm/yarn install 会直接失败）。`pnpm install --frozen-lockfile` 是唯一安装方式。
+- **只能用 pnpm**：`packageManager: pnpm@12.18.0` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.mjs`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
 - **TS 子项**：`strict:false` 保留，但已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`（host + client 两个 tsconfig）。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.mjs` 守预算。
@@ -243,7 +244,7 @@ shared  → node:* only
 | [docs/PROVENANCE.md](docs/PROVENANCE.md)           | 来源、第三方依赖与许可                                            |
 | [CHANGELOG.md](CHANGELOG.md)                       | 各版本变更                                                        |
 
-**0.4.0 变更要点**：Agent 工具名改为 **`vidglean`**（Breaking，旧名不再注册）；pnpm 强制（`pnpm-workspace.yaml` + preinstall 守卫）；ESLint 正确性规则加严（`--max-warnings=0`）；tsconfig 启用 5 个 strict 子项；补 ingest / routes 覆盖率与性能基准；新增 CONTRIBUTING / SECURITY / TROUBLESHOOTING / GLOSSARY / PERFORMANCE 文档与文档一致性测试。
+**0.4.0 变更要点**：Agent 工具名改为 **`vidglean`**（Breaking，旧名不再注册）；pnpm 强制（`pnpm-workspace.yaml`；0.4.0 曾用 `preinstall` 守卫，0.4.1 起改为 `pnpm run check` 第一步 `pnpm run verify:pnpm`）；ESLint 正确性规则加严（`--max-warnings=0`）；tsconfig 启用 5 个 strict 子项；补 ingest / routes 覆盖率与性能基准；新增 CONTRIBUTING / SECURITY / TROUBLESHOOTING / GLOSSARY / PERFORMANCE 文档与文档一致性测试。
 
 ## 许可
 

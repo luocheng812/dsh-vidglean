@@ -20,7 +20,8 @@ const JOB_HANDLERS = {
 
 export async function start({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
-  const handler = JOB_HANDLERS[body.action];
+  // Own-property lookup only: 'toString'/'constructor' must not resolve to Object.prototype members.
+  const handler = Object.hasOwn(JOB_HANDLERS, body.action) ? JOB_HANDLERS[body.action] : null;
   if (!handler) {
     json(res, 400, { ok: false, error: 'unknown action' });
     return;

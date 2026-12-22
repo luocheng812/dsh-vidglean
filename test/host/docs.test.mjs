@@ -108,7 +108,9 @@ test('pnpm is enforced: workspace settings, preinstall guard, packageManager', (
   const ws = readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
   for (const s of ['verifyDepsBeforeRun: error', 'engineStrict: true', 'strictPeerDependencies: true', 'autoInstallPeers: false', 'strictDepBuilds: true'])
     assert.ok(ws.includes(s), `pnpm-workspace.yaml should set ${s}`);
-  assert.match(pkg.scripts.preinstall || '', /check-pnpm\.mjs/);
+  assert.match(pkg.scripts.check || '', /^pnpm run verify:pnpm && /);
+  assert.equal(pkg.scripts['verify:pnpm'], 'node scripts/check-pnpm.mjs');
   assert.equal(existsSync(join(ROOT, 'scripts/check-pnpm.mjs')), true);
+  assert.equal(pkg.scripts.preinstall, undefined, 'preinstall would run in consumers without scripts/');
   assert.match(pkg.packageManager, /^pnpm@/);
 });

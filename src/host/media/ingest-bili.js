@@ -162,6 +162,9 @@ export async function prepareBili(
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
     } catch (e) {
+      // Cancellation is not a "skip": propagate it so the job is recorded as cancelled
+      // instead of done (the yt-dlp ingest path already rethrows abort errors here).
+      if (isAbortLike(e, signal)) throw e;
       log(`媒体下载跳过：${e.message}`);
     }
   }

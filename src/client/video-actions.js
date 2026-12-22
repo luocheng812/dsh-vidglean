@@ -6,7 +6,7 @@
     function createVideoActions(ctx) {
       const {
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
-        prevTabRef, pollRef, aliveRef,
+        prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
@@ -24,20 +24,32 @@
       async function runKbSearch() {
         const q = libQuery.trim();
         if (!q) {
+          // Clearing the query also abandons any in-flight search.
+          searchSeqRef.current++;
+          setKbSearchBusy(false);
           setKbSearchHits(null);
           return;
         }
+        // Only the newest search may write results: a slow earlier response must
+        // not overwrite a newer query's hits.
+        const seq = ++searchSeqRef.current;
         setKbSearchBusy(true);
         try {
-          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')));
+          const hits = await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : ''));
+          if (seq !== searchSeqRef.current) return;
+          setKbSearchHits(hits);
           setKbSearchQ(q);
         } catch (e) {
+          if (seq !== searchSeqRef.current) return;
           setError(t('error.search', { message: e.message || e }));
         } finally {
-          setKbSearchBusy(false);
+          if (seq === searchSeqRef.current) setKbSearchBusy(false);
         }
       }
       function clearKbSearch() {
+        // Abandon an in-flight search so its late response cannot repopulate hits.
+        searchSeqRef.current++;
+        setKbSearchBusy(false);
         setKbSearchHits(null);
         setKbSearchQ('');
         setLibQuery('');
@@ -113,8 +125,12 @@
       };
 
       async function openVideo(id) {
+        // Clicking v1 then v2 quickly must never let v1's slower response win.
+        const seq = ++openSeqRef.current;
         try {
           const data = await apiGet('video?id=' + encodeURIComponent(id));
+          if (seq !== openSeqRef.current) return null;
+          currentRef.current = data;
           setCurrent(data);
           setFlashOpen({});
           setQuizShow({});
@@ -125,8 +141,11 @@
           if (data.notes) setTab('summary');
           else if (data.summary) setTab('summary');
           else setTab('transcript');
+          return data;
         } catch (e) {
+          if (seq !== openSeqRef.current) return null;
           setError(t('error.readVideo', { message: e.message || e }));
+          return null;
         }
       }
 
@@ -158,7 +177,9 @@
                 reject(err);
                 return;
               }
-              if (job.status === 'error') {
+              if (job.status === 'error' || job.status === 'interrupted') {
+                // An interrupted job (host restart) is terminal: treat it like an
+                // error instead of polling forever.
                 reject(new Error((job.error && job.error.message) || t('job.failed')));
                 return;
               }
@@ -176,11 +197,23 @@
       }
 
       async function runJob(action, params, label) {
+        // Synchronous in-flight lock: state updates are async, so two clicks in
+        // the same tick would both pass a `busy` check. The token identifies the
+        // job that owns the shared busy/activeJobId UI.
+        // busyRef reads the latest busy state even from a render closure captured
+        // before another action started a job; jobRef covers the same-tick double
+        // click where React state has not re-rendered yet.
+        if (busyRef.current || jobRef.current) return null;
+        const token = { action };
+        jobRef.current = token;
+        busyRef.current = label || action;
         setBusy(label || action);
         setError('');
         setLogs([t('job.submitted')]);
         try {
           const job = await apiPost('jobs', { action, ...params });
+          // Only the owning job may adopt the id after the request resolves.
+          if (jobRef.current !== token) return null;
           setActiveJobId(job.id);
           const done = await pollJob(job.id);
           await refreshLibrary();
@@ -190,9 +223,14 @@
           await refreshLibrary();
           return null;
         } finally {
-          setActiveJobId('');
-          setBusy('');
-          setJobProgress(null);
+          // A losing/conflicting submit must never wipe the running job's UI.
+          if (jobRef.current === token) {
+            jobRef.current = null;
+            busyRef.current = '';
+            setActiveJobId('');
+            setBusy('');
+            setJobProgress(null);
+          }
         }
       }
 
@@ -211,6 +249,7 @@
           setError(t('error.emptyUrl'));
           return;
         }
+        if (busyRef.current || jobRef.current) return;
         setTab('progress');
         const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
@@ -223,25 +262,42 @@
           ].filter(([k]) => done.result[k]);
           if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
           else setPartial(null);
-          await openVideo(id);
-          setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
-          setUrl('');
+          const data = await openVideo(id);
+          if (data && currentRef.current?.meta?.id === id) {
+            setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
+            setUrl('');
+          } else if (!currentRef.current) {
+            setTab('overview');
+          }
+        } else if (!jobRef.current && !currentRef.current) {
+          // A failed learn with no video loaded leaves nothing to return to on the
+          // progress tab: fall back to the empty overview with the error banner.
+          setTab('overview');
         }
       }
 
       async function doTabAction(action) {
-        if (!current) return;
-        const id = current.meta.id;
+        // Read the live video id from the ref, not the render closure: by the
+        // time the job settles the user may have switched to another video.
+        const cur = currentRef.current;
+        if (!cur) return;
+        // A job is already running: do not submit a conflicting one and do not
+        // disturb the shared progress UI.
+        if (busyRef.current || jobRef.current) return;
+        const id = cur.meta.id;
         const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
-          setTab('overview');
+          // Only return to this video's overview when no other job took over and
+          // the user has not switched videos in between; a lock rejection must
+          // leave the running job's progress view visible.
+          if (!jobRef.current && currentRef.current?.meta?.id === id) setTab('overview');
           return;
         }
-        if (current?.meta?.id === id) {
-          await openVideo(id);
-          setTab(action);
+        if (currentRef.current?.meta?.id === id) {
+          const data = await openVideo(id);
+          if (data && currentRef.current?.meta?.id === id) setTab(action);
         }
       }
 
@@ -266,15 +322,19 @@
         if (!ok) return;
         const done = await runJob('delete', { id: current.meta.id }, t('job.label.delete'));
         if (done) {
+          currentRef.current = null;
           setCurrent(null);
           await refreshLibrary();
         }
       }
 
       async function ask() {
-        if (!current || !question.trim() || askBusy) return;
+        // askRef is the synchronous twin of askBusy: two Enter presses in the same
+        // tick see the same stale askBusy=false, so only the ref can stop the 2nd.
+        if (!current || !question.trim() || askBusy || askRef.current) return;
         const targetId = current.meta.id;
         const q = question.trim();
+        askRef.current = true;
         setQuestion('');
         setAskBusy(true);
         setError('');
@@ -288,10 +348,12 @@
           setError(t('error.ask', { message: e.message || e }));
           setQuestion(q);
         } finally {
+          askRef.current = false;
           setAskBusy(false);
           setLogs([]);
         }
-        setTab('ask');
+        // Do not yank the user to the ask tab if they switched videos meanwhile.
+        if (currentRef.current?.meta?.id === targetId) setTab('ask');
       }
 
       return {

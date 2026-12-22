@@ -32,13 +32,15 @@ SOFTWARE.
 
 ## npm runtime dependencies (installed by npm; not vendored in the tarball)
 
-| Package           | Version | License    | Purpose                                                 |
-| ----------------- | ------- | ---------- | ------------------------------------------------------- |
-| uqr               | 0.1.3   | MIT        | Bilibili login QR → SVG data URL (pure JS, zero deps)   |
-| sherpa-onnx-node  | 1.13.8  | Apache-2.0 | Local Whisper ASR native binding (prebuilt N-API addon) |
-| https-proxy-agent | 7.0.5   | MIT        | Proxy support for the model Range downloader            |
+| Package           | Version | License    | Purpose                                                                                      |
+| ----------------- | ------- | ---------- | -------------------------------------------------------------------------------------------- |
+| uqr               | 0.1.3   | MIT        | Bilibili login QR → SVG data URL (pure JS, zero deps)                                        |
+| sherpa-onnx-node  | 1.13.8  | Apache-2.0 | Local Whisper ASR native binding (prebuilt N-API addon)                                      |
+| https-proxy-agent | 7.0.6   | MIT        | Proxy support for the model Range downloader (`^7.0.5` in package.json; lockfile pins 7.0.6) |
 
-sherpa-onnx-node pulls one platform binary via optionalDependencies (`sherpa-onnx-win-x64` / `sherpa-onnx-linux-x64` / `sherpa-onnx-linux-arm64` / `sherpa-onnx-darwin-x64` / `sherpa-onnx-darwin-arm64` / `sherpa-onnx-win-ia32`), which bundles ONNX Runtime. Their license files ship inside `node_modules`.
+sherpa-onnx-node pulls one platform binary via optionalDependencies (`sherpa-onnx-win-x64` / `sherpa-onnx-linux-x64` / `sherpa-onnx-linux-arm64` / `sherpa-onnx-darwin-x64` / `sherpa-onnx-darwin-arm64` / `sherpa-onnx-win-ia32`), which bundles ONNX Runtime.
+
+**License files — what is actually there.** `uqr`, `https-proxy-agent` (and its `agent-base` dependency) ship a `LICENSE` file in their npm packages. The `sherpa-onnx-node` package and its platform binary package (`sherpa-onnx-win-x64`, etc.) **do not include a LICENSE / NOTICE file** — their npm metadata only declares `"license": "Apache-2.0"`. This project therefore does not ship the Apache-2.0 text with the tarball; it records the dependency and its declared license here. Apache-2.0 permits use, reproduction and distribution, requires retaining copyright/license notices (which upstream packages only expose via `package.json` here — consider filing an upstream issue) and providing a copy of the license on redistribution; the canonical text is at <https://www.apache.org/licenses/LICENSE-2.0>.
 
 ## Downloaded at first use (not redistributed)
 

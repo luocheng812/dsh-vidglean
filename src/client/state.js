@@ -1,5 +1,5 @@
     /* ---------------- state container ----------------
-     * useStudyState owns every piece of React state, the five refs, the data
+     * useStudyState owns every piece of React state, all refs, the data
      * loaders and the list data effect. Action closures come from two pure
      * factories (video-actions.js, settings-actions.js) that receive
      * the current render values through one object and return the handlers.
@@ -66,6 +66,19 @@
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
       const dialogResolveRef = useRef(null);
+      // Latest-value refs for async callbacks: a closure from an earlier render
+      // must not act on a video the user has already moved away from.
+      const currentRef = useRef(null);
+      // Synchronous in-flight lock + job token for runJob; askRef locks Q&A submits.
+      const busyRef = useRef('');
+      const jobRef = useRef(null);
+      const askRef = useRef(false);
+      const openSeqRef = useRef(0);
+      const searchSeqRef = useRef(0);
+      currentRef.current = current;
+      // Tracks the busy state across renders so a closure captured before another
+      // action started still sees that a job is in flight.
+      busyRef.current = busy;
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -147,6 +160,7 @@
       const videoActions = createVideoActions({
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef,
+        currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef,
         refreshLibrary, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,

@@ -175,8 +175,11 @@ window.__ModuleLoader__.load({
       'header.biliTitle': '打开 B 站登录设置',
       'header.biliStatus': '● B 站：{status}',
       'header.notLoggedIn': '未登录',
+      'header.biliExpired': '登录已失效',
+      'header.biliSignedIn': '已登录 {name}',
       'header.youtubeTitle': '打开 YouTube 设置',
       'header.youtubeStatus': '● YouTube：{status}',
+      'header.youtubeConfigured': '已配置 cookies',
       'header.youtubeNotConfigured': '未配置 cookies',
       'header.backToLibrary': '← 返回资料库',
       'header.settingsHint': '设置仅影响新任务；正在运行的任务继续用开始时的配置。',
@@ -573,8 +576,11 @@ window.__ModuleLoader__.load({
       'header.biliTitle': 'Open Bilibili login settings',
       'header.biliStatus': '● Bilibili: {status}',
       'header.notLoggedIn': 'Not signed in',
+      'header.biliExpired': 'Login expired',
+      'header.biliSignedIn': 'Signed in as {name}',
       'header.youtubeTitle': 'Open YouTube settings',
       'header.youtubeStatus': '● YouTube: {status}',
+      'header.youtubeConfigured': 'cookies configured',
       'header.youtubeNotConfigured': 'cookies not configured',
       'header.backToLibrary': '← Back to library',
       'header.settingsHint': 'Settings only affect new jobs; running jobs keep the configuration they started with.',
@@ -1049,9 +1055,11 @@ window.__ModuleLoader__.load({
       const p = t.split(':').map(Number);
       return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
     };
+    /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:). */
+    const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
     function openAt(meta, sec) {
-      if (!meta || !meta.url) return;
-      const url = meta.url + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
+      if (!meta || !isHttpUrl(meta.url)) return;
+      const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
       try {
         window.open(url, '_blank', 'noopener');
       } catch (e) {}
@@ -1182,7 +1190,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- state container ----------------
-     * useStudyState owns every piece of React state, the five refs, the data
+     * useStudyState owns every piece of React state, all refs, the data
      * loaders and the list data effect. Action closures come from two pure
      * factories (video-actions.js, settings-actions.js) that receive
      * the current render values through one object and return the handlers.
@@ -1249,6 +1257,19 @@ window.__ModuleLoader__.load({
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
       const dialogResolveRef = useRef(null);
+      // Latest-value refs for async callbacks: a closure from an earlier render
+      // must not act on a video the user has already moved away from.
+      const currentRef = useRef(null);
+      // Synchronous in-flight lock + job token for runJob; askRef locks Q&A submits.
+      const busyRef = useRef('');
+      const jobRef = useRef(null);
+      const askRef = useRef(false);
+      const openSeqRef = useRef(0);
+      const searchSeqRef = useRef(0);
+      currentRef.current = current;
+      // Tracks the busy state across renders so a closure captured before another
+      // action started still sees that a job is in flight.
+      busyRef.current = busy;
 
       const refreshLibrary = useCallback(async () => {
         try {
@@ -1342,6 +1363,12 @@ window.__ModuleLoader__.load({
         prevTabRef,
         pollRef,
         aliveRef,
+        currentRef,
+        busyRef,
+        jobRef,
+        askRef,
+        openSeqRef,
+        searchSeqRef,
         refreshLibrary,
         loadStatus,
         loadAccount,
@@ -1508,6 +1535,12 @@ window.__ModuleLoader__.load({
         prevTabRef,
         pollRef,
         aliveRef,
+        currentRef,
+        busyRef,
+        jobRef,
+        askRef,
+        openSeqRef,
+        searchSeqRef,
         refreshLibrary,
         loadStatus,
         loadAccount,
@@ -1549,20 +1582,32 @@ window.__ModuleLoader__.load({
       async function runKbSearch() {
         const q = libQuery.trim();
         if (!q) {
+          // Clearing the query also abandons any in-flight search.
+          searchSeqRef.current++;
+          setKbSearchBusy(false);
           setKbSearchHits(null);
           return;
         }
+        // Only the newest search may write results: a slow earlier response must
+        // not overwrite a newer query's hits.
+        const seq = ++searchSeqRef.current;
         setKbSearchBusy(true);
         try {
-          setKbSearchHits(await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')));
+          const hits = await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : ''));
+          if (seq !== searchSeqRef.current) return;
+          setKbSearchHits(hits);
           setKbSearchQ(q);
         } catch (e) {
+          if (seq !== searchSeqRef.current) return;
           setError(t('error.search', { message: e.message || e }));
         } finally {
-          setKbSearchBusy(false);
+          if (seq === searchSeqRef.current) setKbSearchBusy(false);
         }
       }
       function clearKbSearch() {
+        // Abandon an in-flight search so its late response cannot repopulate hits.
+        searchSeqRef.current++;
+        setKbSearchBusy(false);
         setKbSearchHits(null);
         setKbSearchQ('');
         setLibQuery('');
@@ -1638,8 +1683,12 @@ window.__ModuleLoader__.load({
       };
 
       async function openVideo(id) {
+        // Clicking v1 then v2 quickly must never let v1's slower response win.
+        const seq = ++openSeqRef.current;
         try {
           const data = await apiGet('video?id=' + encodeURIComponent(id));
+          if (seq !== openSeqRef.current) return null;
+          currentRef.current = data;
           setCurrent(data);
           setFlashOpen({});
           setQuizShow({});
@@ -1650,8 +1699,11 @@ window.__ModuleLoader__.load({
           if (data.notes) setTab('summary');
           else if (data.summary) setTab('summary');
           else setTab('transcript');
+          return data;
         } catch (e) {
+          if (seq !== openSeqRef.current) return null;
           setError(t('error.readVideo', { message: e.message || e }));
+          return null;
         }
       }
 
@@ -1683,7 +1735,9 @@ window.__ModuleLoader__.load({
                 reject(err);
                 return;
               }
-              if (job.status === 'error') {
+              if (job.status === 'error' || job.status === 'interrupted') {
+                // An interrupted job (host restart) is terminal: treat it like an
+                // error instead of polling forever.
                 reject(new Error((job.error && job.error.message) || t('job.failed')));
                 return;
               }
@@ -1701,11 +1755,23 @@ window.__ModuleLoader__.load({
       }
 
       async function runJob(action, params, label) {
+        // Synchronous in-flight lock: state updates are async, so two clicks in
+        // the same tick would both pass a `busy` check. The token identifies the
+        // job that owns the shared busy/activeJobId UI.
+        // busyRef reads the latest busy state even from a render closure captured
+        // before another action started a job; jobRef covers the same-tick double
+        // click where React state has not re-rendered yet.
+        if (busyRef.current || jobRef.current) return null;
+        const token = { action };
+        jobRef.current = token;
+        busyRef.current = label || action;
         setBusy(label || action);
         setError('');
         setLogs([t('job.submitted')]);
         try {
           const job = await apiPost('jobs', { action, ...params });
+          // Only the owning job may adopt the id after the request resolves.
+          if (jobRef.current !== token) return null;
           setActiveJobId(job.id);
           const done = await pollJob(job.id);
           await refreshLibrary();
@@ -1715,9 +1781,14 @@ window.__ModuleLoader__.load({
           await refreshLibrary();
           return null;
         } finally {
-          setActiveJobId('');
-          setBusy('');
-          setJobProgress(null);
+          // A losing/conflicting submit must never wipe the running job's UI.
+          if (jobRef.current === token) {
+            jobRef.current = null;
+            busyRef.current = '';
+            setActiveJobId('');
+            setBusy('');
+            setJobProgress(null);
+          }
         }
       }
 
@@ -1736,6 +1807,7 @@ window.__ModuleLoader__.load({
           setError(t('error.emptyUrl'));
           return;
         }
+        if (busyRef.current || jobRef.current) return;
         setTab('progress');
         const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
@@ -1748,25 +1820,42 @@ window.__ModuleLoader__.load({
           ].filter(([k]) => done.result[k]);
           if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
           else setPartial(null);
-          await openVideo(id);
-          setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
-          setUrl('');
+          const data = await openVideo(id);
+          if (data && currentRef.current?.meta?.id === id) {
+            setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
+            setUrl('');
+          } else if (!currentRef.current) {
+            setTab('overview');
+          }
+        } else if (!jobRef.current && !currentRef.current) {
+          // A failed learn with no video loaded leaves nothing to return to on the
+          // progress tab: fall back to the empty overview with the error banner.
+          setTab('overview');
         }
       }
 
       async function doTabAction(action) {
-        if (!current) return;
-        const id = current.meta.id;
+        // Read the live video id from the ref, not the render closure: by the
+        // time the job settles the user may have switched to another video.
+        const cur = currentRef.current;
+        if (!cur) return;
+        // A job is already running: do not submit a conflicting one and do not
+        // disturb the shared progress UI.
+        if (busyRef.current || jobRef.current) return;
+        const id = cur.meta.id;
         const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
-          setTab('overview');
+          // Only return to this video's overview when no other job took over and
+          // the user has not switched videos in between; a lock rejection must
+          // leave the running job's progress view visible.
+          if (!jobRef.current && currentRef.current?.meta?.id === id) setTab('overview');
           return;
         }
-        if (current?.meta?.id === id) {
-          await openVideo(id);
-          setTab(action);
+        if (currentRef.current?.meta?.id === id) {
+          const data = await openVideo(id);
+          if (data && currentRef.current?.meta?.id === id) setTab(action);
         }
       }
 
@@ -1791,15 +1880,19 @@ window.__ModuleLoader__.load({
         if (!ok) return;
         const done = await runJob('delete', { id: current.meta.id }, t('job.label.delete'));
         if (done) {
+          currentRef.current = null;
           setCurrent(null);
           await refreshLibrary();
         }
       }
 
       async function ask() {
-        if (!current || !question.trim() || askBusy) return;
+        // askRef is the synchronous twin of askBusy: two Enter presses in the same
+        // tick see the same stale askBusy=false, so only the ref can stop the 2nd.
+        if (!current || !question.trim() || askBusy || askRef.current) return;
         const targetId = current.meta.id;
         const q = question.trim();
+        askRef.current = true;
         setQuestion('');
         setAskBusy(true);
         setError('');
@@ -1813,10 +1906,12 @@ window.__ModuleLoader__.load({
           setError(t('error.ask', { message: e.message || e }));
           setQuestion(q);
         } finally {
+          askRef.current = false;
           setAskBusy(false);
           setLogs([]);
         }
-        setTab('ask');
+        // Do not yank the user to the ask tab if they switched videos meanwhile.
+        if (currentRef.current?.meta?.id === targetId) setTab('ask');
       }
 
       return {
@@ -2334,15 +2429,17 @@ window.__ModuleLoader__.load({
             h(
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
-              h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource')),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport }, t('overview.exportMarkdown')),
+              isHttpUrl(meta.url)
+                ? h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource'))
+                : null,
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport, disabled: Boolean(busy) }, t('overview.exportMarkdown')),
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: toggleFavorite, disabled: favBusy, 'aria-pressed': Boolean(meta.favorite) },
                 meta.favorite ? t('overview.favorited') : t('overview.favorite')
               ),
-              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary') }, t('overview.redoSummary')),
-              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-delete', onClick: doDelete }, t('common.delete'))
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: () => doTabAction('summary'), disabled: Boolean(busy) }, t('overview.redoSummary')),
+              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-btn-delete', onClick: doDelete, disabled: Boolean(busy) }, t('common.delete'))
             ),
             h(
               'div',
@@ -2824,7 +2921,7 @@ window.__ModuleLoader__.load({
     }
 
     function viewProgress(props) {
-      const { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress } = props;
+      const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
       const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
       return h(
@@ -2838,7 +2935,9 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
         h('div', { className: 'vg-log' }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
-        !running && current
+        // Always offer a way back when idle, even if no video is loaded (e.g. a
+        // learn job failed before the first ingest produced a current video).
+        !running
           ? h(
               'div',
               { className: 'vg-row', style: { marginTop: 12 } },
@@ -3485,6 +3584,28 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- header and library sidebar ---------------- */
+    // Header status labels are composed from structured account fields, never from
+    // the host-supplied (Chinese) title, so the English UI stays English. The host's
+    // `loginExpired` condition is "cookie saved but not logged in".
+    function biliHeaderStatus(status) {
+      const b = status?.account?.bilibili || {};
+      if (b.loggedIn) {
+        const who = b.uname || (b.uid ? t('account.uid', { id: b.uid }) : '');
+        return who ? t('header.biliSignedIn', { name: who }) : t('settings.sub.loggedIn');
+      }
+      if (status?.settings?.hasCookie) return t('header.biliExpired');
+      return t('header.notLoggedIn');
+    }
+    function youtubeHeaderStatus(status) {
+      const y = status?.account?.youtube || {};
+      const configured = Boolean(y.cookiesOk || y.cookiesConfigured || status?.settings?.hasYoutubeCookies);
+      return configured ? t('header.youtubeConfigured') : t('header.youtubeNotConfigured');
+    }
+    // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
+    // may carry a nested review object instead. Accept both shapes.
+    function reviewOfLibraryItem(v) {
+      return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
+    }
     function appHeader(props) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack } = props;
       return h(
@@ -3513,7 +3634,7 @@ window.__ModuleLoader__.load({
                   openSettings();
                 },
               },
-              t('header.biliStatus', { status: status?.account?.bilibili?.title || t('header.notLoggedIn') })
+              t('header.biliStatus', { status: biliHeaderStatus(status) })
             ),
             h(
               'button',
@@ -3526,7 +3647,7 @@ window.__ModuleLoader__.load({
                   openSettings();
                 },
               },
-              t('header.youtubeStatus', { status: status?.account?.youtube?.title || t('header.youtubeNotConfigured') })
+              t('header.youtubeStatus', { status: youtubeHeaderStatus(status) })
             )
           )
         ),
@@ -3743,12 +3864,14 @@ window.__ModuleLoader__.load({
                       role: 'button',
                       tabIndex: 0,
                       className: 'vg-lib-item' + (current?.meta?.id === v.id ? ' on' : ''),
-                      onClick: (ev) => {
-                        if (ev.target !== ev.currentTarget) return;
-                        openVideo(v.id);
-                      },
+                      // Clicks anywhere on the card (title, meta, badges) open it; tag
+                      // chips stop propagation and keep their own filter action.
+                      onClick: () => openVideo(v.id),
                       onKeyDown: (ev) => {
-                        if (ev.target !== ev.currentTarget) return;
+                        // Keys pressed on an interactive child (tag chip button) keep
+                        // their own behaviour instead of activating the row.
+                        const el = ev.target;
+                        if (el && el !== ev.currentTarget && typeof el.closest === 'function' && el.closest('button, a, input, select, textarea')) return;
                         if (ev.key === 'Enter' || ev.key === ' ') {
                           ev.preventDefault();
                           openVideo(v.id);
@@ -3765,7 +3888,7 @@ window.__ModuleLoader__.load({
                       h('span', null, clock(v.duration)),
                       v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
                       v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
-                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOf(v.review).state }, t('overview.reviewState.' + reviewOf(v.review).state))
+                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
                     ),
                     v.collections && v.collections.length
                       ? h(

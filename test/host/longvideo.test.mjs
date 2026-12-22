@@ -1,4 +1,4 @@
-import test, { beforeEach } from 'node:test';
+import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +6,9 @@ import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-long-'));
 process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
 
 const chunks = await import('../../src/host/ai/chunks.js');
 const prompts = await import('../../src/host/ai/prompts.js');
@@ -949,4 +952,13 @@ test('transcript just under each single-shot budget stays single-call; above it 
     const tr2 = { duration: 100, segments: [...tr.segments, seg(10, 20, '乙'.repeat(200))] };
     assert.equal(chunks.transcriptNeedsChunking(tr2, budget), true);
   }
+});
+
+test('chunkKey includes index so byte-identical split chunks do not collide (0.4.1)', async () => {
+  const cs = chunks.chunkTranscript({ segments: [{ start: 0, end: 10, text: 'a'.repeat(90000) }] }, { maxChars: 40000 });
+  assert.equal(cs.length, 3);
+  const hashes = new Set(cs.map((c) => chunks.chunkHash(c.text)));
+  assert.ok(hashes.size < cs.length, 'raw content hashes collide for identical prefixes');
+  const keys = new Set(cs.map((c) => chunks.chunkKey(c)));
+  assert.equal(keys.size, cs.length, 'chunkKey (index:hash) is unique per position');
 });

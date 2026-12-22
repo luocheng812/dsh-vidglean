@@ -1,12 +1,23 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // Hermetic: every test runs against a temp data root; set VIDGLEAN_HOME before importing store/knowledge.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-knowledge-'));
 process.env.VIDGLEAN_HOME = HOME;
+/** @type {string[]} */
+const packDirs = [];
+const mkPackDir = async () => {
+  const d = await mkdtemp(join(tmpdir(), 'vg-pack-'));
+  packDirs.push(d);
+  return d;
+};
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+  for (const d of packDirs) await rm(d, { recursive: true, force: true });
+});
 const kb = await import('../../src/host/library/knowledge.js');
 const store = await import('../../src/host/library/store.js');
 
@@ -51,7 +62,7 @@ test('DATA_ROOT follows VIDGLEAN_HOME in this hermetic process', () => {
 
 test('knowledge pack: default omits transcript/chat, projects meta, records only written files', async () => {
   await seed();
-  const out = await mkdtemp(join(tmpdir(), 'vg-pack-'));
+  const out = await mkPackDir();
   const r = await kb.buildKnowledgePack(null, { outDir: out });
   assert.equal(r.manifest.count, 1);
   assert.equal(r.manifest.includes.transcript, false);
@@ -84,7 +95,7 @@ test('knowledge pack: default omits transcript/chat, projects meta, records only
 
 test('knowledge pack: includeTranscript/includeChat opt in explicitly', async () => {
   await seed();
-  const out = await mkdtemp(join(tmpdir(), 'vg-pack-'));
+  const out = await mkPackDir();
   const r = await kb.buildKnowledgePack([VIDEO_ID], { outDir: out, includeTranscript: true, includeChat: true });
   assert.equal(r.manifest.includes.transcript, true);
   assert.equal(r.manifest.includes.chat, true);
@@ -96,10 +107,10 @@ test('knowledge pack: includeTranscript/includeChat opt in explicitly', async ()
 
 test('knowledge pack: ids filters to selected videos', async () => {
   await seed();
-  const out = await mkdtemp(join(tmpdir(), 'vg-pack-'));
+  const out = await mkPackDir();
   const none = await kb.buildKnowledgePack(['does-not-exist'], { outDir: out });
   assert.equal(none.manifest.count, 0);
-  const one = await kb.buildKnowledgePack([VIDEO_ID], { outDir: await mkdtemp(join(tmpdir(), 'vg-pack-')) });
+  const one = await kb.buildKnowledgePack([VIDEO_ID], { outDir: await mkPackDir() });
   assert.equal(one.manifest.count, 1);
 });
 

@@ -1,6 +1,6 @@
 {
   "name": "dsh-vidglean",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "packageManager": "pnpm@12.18.0",
   "description": "观笺 VidGlean — 在 DeepSeek Harness 中把视频变成可学习、可复习的知识：B 站 / YouTube / 其他 yt-dlp 站点 → 字幕或本机 Whisper 转写 → AI 总结、知识点、思维导图、闪卡、自测、带时间戳追问；支持资料库、标签、收藏、全库搜索与知识包导出。",
   "type": "module",
@@ -59,7 +59,6 @@
   },
   "license": "MIT",
   "scripts": {
-    "preinstall": "node scripts/check-pnpm.mjs",
     "build": "node scripts/build-client.mjs",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage",
@@ -67,14 +66,16 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "verify:pack": "node scripts/verify-pack.mjs",
-    "check": "pnpm run build:check && pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm test && pnpm run verify:pack",
+    "check": "pnpm run verify:pnpm && pnpm run build:check && pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm test && pnpm run verify:pack",
     "release": "bumpp",
     "release:check": "pnpm run check",
     "build:check": "node scripts/build-client.mjs --check",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
     "prepublishOnly": "pnpm run check",
     "release:notes": "node scripts/release-notes.mjs",
-    "bench": "node scripts/bench.mjs"
+    "bench": "node scripts/bench.mjs",
+    "verify:pnpm": "node scripts/check-pnpm.mjs",
+    "docs:counts": "node scripts/docs-counts.mjs"
   },
   "author": {
     "name": "klausluo",

@@ -39,22 +39,29 @@ async function api(url, { cookie = '', method = 'GET', timeoutMs = 20000, signal
   if (signal) signal.addEventListener('abort', onAbort, { once: true });
   let res;
   try {
+    // Keep the timeout + caller signal wired for the whole request, including res.json():
+    // previously the timer/listener was cleared as soon as headers arrived, so a stalled
+    // response body could hang the task forever and ignore cancellation.
     res = await fetch(url, { method, headers, signal: ac.signal });
+    if (!res.ok) throw new BiliError(`HTTP_${res.status}`, `B 站接口 HTTP ${res.status}`);
+    try {
+      return await res.json();
+    } catch {
+      if (signal?.aborted || ac.signal.aborted) throw signal?.aborted ? abortError() : new BiliError('TIMEOUT', 'B 站接口读取响应超时');
+      throw new BiliError('BAD_RESPONSE', 'B 站返回的不是 JSON');
+    }
   } catch (e) {
+    if (e instanceof BiliError) throw e;
     if (signal?.aborted) throw abortError();
+    if (ac.signal.aborted) {
+      if (signal?.aborted) throw abortError();
+      throw new BiliError('TIMEOUT', 'B 站接口读取响应超时');
+    }
     throw new BiliError('NETWORK', `连不上 B 站（${e?.cause?.code || e?.name || e}）`);
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onAbort);
   }
-  if (!res.ok) throw new BiliError(`HTTP_${res.status}`, `B 站接口 HTTP ${res.status}`);
-  let json;
-  try {
-    json = await res.json();
-  } catch {
-    throw new BiliError('BAD_RESPONSE', 'B 站返回的不是 JSON');
-  }
-  return json;
 }
 
 /* ---------- input parsing ---------- */

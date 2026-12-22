@@ -1,4 +1,26 @@
     /* ---------------- header and library sidebar ---------------- */
+    // Header status labels are composed from structured account fields, never from
+    // the host-supplied (Chinese) title, so the English UI stays English. The host's
+    // `loginExpired` condition is "cookie saved but not logged in".
+    function biliHeaderStatus(status) {
+      const b = status?.account?.bilibili || {};
+      if (b.loggedIn) {
+        const who = b.uname || (b.uid ? t('account.uid', { id: b.uid }) : '');
+        return who ? t('header.biliSignedIn', { name: who }) : t('settings.sub.loggedIn');
+      }
+      if (status?.settings?.hasCookie) return t('header.biliExpired');
+      return t('header.notLoggedIn');
+    }
+    function youtubeHeaderStatus(status) {
+      const y = status?.account?.youtube || {};
+      const configured = Boolean(y.cookiesOk || y.cookiesConfigured || status?.settings?.hasYoutubeCookies);
+      return configured ? t('header.youtubeConfigured') : t('header.youtubeNotConfigured');
+    }
+    // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
+    // may carry a nested review object instead. Accept both shapes.
+    function reviewOfLibraryItem(v) {
+      return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
+    }
     function appHeader(props) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack } = props;
       return h(
@@ -27,7 +49,7 @@
                   openSettings();
                 },
               },
-              t('header.biliStatus', { status: status?.account?.bilibili?.title || t('header.notLoggedIn') })
+              t('header.biliStatus', { status: biliHeaderStatus(status) })
             ),
             h(
               'button',
@@ -40,7 +62,7 @@
                   openSettings();
                 },
               },
-              t('header.youtubeStatus', { status: status?.account?.youtube?.title || t('header.youtubeNotConfigured') })
+              t('header.youtubeStatus', { status: youtubeHeaderStatus(status) })
             )
           )
         ),
@@ -232,12 +254,14 @@
                       role: 'button',
                       tabIndex: 0,
                       className: 'vg-lib-item' + (current?.meta?.id === v.id ? ' on' : ''),
-                      onClick: (ev) => {
-                        if (ev.target !== ev.currentTarget) return;
-                        openVideo(v.id);
-                      },
+                      // Clicks anywhere on the card (title, meta, badges) open it; tag
+                      // chips stop propagation and keep their own filter action.
+                      onClick: () => openVideo(v.id),
                       onKeyDown: (ev) => {
-                        if (ev.target !== ev.currentTarget) return;
+                        // Keys pressed on an interactive child (tag chip button) keep
+                        // their own behaviour instead of activating the row.
+                        const el = ev.target;
+                        if (el && el !== ev.currentTarget && typeof el.closest === 'function' && el.closest('button, a, input, select, textarea')) return;
                         if (ev.key === 'Enter' || ev.key === ' ') {
                           ev.preventDefault();
                           openVideo(v.id);
@@ -254,7 +278,7 @@
                       h('span', null, clock(v.duration)),
                       v.hasSummary ? h('span', { className: 'vg-badge' }, t('library.badge.summary')) : null,
                       v.hasNotes ? h('span', { className: 'vg-badge' }, t('library.badge.notes')) : null,
-                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOf(v.review).state }, t('overview.reviewState.' + reviewOf(v.review).state))
+                      h('span', { className: 'vg-badge vg-review-badge vg-review-' + reviewOfLibraryItem(v).state }, t('overview.reviewState.' + reviewOfLibraryItem(v).state))
                     ),
                     v.collections && v.collections.length
                       ? h(

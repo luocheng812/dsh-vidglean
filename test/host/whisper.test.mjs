@@ -1,10 +1,16 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-whisper-'));
+const HOME = await mkdtemp(join(tmpdir(), 'vg-whisper-'));
+process.env.VIDGLEAN_HOME = HOME;
+const wavDirs = [];
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+  for (const d of wavDirs) await rm(d, { recursive: true, force: true });
+});
 const w = await import('../../src/host/media/whisper.js');
 
 test('whisper model manifest pins every model size with sizes and sha256', () => {
@@ -34,6 +40,7 @@ test('whisperModelReady is false before the ONNX files exist and true once prese
 
 test('readWav16k rejects non-WAV and non-16k-mono input clearly', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'vg-wav-'));
+  wavDirs.push(dir);
   const bad = join(dir, 'bad.wav');
   await writeFile(bad, 'not a wav');
   assert.throws(() => w.readWav16k(bad), /不是 WAV/);

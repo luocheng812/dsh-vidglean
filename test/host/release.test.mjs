@@ -54,7 +54,7 @@ test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh
   const script = "import('./src/host/library/store.js').then(s=>console.log(s.DATA_ROOT))";
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: ROOT,
-    env: { ...process.env, VIDGLEAN_HOME: '', BILI_STUDY_HOME: '' },
+    env: { ...process.env, VIDGLEAN_HOME: '', DSH_HOME: '', BILI_STUDY_HOME: '' },
     encoding: 'utf8',
   }).trim();
   assert.match(out, /[\\/]\.dsh[\\/]vidglean$/);
@@ -89,6 +89,23 @@ test('normalizeNotes rejects arrays and empty objects', async () => {
   assert.equal(normalizeNotes({}), null);
   assert.equal(normalizeNotes(null), null);
   assert.ok(normalizeNotes({ title: 'T', overview: 'O', chapters: [{ start: 1, title: 'c', points: [] }] }));
+});
+
+test('normalizeNotes tolerates null elements in chapters/concepts/points (0.4.1)', async () => {
+  const { normalizeNotes } = await import('../../src/host/ai/json.js');
+  const n = normalizeNotes({
+    title: 'T',
+    chapters: [null, { start: 1, title: 'c1', points: [null, { title: 'p', detail: 'd', evidence: [null, { t: 2, quote: 'q' }] }] }],
+    concepts: [null, { term: 'x', meaning: 'y' }],
+    formulas: [null, { name: 'f', value: 'v' }],
+  });
+  assert.ok(n, 'null array entries must be skipped, not throw');
+  assert.equal(n.chapters.length, 1);
+  assert.equal(n.chapters[0].points.length, 1);
+  assert.equal(n.chapters[0].points[0].evidence.length, 1);
+  assert.equal(n.concepts.length, 1);
+  assert.equal(n.formulas.length, 1);
+  assert.equal(normalizeNotes({ title: 'only nulls', chapters: [null], concepts: [null], formulas: [null] }).chapters.length, 0);
 });
 
 test('package metadata is release-ready (version read dynamically)', () => {
@@ -145,14 +162,20 @@ test('icon is an original 36x36 transparent LineIcon with no brand fill', () => 
   assert.equal(Buffer.byteLength(svg) <= 256 * 1024, true);
 });
 
-test('pnpm enforcement: workspace strict settings, preinstall guard, npm/yarn rejected', () => {
+test('pnpm enforcement: workspace strict settings, check-time pnpm guard, no install lifecycle scripts', () => {
   const ws = readFileSync(join(ROOT, 'pnpm-workspace.yaml'), 'utf8');
   for (const setting of ['verifyDepsBeforeRun: error', 'engineStrict: true', 'strictPeerDependencies: true', 'autoInstallPeers: false', 'strictDepBuilds: true']) {
     assert.ok(ws.includes(setting), `pnpm-workspace.yaml must set ${setting}`);
   }
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-  assert.match(pkg.scripts.preinstall || '', /check-pnpm\.mjs/, 'preinstall must run the pnpm guard');
   assert.ok(existsSyncCompat(join(ROOT, 'scripts', 'check-pnpm.mjs')), 'check-pnpm guard must exist');
+  // The guard is a repo check (runs inside pnpm run check), not an install-time lifecycle script:
+  // consumers installing the published tarball do not receive scripts/ (0.4.0 shipped preinstall
+  // -> scripts/check-pnpm.mjs while excluding scripts/ and every consumer install failed).
+  assert.match(pkg.scripts.check || '', /^pnpm run verify:pnpm && /, 'check must run the pnpm guard first');
+  assert.equal(pkg.scripts['verify:pnpm'], 'node scripts/check-pnpm.mjs');
+  assert.equal(pkg.scripts.preinstall, undefined, 'no install-time script may reference an unpacked file');
+  assert.equal(pkg.scripts.install, undefined);
   assert.equal(pkg.scripts.postinstall, undefined);
   // Backwards: a fake npm user-agent must fail the guard; a pnpm one must pass.
   const npmRun = spawnSync(process.execPath, ['scripts/check-pnpm.mjs'], {
@@ -173,10 +196,16 @@ test('pnpm enforcement: workspace strict settings, preinstall guard, npm/yarn re
 test('release files: CI, license text, peer dependency pin', () => {
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');
   assert.match(ci, /pnpm run check/);
-  assert.match(ci, /pnpm\/action-setup@v4/);
+  assert.match(ci, /pnpm\/action-setup@v6/);
+  assert.match(ci, /actions\/checkout@v7/);
+  assert.match(ci, /actions\/setup-node@v7/);
+  assert.match(ci, /concurrency:/);
+  assert.match(ci, /timeout-minutes: 25/);
+  assert.match(ci, /cancel-in-progress: true/);
   assert.match(ci, /pnpm install --frozen-lockfile/);
   assert.match(ci, /cache: pnpm/);
   assert.match(ci, /20\.x/);
+  assert.match(ci, /26\.x/);
   const notices = readFileSync(join(ROOT, 'THIRD-PARTY-NOTICES.md'), 'utf8');
   assert.match(notices, /Permission is hereby granted, free of charge/);
   assert.match(notices, /@deepseek-ai\/dsh-tools@0\.3\.0-rc\.4/);

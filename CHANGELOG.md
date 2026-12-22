@@ -2,6 +2,51 @@
 
 All notable changes to this plugin are documented here.
 
+## [0.4.1] - 2026-12-22
+
+第二轮深审后的修复发布：修掉 0.4.0 发布前深审发现的 1 个发布阻塞缺陷与若干数据丢失/竞态/解析真 bug，清掉测试临时目录泄漏与文档漂移。无 Breaking（工具名仍是 `vidglean`）。
+
+### Fixed — 发布阻塞
+
+- **tarball 缺少 `scripts/` 却保留 `preinstall: node scripts/check-pnpm.mjs`**：从 npm 包安装的消费者执行 preinstall 时找不到脚本，安装必败（npm 与 pnpm 均复现；0.4.0 未发布所以尚未造成线上故障）。改为**移除 preinstall**；pnpm 守卫改为 `pnpm run verify:pnpm`（`node scripts/check-pnpm.mjs`）进入 `pnpm run check` 最前；`scripts/verify-pack.mjs` 增加断言：install-time lifecycle 脚本不得出现在 tarball、其引用的 `scripts/*` 必须被打包。
+
+### Fixed — 数据丢失 / 竞态 / 解析
+
+- **删除与 URL 型 ingest 竞态**：`jobConflict("delete",{id})` 与 `findRunningJobFor(id)` 只看 `params.id`，而网页发起的 ingest/learn 参数是 `{url}` → 运行中可删除正在下载的目录（`delete` 不拦）。新增 `jobTargetKey(params)`：把 YouTube（watch/youtu.be/shorts/live）、B 站（BV/?p=）、generic URL 归一为稳定 video id；`jobConflict`（delete/写任务）与 `findRunningJobFor` 都按归一 key 比较。同视频不同 URL 写法（watch?v= vs youtu.be、带 &t=）现在也正确互斥。
+- **`JOB_HANDLERS[body.action]` 原型链查表**：`action:"toString"/"constructor"/"__proto__"` 会取到 Object.prototype 成员，绕过 400 并创建伪 job；改为 `Object.hasOwn` 白名单判断。
+- **长字幕单段切块 hash 碰撞丢内容**：超过 chunk 上限的单段被切成多个相同前缀的块，`chunkHash(text)` 相同 → `runChunkMap` 以 hash 为 key，后块复用前块结果、静默丢中段。新增 `chunkKey(chunk)` = `index:hash`，`values` / 缓存读写全部改用 `chunkKey`；旧缓存缺 `key` 自动 miss 一次（可重新生成）。
+- **`normalizeNotes` 对 `[null]` TypeError**：`chapters/concepts/formulas/points/evidence` 数组含 null 时 `c.start`/`c.term` 抛 TypeError（合法坏 JSON 让 opNotes 挂掉并掀翻 fallback）；改为仅遍历普通对象元素。
+- **`parseVtt` 无空行 cue**：YouTube 自动字幕 VTT 常省略空行，旧实现把 3 个 cue 并成 1 段并混入 `align:start position:0%` 与下一条时间码；改为按行扫描 `-->` 切 cue、跳过 cue settings 行。
+- **B 站 API 读体不响应超时/取消**：`api()` 的 timer/abort 在拿到响应头后即清理，`res.json()` 读体挂住时取消无效；保留 signal 到响应体读完，超时抛 `TIMEOUT`。
+- **`prepareBili` keepMedia 阶段吞 AbortError**：取消后函数仍 resolved、job 记 done；改为同 yt-dlp 路径 rethrow abort。
+- **Whisper 模型下载 inflight 共享首个调用方的 AbortSignal**：取消一个 ASR 任务会连坐另一个等待同一模型的并发任务；改为共享底层下载、每个等待者只看自己的 signal（`waitShared`）。
+- **`openFolder` detached spawn 无 error 监听**：`xdg-open` 缺失时 ENOENT 变 uncaughtException 可带崩宿主；补 `child.on("error")`。
+- **`pruneJobs` 的 MAX_JOBS 分支只 `jobs.delete` 不删文件**：产生孤儿 jobs/*.json，重启 `recoverJobs` 复活；改走 `dropJob`。
+- **`importKnowledgePack` 符号链接与 URL scheme**：videos/ 本身是 symlink/junction 时仍可导入（只比 realpath 两边会一致）；加 `lstat` 必须是真实目录 + itemDir 同样校验；导入 meta.url 仅保留 `http(s)`（防 `javascript:` 链接渲染）。
+- **router `new URL(req.url)` 在 try 外**：畸形 URL 直接 reject 不返回 JSON；移入 try。
+
+### Fixed — 客户端（来自 client 深审）
+
+- 资料库条目点标题/元信息/徽章不打开视频（`ev.target !== ev.currentTarget` + 子元素无 pointer-events）→ 去掉 target 判断；键盘对交互子元素不抢键。
+- 无 current 时任务失败 → Progress 页面死胡同，无「回到概览」→ 失败且无 current 时回 overview，viewProgress 也无条件给返回按钮。
+- 双提交/并发：`runJob` 无同步 in-flight 锁（同一 tick 两次点击/Enter 双提交）；`runJob` finally 无条件清 busy/activeJobId 会清掉另一个仍在跑的 job；ask Enter 连按双提交 → 加 `busyRef`/`jobRef` token/`askRef` 同步锁，finally 只清自己的 token。
+- 资料库 review 徽章永远「未学」：读 `v.review` 但 listVideos summary 是 `v.state` → 新增 `reviewOfLibraryItem` 兼容两种形状。
+- `doTabAction` 陈旧闭包：任务完成后把用户已切走的视频抢回并切旧 tab → 用 `currentRef` 判断；`openVideo`/`runKbSearch` 乱序响应 → 请求序号只接受最新。
+- `pollJob` 不认 `interrupted`（宿主重启后 job 终态）→ 永久轮询/2h 超时 → 按 error 处理并清 busy。
+- 英文界面 header 混中文（host 硬编码 `已登录…`）：用 loggedIn/uname/cookiesConfigured 结构化字段本地化，新增 3 个 i18n key（393→396）。
+- 导入/渲染 URL scheme：`isHttpUrl` 仅 http(s)；`openAt` 拒绝非 http(s)；overview「打开原片」非 http(s) 不渲染 `<a>`。
+
+### Changed — 工程 / 测试 / 文档 / CI
+
+- 测试临时目录泄漏：全量 `node --test` 每次在 `%TEMP%` 留 36 个 `vg-*` → 12 个测试文件补 after/rm 清理（含内联 mkdtemp 登记、jobs flushJobWrites 后删）→ 隔离 TEMP 全量跑残留 0。
+- CI：actions/checkout@v7 / pnpm/action-setup@v6 / actions/setup-node@v7（旧 v4 触发 Node 20 deprecated 告警），新增 `concurrency` 取消旧 run、`timeout-minutes: 25`、矩阵新增 Node 26（8 个 job）。
+- 测试：310 → 330；新增 `chunks` chunkKey 碰撞、`normalizeNotes(null)`、`parseVtt` 无空行、jobConflict URL 归一化、原型 action 400、`release.test` pnpm 守卫/DSH_HOME 隔离等回归。
+- 新增 `scripts/docs-counts.mjs`（`pnpm run docs:counts`）统一计算 host/client 行数、测试数、路由数，ARCHITECTURE 数字改为可复算（本轮实测 host 8,050 + index 75 = 8,125；client 3,882；330 用例/27 文件；26 路由）。
+- docs 事实修正：durl 多段未支持、export/ask 不写快照、NO_MODEL 归属、hf-mirror 默认、job 日志 200/展示 30、ask 只检索 transcript、设置无「模型」tab、symlink 新行为、preinstall→verify:pnpm、CI 8 矩阵、release-notes `--out`。
+- `release-notes.mjs`：新增 `--out <file>` 用 UTF-8 写文件（Windows PowerShell `>` 会写 UTF-16LE），stdout 改为 Buffer 写 UTF-8；并**修复 v0.3.1–v0.4.0 四个 GitHub Release 的乱码正文**（此前 2,384–6,000 个 NUL 字符）。
+- `.gitignore`：根锚定 `/library/ /models/ /bin/ /exports/`（此前未锚定会忽略 `src/host/library` 下新文件）+ `coverage/` `.pnpm-store/` `*.part`。
+- 其它：`docs:counts` 脚本；`release.test` 清 `DSH_HOME`；`routes/*.js` unused import/格式；THIRD-PARTY-NOTICES：https-proxy-agent 7.0.5→7.0.6、sherpa 许可说明改实。
+
 ## [0.4.0] - 2026-12-22
 
 以「命名与工程标准」为主题的一轮：Agent 工具改名、依赖安装强制 pnpm、lint / TS / 测试 / 文档 / 性能全部加严。**Breaking：工具名从 `video_study` 改为 `vidglean`。**

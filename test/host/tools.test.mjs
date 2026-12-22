@@ -1,10 +1,14 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-tools-'));
+const HOME = await mkdtemp(join(tmpdir(), 'vg-tools-'));
+process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
 const { toolsFor } = await import('../../src/host/tools.js');
 
 function harness(overrides = {}) {

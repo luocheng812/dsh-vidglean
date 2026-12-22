@@ -1,29 +1,29 @@
 # 参与贡献（CONTRIBUTING）
 
 > 适用于 dsh-vidglean（观笺）0.4.x。先读 [README.md](../README.md)（使用）、[ARCHITECTURE.md](ARCHITECTURE.md)（分层、数据流与边界）和 [PUBLISHING.md](PUBLISHING.md)（发版）。本文讲本地怎么跑、改代码要守什么、怎么测、怎么提交。
-> 0.4.0 有两处容易绊人的变化：Agent 工具名是 `vidglean`（旧名不再注册）；**只能用 pnpm**（npm / yarn 安装会被 `preinstall` 守卫拒绝）。
+> 0.4.0 有两处容易绊人的变化：Agent 工具名是 `vidglean`（旧名不再注册）；**只能用 pnpm**（0.4.1 起 `pnpm run check` 的第一步 `pnpm run verify:pnpm` 只认 pnpm；0.4.0 的 `preinstall` 守卫已移除）。
 
 ## 0. 30 秒上手
 
 ```bash
-node --version         # ≥ 20.11（CI：20 / 22 / 24）
+node --version         # ≥ 20.11（CI：20 / 22 / 24 / 26）
 pnpm --version         # 12.18.0（package.json#packageManager）
 ffmpeg -version        # 唯一系统依赖
 pnpm install --frozen-lockfile
-pnpm run check         # 全门禁：build:check → format:check → typecheck → lint → test → verify:pack
+pnpm run check         # 全门禁：verify:pnpm → build:check → format:check → typecheck → lint → test → verify:pack
 ```
 
 > 不要运行 `npm install` / `npm ci` / `yarn`。如果 `pnpm run ...` 报 `verifyDepsBeforeRun`，先 `pnpm install --frozen-lockfile` 同步 `node_modules`。
 
 ## 1. 开发环境
 
-| 组件    | 要求                                                           | 说明                                                                                |
-| ------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Node.js | ≥ 20.11                                                        | CI 矩阵 Node 20 / 22 / 24；本机开发也在 26 上跑过。见 `package.json#engines.node`。 |
-| pnpm    | 12.18.0                                                        | `package.json#packageManager` 固定；CI 用 `pnpm/action-setup@v4` 自动读取。         |
-| FFmpeg  | 较新版本，PATH 可见                                            | 唯一系统依赖：抽 16 kHz WAV、合并音视频、供 yt-dlp 合并格式。                       |
-| DSH     | 带 `tools` / `llm` / `webServer` / `credentials` 的 0.3.x 宿主 | 只在手工联调时需要；单测不依赖 DSH。`engines.dsh: ^0.3.0-rc.4`。                    |
-| Python  | 不需要                                                         | 0.1.2 起已删除：Whisper 走 sherpa-onnx-node、下载走独立 yt-dlp、二维码走 uqr。      |
+| 组件    | 要求                                                           | 说明                                                                                     |
+| ------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Node.js | ≥ 20.11                                                        | CI 矩阵 Node 20 / 22 / 24 / 26；本机开发也在 26 上跑过。见 `package.json#engines.node`。 |
+| pnpm    | 12.18.0                                                        | `package.json#packageManager` 固定；CI 用 `pnpm/action-setup@v6` 自动读取。              |
+| FFmpeg  | 较新版本，PATH 可见                                            | 唯一系统依赖：抽 16 kHz WAV、合并音视频、供 yt-dlp 合并格式。                            |
+| DSH     | 带 `tools` / `llm` / `webServer` / `credentials` 的 0.3.x 宿主 | 只在手工联调时需要；单测不依赖 DSH。`engines.dsh: ^0.3.0-rc.4`。                         |
+| Python  | 不需要                                                         | 0.1.2 起已删除：Whisper 走 sherpa-onnx-node、下载走独立 yt-dlp、二维码走 uqr。           |
 
 - 其余运行时资源**首次使用时自动下载**到数据根，不随 npm 包分发：yt-dlp 独立二进制（`bin/`，约 23 MB）、Whisper ONNX + Silero VAD（`models/`，small 约 360 MiB）。单测不会触发这些下载。
 - 运行期 npm 依赖只有 3 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`；peer 依赖只有 `@deepseek-ai/dsh-tools`（DSH 提供，同时是 devDependency，供测试 / 类型门禁用）。新增运行期依赖请先讨论。
@@ -41,37 +41,39 @@ pnpm run check         # 全门禁：build:check → format:check → typecheck 
 
 守门一览（都在 0.4.0 生效）：
 
-| 位置                              | 设置                                                       | 作用 / 失败时怎么办                                                                                                                                                        |
-| --------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `package.json#scripts.preinstall` | `node scripts/check-pnpm.mjs`                              | npm / yarn 安装直接失败：看 `npm_config_user_agent` / `npm_execpath` 是否 pnpm。脚本会打印这两个环境变量与一行提示。改用 `pnpm install`。                                  |
-| `pnpm-workspace.yaml`             | `verifyDepsBeforeRun: error`                               | `pnpm run` / `pnpm exec` 前若 `node_modules` 与 lockfile / `package.json` 不一致就报错，不会偷偷安装。先 `pnpm install --frozen-lockfile`。                                |
-| `pnpm-workspace.yaml`             | `engineStrict: true`                                       | 依赖声明不兼容当前 Node 引擎时安装失败。升级 Node（≥ 20.11）。                                                                                                             |
-| `pnpm-workspace.yaml`             | `strictPeerDependencies: true` + `autoInstallPeers: false` | 缺 peer（如 `@deepseek-ai/dsh-tools`）或 peer 不合法时安装报错，不会静默自动装。用 pnpm 正常安装，不要关掉严格检查。                                                       |
-| `pnpm-workspace.yaml`             | `strictDepBuilds: true`                                    | 有未审批的依赖生命周期构建脚本时安装失败。本仓库的 `sherpa-onnx-node` 没有 install 脚本，不需要 build 审批；新增依赖若需要，按 pnpm 提示显式批准，不要靠关闭严格模式绕过。 |
-| `package.json`                    | `postinstall` **不存在**                                   | 不要新增 postinstall 来「自动修环境」；发版测试断言它为 undefined。                                                                                                        |
+| 位置                                                   | 设置                                                       | 作用 / 失败时怎么办                                                                                                                                                                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `package.json#scripts['verify:pnpm']` + `check` 第一步 | `node scripts/check-pnpm.mjs`                              | 0.4.1 起：不是经 pnpm 启动的（npm / yarn，或 IDE 改了 `npm_config_user_agent` / `npm_execpath`）就让 `pnpm run check` 失败。脚本会打印这两个环境变量与一行提示。0.4.0 的 `preinstall` 已移除（`scripts/` 不进 tarball，消费者安装必败）。 |
+| `pnpm-workspace.yaml`                                  | `verifyDepsBeforeRun: error`                               | `pnpm run` / `pnpm exec` 前若 `node_modules` 与 lockfile / `package.json` 不一致就报错，不会偷偷安装。先 `pnpm install --frozen-lockfile`。                                                                                               |
+| `pnpm-workspace.yaml`                                  | `engineStrict: true`                                       | 依赖声明不兼容当前 Node 引擎时安装失败。升级 Node（≥ 20.11）。                                                                                                                                                                            |
+| `pnpm-workspace.yaml`                                  | `strictPeerDependencies: true` + `autoInstallPeers: false` | 缺 peer（如 `@deepseek-ai/dsh-tools`）或 peer 不合法时安装报错，不会静默自动装。用 pnpm 正常安装，不要关掉严格检查。                                                                                                                      |
+| `pnpm-workspace.yaml`                                  | `strictDepBuilds: true`                                    | 有未审批的依赖生命周期构建脚本时安装失败。本仓库的 `sherpa-onnx-node` 没有 install 脚本，不需要 build 审批；新增依赖若需要，按 pnpm 提示显式批准，不要靠关闭严格模式绕过。                                                                |
+| `package.json`                                         | `preinstall` / `postinstall` **都不存在**                  | 不要新增 install 期生命周期脚本来「自动修环境」（`scripts/` 不进 tarball）；发版测试与 `verify-pack` 断言它们为 undefined。                                                                                                               |
 
-**禁止**：`npm install` / `npm ci` / `yarn`、手改 `pnpm-lock.yaml`、提交 `package-lock.json`、用 `--ignore-scripts` 绕过安装守卫（会跳过 preinstall）。增删依赖用 `pnpm add <pkg>` / `pnpm add -D <pkg>` / `pnpm remove <pkg>`，并把 lockfile 一起提交。若 pnpm 版本不对：装 12.18.0（或让 Corepack 按 `packageManager` 切换）。
+**禁止**：`npm install` / `npm ci` / `yarn`、手改 `pnpm-lock.yaml`、提交 `package-lock.json`。install 期不再有脚本守卫：npm 仍能装（只是不受支持），`pnpm run check` 会由 `pnpm run verify:pnpm` 拒绝非 pnpm 运行；`--ignore-scripts` 也绕不过它。增删依赖用 `pnpm add <pkg>` / `pnpm add -D <pkg>` / `pnpm remove <pkg>`，并把 lockfile 一起提交。若 pnpm 版本不对：装 12.18.0（或让 Corepack 按 `packageManager` 切换）。
 
 ## 3. 开发命令表
 
-| 命令                             | 做什么                                                                     | 什么时候用                                                                    |
-| -------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `pnpm install --frozen-lockfile` | 按 lockfile 精确安装                                                       | 检出、切换分支或改完 `package.json`；CI 同款                                  |
-| `pnpm run build`                 | `src/client/**/*.js` 按 `CLIENT_ORDER` 拼接 + Prettier → 根 `client.js`    | 改过 `src/client/**` 后                                                       |
-| `pnpm run build:check`           | 只读：重建并与磁盘上的 `client.js` 比对，不通过则失败；**不会**替你写文件  | CI / 预检；失败就 `pnpm run build`                                            |
-| `pnpm run format`                | Prettier 写入（全仓，遵守 `.prettierignore`）                              | 提交前，或改完文档后                                                          |
-| `pnpm run format:check`          | Prettier 只读校验                                                          | 门禁                                                                          |
-| `pnpm run lint`                  | `eslint . --max-warnings=0`                                                | 门禁；规则见 §5                                                               |
-| `pnpm run typecheck`             | `tsc -p tsconfig.json && tsc -p tsconfig.client.json`，只读                | 门禁；改 JSDoc / 数据结构后                                                   |
-| `pnpm test`                      | `node --test` 自动发现 `test/**/*.test.mjs`，不联网                        | 日常；单文件可 `node --test test/host/jobs.test.mjs`                          |
-| `pnpm run test:coverage`         | `node --test --experimental-test-coverage`                                 | 看覆盖率报告（见 §7.3 的「门槛」说明）                                        |
-| `pnpm run verify:pack`           | 在临时目录 `pnpm pack`，核对 tarball 清单、白名单、本机绝对路径            | 改过 `package.json#files` / 文档 / 打包产物时                                 |
-| `pnpm run bench`                 | 合成 200 条资料库的性能基准（`scripts/bench.mjs`）                         | 改 `listVideos` / `searchLibrary` 后；数字见 [PERFORMANCE.md](PERFORMANCE.md) |
-| `pnpm run check`                 | `build:check → format:check → typecheck → lint → test → verify:pack`       | **提交前必跑**；CI、prepublishOnly、bumpp 也跑它                              |
-| `pnpm run release`               | bumpp：bump `package.json` → 再跑 check → commit + `vX.Y.Z` tag（不 push） | 维护者发版；流程见 [PUBLISHING.md](PUBLISHING.md)                             |
-| `pnpm run release:notes`         | 从 `CHANGELOG.md` 当前版本段生成 Release notes                             | 建 Release 前                                                                 |
+| 命令                                       | 做什么                                                                                          | 什么时候用                                                                    |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `pnpm install --frozen-lockfile`           | 按 lockfile 精确安装                                                                            | 检出、切换分支或改完 `package.json`；CI 同款                                  |
+| `pnpm run build`                           | `src/client/**/*.js` 按 `CLIENT_ORDER` 拼接 + Prettier → 根 `client.js`                         | 改过 `src/client/**` 后                                                       |
+| `pnpm run build:check`                     | 只读：重建并与磁盘上的 `client.js` 比对，不通过则失败；**不会**替你写文件                       | CI / 预检；失败就 `pnpm run build`                                            |
+| `pnpm run format`                          | Prettier 写入（全仓，遵守 `.prettierignore`）                                                   | 提交前，或改完文档后                                                          |
+| `pnpm run format:check`                    | Prettier 只读校验                                                                               | 门禁                                                                          |
+| `pnpm run lint`                            | `eslint . --max-warnings=0`                                                                     | 门禁；规则见 §5                                                               |
+| `pnpm run typecheck`                       | `tsc -p tsconfig.json && tsc -p tsconfig.client.json`，只读                                     | 门禁；改 JSDoc / 数据结构后                                                   |
+| `pnpm test`                                | `node --test` 自动发现 `test/**/*.test.mjs`，不联网                                             | 日常；单文件可 `node --test test/host/jobs.test.mjs`                          |
+| `pnpm run test:coverage`                   | `node --test --experimental-test-coverage`                                                      | 看覆盖率报告（见 §7.3 的「门槛」说明）                                        |
+| `pnpm run verify:pack`                     | 在临时目录 `pnpm pack`，核对 tarball 清单、白名单、本机绝对路径                                 | 改过 `package.json#files` / 文档 / 打包产物时                                 |
+| `pnpm run bench`                           | 合成 200 条资料库的性能基准（`scripts/bench.mjs`）                                              | 改 `listVideos` / `searchLibrary` 后；数字见 [PERFORMANCE.md](PERFORMANCE.md) |
+| `pnpm run docs:counts`                     | 打印 host/client 文件数、行数、测试数、路由数（`--json` 可给脚本用；`scripts/docs-counts.mjs`） | 改过 `src/**`、`test/**` 后重算 [ARCHITECTURE.md](ARCHITECTURE.md) 的数字     |
+| `pnpm run verify:pnpm`                     | `node scripts/check-pnpm.mjs`：只认 pnpm                                                        | `check` 第一步；失败→用 `pnpm run` 而非 npm/yarn 启动脚本                     |
+| `pnpm run check`                           | `verify:pnpm → build:check → format:check → typecheck → lint → test → verify:pack`              | **提交前必跑**；CI、prepublishOnly、bumpp 也跑它                              |
+| `pnpm run release`                         | bumpp：bump `package.json` → 再跑 check → commit + `vX.Y.Z` tag（不 push）                      | 维护者发版；流程见 [PUBLISHING.md](PUBLISHING.md)                             |
+| `pnpm run release:notes -- --out notes.md` | 从 `CHANGELOG.md` 当前版本段生成 UTF-8 Release notes 到文件（别用 `>` 重定向）                  | 建 Release 前                                                                 |
 
-- `pnpm run check` **先 build:check，不会替你重建** `client.js`：本地改完客户端要自己 `pnpm run build` 并提交产物。改文档只跑 `format:check` 与相关测试也行，但合并前请全量 `pnpm run check`。
+- `pnpm run check` 先 `verify:pnpm`，再 `build:check`（只读、**不会替你重建** `client.js`）：本地改完客户端要自己 `pnpm run build` 并提交产物。改文档只跑 `format:check` 与相关测试也行，但合并前请全量 `pnpm run check`。
 - 单文件测试也可以 `node --test test/client/client-modules.test.mjs`；不要用 `node --test test/`（Node 22/24 会当模块路径）。
 - Prettier 配置：`printWidth: 180`、单引号、分号、2 空格、`trailingComma: es5`、LF；`.prettierignore` 忽略 `pnpm-lock.yaml`、生成的 `client.js`、`src/client` 与 `docs/design`。不要改 Prettier 配置来迁就格式，直接跑 `pnpm run format`。
 - 改完 `client.js` 不需要手工排版：构建脚本自带 Prettier；反之**不要**手改 `client.js`（它会和 `src/client` 不一致，`build:check` 会红）。
@@ -83,12 +85,13 @@ index.js                装配入口：apply(ctx) 只做注册（工具、HTTP A
 src/host/               宿主 Node 实现，按域分层
   shared/               node:* 专用的小件（errors / abort / clock / constants / version / types / text / map-limit）
   library/              store.js（磁盘布局唯一所有者）· knowledge.js（搜索 / 知识包）
-  media/                exec · transcode · whisper · ingest-bili · ingest-ytdlp · bili · youtube · qr · ids · adapters · pipeline
+  media/                exec · transcode · whisper · ingest-bili · ingest-ytdlp · bili · youtube · qr · ids · adapters
   ai/                   llm · prompts · json · timestamps · chunks · summarize · notes · cards · quiz · ask · markdown
   settings/             settings · validate · cookie-files
   runtime/              state · jobs · environment · account · storage
   http/                 http · router · routes/{status,library,storage,account,settings,jobs}
   ops.js / tools.js     编排 op* 与 vidglean 工具定义（两条入口共用同一套 op）
+  format.js / pipeline.js   文本结果格式化；ingest 适配器分发（getAdapter → prepare）
 src/client/             客户端源码分片（23 片），由 scripts/build-client.mjs 构建
 scripts/                build-client · check-pnpm · verify-pack · release-notes · bench
 test/host/ · test/client/    node:test 测试
@@ -116,7 +119,7 @@ shared/       → 只 import node:*
 - **`index.js` 只做装配**：工具注册、路由注册、`ensureRoot` / `recoverJobs` / `ensureMigrated` / `cleanupStaleTempCookies` 的 effect。业务不进根文件。
 - **路径安全**：任何来自用户 / URL / 知识包的 id 先过 `store.safeId`；删除 / 导入用 `path.relative` 证明包含关系（不要用字符串前缀，Windows / POSIX 分隔符不同）。见 [SECURITY.md](SECURITY.md) §4。
 - **网络 / 进程要可注入**：新增外部调用（ffmpeg / yt-dlp / whisper / LLM / fetch）时把实现做成参数或 `deps` 可选参数，默认值才是真实实现。测试注入 fake，不联网、不 spawn 真进程（详见 §7）。
-- **没有 eval / 动态代码执行 / 宿主私有 API**：只用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` / 客户端 `slots`；别引入私有 DSH 内部接口。不要用 `dangerouslySetInnerHTML` / `innerHTML`（见 [SECURITY.md](SECURITY.md) §7）。
+- **没有 eval / 动态代码执行 / 宿主私有 API**：只用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` / 客户端 `slots` / `locale`；别引入私有 DSH 内部接口。不要用 `dangerouslySetInnerHTML` / `innerHTML`（见 [SECURITY.md](SECURITY.md) §6）。
 - **客户端分片**：`src/client/*.js`（根级入口 / 状态 / 动作）+ `lib/`（纯工具）+ `views/` + `settings/` + `components/`，共 23 片；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 显式声明。**新增 / 重命名 / 移动分片必须同时改 `CLIENT_ORDER`**：构建脚本会递归枚举 `src/client/**/*.js`，有漏登记或磁盘缺失都会直接抛错。`src/client/**` 不单独 lint / tsc（它们是一个闭包的分片，单独解析会失败）；检查的是构建后的 `client.js`。
 - **样式 / i18n**：CSS class 前缀 `vg-`、只用 `--dsw-alias-*` 语义 token；可见文案走 `t('key')`，新增 key 必须 `zh` / `en` 两套字典同键同占位符。不要用 `window.confirm` / `alert`（用 `ConfirmDialog` / 页内提示）。
 - 注释写「为什么」；JSDoc 标公开函数的参数 / 返回类型（§6）。一个文件一个职责，避免「什么都有」的巨型模块（客户端分片还有行数上限的测试约束）。
@@ -206,7 +209,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 | 性能预算        | `test/host/perf.test.mjs`                     | 120 条合成库的宽松预算（如 `listVideos` < 4s、warm search < 1s），并断言顺序 / 缓存复用 / 并发上限；见 [PERFORMANCE.md](PERFORMANCE.md)。                                                                                                                            |
 | 回归保护        | 各文件内                                      | 每个修过的 bug 都应有一个会先失败、修后通过的用例。                                                                                                                                                                                                                  |
 
-测试数量持续增长（0.4.0 时约 290 条；不要写死数字，以 `pnpm test` 输出为准）。
+测试数量持续增长（0.4.1 实测 330 条 / 27 个文件；不要写死数字，以 `pnpm test` 输出为准）。
 
 ### 7.2 怎么加一个测试
 

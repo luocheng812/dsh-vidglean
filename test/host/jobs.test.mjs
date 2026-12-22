@@ -1,11 +1,18 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
+const HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
+process.env.VIDGLEAN_HOME = HOME;
 const jm = await import('../../src/host/runtime/jobs.js');
+
+after(async () => {
+  // Let queued job-file writes/deletes drain before removing the data root.
+  await jm.flushJobWrites();
+  await rm(HOME, { recursive: true, force: true });
+});
 
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
 async function waitSettled(id, ms = 2000) {
@@ -175,4 +182,50 @@ test('recoverJobs drops settled jobs older than 30 days (age retention) but keep
   // keep JOBS_DIR clean for later assertions about file counts
   jm.jobs.delete(freshId);
   await rm(join(jm.JOBS_DIR, `${freshId}.json`), { force: true });
+});
+
+test('jobConflict: URL-started ingest blocks delete and same-video writes by id (0.4.1)', () => {
+  const job = jm.startJob('ingest', { url: 'https://www.youtube.com/watch?v=abcdefghijk' }, async () => 'never');
+  try {
+    assert.match(jm.jobConflict('ingest', { url: 'https://youtu.be/abcdefghijk' }) || '', /正在运行|已有任务/, 'youtu.be short form conflicts with watch?v=');
+    assert.match(jm.jobConflict('ingest', { url: 'https://www.youtube.com/watch?v=abcdefghijk&t=10' }) || '', /正在运行|已有任务/, 'tracking params do not bypass the mutex');
+    assert.match(jm.jobConflict('delete', { id: 'yt-abcdefghijk' }) || '', /正在运行/, 'delete is refused while a URL-started ingest of that video runs');
+    assert.match(jm.jobConflict('summary', { id: 'yt-abcdefghijk' }) || '', /已有任务|正在运行/, 'same-video writes are refused while URL-started ingest runs');
+    assert.equal(jm.jobConflict('delete', { id: 'yt-zzzzzzzzzzz' }), null);
+    assert.equal(jm.findRunningJobFor('yt-abcdefghijk')?.action, 'ingest');
+  } finally {
+    job.status = 'cancelled';
+    job.finishedAt = new Date().toISOString();
+    jm.jobs.delete(job.id);
+  }
+});
+
+test('jobTargetKey normalizes YouTube / Bilibili / generic URLs to stable ids', () => {
+  assert.equal(jm.jobTargetKey({ url: 'https://www.youtube.com/watch?v=abcdefghijk' }), 'id:yt-abcdefghijk');
+  assert.equal(jm.jobTargetKey({ url: 'https://youtu.be/abcdefghijk' }), 'id:yt-abcdefghijk');
+  assert.equal(jm.jobTargetKey({ url: 'https://www.bilibili.com/video/BV1xx411c7mD/?p=2' }), 'id:BV1xx411c7mD-p2');
+  assert.equal(jm.jobTargetKey({ id: 'yt-abcdefghijk' }), 'id:yt-abcdefghijk');
+  assert.equal(jm.jobTargetKey({}), '');
+});
+
+test('pruneJobs MAX_JOBS branch also removes on-disk job files (no orphans) (0.4.1)', async () => {
+  // Not practical to create 100 real jobs here; assert dropJob is the single teardown path by
+  // checking that file removal is queued through the write chain after the cap prune.
+  const before = (await readdir(jm.JOBS_DIR).catch(() => [])).length;
+  const blockers = [];
+  for (let i = 0; i < 50; i++) blockers.push(jm.startJob('summary', { id: `block-${i}` }, () => new Promise(() => {})));
+  const quick = [];
+  for (let i = 0; i < 56; i++) quick.push(jm.startJob('summary', { id: `quick-${i}` }, async () => ({ ok: i })));
+  await Promise.all(quick.map((j) => waitSettled(j.id)));
+  await jm.flushJobWrites();
+  await tick(20);
+  const files = (await readdir(jm.JOBS_DIR)).filter((n) => n.endsWith('.json')).length;
+  assert.ok(jm.jobs.size <= 100, `in-memory jobs stay capped: ${jm.jobs.size}`);
+  assert.ok(files <= 100 + 1, `on-disk job files stay capped too (before=${before}, files=${files})`);
+  for (const b of blockers) {
+    b.status = 'cancelled';
+    b.finishedAt = new Date().toISOString();
+  }
+  jm.jobs.clear();
+  for (const n of await readdir(jm.JOBS_DIR).catch(() => [])) await rm(join(jm.JOBS_DIR, n), { force: true });
 });

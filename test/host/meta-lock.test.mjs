@@ -1,14 +1,17 @@
 // Per-video meta concurrency: serialized review counting, field-level patches and
 // stale-snapshot protection (v0.3.1). Hermetic: temp VIDGLEAN_HOME before host imports.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-metalock-'));
 process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
 
 const store = await import('../../src/host/library/store.js');
 const ops = await import('../../src/host/ops.js');

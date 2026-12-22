@@ -41,11 +41,11 @@ const ROUTES = {
 /** Build the Node http request handler. `getCtx` returns the live (proxied) DSH context. */
 export function createApiHandler(getCtx) {
   return async (req, res) => {
-    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    const route = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length) || '/' : url.pathname;
-    const settings = await loadSettings();
-    const ctx = getCtx();
     try {
+      const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+      const route = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length) || '/' : url.pathname;
+      const settings = await loadSettings();
+      const ctx = getCtx();
       const handler = ROUTES[`${req.method} ${route}`];
       if (handler) {
         await handler({ req, res, url, settings, ctx });

@@ -1,4 +1,4 @@
-import test, { beforeEach } from 'node:test';
+import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +6,9 @@ import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-rag-'));
 process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
 const ask = await import('../../src/host/ai/ask.js');
 const sum = await import('../../src/host/ai/summarize.js');
 const chunks = await import('../../src/host/ai/chunks.js');

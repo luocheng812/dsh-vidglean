@@ -15,9 +15,16 @@ export async function openFolder({ req, res, url, settings, ctx }) {
     await fs.mkdir(target, { recursive: true });
   } catch {}
   try {
-    if (process.platform === 'win32') spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' }).unref();
-    else if (process.platform === 'darwin') spawn('open', [target], { detached: true, stdio: 'ignore' }).unref();
-    else spawn('xdg-open', [target], { detached: true, stdio: 'ignore' }).unref();
+    // A detached child that fails to spawn (e.g. xdg-open missing) emits an async 'error'
+    // event; without a listener that becomes an uncaughtException and can crash the host.
+    const child =
+      process.platform === 'win32'
+        ? spawn('explorer.exe', [target], { detached: true, stdio: 'ignore' })
+        : process.platform === 'darwin'
+          ? spawn('open', [target], { detached: true, stdio: 'ignore' })
+          : spawn('xdg-open', [target], { detached: true, stdio: 'ignore' });
+    child.on('error', () => {});
+    child.unref();
     json(res, 200, { ok: true, value: { opened: target } });
   } catch (e) {
     json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });

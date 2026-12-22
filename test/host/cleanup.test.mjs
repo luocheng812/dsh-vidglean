@@ -1,13 +1,16 @@
 /** 0.3.0 cleanup/alias regressions: utm-normalized generic ids, cache cleanup on delete, stale .part cleanup. */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, stat } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-clean-'));
 process.env.VIDGLEAN_HOME = dir;
+after(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
 const store = await import('../../src/host/library/store.js');
 const { opDelete } = await import('../../src/host/ops.js');
 const { extractUrlId, genericIdCandidates, normalizeGenericUrl, extractUrlIdLegacy } = await import('../../src/host/media/youtube.js');

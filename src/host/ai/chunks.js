@@ -139,6 +139,17 @@ export function chunkHash(text) {
     .slice(0, 24);
 }
 
+/**
+ * Stable per-chunk identity used for map/cache lookups: position + content hash.
+ * Position is part of the key because an over-long single segment is split into several
+ * chunks whose fixed-size prefixes can be byte-identical (same hash); keying by hash alone
+ * made the second chunk reuse the first chunk's value and silently drop its content.
+ * @param {{ index?: number, text?: string }} chunk
+ */
+export function chunkKey(chunk) {
+  return `${String(chunk?.index ?? 0)}:${chunkHash(chunk?.text)}`;
+}
+
 /** Normalise text for cross-chunk de-duplication (case/punctuation/whitespace-insensitive). */
 export function dedupeKey(text) {
   return String(text ?? '')
@@ -230,7 +241,11 @@ export async function readChunkCache(file, { schema, promptVersion: pv, signatur
     if (Array.isArray(raw.chunks)) {
       for (const c of raw.chunks) {
         const value = c && c[field];
-        if (c && typeof c.hash === 'string' && typeof value === 'string' && value.trim()) map.set(c.hash, value);
+        if (c && typeof value === 'string' && value.trim()) {
+          // 0.4.1+ stores `key` (index:hash); older caches only have `hash` and get one rebuild.
+          const key = typeof c.key === 'string' ? c.key : typeof c.hash === 'string' ? c.hash : '';
+          if (key) map.set(key, value);
+        }
       }
     }
     return map;
@@ -260,7 +275,15 @@ export async function writeChunkCache(file, { schema, promptVersion: pv, signatu
       signature,
       ...(transcriptSignatureAlias ? { transcriptSignature: signature } : {}),
       chunkChars,
-      chunks: chunks.map((c) => ({ hash: chunkHash(c.text), start: c.start, end: c.end, chars: c.chars, [field]: values.get(chunkHash(c.text)) || '' })),
+      chunks: chunks.map((c) => ({
+        hash: chunkHash(c.text),
+        index: c.index ?? 0,
+        key: chunkKey(c),
+        start: c.start,
+        end: c.end,
+        chars: c.chars,
+        [field]: values.get(chunkKey(c)) || '',
+      })),
     };
     await store.atomicWrite(file, JSON.stringify(payload, null, 2));
   } catch {}
@@ -332,7 +355,7 @@ export async function runChunkMap({
   const rawTexts = new Map();
   // 先验证可复用的缓存：解析不了的条目当 miss，下次重新生成并覆盖。
   for (const chunk of chunks) {
-    const hash = chunkHash(chunk.text);
+    const hash = chunkKey(chunk);
     if (values.has(hash)) continue;
     const raw = cached.get(hash);
     if (raw == null) continue;
@@ -350,7 +373,7 @@ export async function runChunkMap({
   const total = chunks.length;
   for (const chunk of chunks) {
     throwIfAborted(signal);
-    const hash = chunkHash(chunk.text);
+    const hash = chunkKey(chunk);
     if (values.has(hash)) {
       emitLog(`${label} ${chunk.index + 1}/${total} 复用缓存`);
     } else {
@@ -363,9 +386,9 @@ export async function runChunkMap({
       rawTexts.set(hash, raw);
     }
     // 每完成一块就落盘：后续块失败/取消时，已完成的块下次可直接复用。
-    const doneChunks = chunks.filter((c) => values.has(chunkHash(c.text)));
+    const doneChunks = chunks.filter((c) => values.has(chunkKey(c)));
     /** @type {Map<string, string>} */
-    const rawValues = new Map(doneChunks.map((c) => [chunkHash(c.text), rawTexts.get(chunkHash(c.text)) || '']));
+    const rawValues = new Map(doneChunks.map((c) => [chunkKey(c), rawTexts.get(chunkKey(c)) || '']));
     await writeChunkCache(cacheFile, {
       schema,
       promptVersion: pv,

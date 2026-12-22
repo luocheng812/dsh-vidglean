@@ -48,3 +48,38 @@ test('parseVtt returns [] for garbage and plain json3-like text', () => {
   assert.deepEqual(parseVtt('not a caption file'), []);
   assert.deepEqual(parseVtt(''), []);
 });
+
+test('parseVtt: YouTube-style cues without blank lines still become separate segments', () => {
+  const vtt = [
+    'WEBVTT',
+    'Kind: captions',
+    'Language: en',
+    '00:00:00.000 --> 00:00:02.000 align:start position:0%',
+    'first cue text',
+    '00:00:02.000 --> 00:00:04.000 align:start position:0%',
+    'second cue text',
+    '00:00:04.000 --> 00:00:06.000',
+    'third cue text',
+  ].join('\n');
+  const segs = parseVtt(vtt);
+  assert.equal(segs.length, 3, 'each --> line starts a new cue even without a blank separator');
+  assert.equal(segs[0].text, 'first cue text');
+  assert.equal(segs[1].text, 'second cue text');
+  assert.equal(segs[2].text, 'third cue text');
+  for (const s of segs) assert.equal(/align:|position:|-->|00:00:0/.test(s.text), false, 'no cue settings or timestamps leak into text');
+  assert.deepEqual(
+    segs.map((s) => s.start),
+    [0, 2, 4]
+  );
+  assert.deepEqual(
+    segs.map((s) => s.end),
+    [2, 4, 6]
+  );
+});
+
+test('parseVtt: cue settings on their own line are skipped, real text is kept', () => {
+  const vtt = ['WEBVTT', '', '00:00:01.000 --> 00:00:02.000', 'align:start position:0%', 'hello', 'world', ''].join('\n');
+  const segs = parseVtt(vtt);
+  assert.equal(segs.length, 1);
+  assert.equal(segs[0].text, 'hello world');
+});

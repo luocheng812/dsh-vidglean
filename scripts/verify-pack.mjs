@@ -112,6 +112,18 @@ if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports[
 if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
   problems.push('package entry points must be root index.js/client.js');
 if (!pkg.peerDependencies?.['@deepseek-ai/dsh-tools']) problems.push('peerDependencies must declare @deepseek-ai/dsh-tools');
+// Lifecycle scripts run at install time from the tarball: they must only reference files that are
+// actually packed. (0.4.0 shipped preinstall -> scripts/check-pnpm.mjs with scripts/ excluded and
+// every consumer install failed; keep this guard so a lifecycle script can never go unresolvable.)
+for (const [name, cmd] of Object.entries(pkg.scripts || {})) {
+  if (!/^(pre|post)?(install|prepare|prepack|postpack|publish|prepublishOnly)$/.test(name)) continue;
+  for (const m of String(cmd).matchAll(/scripts\/[A-Za-z0-9_./-]+/g)) {
+    if (!paths.includes(m[0])) problems.push(`lifecycle script "${name}" references ${m[0]} which is not in the tarball`);
+  }
+}
+if (pkg.scripts?.preinstall || pkg.scripts?.postinstall)
+  problems.push('install-time lifecycle scripts must not be shipped in the npm tarball (they run in consumers without scripts/)');
+if (pkg.scripts?.prepublishOnly !== 'pnpm run check') problems.push('prepublishOnly must remain pnpm run check');
 console.log(`tarball files (${paths.length}, ${Math.round(unpackedBytes / 1024)} KiB unpacked, ${Math.round(packedBytes / 1024)} KiB packed):`);
 console.log(paths.map((p) => `  ${p}`).join('\n'));
 if (problems.length) {

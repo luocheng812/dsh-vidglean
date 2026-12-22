@@ -1,7 +1,7 @@
 /** AI summary task: one-shot for normal videos, map-reduce with a cached chunk cache for long transcripts. */
 import { streamCompletion } from './llm.js';
 import { metaBlock, transcriptForPrompt, SUMMARY_SYSTEM, SUMMARY_CHUNK_SYSTEM, SUMMARY_REDUCE_SYSTEM } from './prompts.js';
-import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkHash, chunkTranscript, promptVersion, transcriptNeedsChunking, chunkCachePath, runChunkMap } from './chunks.js';
+import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkKey, chunkTranscript, promptVersion, transcriptNeedsChunking, chunkCachePath, runChunkMap } from './chunks.js';
 import { clock } from '../shared/clock.js';
 import { throwIfAborted } from '../shared/abort.js';
 
@@ -32,7 +32,7 @@ function reducePrompt(meta, chunks, summaries, transcript) {
   const firstStart = Number(segs[0]?.start) || 0;
   const last = segs[segs.length - 1];
   const lastEnd = Math.max(Number(last?.start) || 0, Number(last?.end) || 0);
-  const parts = chunks.map((c) => `### 第 ${c.index + 1} / ${chunks.length} 块（${clock(c.start)}–${clock(c.end)}）\n${(summaries.get(chunkHash(c.text)) || '').trim()}`);
+  const parts = chunks.map((c) => `### 第 ${c.index + 1} / ${chunks.length} 块（${clock(c.start)}–${clock(c.end)}）\n${(summaries.get(chunkKey(c)) || '').trim()}`);
   return [
     metaBlock(meta),
     '',

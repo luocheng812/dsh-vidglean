@@ -139,7 +139,7 @@ function loadClientModule(options = {}) {
           defs.push(def);
         },
       },
-      open() {},
+      open: options.windowOpen || (() => {}),
       confirm: () => true,
     },
     document,
@@ -602,7 +602,7 @@ function createFetchStub() {
 function createAppHarness(options = {}) {
   const hooks = createHooksHarness();
   const fetch = options.fetch || createFetchStub();
-  const { def, React, document } = loadClientModule({ hooks: hooks.api, fetch, setTimeout: options.setTimeout });
+  const { def, React, document } = loadClientModule({ hooks: hooks.api, fetch, setTimeout: options.setTimeout, windowOpen: options.windowOpen });
   const plugin = createPlugin(def, React);
   const locale = options.locale || createLocaleStub('zh');
   let main = null;
@@ -1760,5 +1760,429 @@ test('i18n: new knowledge-base loop copy is present in en and zh and stays place
   app.set('tab', 'overview');
   text = await app.render();
   assert.ok(text.includes('复习状态') && text.includes('合辑：'), 'zh overview copy returns');
+  app.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// v0.4.1 client P1 regression tests (audit findings)
+// ---------------------------------------------------------------------------
+
+/** A promise with externally callable resolve/reject (controls async response order). */
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+/** Fetch stub wrapper that answers from a handler and records every call. */
+function recordingFetch(handler) {
+  const calls = [];
+  const fetch = async (url, init) => {
+    const u = String(url);
+    const method = (init && init.method) || 'GET';
+    let body;
+    try {
+      body = init && init.body ? JSON.parse(init.body) : undefined;
+    } catch (e) {
+      body = init && init.body;
+    }
+    calls.push({ url: u, method, body });
+    const value = await handler(u, { method, body });
+    return { ok: true, status: 200, json: async () => ({ ok: true, value }) };
+  };
+  fetch.calls = calls;
+  return fetch;
+}
+
+const baseApiValue = (u) => {
+  if (u.startsWith('api/vidglean/status')) return STATUS;
+  if (u === 'api/vidglean/library') return LIBRARY;
+  if (u === 'api/vidglean/account') return ACCOUNT;
+  if (u === 'api/vidglean/storage') return STORAGE;
+  return {};
+};
+
+test('library: clicking a child element (title/meta/badge) opens the video, and tag chips still filter only', async () => {
+  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/video?id=') ? VIDEO : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
+  assert.equal(items.length, 3, 'three library rows rendered');
+  const item = items[0];
+  const title = collectNodes(item, (n) => String(n.props.className || '').includes('vg-lib-t'))[0];
+  assert.ok(title, 'title child exists');
+  // The title element is a different object than currentTarget: the old guard
+  // silently dropped this click.
+  assert.equal(typeof item.props.onClick, 'function');
+  await item.props.onClick({ target: title, currentTarget: item });
+  // A keyboard activation on a child of the row must work too.
+  await items[1].props.onKeyDown({ key: 'Enter', target: { tagName: 'SPAN' }, currentTarget: items[1], preventDefault() {}, stopPropagation() {} });
+  await app.render();
+  const videoCalls = fetch.calls.filter((c) => c.url.startsWith('api/vidglean/video?id='));
+  assert.ok(
+    videoCalls.some((c) => c.url.endsWith('id=v1')),
+    'title click issued GET video?id=v1'
+  );
+  assert.ok(
+    videoCalls.some((c) => c.url.endsWith('id=v2')),
+    'Enter on a child row activates the row'
+  );
+  // Tag chip click must open nothing and just filter.
+  const before = fetch.calls.length;
+  const chip = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-tag'))[0];
+  assert.ok(chip, 'tag chip exists');
+  let stopped = false;
+  chip.props.onClick({
+    stopPropagation: () => {
+      stopped = true;
+    },
+  });
+  assert.equal(stopped, true, 'chip stops propagation');
+  assert.equal(fetch.calls.length, before, 'chip click did not fetch a video');
+  app.hooks.dispose();
+});
+
+test('library: review badge reads the list summary state (v.state), not the absent v.review', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/library') {
+      return [
+        { ...LIBRARY[0], title: 'Mastered One', state: 'mastered', reviewCount: 5, lastReviewedAt: '2026-12-20T08:00:00.000Z' },
+        { ...LIBRARY[1], title: 'Learning Two', state: 'learning', reviewCount: 2 },
+        // Legacy shape: a nested review object instead of list summary fields.
+        { ...LIBRARY[2], title: 'Legacy Three', review: { state: 'reviewed', count: 1 } },
+      ];
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  await app.render();
+  const badges = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-review-badge'));
+  assert.equal(badges.length, 3);
+  assert.ok(badges[0].props.className.includes('vg-review-mastered'), `mastered badge class: ${badges[0].props.className}`);
+  assert.equal(badges[0].props.children, '已掌握');
+  assert.ok(badges[1].props.className.includes('vg-review-learning'));
+  assert.equal(badges[1].props.children, '学习中');
+  assert.ok(badges[2].props.className.includes('vg-review-reviewed'), 'legacy nested review object still works');
+  assert.equal(badges[2].props.children, '已复习');
+  assert.ok(
+    badges.every((b) => b.props.children !== '未学'),
+    'no badge stays at the default state'
+  );
+  app.hooks.dispose();
+});
+
+test('doLearn: a failed learn with no current video returns to the overview instead of stranding the progress tab', async () => {
+  const app = createAppHarness({
+    fetch: async (url) => {
+      const u = String(url);
+      if (u === 'api/vidglean/jobs') {
+        return { ok: true, status: 200, json: async () => ({ ok: false, error: '不支持的链接' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ ok: true, value: baseApiValue(u) }) };
+    },
+  });
+  await app.render();
+  app.set('url', 'bad-link');
+  await app.render();
+  const learn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '一键学习')[0];
+  assert.ok(learn, 'learn button exists');
+  await learn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('current'), null);
+  assert.equal(app.hooks.state('tab'), 'overview', 'failed learn without current returns to overview');
+  assert.ok(String(app.hooks.state('error')).includes('不支持的链接'), 'error is still reported');
+  assert.ok(!String(app.hooks.state('busy')), 'busy is cleared after the failure');
+  app.hooks.dispose();
+});
+
+test('progress view: the back-to-overview button is shown even when no current video is loaded', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'progress');
+  app.set('busy', '');
+  app.set('error', '出错了');
+  await app.render();
+  const back = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '← 回到概览')[0];
+  assert.ok(back, 'back button renders without current');
+  back.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview');
+  app.hooks.dispose();
+});
+
+test('runJob: a stale closure submit does not clear a running job’s busy/activeJobId', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/jobs') return { ok: false, error: '该视频已有任务在运行，请等待完成' };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('current', VIDEO);
+  await app.render();
+  // Capture a render closure before busy is set (older render).
+  const staleOverview = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'viewOverview')[0];
+  app.set('busy', '学习中…');
+  app.set('activeJobId', 'job-running');
+  await app.render();
+  await staleOverview.props.doTabAction('summary');
+  assert.equal(app.hooks.state('busy'), '学习中…', 'running job busy label survives the stale submit');
+  assert.equal(app.hooks.state('activeJobId'), 'job-running', 'running job id survives the stale submit');
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'no conflicting POST while busy');
+  app.hooks.dispose();
+});
+
+test('runJob: same-tick double submit is blocked by the synchronous lock (one POST /jobs)', async () => {
+  const pending = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return pending.promise;
+    if (u === 'api/vidglean/job?id=j-double') return { id: 'j-double', status: 'done', logs: [], result: { id: 'v1' } };
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('url', 'https://example.com/watch?v=1');
+  await app.render();
+  const learn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '一键学习')[0];
+  const first = learn.props.onClick();
+  const second = learn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 1, 'only one POST /jobs despite two same-tick clicks');
+  pending.resolve({ id: 'j-double', status: 'running' });
+  await Promise.all([first, second]);
+  await app.render();
+  assert.equal(app.hooks.state('busy'), '', 'busy cleared after the single job settles');
+  app.hooks.dispose();
+});
+
+test('ask: two Enter presses in the same tick submit a single question', async () => {
+  const pending = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return pending.promise;
+    if (u === 'api/vidglean/job?id=j-ask') return { id: 'j-ask', status: 'done', logs: [], result: { text: '回答', citations: [] } };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('current', VIDEO);
+  app.set('tab', 'ask');
+  app.set('question', '第一个问题');
+  await app.render();
+  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props.placeholder === '针对这个视频提问...')[0];
+  assert.ok(input, 'ask input exists');
+  const e1 = input.props.onKeyDown({ key: 'Enter' });
+  const e2 = input.props.onKeyDown({ key: 'Enter' });
+  await new Promise((r) => setImmediate(r));
+  const askPosts = fetch.calls.filter((c) => c.url === 'api/vidglean/jobs' && c.body && c.body.action === 'ask');
+  assert.equal(askPosts.length, 1, 'one ask POST for two same-tick Enter presses');
+  assert.deepEqual(askPosts[0].body, { action: 'ask', id: 'v1', question: '第一个问题' });
+  // Let the single job settle so its promise chain completes.
+  pending.resolve({ id: 'j-ask', status: 'running' });
+  await new Promise((r) => setTimeout(r, 10));
+  await Promise.resolve(e1);
+  await Promise.resolve(e2);
+  app.hooks.dispose();
+});
+
+test('doTabAction: a stale closure does not reclaim the video the user switched to', async () => {
+  const pollWait = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return { id: 'j-switch', action: 'summary', status: 'running' };
+    if (u.startsWith('api/vidglean/job?id=j-switch')) return pollWait.promise;
+    if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setTimeout: (fn) => {
+      fn();
+      return 1;
+    },
+  });
+  await app.render();
+  app.set('current', VIDEO);
+  await app.render();
+  const overview = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'viewOverview')[0];
+  const pendingAction = overview.props.doTabAction('summary');
+  await new Promise((r) => setImmediate(r));
+  // User switches to another video while the first job is still polling.
+  const v2 = { ...VIDEO, meta: { ...VIDEO.meta, id: 'v2', title: '第二个视频' } };
+  app.set('current', v2);
+  app.set('tab', 'overview');
+  await app.render();
+  pollWait.resolve({ id: 'j-switch', status: 'done', logs: [], result: {} });
+  await pendingAction;
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v2', 'stale doTabAction must not reload v1 over v2');
+  assert.equal(app.hooks.state('tab'), 'overview', 'stale doTabAction must not switch tabs');
+  app.hooks.dispose();
+});
+
+test('pollJob: an interrupted job is terminal (reported as error, busy cleared, no endless polling)', async () => {
+  let jobGets = 0;
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/jobs') return { id: 'j-interrupted', status: 'running' };
+    if (u.startsWith('api/vidglean/job?id=j-interrupted')) {
+      jobGets++;
+      return {
+        id: 'j-interrupted',
+        status: 'interrupted',
+        logs: ['插件重启，任务中断'],
+        progress: null,
+        error: { code: 'JOB_INTERRUPTED', message: '插件进程重启，任务中断；可重新提交' },
+      };
+    }
+    return baseApiValue(u);
+  });
+  let timers = 0;
+  const app = createAppHarness({
+    fetch,
+    setTimeout: (fn) => {
+      timers++;
+      fn();
+      return 1;
+    },
+  });
+  await app.render();
+  app.set('current', VIDEO);
+  await app.render();
+  const overview = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'viewOverview')[0];
+  await overview.props.doTabAction('summary');
+  await app.render();
+  assert.equal(jobGets, 1, 'interrupted is recognized on the first poll (no endless loop)');
+  assert.equal(timers, 0, 'no retry timer was scheduled for a terminal status');
+  assert.equal(app.hooks.state('busy'), '', 'busy is cleared');
+  assert.equal(app.hooks.state('activeJobId'), '', 'activeJobId is cleared');
+  assert.equal(app.hooks.state('jobProgress'), null);
+  assert.ok(String(app.hooks.state('error')).includes('插件进程重启，任务中断'), 'host error message is surfaced');
+  app.hooks.dispose();
+});
+
+test('openVideo: out-of-order responses keep the last requested video', async () => {
+  const v1Wait = deferred();
+  const v2Data = { ...VIDEO, meta: { ...VIDEO.meta, id: 'v2', title: '第二个视频' } };
+  const fetch = recordingFetch(async (u) => {
+    if (u === 'api/vidglean/video?id=v1') return v1Wait.promise;
+    if (u === 'api/vidglean/video?id=v2') return v2Data;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const items = collectNodes(app.tree, (n) => n.props.role === 'button' && String(n.props.className || '').includes('vg-lib-item'));
+  const p1 = items[0].props.onClick({ target: {}, currentTarget: {} });
+  const p2 = items[1].props.onClick({ target: {}, currentTarget: {} });
+  await p2;
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v2');
+  v1Wait.resolve(VIDEO);
+  await p1;
+  await app.render();
+  assert.equal(app.hooks.state('current').meta.id, 'v2', 'the slower v1 response is discarded');
+  app.hooks.dispose();
+});
+
+test('runKbSearch: out-of-order responses keep the newest query’s hits', async () => {
+  const firstWait = deferred();
+  const fetch = recordingFetch(async (u) => {
+    if (u.startsWith('api/vidglean/search')) {
+      if (u.includes('q=old')) return firstWait.promise;
+      return [{ id: 'new', title: 'New', snippet: 'new hit' }];
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('libQuery', 'old');
+  await app.render();
+  const searchBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '搜正文')[0];
+  assert.ok(searchBtn, 'search button exists');
+  const pOld = searchBtn.props.onClick();
+  app.set('libQuery', 'new');
+  await app.render();
+  // While the first search is busy the button is disabled/labeled '…'; grab the
+  // fresh runKbSearch closure from the library pane (same path as Enter).
+  const pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
+  assert.ok(pane, 'library pane mounted');
+  const pNew = pane.props.runKbSearch();
+  await pNew;
+  await app.render();
+  assert.equal(app.hooks.state('kbSearchQ'), 'new');
+  firstWait.resolve([{ id: 'old', title: 'Old', snippet: 'stale hit' }]);
+  await pOld;
+  await app.render();
+  assert.equal(app.hooks.state('kbSearchQ'), 'new', 'the stale query does not overwrite the newest hits');
+  assert.deepEqual(
+    app.hooks.state('kbSearchHits').map((h) => h.id),
+    ['new']
+  );
+  app.hooks.dispose();
+});
+
+test('header: en UI localizes Bilibili/YouTube status from structured fields, not the host title', async () => {
+  const englishStatus = {
+    ...STATUS,
+    account: {
+      bilibili: { loggedIn: true, title: '已登录 张三', uid: '123', uname: 'Zhang San' },
+      youtube: { cookiesOk: true, cookiesConfigured: true, title: '已配置 cookies' },
+    },
+  };
+  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? englishStatus : baseApiValue(u)));
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.locale.setLanguage('en');
+  await app.render();
+  const pills = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-pill'));
+  assert.equal(pills.length, 2);
+  assert.ok(pills[0].props.children.includes('Signed in as Zhang San'), `en Bilibili pill: ${pills[0].props.children}`);
+  assert.ok(pills[1].props.children.includes('cookies configured'), `en YouTube pill: ${pills[1].props.children}`);
+  assert.ok(!/[\u4e00-\u9fff]/.test(pills[0].props.children + pills[1].props.children), 'en header pills contain no Chinese');
+  // zh still renders localized Chinese labels.
+  app.locale.setLanguage('zh');
+  await app.render();
+  const zhPills = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-pill'));
+  assert.ok(zhPills[0].props.children.includes('已登录') && zhPills[0].props.children.includes('Zhang San'));
+  assert.ok(zhPills[1].props.children.includes('已配置 cookies'));
+  // Host Chinese titles are never used directly, so an en locale stays English.
+  app.set('status', {
+    ...STATUS,
+    account: { bilibili: { loggedIn: false, title: '登录已失效' }, youtube: { cookiesOk: false, title: '未配置 cookies' } },
+    settings: { ...STATUS.settings, hasCookie: true },
+  });
+  await app.render();
+  const pills2 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-pill'));
+  assert.ok(pills2[0].props.children.includes('登录已失效'), 'expired login is localized in zh');
+  app.locale.setLanguage('en');
+  await app.render();
+  const pills3 = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.className || '').includes('vg-pill'));
+  assert.ok(pills3[0].props.children.includes('Login expired'), `en expired label: ${pills3[0].props.children}`);
+  assert.ok(!/[\u4e00-\u9fff]/.test(pills3[0].props.children + pills3[1].props.children), 'no Chinese in en header for legacy status');
+  app.hooks.dispose();
+});
+
+test('overview: a non-http(s) video URL is never rendered as an executable link or opened via openAt', async () => {
+  const opened = [];
+  const app = createAppHarness({ windowOpen: (...args) => opened.push(args) });
+  await app.render();
+  app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, url: 'javascript:alert(1)' } });
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.type === 'a' && n.props.href === 'javascript:alert(1)').length, 0, 'no javascript: anchor is rendered');
+  assert.equal(collectNodes(app.tree, (n) => n.type === 'a' && String(n.props.children) === '打开原片').length, 0, 'open-source anchor omitted for unsafe schemes');
+  // Timestamp links call openAt → window.open; an unsafe URL must not reach it.
+  app.set('tab', 'summary');
+  await app.render();
+  const ts = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'))[0];
+  assert.ok(ts, 'summary has a timestamp link');
+  if (ts && ts.props.onClick) ts.props.onClick();
+  assert.equal(opened.length, 0, 'openAt refuses javascript: URLs');
+  // A normal https URL still renders the anchor.
+  app.set('current', VIDEO);
+  app.set('tab', 'overview');
+  await app.render();
+  assert.equal(collectNodes(app.tree, (n) => n.type === 'a' && String(n.props.children) === '打开原片').length, 1, 'https links still render');
   app.hooks.dispose();
 });

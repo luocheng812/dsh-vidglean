@@ -187,7 +187,17 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
     await fs.rm(dest, { force: true });
   }
   const key = dest;
-  if (inflight.has(key)) return inflight.get(key);
+  if (inflight.has(key)) {
+    // Reuse the shared download without inheriting the first caller's AbortSignal: cancelling
+    // one ASR job must not fail another job that merely waits for the same model file.
+    return waitShared(inflight.get(key), signal);
+  }
+  const ac = new AbortController();
+  const onAbort = () => ac.abort();
+  if (signal) {
+    if (signal.aborted) throw abortError();
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
   const p = (async () => {
     await fs.mkdir(join(dest, '..'), { recursive: true });
     const part = `${dest}.part`;
@@ -214,7 +224,7 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
           if (i >= chunks) return;
           const start = i * CHUNK;
           const end = Math.min(total, start + CHUNK) - 1;
-          const buf = await fetchRange(url, start, end, agent, signal);
+          const buf = await fetchRange(url, start, end, agent, ac.signal);
           await handle.write(buf, 0, buf.length, start);
           done++;
           if (done === chunks || done % 8 === 0) log(`  ${done}/${chunks} 块`);
@@ -236,9 +246,37 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
     return dest;
   })().finally(() => {
     inflight.delete(key);
+    if (signal) signal.removeEventListener('abort', onAbort);
   });
   inflight.set(key, p);
   return p;
+}
+
+/**
+ * Await a shared download promise while observing THIS caller's AbortSignal (the download
+ * itself keeps running for other subscribers).
+ * @template T
+ * @param {Promise<T>} shared
+ * @param {AbortSignal} [signal]
+ * @returns {Promise<T>}
+ */
+function waitShared(shared, signal) {
+  if (!signal) return shared;
+  if (signal.aborted) return Promise.reject(abortError());
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(abortError());
+    signal.addEventListener('abort', onAbort, { once: true });
+    shared.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      }
+    );
+  });
 }
 
 /**

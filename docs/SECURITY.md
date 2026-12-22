@@ -105,8 +105,8 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 ### 4.2 删除（opDelete）与导出快照
 
-- 删除前：要求 `id` 非空；若有任何 job（读或写）还在跑这个视频则拒绝；`videoDir(params.id)` 之后用 `path.relative(LIB_DIR, dir)` 证明 `rel` 非空、不是 `.`、不以 `..` 开头、不是绝对路径，否则抛 `bad path`。
-- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（严格正则 `^<id>-(ingest|summary|notes|cards|quiz|learn|export|ask).json$`）+ `cache/<safeId>/` 分块缓存。不会删别的视频。
+- 删除前：要求 `id` 非空；若有任何 job（读或写）还在跑这个视频则拒绝——按 `params.id` 或由 `url` 归一化出的目标键（`jobTargetKey`：`yt-<id>`、`<BV>-p<n>`、generic `web-…`）比对，所以 URL 启动的 ingest / learn 也会被拦。`videoDir(params.id)` 之后用 `path.relative(LIB_DIR, dir)` 证明 `rel` 非空、不是 `.`、不以 `..` 开头、不是绝对路径，否则抛 `bad path`。
+- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（严格正则 `^<id>-(ingest|summary|notes|cards|quiz|learn|export|ask).json$`；实际只会生成 ingest / summary / notes / cards / quiz / learn 六类，**ask / export 不写快照**——export 只写 `library/<id>/notes.md`）+ `cache/<safeId>/` 分块缓存。不会删别的视频。
 - 导出快照名只用 `safeId(id || 'latest')` + 已知 action 白名单，不接任意文件名。`GET /job` 读 `resultRef` 时只从已知快照路径读；`resultRef` 本身由路由写死，不接受用户提供路径。
 - 打开文件夹（`POST /open-folder`）只接受 `which='library'` 或默认 `dataRoot`，目标是固定的两个常量目录，不接受任意路径。
 
@@ -125,7 +125,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 1. `manifest.json` 必须是对象，`schema === 'dsh-vidglean/knowledge-pack@1'`，`items` 是数组；否则拒绝。
 2. 每个 `item` 的 `id` 必须**已经是** `safeId` 的规范形式（`safeId(id) === id`；无斜杠、无 `.`、仅安全字符、≤ 80）；`videos/<id>` 用 `path.resolve` 解析后再用 `path.relative(videosRoot, dir)` 证明在 `videos/` 之内（拒绝 `..` / 绝对路径 / 空相对路径）。
-3. **符号链接防护**：对 `videos/` 与每个 `videos/<id>` 都做 `fs.realpath`，两者的相对路径也必须仍在 `videos/` 的 realpath 下；`videos/` 本身解析到别处或被替换为链接也拒绝。
+3. **符号链接防护**：对 `videos/` 本身先 `fs.lstat`——必须是真实目录且不是符号链接 / junction（`isDirectory() && !isSymbolicLink()`），否则整包拒绝；每个 `videos/<id>` 同样 `lstat` 必须是非链接目录，并且 `fs.realpath(videos/)` 与 `fs.realpath(videos/<id>)` 的相对路径仍必须在 `videos/` 的 realpath 下。
 4. 每条 `meta.json` 的 `id` 必须等于清单里的 `id`（否则 `meta.id 与 manifest item.id 不一致`）；导入的 meta 里禁止带上本地路径 / 凭据类键（`files`、`cookie` / `cookies` / `sessdata`、`credentials`、`authorization`、`headers` 等被丢弃 / 拒绝，不写进本地）。
 5. `summary.md`、`notes.json`、`cards.json`、`quiz.json`、`chat.json` 都做**结构校验**（应为对象 / 数组、字段类型、必填的 q / a / answer 等）；不合法进 `errors` 列表、不写盘。超长文本 / 未知字段不执行任何代码。**不导入** `transcript.json`、`media`、cookies，也不信任包内任何本地路径字段。
 6. 默认跳过已存在的 id（不覆盖）；`overwrite=true` 时保留本地的 tags / collections / favorite / studiedAt / review / files / transcript 指针（只覆盖知识文件），写失败会恢复旧文件；先写产物，`meta.json` 最后写（原子 rename）。
@@ -171,7 +171,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 - 运行期 npm 依赖 3 个：`uqr`（纯 JS 二维码）、`sherpa-onnx-node`（N-API 原生绑定，带平台 optionalDependencies）、`https-proxy-agent`；peer 依赖只有官方 `@deepseek-ai/dsh-tools`（DSH 安装提供，devDependencies 里也有同版本供构建 / 类型检查）。详见 [PROVENANCE.md](PROVENANCE.md) 与 `THIRD-PARTY-NOTICES.md`。
 - 首次使用下载的外部产物：yt-dlp 独立二进制（pin 版本 + 官方 `SHA2-256SUMS` 校验）、Whisper ONNX int8 + Silero VAD（pinned size + SHA-256）。校验失败会删临时文件并报错，不会安装半成品。没有自动更新：升级 = 改 pin 后重新发布（或你自己替换 `bin/yt-dlp`，风险自担）。
-- pnpm 强制（`pnpm-workspace.yaml` 严格设置 + `preinstall` 守卫）与锁定 `pnpm-lock.yaml` 是供应链的一部分：减小「装到不同版本」的风险。依赖升级用 `pnpm add` / `pnpm update` 并经 review + CI。
+- pnpm 强制（`pnpm-workspace.yaml` 严格设置 + `pnpm run verify:pnpm` 守卫，**0.4.1 起**是 `pnpm run check` 的第一步）与锁定 `pnpm-lock.yaml` 是供应链的一部分：减小「装到不同版本」的风险。0.4.0 的 `preinstall` 守卫已移除（`scripts/` 不随 tarball 分发，消费者安装时会失败）；npm tarball 不再带 install 期生命周期脚本。依赖升级用 `pnpm add` / `pnpm update` 并经 review + CI。
 - 第三方数据源：B 站**非官方 web API**（view / playurl / WBI / subtitle / passport / nav）；YouTube 与 generic 走 **yt-dlp**（第三方，支持 1000+ 站点）。它们都非官方开放平台，接口变动可能导致需要更新依赖，也可能因站点策略变化而失败。不抓取 / 不绕过 DRM。
 - 模型 / 二进制下载用的代理、镜像（`HF_ENDPOINT`）由用户配置；你不信某个镜像就别用。
 

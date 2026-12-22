@@ -504,28 +504,21 @@ export function parseVtt(text) {
   const src = String(text ?? '')
     .replace(/^\uFEFF/, '')
     .replace(/\r/g, '');
-  const blocks = src.split(/\n{2,}/);
+  const lines = src.split('\n');
+  /** @type {Array<{ start: number, end: number, text: string }>} */
   const segs = [];
-  for (const block of blocks) {
-    const lines = block
-      .split('\n')
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (!lines.length) continue;
-    const ti = lines.findIndex((l) => l.includes('-->'));
-    if (ti < 0) continue;
-    const [a, b] = lines[ti].split('-->');
-    const start = parseCueTime(a);
-    // split('-->') leaves a leading space on b; trim before parsing the timestamp token.
-    const end = parseCueTime(
-      String(b || '')
-        .trim()
-        .split(/\s+/)[0]
-    );
-    if (start === null) continue;
-    // Remaining lines are cue text; strip VTT/styling tags and voice markers.
-    const body = lines
-      .slice(ti + 1)
+  /** @type {{ start: number, end: number } | null} */
+  let cue = null;
+  /** @type {string[]} */
+  let body = [];
+  /** Flush the cue body collected so far (cue ends at blank line, next cue timestamp or EOF). */
+  const flush = () => {
+    if (!cue || !body.length) {
+      cue = null;
+      body = [];
+      return;
+    }
+    const cueText = body
       .join(' ')
       .replace(/<[^>]+>/g, '')
       .replace(/\{[^}]*\}/g, '')
@@ -535,10 +528,40 @@ export function parseVtt(text) {
       .replace(/&nbsp;/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-    if (!body) continue;
-    const e = end === null ? start + 0.3 : Math.max(end, start + 0.3);
-    segs.push({ start: Math.round(start * 100) / 100, end: Math.round(e * 100) / 100, text: body });
+    if (cueText) segs.push({ start: Math.round(cue.start * 100) / 100, end: Math.round(Math.max(cue.end, cue.start + 0.3) * 100) / 100, text: cueText });
+    cue = null;
+    body = [];
+  };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (line.includes('-->')) {
+      // New cue even without a blank line: many YouTube auto-caption VTTs omit the blank separator.
+      flush();
+      const [a, b] = line.split('-->');
+      const start = parseCueTime(a);
+      // split('-->') leaves a leading space on b; trim before parsing the timestamp token.
+      const end = parseCueTime(
+        String(b || '')
+          .trim()
+          .split(/\s+/)[0]
+      );
+      if (start === null) continue;
+      cue = { start, end: end === null ? start + 0.3 : end };
+      continue;
+    }
+    if (!line) {
+      flush();
+      continue;
+    }
+    if (cue) {
+      // Cue settings ("align:start position:0%") are part of the timestamp line in WebVTT;
+      // some exporters put them on their own line. Skip them so they never leak into the text.
+      if (/^(?:align|line|position|size|region|vertical):/i.test(line)) continue;
+      body.push(line);
+    }
+    // Lines before the first timestamp (WEBVTT header, NOTE blocks, cue ids) are ignored.
   }
+  flush();
   // Drop exact adjacent duplicates and cues that repeat the previous wording with roll-up timing.
   const out = [];
   for (const s of segs) {

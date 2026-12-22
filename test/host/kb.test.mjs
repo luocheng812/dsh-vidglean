@@ -1,5 +1,5 @@
 // Knowledge-base loop: review state, collections search filter and knowledge-pack import.
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,17 @@ process.env.VIDGLEAN_HOME = HOME;
 const kb = await import('../../src/host/library/knowledge.js');
 const store = await import('../../src/host/library/store.js');
 
-const mkPack = () => mkdtemp(join(tmpdir(), 'vg-kb-pack-'));
+/** Every pack dir handed out by mkPack(); removed with HOME in the file-level after hook. */
+const packDirs = [];
+const mkPack = async () => {
+  const d = await mkdtemp(join(tmpdir(), 'vg-kb-pack-'));
+  packDirs.push(d);
+  return d;
+};
+after(async () => {
+  for (const d of packDirs) await rm(d, { recursive: true, force: true });
+  await rm(HOME, { recursive: true, force: true });
+});
 const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
 const fileExists = async (file) => {
   try {

@@ -19,7 +19,7 @@
    面板 / `GET /status` 的环境探测缓存 **60 秒**；要立刻重探用 `?fresh=1`（按钮「重新检测依赖」会强制刷新）。`doctor` 本身每次实时探测。
 
 2. **找到错误码**：工具错误形如 `VidGlean（观笺）出错（<code>）：<message>`；HTTP job 的 `error` 是 `{ message, code }`；面板会显示带 code 的提示。用 §13 的码表定位。
-3. **看日志 / job 记录**：`vidglean(action=show)` 或面板的任务日志；job 文件在 `~/.dsh/vidglean/jobs/<id>.json`（日志只保留最近 30 条 / 最多 200 条）。
+3. **看日志 / job 记录**：`vidglean(action=show)` 或面板的任务日志；job 文件在 `~/.dsh/vidglean/jobs/<id>.json`（存盘最多 200 条；`GET /job` / 面板展示层只给最近 30 条）。
 4. **最常见三件事**：90% 的「转写失败」是 FFmpeg 没装 / 不在 PATH，或 Whisper 模型没下完；「YouTube 失败」是代理 / cookies；「没模型」是 DSH 没选默认模型（`NO_MODEL`）或没装 llm 服务（`NO_LLM`）。
 
 > 0.4.0 起提示文案已改为 `pnpm install --frozen-lockfile`；`YOUTUBE_BOT` 文案改为在「设置 → YouTube」粘贴 Netscape cookies.txt 全文。
@@ -52,17 +52,17 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 没有字幕（或用户选了本机转写）时，用 sherpa-onnx-node 在本机跑 Whisper。模型首次使用时下载到 `<DATA_ROOT>/models/sherpa-onnx-whisper-<model>/`（encoder / decoder / tokens）+ `models/silero-vad/silero_vad.onnx`；每个文件按 **大小 + SHA-256** 校验。
 
-| 现象                                        | 原因                                                                    | 处理                                                                                                                                                       |
-| ------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `NO_MODEL`                                  | 设置里选的模型未知 / 空                                                 | 「设置 → 转写」选 `small`（默认）；API 还接受 `tiny` / `medium` / `large-v3`（面板只列 base / small / medium）。                                           |
-| 首次转写卡在「下载模型」很久                | 模型大（small 约 360 MiB）且走 Hugging Face 慢                          | 用 `HF_ENDPOINT` 指定镜像（如 `https://hf-mirror.com`），然后**重启 DSH**；或设置可用的 YouTube 代理（模型下载会走设置的 `youtubeProxy` / 探测到的代理）。 |
-| 下载报 `HTTP 404/403/5xx` / 超时            | 网络不通、镜像不对、代理不可用                                          | 检查网络 / `HF_ENDPOINT` 拼写 / 代理；重试。下载支持 Range 分块与重试，失败会删 `.part` 后重来。                                                           |
-| `模型文件校验失败：<file>（sha256 不匹配）` | 下载内容被改 / 截断，或镜像文件与 pinned 校验不一致                     | 自动删掉坏文件；重试（换网络 / 换镜像）。不要手工改校验值。                                                                                                |
-| `ASR_UNAVAILABLE`                           | `sherpa-onnx-node` 原生模块加载失败（平台无预编译、安装不完整）         | `pnpm install --frozen-lockfile`（必要时 `pnpm rebuild`），确认 pnpm 安装完整；该模块走 optionalDependencies。**别用 npm install**（消息里的文案过时）。   |
-| `ASR_EMPTY`                                 | 转写没返回文字：真的没语音、音频格式异常、或太长                        | 已保留下载的媒体；换更小模型（如 base）试；或先手动提供字幕 / 确认视频有语音。                                                                             |
-| `ASR_FAILED`                                | worker 非零退出、ffmpeg 抽 WAV 失败、或超过 1 小时超时                  | 先确认 FFmpeg（§1）；看 job 日志里 worker 的 stderr 尾部；极长视频可分段或调低模型。                                                                       |
-| 转写语言不对                                | `language` 设置是提示而非强约束                                         | 「设置 → 转写 → 语言」改 `zh` / `en` / `auto` / `ja` / `ko`（默认 zh）；字幕优先按语言匹配，无字幕时作为 Whisper 提示。                                    |
-| VAD 下载失败                                | `HF_ENDPOINT` 只覆盖模型，不覆盖 Silero VAD（仍从 `huggingface.co` 拉） | 给 Silero 下载留可达的网络 / 代理；或手动放好 `models/silero-vad/silero_vad.onnx`（须与 pinned 大小 / sha256 一致）。                                      |
+| 现象                                              | 原因                                                                    | 处理                                                                                                                                                       |
+| ------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `不支持的转写模型：<name>`（普通 Error，无 code） | 设置里的 `asrModel` 不在 `tiny/base/small/medium/large-v3` 清单里       | 「设置 → 转写与模型」选 `base` / `small`（默认）/ `medium`（面板只列这三个）；API 还接受 `tiny` / `large-v3`。`NO_MODEL` 是 LLM 无默认模型的错误，见 §6。  |
+| 首次转写卡在「下载模型」很久                      | 模型大（small 约 360 MiB）且走 Hugging Face 慢                          | 用 `HF_ENDPOINT` 指定镜像（如 `https://hf-mirror.com`），然后**重启 DSH**；或设置可用的 YouTube 代理（模型下载会走设置的 `youtubeProxy` / 探测到的代理）。 |
+| 下载报 `HTTP 404/403/5xx` / 超时                  | 网络不通、镜像不对、代理不可用                                          | 检查网络 / `HF_ENDPOINT` 拼写 / 代理；重试。下载支持 Range 分块与重试，失败会删 `.part` 后重来。                                                           |
+| `模型文件校验失败：<file>（sha256 不匹配）`       | 下载内容被改 / 截断，或镜像文件与 pinned 校验不一致                     | 自动删掉坏文件；重试（换网络 / 换镜像）。不要手工改校验值。                                                                                                |
+| `ASR_UNAVAILABLE`                                 | `sherpa-onnx-node` 原生模块加载失败（平台无预编译、安装不完整）         | `pnpm install --frozen-lockfile`（必要时 `pnpm rebuild`），确认 pnpm 安装完整；该模块走 optionalDependencies。**别用 npm install**。                       |
+| `ASR_EMPTY`                                       | 转写没返回文字：真的没语音、音频格式异常、或太长                        | 已保留下载的媒体；换更小模型（如 base）试；或先手动提供字幕 / 确认视频有语音。                                                                             |
+| `ASR_FAILED`                                      | worker 非零退出、ffmpeg 抽 WAV 失败、或超过 1 小时超时                  | 先确认 FFmpeg（§1）；看 job 日志里 worker 的 stderr 尾部；极长视频可分段或调低模型。                                                                       |
+| 转写语言不对                                      | `language` 设置是提示而非强约束                                         | 「设置 → 转写与模型」改语言 `zh` / `en` / `auto` / `ja` / `ko`（默认 zh）；字幕优先按语言匹配，无字幕时作为 Whisper 提示。                                 |
+| VAD 下载失败                                      | `HF_ENDPOINT` 只覆盖模型，不覆盖 Silero VAD（仍从 `huggingface.co` 拉） | 给 Silero 下载留可达的网络 / 代理；或手动放好 `models/silero-vad/silero_vad.onnx`（须与 pinned 大小 / sha256 一致）。                                      |
 
 ## 4. 代理与网络
 
@@ -98,17 +98,17 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 ## 6. LLM 相关（summary / notes / cards / quiz / ask）
 
-| 现象                      | 原因                                                                                  | 处理                                                                                                                   |
-| ------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `NO_LLM`                  | 当前 profile 没有 `ctx.llm` 服务                                                      | 确认 DSH 的 LLM 插件已启用 / 重启 DSH。                                                                                |
-| `NO_MODEL`                | 没有选默认模型 / 未配置 provider                                                      | 在 DSH 里选一个默认模型；或在「设置 → 模型」选 provider / model（`provider`、`model` 两个设置）。                      |
-| `LLM_FAILED`              | 模型调用失败：余额、网络、服务端错误、finish error                                    | 看 message 里的原始错误；检查 provider 配置 / 余额 / 网络；重试。                                                      |
-| `LLM_EMPTY`               | 模型返回空回复                                                                        | 重试；换模型。                                                                                                         |
-| `BAD_JSON`                | 模型没按 JSON 输出（解析器已容错去围栏 / 截取 / 去尾逗号）                            | 重试，或换更强的模型；调低 chunk 大小（长视频分块）。                                                                  |
-| 只有一部分生成成功        | `opLearn` 部分成功：`summaryError / notesError / cardsError / quizError` 记了各项错误 | 面板对失败的那一步单独重试；其它产物不受影响。                                                                         |
-| 问 `ask` 说没找到相关内容 | 没有生成 summary / notes，或内容不够                                                  | 先 `summary` / `notes` 或 `learn`；`ask` 基于本地 summary / notes / transcript 的关键词检索（BM25-lite），不是向量库。 |
-| AI 内容有错 / 不精确      | 模型本身可能幻觉                                                                      | 带时间戳可回查原转写；换更强模型重试；AI 产出不是事实核验。                                                            |
-| 等待超久                  | 长视频分块多、模型慢                                                                  | 看 job 日志 / 进度；可取消后换小模型 / 分段。转写与下载**不消耗**模型 token。                                          |
+| 现象                      | 原因                                                                                  | 处理                                                                                                                                                                                              |
+| ------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NO_LLM`                  | 当前 profile 没有 `ctx.llm` 服务                                                      | 确认 DSH 的 LLM 插件已启用 / 重启 DSH。                                                                                                                                                           |
+| `NO_MODEL`                | 没有选默认模型 / 未配置 provider                                                      | 在 DSH 里选一个默认模型。插件设置面板只有 4 个页签（B 站 / YouTube / 转写与模型 / 存储与依赖），**没有**「模型」tab；`provider` / `model` 只能用 DSH 默认模型，或直接 `POST /settings` 两个设置。 |
+| `LLM_FAILED`              | 模型调用失败：余额、网络、服务端错误、finish error                                    | 看 message 里的原始错误；检查 provider 配置 / 余额 / 网络；重试。                                                                                                                                 |
+| `LLM_EMPTY`               | 模型返回空回复                                                                        | 重试；换模型。                                                                                                                                                                                    |
+| `BAD_JSON`                | 模型没按 JSON 输出（解析器已容错去围栏 / 截取 / 去尾逗号）                            | 重试，或换更强的模型；调低 chunk 大小（长视频分块）。                                                                                                                                             |
+| 只有一部分生成成功        | `opLearn` 部分成功：`summaryError / notesError / cardsError / quizError` 记了各项错误 | 面板对失败的那一步单独重试；其它产物不受影响。                                                                                                                                                    |
+| 问 `ask` 说没找到相关内容 | 没有转写（未 ingest）、或问题词命中不了转写片段                                       | 先 `ingest` / `learn`；`ask` **只检索 transcript 片段**（BM25-lite），不检索 summary；notes 只在命中后把 overview / takeaways 附给模型。不是向量库。                                              |
+| AI 内容有错 / 不精确      | 模型本身可能幻觉                                                                      | 带时间戳可回查原转写；换更强模型重试；AI 产出不是事实核验。                                                                                                                                       |
+| 等待超久                  | 长视频分块多、模型慢                                                                  | 看 job 日志 / 进度；可取消后换小模型 / 分段。转写与下载**不消耗**模型 token。                                                                                                                     |
 
 ## 7. 任务：中断、取消、冲突、超时
 
@@ -166,33 +166,33 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 | `plugin_manager` 返回 `restart-required`（`restartReason`: `no-hmr` / `package-moved`） | 安装 / 启用 / 升级插件的包路径或模块变了，热替换不了 | 这是「需要重启」，不是失败。**完全退出并重开 DSH**（不是刷新页面）。                                                      |
 | 升级后旧提示词里旧工具名报「未知工具」                                                  | 0.4.0 工具改名为 `vidglean`，旧名不再注册            | 刷新会话 / 重启 DSH，用 `vidglean` 调用（action / 参数不变）。                                                            |
 | 界面是旧版 / 改了 `src/client` 没生效                                                   | 没重建 `client.js`                                   | `pnpm run build` 后重启 / 刷新 DSH；`pnpm run build:check` 可查是否一致。                                                 |
-| 改了 `src/host` 不生效                                                                  | 宿主模块已加载                                       | 重启 DSH。                                                                                                                |
+| 改了 `src/host` 不生效                                                                  | 宿主模块已加载，热替换不保证生效                     | **完全退出并重开 DSH**，或先试 `plugin_manager set_plugin` 让插件重载（HMR 行为未验证）。                                 |
 | 插件根本没有工具 / 没有 HTTP API                                                        | 没启用 / 缺少 DSH 服务                               | 确认插件已启用、DSH 是 0.3.x（`engines.dsh`）；缺 `webServer` 就没有 HTTP API；缺 `llm` 就 `NO_LLM`。                     |
 | 改完设置需要重启吗                                                                      | 大多数设置即时生效                                   | 数据根（`VIDGLEAN_HOME`）、环境变量（`HF_ENDPOINT`、`VIDGLEAN_FFMPEG`、`VIDGLEAN_YTDLP_BIN`）、代理环境变量需要重启 DSH。 |
 
 ## 11. 安装 / 依赖 / 构建
 
-| 现象                                                               | 原因                                                                                 | 处理                                                                                                                      |
-| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm install` 被拒，提示「This repo uses pnpm only…」             | 用了 npm / yarn，或 IDE / CI 包了一层改写了 `npm_config_user_agent` / `npm_execpath` | 用 `pnpm install --frozen-lockfile`；检查环境变量是否被覆盖；不要用 `--ignore-scripts`（会跳过 preinstall）。             |
-| `pnpm run ...` 报 node_modules 与 lockfile 不一致 / 要求先 install | `verifyDepsBeforeRun: error`                                                         | `pnpm install --frozen-lockfile`；不要 `--no-verify-deps` 绕过；若 lockfile 有别人改动，先拉最新再 install。              |
-| `pnpm install` 因 engine 不匹配失败                                | `engineStrict: true`，Node < 20.11 或依赖要求                                        | 升级 Node（≥ 20.11，CI 20 / 22 / 24）。                                                                                   |
-| 安装报 peer 依赖错误                                               | `strictPeerDependencies: true` + `autoInstallPeers: false`                           | 用 pnpm 正常安装；确认 `@deepseek-ai/dsh-tools` 可解析（它是 peer + devDependency）。                                     |
-| 安装报未审批 build 脚本                                            | `strictDepBuilds: true` 阻止了未审批的依赖构建                                       | 本仓库当前依赖不需要 build 审批（`sherpa-onnx-node` 无 install 脚本）；新增依赖按 pnpm 提示显式批准，别整段关掉严格模式。 |
-| 「没有 postinstall」相关困惑                                       | 本仓库 **没有** postinstall（只有 preinstall；`prepublishOnly`）                     | 不要加 / 不要期待它自动修环境；环境靠 install + FFmpeg + 首次下载。                                                       |
-| pnpm 版本不对                                                      | 不在 12.18.0                                                                         | 装 `pnpm@12.18.0`，或用 Corepack 按 `packageManager` 切换。                                                               |
+| 现象                                                               | 原因                                                                                              | 处理                                                                                                                                                                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run verify:pnpm` 失败 / 提示「This repo uses pnpm only…」    | 脚本不是经 pnpm 启动的（npm / yarn，或 IDE / CI 改写了 `npm_config_user_agent` / `npm_execpath`） | 用 `pnpm run verify:pnpm` / `pnpm run check`（0.4.1 起是 check 的第一步）；检查环境变量是否被覆盖。**0.4.1 起没有 install 期守卫**：`npm install` 不再被 preinstall 拦。 |
+| `pnpm run ...` 报 node_modules 与 lockfile 不一致 / 要求先 install | `verifyDepsBeforeRun: error`                                                                      | `pnpm install --frozen-lockfile`；不要 `--no-verify-deps` 绕过；若 lockfile 有别人改动，先拉最新再 install。                                                             |
+| `pnpm install` 因 engine 不匹配失败                                | `engineStrict: true`，Node < 20.11 或依赖要求                                                     | 升级 Node（≥ 20.11，CI 20 / 22 / 24）。                                                                                                                                  |
+| 安装报 peer 依赖错误                                               | `strictPeerDependencies: true` + `autoInstallPeers: false`                                        | 用 pnpm 正常安装；确认 `@deepseek-ai/dsh-tools` 可解析（它是 peer + devDependency）。                                                                                    |
+| 安装报未审批 build 脚本                                            | `strictDepBuilds: true` 阻止了未审批的依赖构建                                                    | 本仓库当前依赖不需要 build 审批（`sherpa-onnx-node` 无 install 脚本）；新增依赖按 pnpm 提示显式批准，别整段关掉严格模式。                                                |
+| 「没有 postinstall」相关困惑                                       | 本仓库**没有** install 期生命周期脚本（无 preinstall / postinstall；只有 `prepublishOnly`）       | 不要加 / 不要期待它自动修环境；环境靠 install + FFmpeg + 首次下载。pnpm 守卫是 `pnpm run verify:pnpm`（check 第一步）。                                                  |
+| pnpm 版本不对                                                      | 不在 12.18.0                                                                                      | 装 `pnpm@12.18.0`，或用 Corepack 按 `packageManager` 切换。                                                                                                              |
 
 ## 12. 常见错误日志片段在哪里
 
-| 想看什么                        | 去哪看                                                                                     |
-| ------------------------------- | ------------------------------------------------------------------------------------------ |
-| 依赖 / 模型 / yt-dlp / 代理状态 | `vidglean(action=doctor)`，`GET /status?fresh=1`，面板「设置 → 存储与依赖 → 重新检测依赖」 |
-| 一次任务的过程日志              | 面板任务日志、`GET /job?id=…` 的 `logs`；`jobs/<id>.json`（最近 30 条存盘）                |
-| 某个视频当前产物                | `vidglean(action=show, id)` / `GET /video?id=…`；`library/<id>/` 文件                      |
-| 转写文本                        | `library/<id>/transcript.json`（`segments` 带起止时间）                                    |
-| LLM 原始报错                    | job 的 `error.message`；`vidglean` 工具报错会带最近 8 条过程日志                           |
-| 存储占用                        | `GET /storage`（`library / models / bin / exports / jobs / cache` 大小）                   |
-| 数据根在哪                      | 默认 `~/.dsh/vidglean`；`doctor` 的 `dataRoot` / `library` 字段；`VIDGLEAN_HOME` 可改      |
+| 想看什么                        | 去哪看                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------ |
+| 依赖 / 模型 / yt-dlp / 代理状态 | `vidglean(action=doctor)`，`GET /status?fresh=1`，面板「设置 → 存储与依赖 → 重新检测依赖」       |
+| 一次任务的过程日志              | 面板任务日志、`GET /job?id=…` 的 `logs`（展示层最近 30 条）；`jobs/<id>.json`（存盘最多 200 条） |
+| 某个视频当前产物                | `vidglean(action=show, id)` / `GET /video?id=…`；`library/<id>/` 文件                            |
+| 转写文本                        | `library/<id>/transcript.json`（`segments` 带起止时间）                                          |
+| LLM 原始报错                    | job 的 `error.message`；`vidglean` 工具报错会带最近 8 条过程日志                                 |
+| 存储占用                        | `GET /storage`（`library / models / bin / exports / jobs / cache` 大小）                         |
+| 数据根在哪                      | 默认 `~/.dsh/vidglean`；`doctor` 的 `dataRoot` / `library` 字段；`VIDGLEAN_HOME` 可改            |
 
 > 贴日志 / issue 前务必脱敏：不要贴 Cookie、SESSDATA、cookies.txt 内容、API key、完整本地路径（把用户名换成 `<user>`）。见 [SECURITY.md](SECURITY.md) §9.
 
@@ -225,20 +225,21 @@ yt-dlp 是首次使用 YouTube / generic 站点时自动下载的独立二进制
 
 ### 13.3 媒体与 ASR（`StudyError`）
 
-| code                         | 含义                                          | 处理                                                                |
-| ---------------------------- | --------------------------------------------- | ------------------------------------------------------------------- |
-| `NO_AUDIO`                   | 没抽到音轨 / 视频没有可用音频                 | 换视频；检查确认视频有声音。                                        |
-| `ASR_UNAVAILABLE`            | `sherpa-onnx-node` 原生模块缺失 / 加载失败    | `pnpm install --frozen-lockfile` / `pnpm rebuild`；别照消息用 npm。 |
-| `ASR_EMPTY`                  | 转写没返回文字                                | 换小模型 / 确认有语音 / 手动提供字幕；媒体已保留。                  |
-| `ASR_FAILED`                 | worker 非零退出 / ffmpeg 抽 WAV 失败 / 超时   | 先查 FFmpeg（§1）；看日志 stderr；极长视频分段。                    |
-| `YOUTUBE_LIVE` / `SITE_LIVE` | 正在直播，不支持录制                          | 等结束后用录播链接。                                                |
-| `UNSUPPORTED_URL`            | URL 不在支持列表（可能是需登录 / DRM 的站点） | 换支持的站点。                                                      |
+| code                         | 含义                                          | 处理                                                                    |
+| ---------------------------- | --------------------------------------------- | ----------------------------------------------------------------------- |
+| `NO_AUDIO`                   | 没抽到音轨 / 视频没有可用音频                 | 换视频；检查确认视频有声音。                                            |
+| `ASR_UNAVAILABLE`            | `sherpa-onnx-node` 原生模块缺失 / 加载失败    | `pnpm install --frozen-lockfile` / `pnpm rebuild`，确认 pnpm 安装完整。 |
+| `ASR_EMPTY`                  | 转写没返回文字                                | 换小模型 / 确认有语音 / 手动提供字幕；媒体已保留。                      |
+| `ASR_FAILED`                 | worker 非零退出 / ffmpeg 抽 WAV 失败 / 超时   | 先查 FFmpeg（§1）；看日志 stderr；极长视频分段。                        |
+| `YOUTUBE_LIVE` / `SITE_LIVE` | 正在直播，不支持录制                          | 等结束后用录播链接。                                                    |
+| `UNSUPPORTED_URL`            | URL 不在支持列表（可能是需登录 / DRM 的站点） | 换支持的站点。                                                          |
 
 ### 13.4 B 站（`BiliError` / 媒体错误）
 
 | code                                                                                                                   | 含义                                                                                                 | 处理                                                   |
 | ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | `NETWORK`                                                                                                              | B 站请求网络失败                                                                                     | 检查网络 / DNS / 防火墙；重试。                        |
+| `TIMEOUT`                                                                                                              | B 站接口读响应超时（20 s，含 `res.json()`；0.4.1 新增）                                              | 稍后重试；检查网络 / 代理；接口持续超时看是否被风控。  |
 | `HTTP_<status>`                                                                                                        | B 站 HTTP 状态异常（如 `HTTP_412` / `HTTP_503`）                                                     | 通常是风控 / 限流 / 服务端波动；稍后重试。             |
 | `BAD_RESPONSE`                                                                                                         | B 站返回的 JSON 不符合预期                                                                           | 可能接口变了；重试，仍失败则报告。                     |
 | `NOT_FOUND`（B 站 -404）                                                                                               | 视频不存在 / 已删除                                                                                  | 确认链接 / BV 号。                                     |

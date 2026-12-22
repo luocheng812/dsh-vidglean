@@ -109,7 +109,7 @@
     }
 
     function viewProgress(props) {
-      const { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress } = props;
+      const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
       const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
       return h(
@@ -123,7 +123,9 @@
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
         h('div', { className: 'vg-log' }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
-        !running && current
+        // Always offer a way back when idle, even if no video is loaded (e.g. a
+        // learn job failed before the first ingest produced a current video).
+        !running
           ? h('div', { className: 'vg-row', style: { marginTop: 12 } }, h('button', { type: 'button', className: 'vg-btn', onClick: () => setTab('overview') }, t('progress.backOverview')))
           : null
       );

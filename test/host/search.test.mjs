@@ -1,4 +1,4 @@
-import test, { beforeEach } from 'node:test';
+import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, utimes, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,9 @@ import { join } from 'node:path';
 // Hermetic: every test runs against a temp data root; set VIDGLEAN_HOME before importing store/knowledge.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-search-'));
 process.env.VIDGLEAN_HOME = HOME;
+after(async () => {
+  await rm(HOME, { recursive: true, force: true });
+});
 const kb = await import('../../src/host/library/knowledge.js');
 const { tokenize, tokenizeIndex } = await import('../../src/host/shared/text.js');
 
