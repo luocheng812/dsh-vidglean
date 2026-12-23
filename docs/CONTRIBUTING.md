@@ -92,7 +92,7 @@ src/host/               宿主 Node 实现，按域分层
   http/                 http · router · routes/{status,library,storage,account,settings,jobs}
   ops.js / tools.js     编排 op* 与 vidglean 工具定义（两条入口共用同一套 op）
   format.js / pipeline.js   文本结果格式化；ingest 适配器分发（getAdapter → prepare）
-src/client/             客户端源码分片（27 片），由 scripts/build-client.mjs 构建
+src/client/             客户端源码分片（28 片），由 scripts/build-client.mjs 构建
 scripts/                build-client · check-pnpm · verify-pack · release-notes · bench
 test/host/ · test/client/    node:test 测试
 docs/                   架构、安全、排障、术语、性能、发布等
@@ -120,7 +120,7 @@ shared/       → 只 import node:*
 - **路径安全**：任何来自用户 / URL / 知识包的 id 先过 `store.safeId`；删除 / 导入用 `path.relative` 证明包含关系（不要用字符串前缀，Windows / POSIX 分隔符不同）。见 [SECURITY.md](SECURITY.md) §4。
 - **网络 / 进程要可注入**：新增外部调用（ffmpeg / yt-dlp / whisper / LLM / fetch）时把实现做成参数或 `deps` 可选参数，默认值才是真实实现。测试注入 fake，不联网、不 spawn 真进程（详见 §7）。
 - **没有 eval / 动态代码执行 / 宿主私有 API**：只用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` / 客户端 `slots` / `locale`；别引入私有 DSH 内部接口。不要用 `dangerouslySetInnerHTML` / `innerHTML`（见 [SECURITY.md](SECURITY.md) §6）。
-- **客户端分片**：`src/client/*.js`（根级入口 / 状态 / 动作）+ `lib/`（纯工具）+ `views/` + `settings/` + `components/`，共 27 片；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 显式声明。**新增 / 重命名 / 移动分片必须同时改 `CLIENT_ORDER`**：构建脚本会递归枚举 `src/client/**/*.js`，有漏登记或磁盘缺失都会直接抛错。`src/client/**` 不单独 lint / tsc（它们是一个闭包的分片，单独解析会失败）；检查的是构建后的 `client.js`。
+- **客户端分片**：`src/client/*.js`（根级入口 / 状态 / 动作）+ `lib/`（纯工具）+ `views/` + `settings/` + `components/`，共 28 片；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 显式声明。**新增 / 重命名 / 移动分片必须同时改 `CLIENT_ORDER`**：构建脚本会递归枚举 `src/client/**/*.js`，有漏登记或磁盘缺失都会直接抛错。`src/client/**` 不单独 lint / tsc（它们是一个闭包的分片，单独解析会失败）；检查的是构建后的 `client.js`。
 - **样式 / i18n**：CSS class 前缀 `vg-`、只用 `--dsw-alias-*` 语义 token；可见文案走 `t('key')`，新增 key 必须 `zh` / `en` 两套字典同键同占位符。不要用 `window.confirm` / `alert`（用 `ConfirmDialog` / 页内提示）。
 - 注释写「为什么」；JSDoc 标公开函数的参数 / 返回类型（§6）。一个文件一个职责，避免「什么都有」的巨型模块（客户端分片还有行数上限的测试约束）。
 

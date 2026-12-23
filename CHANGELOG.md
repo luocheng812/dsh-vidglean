@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (UX round 4 — 知识库页面视觉打磨，2026-12-23)
+
+- **视觉层**：`styles.js` 的 `.vg-kb*` 整块重写（仍只用 `--dsw-alias-*` token / `color-mix`，hex 4 / rgba 3 不超限）：顶部渐变 hero + 4px 强调色带 + 46px 渐变品牌徽标 + 状态胶囊 + 模型/探测信息；5 个统计瓦片全部带 inline SVG 图标（`kbIcon`），数字用 22px tabular-nums，右侧「向量覆盖率」进度条与百分比；tab 改为分段 pill 导航（icon + 文字 + 选中投影）；搜索框加放大镜图标与 focus ring；空态改为渐变虚线卡 + 44px 图标 + 可点击示例问题；命中卡加序号、左侧 kind chip 色彩区分、时钟 chip、分数条、右侧主按钮；数据页的路径改为代码 chip 行、pipeline 改为圆点序号列表、表格加表头底色/圆角/待重建行高亮、设置表单加 gutter；问答结果改为分区卡片（AI 回答徽标 + 语义/模型 + 正文 + 引用 + 依据片段）。
+- **交互修复**：① 「← 返回视频学习」不再是 `← ←`（移除 JS 里重复前缀）；② pipeline 不再渲染 `1. 1. 把…`（`<ol>` 序号改为 CSS 圆点编号，i18n 文案去掉自带序号）；③ 全库问答把 `[#n mm:ss]` 内联引用渲染为可点击 chip（点击打开视频并跳到引用片段）；④ KB 三个 tab 改用 `tabButtonProps('kb', …)`，支持 ←/→/Home/End 与 roving tabindex；⑤ 修复 `.vg-kb` 为 flex 列容器时子项默认 shrink 导致内容被裁切/重叠的问题（`.vg-kb>*{flex-shrink:0}`）。
+- **i18n**：新增 `kb.cover.label` / `kb.status.reindexNeeded` / `kb.ask.ai` / `kb.ask.sampleTitle` / `kb.ask.sample1..3` / `kb.data.pathHint` 共 8 个 key（598 → **606**），并把 `kb.data.pipeline1..4` 去掉自带的序号前缀。
+- **测试**：新增 3 例 client 用例（hero 状态/覆盖率进度条/5 个统计图标/tab ARIA + ArrowRight 切换、内联引用 chip 渲染与跳转、待重建行高亮 / 路径 `<code>` / pipeline 单编号）；608 → **611**。新增分片 `views-kb-parts.js`（`CLIENT_ORDER` 同步），client 分片 27 → **28**、client 行 5,728 → **5,942**，`client.js` 354,943 字节（~347 KB）；其余计数不变（60 host modules / 11,631 host lines / 35 test files / 35 routes）。
+
 ### Added (UX round 3 — 真正的 embedding / RAG 知识库，2026-12-23)
 
 - **知识库从「首页聚合」升级为独立 Tab 页面**：client 在 `sidebar.panellist` 新增第二个入口 `dsh-vidglean-kb`（order 31），在 `main` 新增第二个 keyed panel `dsh-vidglean-kb`（`KbPage` → `KbApp`），并在 `conversation.view` 注册同名会话 tab（order 90）；学习页顶栏「◈ 知识库 →」按钮 + `ctx.layout.selectPanel` 双向切换（`plugin.inject` 新增 `'layout'`）。原「知识库首页」更名为「学习首页」（`home.title` / `home.open`）。知识库页面有三个 tab：**检索**（query + 混合/语义/关键词模式 + 命中卡片：kind、标题、时间、正文、语义/关键词分 → 打开视频并跳秒）、**全库问答**（`POST /ask-all`，带引用/来源/检索方式）、**索引与数据**（存储路径、pipeline 说明、逐视频覆盖表、embedding 设置保存、重建向量索引 job 轮询）。

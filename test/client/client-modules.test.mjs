@@ -4266,6 +4266,85 @@ test('KB data pane: the reindex button POSTs a reindex job, polls it and reports
   kb.hooks.dispose();
 });
 
+test('KB shell: hero is branded with a live status pill and a coverage meter; tabs keep ARIA wiring and arrow-key navigation', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  assert.ok(collectNodes(kb.tree, (n) => n.type === 'svg' && classHas(n, 'vg-kb-ico')).length >= 6, 'inline icons render');
+  const hero = collectNodes(kb.tree, (n) => n.type === 'header' && classHas(n, 'vg-kb-hero'))[0];
+  assert.ok(hero, 'hero header exists');
+  const meter = collectNodes(kb.tree, (n) => n.type === 'div' && n.props.role === 'progressbar')[0];
+  assert.ok(meter, 'coverage meter exists');
+  assert.equal(meter.props['aria-valuenow'], 100);
+  assert.ok(kb.textOf(kb.tree).includes('向量覆盖率'), 'coverage label');
+  assert.ok(collectNodes(kb.tree, (n) => n.type === 'span' && classHas(n, 'vg-kb-stat-ico')).length === 5, 'five statistic tiles carry an icon');
+  const tabs = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab');
+  assert.deepEqual(
+    tabs.map((t0) => t0.props.id),
+    ['vg-kb-tab-search', 'vg-kb-tab-ask', 'vg-kb-tab-data']
+  );
+  assert.equal(tabs[0].props['aria-selected'], true);
+  assert.equal(tabs[0].props.tabIndex, 0);
+  assert.equal(tabs[1].props.tabIndex, -1);
+  assert.equal(tabs[0].props['aria-controls'], 'vg-kb-panel');
+  let prevented = 0;
+  tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault: () => prevented++ });
+  await kb.render();
+  const selectedNow = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && n.props['aria-selected'] === true);
+  assert.equal(selectedNow.length, 1);
+  assert.equal(selectedNow[0].props.id, 'vg-kb-tab-ask');
+  assert.ok(prevented >= 1, 'arrow key default is prevented');
+  kb.hooks.dispose();
+});
+
+test('KB ask: inline [#n mm:ss] marks become clickable chips that jump to the cited segment', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  input.props.onChange({ target: { value: '学习率太大会怎么样' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await go.props.onClick();
+  await kb.render();
+  const chips = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-cite-inline'));
+  assert.equal(chips.length, 1, 'one inline citation chip');
+  assert.ok(String(chips[0].props.children).includes('#1 00:20'), 'chip keeps the citation label and time');
+  const answer = collectNodes(kb.tree, (n) => n.type === 'div' && classHas(n, 'vg-kb-answer-text'))[0];
+  assert.ok(answer, 'answer body exists');
+  assert.ok(!kb.textOf(answer).includes('[#1'), 'raw bracket marker is not shown');
+  await chips[0].props.onClick();
+  await kb.render();
+  assert.ok(kb.selected.includes('dsh-vidglean'), 'inline chip jumps to the study panel');
+  kb.hooks.dispose();
+});
+
+test('KB data pane: reindexed rows are flagged, paths are code chips and the pipeline is numbered once', async () => {
+  const partial = { ...KB_STATUS, needsReindex: ['v2'], videos: KB_STATUS.videos.map((v) => (v.id === 'v2' ? { ...v, indexed: false, embedded: 0, modelMatch: false } : v)) };
+  const fetch = recordingFetch((u) => {
+    if (u.startsWith('api/vidglean/kb/status')) return partial;
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  assert.ok(kb.textOf(kb.tree).includes('待重建 1 个视频'), 'partial index notice on the hero stats');
+  const dataTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-data')[0];
+  dataTab.props.onClick();
+  await kb.render();
+  assert.ok(collectNodes(kb.tree, (n) => n.type === 'tr' && classHas(n, 'vg-kb-row-warn')).length === 1, 'stale video row highlighted');
+  const steps = collectNodes(kb.tree, (n) => n.type === 'li').map((n) => kb.textOf(n));
+  assert.equal(steps.length, 4);
+  assert.ok(
+    steps.every((t0) => !/^\s*1\.\s/.test(t0)),
+    'no duplicated 1. 2. numbering from the copy'
+  );
+  assert.ok(
+    collectNodes(kb.tree, (n) => n.type === 'code').every((n) => n.props.children),
+    'path values use <code>'
+  );
+  kb.hooks.dispose();
+});
 test('KB page renders in en with no Chinese left in the visible copy', async () => {
   const kb = createKbHarness();
   kb.locale.setLanguage('en');

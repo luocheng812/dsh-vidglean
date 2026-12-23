@@ -21,55 +21,40 @@ function kbModeLabel(mode) {
   return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
 }
 
-/** Hero: one status pill + five facts read from GET /kb/status. */
-function kbStatusPill(status) {
-  if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
-  if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
-  if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
-  if (!status.probe.modelInstalled) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.modelMissing', { model: status.model }));
-  if (!status.totals.indexedVideos) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.noindex'));
-  if (status.needsReindex && status.needsReindex.length) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.partial'));
-  return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
-}
-function kbStatCards(status) {
-  const totals = (status && status.totals) || {};
-  const items = [
-    ['videos', t('kb.stat.videos'), String(totals.videos || 0)],
-    ['chunks', t('kb.stat.chunks'), String(totals.chunks || 0)],
-    ['embedded', t('kb.stat.embedded'), String(totals.embedded || 0)],
-    ['dim', t('kb.stat.dim'), String((status && status.dim) || 0)],
-    ['bytes', t('kb.stat.bytes'), fmtBytes(totals.bytes || 0)],
-  ];
-  return h(
-    'div',
-    { className: 'vg-kb-stats', 'aria-label': t('kb.title') },
-    items.map(([k, label, value]) => h('div', { key: k, className: 'vg-kb-stat' }, h('div', { className: 'vg-kb-stat-v' }, value), h('div', { className: 'vg-kb-stat-l' }, label)))
-  );
-}
-
 function kbSearchPane(props) {
   const { query, setQuery, mode, setMode, busy, res, err, runSearch } = props;
   const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
   const modes = [['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'], ['semantic', 'kb.search.mode.semantic', 'kb.search.hint.semantic'], ['keyword', 'kb.search.mode.keyword', 'kb.search.hint.keyword']];
   const hits = (res && res.hits) || [];
   const activeMode = res ? res.mode : '';
+  const sampleChips = h(
+    'div',
+    { className: 'vg-kb-samples' },
+    h('span', { className: 'vg-kb-samples-label' }, t('kb.search.samples')),
+    samples.map((s) => h('button', { key: s, type: 'button', className: 'vg-kb-sample', onClick: () => { setQuery(s); runSearch(s); } }, s))
+  );
   return h(
     'div',
     { className: 'vg-kb-pane' },
     h(
       'div',
       { className: 'vg-kb-searchbox' },
-      h('input', {
-        className: 'vg-input vg-kb-input',
-        type: 'search',
-        value: query,
-        placeholder: t('kb.search.placeholder'),
-        'aria-label': t('kb.search.aria'),
-        onChange: (e) => setQuery(e.target.value),
-        onKeyDown: (e) => {
-          if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
-        },
-      }),
+      h(
+        'div',
+        { className: 'vg-kb-searchwrap' },
+        h('span', { className: 'vg-kb-search-ico' }, kbIcon('search', 17)),
+        h('input', {
+          className: 'vg-input vg-kb-input',
+          type: 'search',
+          value: query,
+          placeholder: t('kb.search.placeholder'),
+          'aria-label': t('kb.search.aria'),
+          onChange: (e) => setQuery(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
+          },
+        })
+      ),
       h('button', { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runSearch(), disabled: busy || !String(query || '').trim() }, busy ? t('kb.search.busy') : t('kb.search.button'))
     ),
     h(
@@ -84,43 +69,24 @@ function kbSearchPane(props) {
       ? h(
           'div',
           { className: 'vg-kb-results' },
-          h('div', { className: 'vg-kb-results-head' }, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 })),
+          h('div', { className: 'vg-kb-results-head' }, kbIcon('search', 13), h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))),
           hits.length
-            ? hits.map((hit, i) =>
-                h(
-                  'article',
-                  { key: hit.id + ':' + hit.kind + ':' + hit.start + ':' + i, className: 'vg-kb-hit' },
-                  h(
-                    'div',
-                    { className: 'vg-kb-hit-head' },
-                    h('span', { className: 'vg-kb-kind vg-kb-kind-' + hit.kind }, kbKindLabel(hit.kind)),
-                    h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => props.openHit(hit), title: t('kb.result.openTitle') }, hit.title),
-                    hit.start > 0 || hit.end > 0 ? h('span', { className: 'vg-kb-hit-time' }, clock(hit.start)) : null
-                  ),
-                  h('p', { className: 'vg-kb-hit-text' }, hit.text),
-                  h(
-                    'div',
-                    { className: 'vg-kb-hit-foot' },
-                    hit.semantic !== null && hit.semantic !== undefined ? h('span', { className: 'vg-kb-chip' }, t('kb.result.semantic', { n: Number(hit.semantic).toFixed(3) })) : null,
-                    hit.lexical !== null && hit.lexical !== undefined && hit.lexical > 0 ? h('span', { className: 'vg-kb-chip' }, t('kb.result.lexical', { n: Number(hit.lexical).toFixed(2) })) : null,
-                    h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-open', onClick: () => props.openHit(hit) }, '▶ ' + t('kb.result.jump'))
-                  )
-                )
-              )
+            ? hits.map((hit, i) => kbHitCard(hit, i, props.openHit))
             : h(
                 'div',
                 { className: 'vg-kb-none' },
                 h('div', { className: 'vg-kb-none-title' }, t('kb.search.none')),
                 h('div', { className: 'vg-kb-hint' }, t('kb.search.noneHint')),
-                h('div', { className: 'vg-kb-samples' }, samples.map((s) => h('button', { key: s, type: 'button', className: 'vg-kb-sample', onClick: () => { setQuery(s); runSearch(s); } }, s)))
+                sampleChips
               )
         )
       : h(
           'div',
           { className: 'vg-kb-empty' },
+          h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)),
           h('div', { className: 'vg-kb-empty-title' }, t('kb.search.emptyTitle')),
           h('div', { className: 'vg-kb-hint' }, t('kb.search.emptySub')),
-          h('div', { className: 'vg-kb-samples' }, samples.map((s) => h('button', { key: s, type: 'button', className: 'vg-kb-sample', onClick: () => { setQuery(s); runSearch(s); } }, s)))
+          sampleChips
         )
   );
 }
@@ -130,6 +96,14 @@ function kbAskPane(props) {
   const cites = (askRes && askRes.citations) || [];
   const sources = (askRes && askRes.sources) || [];
   const retrieval = askRes && askRes.retrieval;
+  const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
+  const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+  const askSamples = h(
+    'div',
+    { className: 'vg-kb-samples' },
+    h('span', { className: 'vg-kb-samples-label' }, t('kb.ask.sampleTitle')),
+    samples.map((s) => h('button', { key: s, type: 'button', className: 'vg-kb-sample', onClick: () => { setAskQ(s); runAsk(s); } }, s))
+  );
   return h(
     'div',
     { className: 'vg-kb-pane' },
@@ -137,17 +111,22 @@ function kbAskPane(props) {
     h(
       'div',
       { className: 'vg-kb-searchbox' },
-      h('input', {
-        className: 'vg-input vg-kb-input',
-        type: 'text',
-        value: askQ,
-        placeholder: t('kb.ask.placeholder'),
-        'aria-label': t('kb.ask.aria'),
-        onChange: (e) => setAskQ(e.target.value),
-        onKeyDown: (e) => {
-          if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
-        },
-      }),
+      h(
+        'div',
+        { className: 'vg-kb-searchwrap' },
+        h('span', { className: 'vg-kb-search-ico' }, kbIcon('spark', 17)),
+        h('input', {
+          className: 'vg-input vg-kb-input',
+          type: 'text',
+          value: askQ,
+          placeholder: t('kb.ask.placeholder'),
+          'aria-label': t('kb.ask.aria'),
+          onChange: (e) => setAskQ(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
+          },
+        })
+      ),
       h('button', { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() }, askBusy ? t('kb.ask.busy') : t('kb.ask.button'))
     ),
     askErr ? h('div', { className: 'vg-banner err', role: 'alert' }, askErr) : null,
@@ -155,14 +134,28 @@ function kbAskPane(props) {
       ? h(
           'div',
           { className: 'vg-kb-answer' },
-          h('div', { className: 'vg-kb-answer-text' }, askRes.text || ''),
-          retrieval && retrieval.mode ? h('div', { className: 'vg-kb-hint' }, t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })) : null,
+          h(
+            'div',
+            { className: 'vg-kb-answer-head' },
+            h('span', { className: 'vg-kb-answer-badge' }, kbIcon('spark', 13), t('kb.ask.ai')),
+            retrieval && retrieval.mode ? h('span', { className: 'vg-kb-chip' }, t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })) : null,
+            retrieval && retrieval.model ? h('span', { className: 'vg-kb-hint' }, retrieval.model) : null
+          ),
+          h('div', { className: 'vg-kb-answer-text' }, kbAnswerBody(askRes.text || '', cites, openCite)),
           cites.length
             ? h(
                 'div',
                 { className: 'vg-kb-cites' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
-                cites.map((c, i) => h('button', { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title }) }, '#' + c.label + ' [' + clock(c.t) + '] ' + (c.title || '') + ' — ' + String(c.text || '').slice(0, 80)))
+                cites.map((c, i) =>
+                  h(
+                    'button',
+                    { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
+                    h('span', { className: 'vg-kb-cite-n' }, '#' + c.label),
+                    h('span', { className: 'vg-kb-cite-time' }, '[' + clock(c.t) + ']'),
+                    h('span', { className: 'vg-kb-cite-body' }, h('span', { className: 'vg-kb-cite-title' }, c.title || ''), h('span', { className: 'vg-kb-cite-quote' }, String(c.text || '').slice(0, 100)))
+                  )
+                )
               )
             : null,
           sources.length
@@ -170,11 +163,23 @@ function kbAskPane(props) {
                 'div',
                 { className: 'vg-kb-sources' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
-                sources.map((s) => h('div', { key: s.id, className: 'vg-kb-source' }, h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, '#' + s.label + ' ' + s.title), h('span', { className: 'vg-kb-hint' }, ' · ' + String((s.segments || []).length) + ' ' + t('kb.result.kind.transcript'))))
+                sources.map((s) =>
+                  h(
+                    'div',
+                    { key: s.id, className: 'vg-kb-source' },
+                    h('span', { className: 'vg-kb-source-n' }, '#' + s.label),
+                    h(
+                      'div',
+                      { className: 'vg-kb-source-body' },
+                      h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, s.title),
+                      h('span', { className: 'vg-kb-hint' }, String((s.segments || []).length) + ' ' + t('kb.result.kind.transcript') + (s.score !== undefined && s.score !== null ? ' · ' + t('kb.result.semantic', { n: Number(s.score).toFixed(2) }) : ''))
+                    )
+                  )
+                )
               )
             : null
         )
-      : h('div', { className: 'vg-kb-empty vg-kb-empty-slim' }, h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')))
+      : h('div', { className: 'vg-kb-empty vg-kb-empty-slim' }, h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)), h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')), askSamples)
   );
 }
 
@@ -248,8 +253,8 @@ function KbApp(props) {
     }
   }
 
-  async function runAsk() {
-    const q = String(askQ || '').trim();
+  async function runAsk(qOverride) {
+    const q = String(qOverride !== undefined ? qOverride : askQ).trim();
     if (!q || askBusy) return;
     const seq = ++askSeqRef.current;
     setAskBusy(true);
@@ -323,7 +328,8 @@ function KbApp(props) {
     openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
   }
 
-  const tabs = [['search', 'kb.tab.search'], ['ask', 'kb.tab.ask'], ['data', 'kb.tab.data']];
+  const tabs = [['search', 'kb.tab.search', 'search'], ['ask', 'kb.tab.ask', 'spark'], ['data', 'kb.tab.data', 'bytes']];
+  const tabKeys = tabs.map(([k]) => k);
   return h(
     'div',
     { className: 'vg-kb' },
@@ -333,16 +339,26 @@ function KbApp(props) {
       h(
         'div',
         { className: 'vg-kb-hero-main' },
-        h('div', { className: 'vg-kb-eyebrow' }, t('kb.eyebrow')),
-        h('h1', { className: 'vg-kb-title' }, t('kb.title')),
+        h(
+          'div',
+          { className: 'vg-kb-brand' },
+          h('span', { className: 'vg-kb-logo', 'aria-hidden': 'true' }, kbIcon('spark', 24)),
+          h('div', null, h('div', { className: 'vg-kb-eyebrow' }, t('kb.eyebrow')), h('h1', { className: 'vg-kb-title' }, t('kb.title')))
+        ),
         h('p', { className: 'vg-kb-sub' }, t('kb.subtitle')),
-        h('div', { className: 'vg-kb-statusrow' }, kbStatusPill(status), status && status.model ? h('span', { className: 'vg-kb-chip' }, status.model + (status.dim ? ' · ' + status.dim + 'd' : '')) : null, status && status.provider === 'ollama' && status.probe && status.probe.ms ? h('span', { className: 'vg-kb-hint' }, t('kb.data.probe', { ms: status.probe.ms })) : null)
+        h(
+          'div',
+          { className: 'vg-kb-statusrow' },
+          kbStatusPill(status),
+          status && status.model ? h('span', { className: 'vg-kb-chip' }, status.model + (status.dim ? ' · ' + status.dim + 'd' : '')) : null,
+          status && status.provider === 'ollama' && status.probe && status.probe.ms ? h('span', { className: 'vg-kb-hint' }, t('kb.data.probe', { ms: status.probe.ms })) : null
+        )
       ),
       h(
         'div',
         { className: 'vg-kb-hero-actions' },
-        layout.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => layout.openStudy && layout.openStudy() }, '← ' + t('kb.back')) : null,
-        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus() }, t('kb.refresh')),
+        layout.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => layout.openStudy && layout.openStudy() }, t('kb.back')) : null,
+        h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-refresh', onClick: () => loadStatus(), title: t('kb.refresh'), 'aria-label': t('kb.refresh') }, kbIcon('refresh', 14)),
         h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: runReindex, disabled: reindexing || !status || !status.enabled }, reindexing ? t('kb.reindexing') : '⚡ ' + t('kb.reindex'))
       )
     ),
@@ -351,7 +367,14 @@ function KbApp(props) {
     h(
       'div',
       { className: 'vg-kb-tabs', role: 'tablist', 'aria-label': t('kb.tablistAria') },
-      tabs.map(([k, lk]) => h('button', { key: k, type: 'button', role: 'tab', id: 'vg-kb-tab-' + k, 'aria-selected': sect === k, 'aria-controls': 'vg-kb-panel', tabIndex: sect === k ? 0 : -1, className: 'vg-kb-tab' + (sect === k ? ' on' : ''), onClick: () => setSect(k) }, t(lk)))
+      tabs.map(([k, lk, ico]) =>
+        h(
+          'button',
+          { key: k, className: 'vg-kb-tab' + (sect === k ? ' on' : ''), ...tabButtonProps('kb', k, sect === k, tabKeys, setSect) },
+          kbIcon(ico, 14),
+          h('span', null, t(lk))
+        )
+      )
     ),
     h(
       'div',

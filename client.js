@@ -301,102 +301,153 @@ window.__ModuleLoader__.load({
       *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent) transparent}
       @media (max-width:1120px){.vg-home-cols{grid-template-columns:1fr}.vg-lib{width:250px}}
       @media (max-width: 900px){.vg-head{padding:14px 14px 10px}.vg-content{padding:16px 14px 32px}.vg-home{padding:16px 14px 30px}.vg-home-hero{padding:16px}.vg-home-title{font-size:20px}.vg-content{padding:14px 14px 30px}}
-      .vg-kb{display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;padding:24px 28px 46px;gap:14px;background:linear-gradient(160deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 9%,var(--dsw-alias-bg-base)),var(--dsw-alias-bg-base) 46%)}
-      .vg-kb-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:22px 24px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-xl,18px);background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));box-shadow:var(--dsw-shadow-lv1,0 2px 10px transparent)}
-      .vg-kb-hero-main{min-width:280px;flex:1}
-      .vg-kb-eyebrow{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dsw-alias-state-business-primary);font-weight:650}
-      .vg-kb-title{margin:4px 0 2px;font-size:28px;line-height:1.2;font-weight:680}
-      .vg-kb-sub{margin:4px 0 10px;font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);max-width:640px}
+      .vg-kb{--kb-ink:var(--dsw-alias-state-business-primary);--kb-ink-soft:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent);--kb-line:var(--dsw-alias-border-l1);display:flex;flex-direction:column;height:100%;min-height:0;overflow:auto;padding:26px 32px 54px;gap:16px;box-sizing:border-box;background:radial-gradient(1100px 420px at 12% -8%,color-mix(in srgb,var(--dsw-alias-state-business-primary) 13%,transparent),transparent 70%),radial-gradient(800px 300px at 95% 0%,color-mix(in srgb,var(--dsw-alias-trajectory-accent) 8%,transparent),transparent 70%),var(--dsw-alias-bg-base)}
+      .vg-kb *{box-sizing:border-box}
+      .vg-kb>*{flex-shrink:0}
+      .vg-kb-hero{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;padding:24px 26px 22px;border:1px solid var(--kb-line);border-radius:var(--dsw-radius-xl,20px);background:linear-gradient(135deg,color-mix(in srgb,var(--dsw-alias-bg-layer-1) 92%,var(--dsw-alias-state-business-primary) 8%),var(--dsw-alias-bg-layer-1) 62%);box-shadow:0 8px 28px color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);position:relative;overflow:hidden}
+      .vg-kb-hero::after{content:'';position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(180deg,var(--kb-ink),color-mix(in srgb,var(--dsw-alias-trajectory-accent) 70%,transparent));opacity:.85}
+      .vg-kb-hero-main{min-width:300px;flex:1}
+      .vg-kb-brand{display:flex;align-items:center;gap:13px}
+      .vg-kb-logo{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;flex:none;border-radius:14px;color:var(--dsw-alias-label-primary-foreground);background:linear-gradient(140deg,var(--dsw-alias-state-business-primary),color-mix(in srgb,var(--dsw-alias-trajectory-accent) 76%,var(--dsw-alias-state-business-primary)));box-shadow:0 4px 14px color-mix(in srgb,var(--dsw-alias-state-business-primary) 32%,transparent)}
+      .vg-kb-eyebrow{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--kb-ink);font-weight:650;line-height:1.5}
+      .vg-kb-title{margin:0;font-size:27px;line-height:1.22;font-weight:680;letter-spacing:-.01em}
+      .vg-kb-sub{margin:10px 0 12px;font-size:13px;line-height:1.75;color:var(--dsw-alias-label-secondary);max-width:660px}
       .vg-kb-statusrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-      .vg-kb-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-      .vg-kb-pill{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid transparent}
-      .vg-kb-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+      .vg-kb-hero-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding-top:4px}
+      .vg-kb-hero-actions .vg-btn{display:inline-flex;align-items:center;gap:6px}
+      .vg-kb-hero-actions .vg-btn-sm{padding:7px 11px;border-radius:9px}
+      .vg-kb-hero-actions .vg-btn-primary{padding:8px 14px;border-radius:9px}
+      .vg-kb-back{color:var(--dsw-alias-label-secondary)}
+      .vg-kb-refresh{padding:7px 9px!important}
+      .vg-kb-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid transparent;letter-spacing:.01em}
+      .vg-kb-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 0 3px color-mix(in srgb,currentColor 22%,transparent)}
       .vg-kb-pill-ok{color:var(--dsw-alias-state-success-primary);background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 12%,transparent)}
       .vg-kb-pill-err{color:var(--dsw-alias-state-error-primary);background:color-mix(in srgb,var(--dsw-alias-state-error-primary) 12%,transparent)}
       .vg-kb-pill-wait{color:var(--dsw-alias-state-warn-primary);background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 14%,transparent)}
       .vg-kb-pill-off{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent)}
-      .vg-kb-chip{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10px;line-height:1.7;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);white-space:nowrap}
+      .vg-kb-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;line-height:1.75;border:1px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-secondary);white-space:nowrap;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 60%,transparent)}
       .vg-kb-chip-warn{color:var(--dsw-alias-state-warn-primary);border-color:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 40%,transparent)}
-      .vg-kb-stats{display:grid;grid-template-columns:repeat(5,minmax(96px,1fr));gap:10px}
-      .vg-kb-stat{padding:12px 14px;border:1px solid var(--dsw-alias-border-l1);border-radius:var(--dsw-radius-lg,12px);background:var(--dsw-alias-card-tile-fill,var(--dsw-alias-bg-layer-1))}
-      .vg-kb-stat-v{font-size:22px;font-weight:680;line-height:1.15;font-variant-numeric:tabular-nums}
-      .vg-kb-stat-l{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:3px}
-      .vg-kb-tabs{display:flex;gap:4px;border-bottom:1px solid var(--dsw-alias-border-l1)}
-      .vg-kb-tab{padding:9px 15px;border:0;border-bottom:2px solid transparent;background:none;color:inherit;font-size:13px;cursor:pointer;opacity:.62;white-space:nowrap}
-      .vg-kb-tab:hover{opacity:.9}
-      .vg-kb-tab.on{opacity:1;font-weight:650;border-bottom-color:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-state-business-primary)}
-      .vg-kb-tab:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px;border-radius:6px}
+      .vg-kb-chip-sem{color:var(--kb-ink);border-color:color-mix(in srgb,var(--kb-ink) 30%,transparent);background:var(--kb-ink-soft)}
+      .vg-kb-chip-lex{color:var(--dsw-alias-label-secondary)}
+      .vg-kb-ico{flex:none;display:inline-block;vertical-align:-.15em}
+      .vg-kb-stats{display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:10px;align-items:stretch}
+      .vg-kb-stat-grid{display:grid;grid-template-columns:repeat(5,minmax(90px,1fr));gap:10px}
+      .vg-kb-stat{display:flex;gap:9px;align-items:flex-start;padding:13px 13px 12px;border:1px solid var(--kb-line);border-radius:14px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);background-image:linear-gradient(180deg,color-mix(in srgb,var(--dsw-alias-state-business-primary) 5%,transparent),transparent)}
+      .vg-kb-stat-ico{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-top:2px;flex:none;border-radius:8px;color:var(--kb-ink);background:var(--kb-ink-soft)}
+      .vg-kb-stat-body{min-width:0}
+      .vg-kb-stat-v{font-size:22px;font-weight:680;line-height:1.18;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+      .vg-kb-stat-l{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));margin-top:2px;white-space:nowrap}
+      .vg-kb-cover{display:flex;flex-direction:column;justify-content:center;gap:7px;padding:12px 14px;border:1px solid var(--kb-line);border-radius:14px;background:var(--dsw-alias-bg-layer-1)}
+      .vg-kb-cover-label{font-size:11px;color:var(--dsw-alias-label-secondary);font-weight:600;letter-spacing:.02em}
+      .vg-kb-meter{height:6px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);overflow:hidden}
+      .vg-kb-meter-fill{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--dsw-alias-state-success-primary),var(--kb-ink))}
+      .vg-kb-cover-pct{font-size:20px;font-weight:680;line-height:1.1;font-variant-numeric:tabular-nums;color:var(--dsw-alias-state-success-primary)}
+      .vg-kb-cover .vg-kb-chip-warn{align-self:flex-start;white-space:normal}
+      .vg-kb-tabs{display:flex;gap:6px;padding:5px;border:1px solid var(--kb-line);border-radius:14px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 72%,transparent);align-self:flex-start;max-width:100%;overflow-x:auto}
+      .vg-kb-tab{display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border:1px solid transparent;border-radius:10px;background:none;color:var(--dsw-alias-label-secondary);font-size:13px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}
+      .vg-kb-tab:hover{color:var(--dsw-alias-label-primary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent)}
+      .vg-kb-tab.on{color:var(--dsw-alias-label-primary);font-weight:650;background:var(--dsw-alias-bg-layer-1);border-color:var(--kb-line);box-shadow:0 1px 4px color-mix(in srgb,var(--dsw-alias-label-primary) 8%,transparent)}
+      .vg-kb-tab.on .vg-kb-ico{color:var(--kb-ink)}
+      .vg-kb-tab:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
       .vg-kb-panel{display:flex;flex-direction:column;gap:12px;min-height:120px}
-      .vg-kb-pane{display:flex;flex-direction:column;gap:12px}
+      .vg-kb-pane{display:flex;flex-direction:column;gap:14px}
       .vg-kb-pane-desc{margin:0;font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary)}
       .vg-kb-searchbox{display:flex;gap:8px;align-items:stretch}
-      .vg-kb-input{flex:1;min-width:220px;padding:12px 14px;font-size:14px;border-radius:12px}
-      .vg-kb-go{padding:10px 18px;border-radius:12px;font-weight:600}
+      .vg-kb-searchwrap{flex:1;min-width:0;position:relative;display:flex}
+      .vg-kb-search-ico{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));display:inline-flex;pointer-events:none}
+      .vg-kb-input{flex:1;width:100%;min-width:0;padding:13px 14px 13px 40px;font-size:14px;border-radius:13px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);transition:border-color .15s,box-shadow .15s}
+      .vg-kb-input:focus{border-color:var(--kb-ink);box-shadow:0 0 0 3px var(--kb-ink-soft);outline:none}
+      .vg-kb-go{padding:11px 22px;border-radius:13px;font-weight:600;font-size:13.5px}
       .vg-kb-modes{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-      .vg-kb-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2);border-radius:9px;overflow:hidden;background:var(--dsw-alias-bg-layer-1)}
-      .vg-kb-segbtn{padding:5px 13px;border:0;border-right:1px solid var(--dsw-alias-border-l1);background:transparent;color:inherit;font-size:12px;cursor:pointer}
-      .vg-kb-segbtn:last-child{border-right:0}
-      .vg-kb-segbtn.on{background:var(--dsw-alias-state-business-primary);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
+      .vg-kb-seg{display:inline-flex;border:1px solid var(--dsw-alias-border-l2);border-radius:10px;overflow:hidden;background:var(--dsw-alias-bg-layer-1);padding:2px;gap:2px}
+      .vg-kb-segbtn{padding:5px 14px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
+      .vg-kb-segbtn:hover{color:var(--dsw-alias-label-primary)}
+      .vg-kb-segbtn.on{background:var(--kb-ink);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
       .vg-kb-segbtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
       .vg-kb-hint{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
       .vg-kb-hint-block{margin-top:8px}
       .vg-kb-results{display:flex;flex-direction:column;gap:10px}
-      .vg-kb-results-head{font-size:12px;color:var(--dsw-alias-label-secondary);padding-top:2px}
-      .vg-kb-hit{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));transition:border-color .15s,background .15s}
-      .vg-kb-hit:hover{border-color:var(--dsw-alias-border-selected);background:var(--dsw-alias-card-fill-hover,var(--dsw-alias-bg-layer-2))}
+      .vg-kb-results-head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);padding:2px 2px 0}
+      .vg-kb-hit{display:flex;gap:12px;padding:15px 16px 13px;border:1px solid var(--kb-line);border-radius:15px;background:var(--dsw-alias-bg-layer-1);transition:border-color .15s,box-shadow .15s,transform .15s}
+      .vg-kb-hit:hover{border-color:color-mix(in srgb,var(--kb-ink) 42%,var(--dsw-alias-border-l2));box-shadow:0 6px 20px color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);transform:translateY(-1px)}
+      .vg-kb-hit-rank{flex:none;width:26px;padding-top:2px;font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:600;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));text-align:right;font-variant-numeric:tabular-nums;opacity:.7}
+      .vg-kb-hit-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:7px}
       .vg-kb-hit-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-      .vg-kb-kind{padding:2px 8px;border-radius:6px;font-size:10px;font-weight:650;letter-spacing:.02em;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 13%,transparent);color:var(--dsw-alias-state-business-primary);white-space:nowrap}
+      .vg-kb-kind{padding:2px 8px;border-radius:6px;font-size:10px;font-weight:650;letter-spacing:.02em;background:var(--kb-ink-soft);color:var(--kb-ink);white-space:nowrap}
       .vg-kb-kind-concept{background:color-mix(in srgb,var(--dsw-alias-state-success-primary) 14%,transparent);color:var(--dsw-alias-state-success-primary)}
       .vg-kb-kind-quiz{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 16%,transparent);color:var(--dsw-alias-state-warn-primary)}
       .vg-kb-kind-card{background:color-mix(in srgb,var(--dsw-alias-trajectory-accent,var(--dsw-alias-state-business-primary)) 15%,transparent);color:var(--dsw-alias-trajectory-accent,var(--dsw-alias-state-business-primary))}
       .vg-kb-kind-transcript{background:color-mix(in srgb,var(--dsw-alias-label-secondary) 14%,transparent);color:var(--dsw-alias-label-secondary)}
-      .vg-kb-hit-title{padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);font-size:13px;font-weight:650;cursor:pointer;text-align:left;line-height:1.4}
+      .vg-kb-hit-title{padding:0;border:0;background:none;color:var(--dsw-alias-state-business-primary);font-size:13px;font-weight:650;cursor:pointer;text-align:left;line-height:1.45}
       .vg-kb-hit-title:hover{text-decoration:underline}
       .vg-kb-hit-title:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px;border-radius:4px}
-      .vg-kb-hit-time{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dsw-alias-state-business-primary);background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 10%,transparent);padding:1px 6px;border-radius:5px}
-      .vg-kb-hit-text{margin:0;font-size:13.5px;line-height:1.75;white-space:pre-wrap;word-break:break-word}
-      .vg-kb-hit-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-      .vg-kb-open{margin-left:auto}
-      .vg-kb-empty{padding:34px 20px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:16px;background:color-mix(in srgb,var(--dsw-alias-state-business-primary) 4%,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:8px;align-items:center}
-      .vg-kb-empty-slim{padding:18px}
-      .vg-kb-empty-title{font-size:15px;font-weight:650}
-      .vg-kb-samples{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:4px}
-      .vg-kb-sample{padding:5px 12px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;font-size:12px;cursor:pointer}
-      .vg-kb-sample:hover{border-color:var(--dsw-alias-border-selected);background:var(--dsw-alias-card-fill-hover,var(--dsw-alias-bg-layer-2))}
+      .vg-kb-hit-time{display:inline-flex;align-items:center;gap:4px;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--kb-ink);background:var(--kb-ink-soft);padding:2px 7px;border-radius:6px;font-variant-numeric:tabular-nums}
+      .vg-kb-hit-text{margin:0;font-size:13.5px;line-height:1.78;white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-primary)}
+      .vg-kb-hit-foot{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding-top:2px}
+      .vg-kb-hit-meter{width:70px;height:4px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);overflow:hidden}
+      .vg-kb-hit-meter-fill{display:block;height:100%;border-radius:999px;background:var(--kb-ink);opacity:.8}
+      .vg-kb-open{margin-left:auto;display:inline-flex;align-items:center;gap:5px;border-radius:8px}
+      .vg-kb-open:hover{border-color:var(--kb-ink);color:var(--kb-ink)}
+      .vg-kb-empty{padding:40px 22px;text-align:center;border:1px dashed color-mix(in srgb,var(--kb-ink) 34%,var(--dsw-alias-border-l2));border-radius:18px;background:linear-gradient(180deg,color-mix(in srgb,var(--kb-ink) 6%,var(--dsw-alias-bg-layer-1)),var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:8px;align-items:center}
+      .vg-kb-empty-slim{padding:24px}
+      .vg-kb-empty-ico{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin-bottom:4px;border-radius:13px;color:var(--kb-ink);background:var(--kb-ink-soft)}
+      .vg-kb-empty-title{font-size:15.5px;font-weight:650}
+      .vg-kb-samples{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px;align-items:center}
+      .vg-kb-samples-label{font-size:11px;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));letter-spacing:.04em}
+      .vg-kb-sample{padding:5px 13px;border-radius:999px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer;transition:border-color .15s,color .15s,background .15s}
+      .vg-kb-sample:hover{border-color:var(--kb-ink);color:var(--kb-ink);background:var(--kb-ink-soft)}
       .vg-kb-sample:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
-      .vg-kb-none{padding:22px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:12px;display:flex;flex-direction:column;gap:8px;align-items:center}
+      .vg-kb-none{padding:22px;text-align:center;border:1px dashed var(--dsw-alias-border-l2);border-radius:14px;display:flex;flex-direction:column;gap:8px;align-items:center}
       .vg-kb-none-title{font-weight:600;font-size:14px}
-      .vg-kb-answer{padding:16px 18px;border:1px solid var(--dsw-alias-border-l1);border-radius:14px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:10px}
-      .vg-kb-answer-text{white-space:pre-wrap;font-size:14px;line-height:1.85}
-      .vg-kb-cites,.vg-kb-sources{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--dsw-alias-border-l2);padding-top:10px}
+      .vg-kb-answer{padding:0;border:1px solid var(--kb-line);border-radius:16px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;overflow:hidden}
+      .vg-kb-answer-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:11px 18px;border-bottom:1px solid var(--kb-line);background:color-mix(in srgb,var(--kb-ink) 5%,var(--dsw-alias-bg-layer-1))}
+      .vg-kb-answer-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--kb-ink)}
+      .vg-kb-answer-text{padding:16px 18px 4px;white-space:pre-wrap;font-size:14px;line-height:1.85}
+      .vg-kb-answer-p{margin:0 0 12px}
+      .vg-kb-cites,.vg-kb-sources{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--dsw-alias-border-l2);padding:12px 18px 14px;margin:0}
       .vg-kb-cites-title{font-size:11px;font-weight:650;color:var(--dsw-alias-label-secondary);letter-spacing:.04em}
-      .vg-kb-cite{text-align:left;padding:6px 9px;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;background:var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1));color:inherit;font-size:12px;line-height:1.6;cursor:pointer}
-      .vg-kb-cite:hover{border-color:var(--dsw-alias-border-selected)}
-      .vg-kb-source{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-      .vg-kb-card{border:1px solid var(--dsw-alias-border-l1);border-radius:14px;padding:16px 18px;background:var(--dsw-alias-card-fill,var(--dsw-alias-bg-layer-1));display:flex;flex-direction:column;gap:10px}
+      .vg-kb-cite{display:flex;gap:9px;align-items:flex-start;text-align:left;padding:8px 10px;border:1px solid var(--kb-line);border-radius:10px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1)) 75%,transparent);color:inherit;font-size:12px;line-height:1.6;cursor:pointer;transition:border-color .15s,background .15s}
+      .vg-kb-cite:hover{border-color:var(--kb-ink);background:var(--kb-ink-soft)}
+      .vg-kb-cite:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:2px}
+      .vg-kb-cite-n{flex:none;min-width:22px;height:20px;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;background:var(--kb-ink);color:var(--dsw-alias-label-primary-foreground);font-size:10.5px;font-weight:650}
+      .vg-kb-cite-time{flex:none;font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--kb-ink);padding-top:2px}
+      .vg-kb-cite-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+      .vg-kb-cite-title{font-weight:650;color:var(--dsw-alias-label-primary);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+      .vg-kb-cite-quote{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6}
+      .vg-kb-cite-inline{display:inline-flex;align-items:center;padding:0 6px;margin:0 2px;height:20px;border-radius:6px;border:1px solid color-mix(in srgb,var(--kb-ink) 32%,transparent);background:var(--kb-ink-soft);color:var(--kb-ink);font-size:11px;font-weight:650;font-family:ui-monospace,Consolas,monospace;cursor:pointer;white-space:nowrap;vertical-align:baseline}
+      .vg-kb-cite-inline:hover{background:var(--kb-ink);color:var(--dsw-alias-label-primary-foreground)}
+      .vg-kb-source{display:flex;gap:9px;align-items:flex-start}
+      .vg-kb-source-n{flex:none;padding:2px 7px;border-radius:6px;background:color-mix(in srgb,var(--dsw-alias-label-secondary) 12%,transparent);color:var(--dsw-alias-label-secondary);font-size:11px;font-weight:600;font-family:ui-monospace,Consolas,monospace}
+      .vg-kb-source-body{display:flex;flex-direction:column;gap:2px;min-width:0;align-items:flex-start}
+      .vg-kb-source-body .vg-kb-hit-title{font-size:12.5px}
+      .vg-kb-card{border:1px solid var(--kb-line);border-radius:16px;padding:18px 20px;background:var(--dsw-alias-bg-layer-1);display:flex;flex-direction:column;gap:11px}
       .vg-kb-card-head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-      .vg-kb-card-title{margin:0;font-size:15px;font-weight:650}
-      .vg-kb-paths{margin:0;display:flex;flex-direction:column;gap:6px}
-      .vg-kb-path-row{display:grid;grid-template-columns:minmax(130px,200px) 1fr;gap:10px;align-items:baseline}
+      .vg-kb-card-title{margin:0;font-size:15px;font-weight:650;display:flex;align-items:center;gap:7px}
+      .vg-kb-paths{margin:0;display:flex;flex-direction:column;gap:5px}
+      .vg-kb-path-row{display:grid;grid-template-columns:minmax(130px,190px) 1fr;gap:10px;align-items:center;padding:7px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1)) 70%,transparent)}
       .vg-kb-path-label{margin:0;font-size:12px;color:var(--dsw-alias-label-secondary)}
-      .vg-kb-path-value{margin:0;min-width:0;font-size:12px;word-break:break-all}
+      .vg-kb-path-value{margin:0;min-width:0;font-size:12px;word-break:break-all;font-family:ui-monospace,Consolas,monospace;color:var(--dsw-alias-label-primary)}
       .vg-kb-path-value code{background:var(--dsw-alias-markdown-inline-code);padding:2px 6px;border-radius:5px;font-size:11.5px}
-      .vg-kb-pipeline{margin:0;padding-left:20px;font-size:12.5px;line-height:1.85;color:var(--dsw-alias-label-secondary)}
-      .vg-kb-pipeline li{margin:3px 0}
-      .vg-kb-table-wrap{overflow-x:auto}
+      .vg-kb-pipeline{margin:0;padding:0;list-style:none;font-size:12.5px;line-height:1.7;color:var(--dsw-alias-label-secondary);display:flex;flex-direction:column;gap:6px}
+      .vg-kb-pipeline li{display:flex;gap:9px;align-items:flex-start}
+      .vg-kb-step-n{flex:none;display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;margin-top:1px;border-radius:50%;background:var(--kb-ink-soft);color:var(--kb-ink);font-size:10.5px;font-weight:650}
+      .vg-kb-table-wrap{overflow-x:auto;border:1px solid var(--kb-line);border-radius:12px}
       .vg-kb-table{width:100%;border-collapse:collapse;font-size:12px}
-      .vg-kb-table th{text-align:left;font-weight:600;color:var(--dsw-alias-label-secondary);padding:6px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);white-space:nowrap}
-      .vg-kb-table td{padding:7px 8px;border-bottom:1px solid var(--dsw-alias-border-l1);vertical-align:top}
-      .vg-kb-td-title{font-weight:600;max-width:320px;word-break:break-word}
+      .vg-kb-table th{text-align:left;font-weight:600;color:var(--dsw-alias-label-secondary);padding:8px 10px;border-bottom:1px solid var(--kb-line);white-space:nowrap;background:color-mix(in srgb,var(--dsw-alias-bg-layer-2,var(--dsw-alias-bg-layer-1)) 60%,transparent)}
+      .vg-kb-table td{padding:8px 10px;border-bottom:1px solid var(--kb-line);vertical-align:top}
+      .vg-kb-table tr:last-child td{border-bottom:0}
+      .vg-kb-td-title{font-weight:600;max-width:330px;word-break:break-word}
       .vg-kb-td-model{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:nowrap}
-      .vg-kb-row-warn td{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 5%,transparent)}
-      .vg-kb-form{display:flex;flex-direction:column;gap:10px}
+      .vg-kb-row-warn td{background:color-mix(in srgb,var(--dsw-alias-state-warn-primary) 6%,transparent)}
+      .vg-kb-form{display:flex;flex-direction:column;gap:11px}
       .vg-kb-field{display:flex;flex-direction:column;gap:4px}
       .vg-kb-field-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
-      .vg-kb-field .vg-input{width:100%;box-sizing:border-box}
+      .vg-kb-field .vg-input{width:100%;box-sizing:border-box;padding:9px 11px;font-size:13px;border-radius:9px}
       .vg-btn-kb{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent)}
-      @media (max-width: 980px){.vg-kb{padding:16px 14px 32px}.vg-kb-stats{grid-template-columns:repeat(2,minmax(90px,1fr))}.vg-kb-path-row{grid-template-columns:1fr}}
+      @media (max-width: 1120px){.vg-kb-stats{grid-template-columns:1fr}.vg-kb-stat-grid{grid-template-columns:repeat(5,minmax(80px,1fr))}.vg-kb-cover{flex-direction:row;align-items:center;flex-wrap:wrap}.vg-kb-meter{flex:1;min-width:120px}}
+      @media (max-width: 980px){.vg-kb{padding:16px 14px 32px}.vg-kb-stat-grid{grid-template-columns:repeat(2,minmax(90px,1fr))}.vg-kb-path-row{grid-template-columns:1fr}.vg-kb-hero{padding:18px 16px}}
     `;
+
     /* ---------------- i18n zh dictionary (every user-visible Chinese string lives here) ---------------- */
     const ZH = {
       'app.title': '观笺',
@@ -976,10 +1027,10 @@ window.__ModuleLoader__.load({
       'kb.data.pathEmbed': '向量索引（缓存，可删）',
       'kb.data.pathSearch': '关键词索引（缓存）',
       'kb.data.pipelineTitle': '检索是怎么工作的',
-      'kb.data.pipeline1': '1. 把每个视频的转写、笔记、概念、闪卡、自测与总结切成约 420 字的片段（chunk）。',
-      'kb.data.pipeline2': '2. 用 Ollama embedding 模型把片段压成向量，写在 cache/embeddings/<视频ID>.json（base64 Float32），不塞进 meta.json。',
-      'kb.data.pipeline3': '3. 检索时把问题也向量化，按余弦相似度排序；「混合」模式叠加 BM25 关键词分（最多 +0.08），只被关键词命中的片段也会补进来。',
-      'kb.data.pipeline4': '4. 内容 hash 没变的片段不会重复嵌入；换模型或点「重建向量索引」才会重算。Ollama 不可用时自动回退关键词检索。',
+      'kb.data.pipeline1': '把每个视频的转写、笔记、概念、闪卡、自测与总结切成约 420 字的片段（chunk）。',
+      'kb.data.pipeline2': '用 Ollama embedding 模型把片段压成向量，写在 cache/embeddings/<视频ID>.json（base64 Float32），不塞进 meta.json。',
+      'kb.data.pipeline3': '检索时把问题也向量化，按余弦相似度排序；「混合」模式叠加 BM25 关键词分（最多 +0.08），只被关键词命中的片段也会补进来。',
+      'kb.data.pipeline4': '内容 hash 没变的片段不会重复嵌入；换模型或点「重建向量索引」才会重算。Ollama 不可用时自动回退关键词检索。',
       'kb.data.videoTitle': '已索引的视频',
       'kb.data.colVideo': '视频',
       'kb.data.colChunks': '片段',
@@ -1001,6 +1052,14 @@ window.__ModuleLoader__.load({
       'kb.data.modelHint': '先在 Ollama 里拉取模型（如 ollama pull qwen3-embedding:0.6b）；换模型后需要重建索引。',
       'kb.data.probe': 'Ollama 探测：{ms} ms',
       'kb.data.indexEmpty': '尚未建立向量索引 — 点右上角「重建向量索引」即可，本机已装 Ollama 与模型时约需数秒。',
+      'kb.cover.label': '向量覆盖率',
+      'kb.status.reindexNeeded': '待重建 {n} 个视频',
+      'kb.ask.ai': 'AI 回答',
+      'kb.ask.sampleTitle': '试试这些问题',
+      'kb.ask.sample1': '这几期视频都提到了哪些学习方法？',
+      'kb.ask.sample2': 'TextFold 的折叠层级是什么？',
+      'kb.ask.sample3': '怎么调整学习率？',
+      'kb.data.pathHint': '原始资料只读；cache/embeddings 是可删除、可重建的派生缓存。',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -1598,11 +1657,11 @@ window.__ModuleLoader__.load({
       'kb.data.pathEmbed': 'Vector index (cache, safe to delete)',
       'kb.data.pathSearch': 'Keyword index (cache)',
       'kb.data.pipelineTitle': 'How retrieval works',
-      'kb.data.pipeline1': "1. Each video's transcript, notes, concepts, flashcards, quiz and summary are split into ~420-character chunks.",
-      'kb.data.pipeline2': '2. An Ollama embedding model turns each chunk into a vector stored in cache/embeddings/<video id>.json as base64 Float32 — never inside meta.json.',
-      'kb.data.pipeline3': '3. Your question is embedded too and ranked by cosine similarity; Hybrid mode adds a BM25 keyword bonus (up to +0.08) and appends keyword-only hits.',
+      'kb.data.pipeline1': "Each video's transcript, notes, concepts, flashcards, quiz and summary are split into ~420-character chunks.",
+      'kb.data.pipeline2': 'An Ollama embedding model turns each chunk into a vector stored in cache/embeddings/<video id>.json as base64 Float32 — never inside meta.json.',
+      'kb.data.pipeline3': 'Your question is embedded too and ranked by cosine similarity; Hybrid mode adds a BM25 keyword bonus (up to +0.08) and appends keyword-only hits.',
       'kb.data.pipeline4':
-        '4. Chunks whose content hash is unchanged are not re-embedded; switching models or pressing Rebuild recomputes. If Ollama is unreachable, search falls back to keywords.',
+        'Chunks whose content hash is unchanged are not re-embedded; switching models or pressing Rebuild recomputes. If Ollama is unreachable, search falls back to keywords.',
       'kb.data.videoTitle': 'Indexed videos',
       'kb.data.colVideo': 'Video',
       'kb.data.colChunks': 'Chunks',
@@ -1624,6 +1683,14 @@ window.__ModuleLoader__.load({
       'kb.data.modelHint': 'Pull the model in Ollama first (e.g. ollama pull qwen3-embedding:0.6b); switching models requires a rebuild.',
       'kb.data.probe': 'Ollama probe: {ms} ms',
       'kb.data.indexEmpty': 'No vector index yet — press Rebuild vector index. With Ollama and the model installed it takes a few seconds.',
+      'kb.cover.label': 'Vector coverage',
+      'kb.status.reindexNeeded': '{n} video(s) need reindexing',
+      'kb.ask.ai': 'AI answer',
+      'kb.ask.sampleTitle': 'Try asking',
+      'kb.ask.sample1': 'What study methods do these videos mention?',
+      'kb.ask.sample2': "What is TextFold's folding level?",
+      'kb.ask.sample3': 'How do I tune the learning rate?',
+      'kb.data.pathHint': 'Original material is read-only; cache/embeddings is a disposable, rebuildable derived cache.',
     };
 
     /* ---------------- client i18n ----------------
@@ -4436,34 +4503,6 @@ window.__ModuleLoader__.load({
       return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
     }
 
-    /** Hero: one status pill + five facts read from GET /kb/status. */
-    function kbStatusPill(status) {
-      if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
-      if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
-      if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
-      if (!status.probe.modelInstalled) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.modelMissing', { model: status.model }));
-      if (!status.totals.indexedVideos) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.noindex'));
-      if (status.needsReindex && status.needsReindex.length) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.partial'));
-      return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
-    }
-    function kbStatCards(status) {
-      const totals = (status && status.totals) || {};
-      const items = [
-        ['videos', t('kb.stat.videos'), String(totals.videos || 0)],
-        ['chunks', t('kb.stat.chunks'), String(totals.chunks || 0)],
-        ['embedded', t('kb.stat.embedded'), String(totals.embedded || 0)],
-        ['dim', t('kb.stat.dim'), String((status && status.dim) || 0)],
-        ['bytes', t('kb.stat.bytes'), fmtBytes(totals.bytes || 0)],
-      ];
-      return h(
-        'div',
-        { className: 'vg-kb-stats', 'aria-label': t('kb.title') },
-        items.map(([k, label, value]) =>
-          h('div', { key: k, className: 'vg-kb-stat' }, h('div', { className: 'vg-kb-stat-v' }, value), h('div', { className: 'vg-kb-stat-l' }, label))
-        )
-      );
-    }
-
     function kbSearchPane(props) {
       const { query, setQuery, mode, setMode, busy, res, err, runSearch } = props;
       const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
@@ -4474,23 +4513,48 @@ window.__ModuleLoader__.load({
       ];
       const hits = (res && res.hits) || [];
       const activeMode = res ? res.mode : '';
+      const sampleChips = h(
+        'div',
+        { className: 'vg-kb-samples' },
+        h('span', { className: 'vg-kb-samples-label' }, t('kb.search.samples')),
+        samples.map((s) =>
+          h(
+            'button',
+            {
+              key: s,
+              type: 'button',
+              className: 'vg-kb-sample',
+              onClick: () => {
+                setQuery(s);
+                runSearch(s);
+              },
+            },
+            s
+          )
+        )
+      );
       return h(
         'div',
         { className: 'vg-kb-pane' },
         h(
           'div',
           { className: 'vg-kb-searchbox' },
-          h('input', {
-            className: 'vg-input vg-kb-input',
-            type: 'search',
-            value: query,
-            placeholder: t('kb.search.placeholder'),
-            'aria-label': t('kb.search.aria'),
-            onChange: (e) => setQuery(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
-            },
-          }),
+          h(
+            'div',
+            { className: 'vg-kb-searchwrap' },
+            h('span', { className: 'vg-kb-search-ico' }, kbIcon('search', 17)),
+            h('input', {
+              className: 'vg-input vg-kb-input',
+              type: 'search',
+              value: query,
+              placeholder: t('kb.search.placeholder'),
+              'aria-label': t('kb.search.aria'),
+              onChange: (e) => setQuery(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
+              },
+            })
+          ),
           h(
             'button',
             { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runSearch(), disabled: busy || !String(query || '').trim() },
@@ -4515,83 +4579,29 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'vg-kb-results' },
-              h('div', { className: 'vg-kb-results-head' }, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 })),
+              h(
+                'div',
+                { className: 'vg-kb-results-head' },
+                kbIcon('search', 13),
+                h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))
+              ),
               hits.length
-                ? hits.map((hit, i) =>
-                    h(
-                      'article',
-                      { key: hit.id + ':' + hit.kind + ':' + hit.start + ':' + i, className: 'vg-kb-hit' },
-                      h(
-                        'div',
-                        { className: 'vg-kb-hit-head' },
-                        h('span', { className: 'vg-kb-kind vg-kb-kind-' + hit.kind }, kbKindLabel(hit.kind)),
-                        h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => props.openHit(hit), title: t('kb.result.openTitle') }, hit.title),
-                        hit.start > 0 || hit.end > 0 ? h('span', { className: 'vg-kb-hit-time' }, clock(hit.start)) : null
-                      ),
-                      h('p', { className: 'vg-kb-hit-text' }, hit.text),
-                      h(
-                        'div',
-                        { className: 'vg-kb-hit-foot' },
-                        hit.semantic !== null && hit.semantic !== undefined
-                          ? h('span', { className: 'vg-kb-chip' }, t('kb.result.semantic', { n: Number(hit.semantic).toFixed(3) }))
-                          : null,
-                        hit.lexical !== null && hit.lexical !== undefined && hit.lexical > 0
-                          ? h('span', { className: 'vg-kb-chip' }, t('kb.result.lexical', { n: Number(hit.lexical).toFixed(2) }))
-                          : null,
-                        h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-open', onClick: () => props.openHit(hit) }, '▶ ' + t('kb.result.jump'))
-                      )
-                    )
-                  )
+                ? hits.map((hit, i) => kbHitCard(hit, i, props.openHit))
                 : h(
                     'div',
                     { className: 'vg-kb-none' },
                     h('div', { className: 'vg-kb-none-title' }, t('kb.search.none')),
                     h('div', { className: 'vg-kb-hint' }, t('kb.search.noneHint')),
-                    h(
-                      'div',
-                      { className: 'vg-kb-samples' },
-                      samples.map((s) =>
-                        h(
-                          'button',
-                          {
-                            key: s,
-                            type: 'button',
-                            className: 'vg-kb-sample',
-                            onClick: () => {
-                              setQuery(s);
-                              runSearch(s);
-                            },
-                          },
-                          s
-                        )
-                      )
-                    )
+                    sampleChips
                   )
             )
           : h(
               'div',
               { className: 'vg-kb-empty' },
+              h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)),
               h('div', { className: 'vg-kb-empty-title' }, t('kb.search.emptyTitle')),
               h('div', { className: 'vg-kb-hint' }, t('kb.search.emptySub')),
-              h(
-                'div',
-                { className: 'vg-kb-samples' },
-                samples.map((s) =>
-                  h(
-                    'button',
-                    {
-                      key: s,
-                      type: 'button',
-                      className: 'vg-kb-sample',
-                      onClick: () => {
-                        setQuery(s);
-                        runSearch(s);
-                      },
-                    },
-                    s
-                  )
-                )
-              )
+              sampleChips
             )
       );
     }
@@ -4601,6 +4611,28 @@ window.__ModuleLoader__.load({
       const cites = (askRes && askRes.citations) || [];
       const sources = (askRes && askRes.sources) || [];
       const retrieval = askRes && askRes.retrieval;
+      const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
+      const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+      const askSamples = h(
+        'div',
+        { className: 'vg-kb-samples' },
+        h('span', { className: 'vg-kb-samples-label' }, t('kb.ask.sampleTitle')),
+        samples.map((s) =>
+          h(
+            'button',
+            {
+              key: s,
+              type: 'button',
+              className: 'vg-kb-sample',
+              onClick: () => {
+                setAskQ(s);
+                runAsk(s);
+              },
+            },
+            s
+          )
+        )
+      );
       return h(
         'div',
         { className: 'vg-kb-pane' },
@@ -4608,17 +4640,22 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-kb-searchbox' },
-          h('input', {
-            className: 'vg-input vg-kb-input',
-            type: 'text',
-            value: askQ,
-            placeholder: t('kb.ask.placeholder'),
-            'aria-label': t('kb.ask.aria'),
-            onChange: (e) => setAskQ(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
-            },
-          }),
+          h(
+            'div',
+            { className: 'vg-kb-searchwrap' },
+            h('span', { className: 'vg-kb-search-ico' }, kbIcon('spark', 17)),
+            h('input', {
+              className: 'vg-input vg-kb-input',
+              type: 'text',
+              value: askQ,
+              placeholder: t('kb.ask.placeholder'),
+              'aria-label': t('kb.ask.aria'),
+              onChange: (e) => setAskQ(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
+              },
+            })
+          ),
           h(
             'button',
             { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() },
@@ -4630,10 +4667,20 @@ window.__ModuleLoader__.load({
           ? h(
               'div',
               { className: 'vg-kb-answer' },
-              h('div', { className: 'vg-kb-answer-text' }, askRes.text || ''),
-              retrieval && retrieval.mode
-                ? h('div', { className: 'vg-kb-hint' }, t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) }))
-                : null,
+              h(
+                'div',
+                { className: 'vg-kb-answer-head' },
+                h('span', { className: 'vg-kb-answer-badge' }, kbIcon('spark', 13), t('kb.ask.ai')),
+                retrieval && retrieval.mode
+                  ? h(
+                      'span',
+                      { className: 'vg-kb-chip' },
+                      t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })
+                    )
+                  : null,
+                retrieval && retrieval.model ? h('span', { className: 'vg-kb-hint' }, retrieval.model) : null
+              ),
+              h('div', { className: 'vg-kb-answer-text' }, kbAnswerBody(askRes.text || '', cites, openCite)),
               cites.length
                 ? h(
                     'div',
@@ -4642,8 +4689,15 @@ window.__ModuleLoader__.load({
                     cites.map((c, i) =>
                       h(
                         'button',
-                        { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title }) },
-                        '#' + c.label + ' [' + clock(c.t) + '] ' + (c.title || '') + ' — ' + String(c.text || '').slice(0, 80)
+                        { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
+                        h('span', { className: 'vg-kb-cite-n' }, '#' + c.label),
+                        h('span', { className: 'vg-kb-cite-time' }, '[' + clock(c.t) + ']'),
+                        h(
+                          'span',
+                          { className: 'vg-kb-cite-body' },
+                          h('span', { className: 'vg-kb-cite-title' }, c.title || ''),
+                          h('span', { className: 'vg-kb-cite-quote' }, String(c.text || '').slice(0, 100))
+                        )
                       )
                     )
                   )
@@ -4657,14 +4711,32 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { key: s.id, className: 'vg-kb-source' },
-                        h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, '#' + s.label + ' ' + s.title),
-                        h('span', { className: 'vg-kb-hint' }, ' · ' + String((s.segments || []).length) + ' ' + t('kb.result.kind.transcript'))
+                        h('span', { className: 'vg-kb-source-n' }, '#' + s.label),
+                        h(
+                          'div',
+                          { className: 'vg-kb-source-body' },
+                          h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, s.title),
+                          h(
+                            'span',
+                            { className: 'vg-kb-hint' },
+                            String((s.segments || []).length) +
+                              ' ' +
+                              t('kb.result.kind.transcript') +
+                              (s.score !== undefined && s.score !== null ? ' · ' + t('kb.result.semantic', { n: Number(s.score).toFixed(2) }) : '')
+                          )
+                        )
                       )
                     )
                   )
                 : null
             )
-          : h('div', { className: 'vg-kb-empty vg-kb-empty-slim' }, h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')))
+          : h(
+              'div',
+              { className: 'vg-kb-empty vg-kb-empty-slim' },
+              h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)),
+              h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')),
+              askSamples
+            )
       );
     }
 
@@ -4739,8 +4811,8 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function runAsk() {
-        const q = String(askQ || '').trim();
+      async function runAsk(qOverride) {
+        const q = String(qOverride !== undefined ? qOverride : askQ).trim();
         if (!q || askBusy) return;
         const seq = ++askSeqRef.current;
         setAskBusy(true);
@@ -4819,10 +4891,11 @@ window.__ModuleLoader__.load({
       }
 
       const tabs = [
-        ['search', 'kb.tab.search'],
-        ['ask', 'kb.tab.ask'],
-        ['data', 'kb.tab.data'],
+        ['search', 'kb.tab.search', 'search'],
+        ['ask', 'kb.tab.ask', 'spark'],
+        ['data', 'kb.tab.data', 'bytes'],
       ];
+      const tabKeys = tabs.map(([k]) => k);
       return h(
         'div',
         { className: 'vg-kb' },
@@ -4832,8 +4905,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-kb-hero-main' },
-            h('div', { className: 'vg-kb-eyebrow' }, t('kb.eyebrow')),
-            h('h1', { className: 'vg-kb-title' }, t('kb.title')),
+            h(
+              'div',
+              { className: 'vg-kb-brand' },
+              h('span', { className: 'vg-kb-logo', 'aria-hidden': 'true' }, kbIcon('spark', 24)),
+              h('div', null, h('div', { className: 'vg-kb-eyebrow' }, t('kb.eyebrow')), h('h1', { className: 'vg-kb-title' }, t('kb.title')))
+            ),
             h('p', { className: 'vg-kb-sub' }, t('kb.subtitle')),
             h(
               'div',
@@ -4846,8 +4923,14 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-kb-hero-actions' },
-            layout.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => layout.openStudy && layout.openStudy() }, '← ' + t('kb.back')) : null,
-            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus() }, t('kb.refresh')),
+            layout.canGoStudy
+              ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => layout.openStudy && layout.openStudy() }, t('kb.back'))
+              : null,
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-refresh', onClick: () => loadStatus(), title: t('kb.refresh'), 'aria-label': t('kb.refresh') },
+              kbIcon('refresh', 14)
+            ),
             h(
               'button',
               { type: 'button', className: 'vg-btn vg-btn-primary', onClick: runReindex, disabled: reindexing || !status || !status.enabled },
@@ -4860,21 +4943,12 @@ window.__ModuleLoader__.load({
         h(
           'div',
           { className: 'vg-kb-tabs', role: 'tablist', 'aria-label': t('kb.tablistAria') },
-          tabs.map(([k, lk]) =>
+          tabs.map(([k, lk, ico]) =>
             h(
               'button',
-              {
-                key: k,
-                type: 'button',
-                role: 'tab',
-                id: 'vg-kb-tab-' + k,
-                'aria-selected': sect === k,
-                'aria-controls': 'vg-kb-panel',
-                tabIndex: sect === k ? 0 : -1,
-                className: 'vg-kb-tab' + (sect === k ? ' on' : ''),
-                onClick: () => setSect(k),
-              },
-              t(lk)
+              { key: k, className: 'vg-kb-tab' + (sect === k ? ' on' : ''), ...tabButtonProps('kb', k, sect === k, tabKeys, setSect) },
+              kbIcon(ico, 14),
+              h('span', null, t(lk))
             )
           )
         ),
@@ -4901,6 +4975,164 @@ window.__ModuleLoader__.load({
         )
       );
     }
+
+    /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
+    /** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency). */
+    function kbIcon(name, size) {
+      const s = size || 16;
+      const p = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
+      let kids;
+      if (name === 'search') kids = [h('circle', { key: 0, cx: 11, cy: 11, r: 7, ...p }), h('path', { key: 1, d: 'M20.2 20.2 16 16', ...p })];
+      else if (name === 'video') kids = [h('rect', { key: 0, x: 3, y: 5, width: 18, height: 14, rx: 3.5, ...p }), h('path', { key: 1, d: 'M10 9.3 15.4 12 10 14.7z', ...p })];
+      else if (name === 'chunk') kids = [h('path', { key: 0, d: 'M5 7h14M5 12h9M5 17h12', ...p })];
+      else if (name === 'spark') kids = [h('path', { key: 0, d: 'M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z', ...p })];
+      else if (name === 'dim')
+        kids = [
+          h('rect', { key: 0, x: 4, y: 4, width: 6, height: 6, rx: 1.5, ...p }),
+          h('rect', { key: 1, x: 14, y: 4, width: 6, height: 6, rx: 1.5, ...p }),
+          h('rect', { key: 2, x: 4, y: 14, width: 6, height: 6, rx: 1.5, ...p }),
+          h('rect', { key: 3, x: 14, y: 14, width: 6, height: 6, rx: 1.5, ...p }),
+        ];
+      else if (name === 'bytes')
+        kids = [
+          h('ellipse', { key: 0, cx: 12, cy: 6, rx: 7, ry: 2.8, ...p }),
+          h('path', { key: 1, d: 'M5 6v12c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8V6M5 12c0 1.6 3.1 2.8 7 2.8s7-1.2 7-2.8', ...p }),
+        ];
+      else if (name === 'play') kids = [h('path', { key: 0, d: 'M8 5.5v13l11-6.5z', fill: 'currentColor', stroke: 'none' })];
+      else if (name === 'back') kids = [h('path', { key: 0, d: 'M19 12H5M11 18l-6-6 6-6', ...p })];
+      else if (name === 'refresh') kids = [h('path', { key: 0, d: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7', ...p })];
+      else if (name === 'bolt') kids = [h('path', { key: 0, d: 'M13 2 4.5 14H11l-1 8 9-12h-6.5z', ...p })];
+      else if (name === 'clock') kids = [h('circle', { key: 0, cx: 12, cy: 12, r: 8.5, ...p }), h('path', { key: 1, d: 'M12 7.5V12l3 2', ...p })];
+      else kids = [h('circle', { key: 0, cx: 12, cy: 12, r: 8, ...p }), h('path', { key: 1, d: 'M12 8v4l2.6 1.6', ...p })];
+      return h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true', className: 'vg-kb-ico' }, kids);
+    }
+
+    /** Hero: one status pill + model facts read from GET /kb/status. */
+    function kbStatusPill(status) {
+      if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
+      if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
+      if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
+      if (!status.probe.modelInstalled) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.modelMissing', { model: status.model }));
+      if (!status.totals.indexedVideos) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.noindex'));
+      if (status.needsReindex && status.needsReindex.length) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.status.partial'));
+      return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
+    }
+
+    function kbStatCards(status) {
+      const totals = (status && status.totals) || {};
+      const chunks = Number(totals.chunks) || 0;
+      const embedded = Number(totals.embedded) || 0;
+      const pct = chunks > 0 ? Math.max(0, Math.min(100, Math.round((embedded / chunks) * 100))) : 0;
+      const items = [
+        ['videos', 'video', t('kb.stat.videos'), String(totals.videos || 0)],
+        ['chunks', 'chunk', t('kb.stat.chunks'), String(totals.chunks || 0)],
+        ['embedded', 'spark', t('kb.stat.embedded'), String(totals.embedded || 0)],
+        ['dim', 'dim', t('kb.stat.dim'), String((status && status.dim) || 0)],
+        ['bytes', 'bytes', t('kb.stat.bytes'), fmtBytes(totals.bytes || 0)],
+      ];
+      return h(
+        'div',
+        { className: 'vg-kb-stats' },
+        h(
+          'div',
+          { className: 'vg-kb-stat-grid' },
+          items.map(([k, ico, label, value]) =>
+            h(
+              'div',
+              { key: k, className: 'vg-kb-stat' },
+              h('span', { className: 'vg-kb-stat-ico' }, kbIcon(ico, 15)),
+              h('div', { className: 'vg-kb-stat-body' }, h('div', { className: 'vg-kb-stat-v' }, value), h('div', { className: 'vg-kb-stat-l' }, label))
+            )
+          )
+        ),
+        h(
+          'div',
+          { className: 'vg-kb-cover' },
+          h('span', { className: 'vg-kb-cover-label' }, t('kb.cover.label')),
+          h(
+            'div',
+            { className: 'vg-kb-meter', role: 'progressbar', 'aria-valuenow': pct, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': t('kb.cover.label') },
+            h('span', { className: 'vg-kb-meter-fill', style: { width: pct + '%' } })
+          ),
+          h('span', { className: 'vg-kb-cover-pct' }, pct + '%'),
+          status && status.needsReindex && status.needsReindex.length
+            ? h('span', { className: 'vg-kb-chip vg-kb-chip-warn' }, t('kb.status.reindexNeeded', { n: status.needsReindex.length }))
+            : null
+        )
+      );
+    }
+
+    function kbHitCard(hit, i, open) {
+      const sem = hit.semantic !== null && hit.semantic !== undefined ? Number(hit.semantic) : null;
+      const lex = hit.lexical !== null && hit.lexical !== undefined && Number(hit.lexical) > 0 ? Number(hit.lexical) : null;
+      return h(
+        'article',
+        { key: hit.id + ':' + hit.kind + ':' + hit.start + ':' + i, className: 'vg-kb-hit' },
+        h('div', { className: 'vg-kb-hit-rank', 'aria-hidden': 'true' }, String(i + 1).padStart(2, '0')),
+        h(
+          'div',
+          { className: 'vg-kb-hit-body' },
+          h(
+            'div',
+            { className: 'vg-kb-hit-head' },
+            h('span', { className: 'vg-kb-kind vg-kb-kind-' + hit.kind }, kbKindLabel(hit.kind)),
+            h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => open(hit), title: t('kb.result.openTitle') }, hit.title),
+            hit.start > 0 || hit.end > 0 ? h('span', { className: 'vg-kb-hit-time' }, kbIcon('clock', 11), clock(hit.start)) : null
+          ),
+          h('p', { className: 'vg-kb-hit-text' }, hit.text),
+          h(
+            'div',
+            { className: 'vg-kb-hit-foot' },
+            sem !== null ? h('span', { className: 'vg-kb-chip vg-kb-chip-sem' }, t('kb.result.semantic', { n: sem.toFixed(3) })) : null,
+            lex !== null ? h('span', { className: 'vg-kb-chip vg-kb-chip-lex' }, t('kb.result.lexical', { n: lex.toFixed(2) })) : null,
+            sem !== null
+              ? h(
+                  'span',
+                  { className: 'vg-kb-hit-meter', 'aria-hidden': 'true' },
+                  h('span', { className: 'vg-kb-hit-meter-fill', style: { width: Math.max(4, Math.round(sem * 100)) + '%' } })
+                )
+              : null,
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-open', onClick: () => open(hit) }, kbIcon('play', 11), ' ' + t('kb.result.jump'))
+          )
+        )
+      );
+    }
+
+    /** Render an answer with its [#n mm:ss] citations turned into clickable chips. */
+    function kbAnswerBody(text, cites, openCite) {
+      const inline = (line) => {
+        const out = [];
+        const re = /\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g;
+        let last = 0;
+        let m;
+        let k = 0;
+        while ((m = re.exec(line))) {
+          const from = m.index;
+          const raw = m[0];
+          const label = Number(m[1]);
+          if (from > last) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last, from)));
+          const cite = cites.find((c) => Number(c.label) === label);
+          if (cite)
+            out.push(
+              h(
+                'button',
+                { key: 'c' + k++, type: 'button', className: 'vg-kb-cite vg-kb-cite-inline', onClick: () => openCite(cite), title: t('kb.result.openTitle') },
+                '#' + cite.label + (cite.t !== undefined ? ' ' + clock(cite.t) : '')
+              )
+            );
+          else out.push(h(React.Fragment, { key: 'x' + k++ }, raw));
+          last = re.lastIndex;
+        }
+        if (last < line.length) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last)));
+        return out;
+      };
+      const blocks = String(text || '')
+        .split(/\n{2,}/)
+        .map((b) => b.trim())
+        .filter(Boolean);
+      return blocks.map((b, i) => h('p', { key: i, className: 'vg-kb-answer-p' }, inline(b.replace(/\n/g, ' '))));
+    }
+
     /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
     function kbDataPane(props) {
       const { status, loadStatus, reindexing, reindexLog, reindexErr, draft, setDraft, saving, msg, saveEmbedding } = props;
@@ -4914,6 +5146,7 @@ window.__ModuleLoader__.load({
         ['kb.data.pathSearch', paths.searchIndex],
       ];
       const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
+      const covered = videos.filter((v) => v.indexed).length;
       return h(
         'div',
         { className: 'vg-kb-pane' },
@@ -4922,7 +5155,12 @@ window.__ModuleLoader__.load({
         h(
           'section',
           { className: 'vg-kb-card' },
-          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.storageTitle')),
+          h(
+            'div',
+            { className: 'vg-kb-card-head' },
+            h('h3', { className: 'vg-kb-card-title' }, kbIcon('bytes', 16), t('kb.data.storageTitle')),
+            h('span', { className: 'vg-kb-hint' }, t('kb.data.pathHint'))
+          ),
           h('p', { className: 'vg-kb-hint' }, t('kb.data.storageDesc')),
           h(
             'dl',
@@ -4940,11 +5178,11 @@ window.__ModuleLoader__.load({
         h(
           'section',
           { className: 'vg-kb-card' },
-          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.pipelineTitle')),
+          h('h3', { className: 'vg-kb-card-title' }, kbIcon('spark', 16), t('kb.data.pipelineTitle')),
           h(
             'ol',
             { className: 'vg-kb-pipeline' },
-            pipeline.map((s, i) => h('li', { key: i }, s))
+            pipeline.map((s, i) => h('li', { key: i }, h('span', { className: 'vg-kb-step-n' }, String(i + 1)), h('span', null, s)))
           ),
           !(status && totals.chunks > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
         ),
@@ -4954,11 +5192,16 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-kb-card-head' },
-            h('h3', { className: 'vg-kb-card-title' }, t('kb.data.videoTitle', { n: videos.length })),
+            h('h3', { className: 'vg-kb-card-title' }, kbIcon('video', 16), t('kb.data.videoTitle')),
             h(
-              'button',
-              { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus && loadStatus(), disabled: reindexing },
-              reindexing ? t('kb.reindexing') : t('kb.refresh')
+              'div',
+              { className: 'vg-kb-samples' },
+              h('span', { className: 'vg-kb-chip vg-kb-chip-sem' }, t('kb.stat.embedded') + ' ' + (totals.embedded || 0) + ' / ' + (totals.chunks || 0)),
+              h(
+                'button',
+                { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus && loadStatus(), disabled: reindexing },
+                reindexing ? t('kb.reindexing') : t('kb.refresh')
+              )
             )
           ),
           videos.length
@@ -5005,12 +5248,19 @@ window.__ModuleLoader__.load({
                   )
                 )
               )
-            : h('div', { className: 'vg-kb-hint' }, t('kb.data.noVideos'))
+            : h('div', { className: 'vg-kb-hint' }, t('kb.data.noVideos')),
+          covered
+            ? h(
+                'div',
+                { className: 'vg-kb-hint' },
+                covered + ' / ' + videos.length + ' ' + t('kb.stat.videos') + ' · ' + t('kb.cover.label') + ' ' + Math.round((covered / videos.length) * 100) + '%'
+              )
+            : null
         ),
         h(
           'section',
           { className: 'vg-kb-card' },
-          h('h3', { className: 'vg-kb-card-title' }, t('kb.data.settingsTitle')),
+          h('h3', { className: 'vg-kb-card-title' }, kbIcon('dim', 16), t('kb.data.settingsTitle')),
           h(
             'div',
             { className: 'vg-kb-form' },
@@ -5060,6 +5310,7 @@ window.__ModuleLoader__.load({
         )
       );
     }
+
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
     function settingsTabSub(k, props) {
       const { account, settings, status, storage } = props;

@@ -11,6 +11,7 @@ function kbDataPane(props) {
     ['kb.data.pathSearch', paths.searchIndex],
   ];
   const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
+  const covered = videos.filter((v) => v.indexed).length;
   return h(
     'div',
     { className: 'vg-kb-pane' },
@@ -19,7 +20,7 @@ function kbDataPane(props) {
     h(
       'section',
       { className: 'vg-kb-card' },
-      h('h3', { className: 'vg-kb-card-title' }, t('kb.data.storageTitle')),
+      h('div', { className: 'vg-kb-card-head' }, h('h3', { className: 'vg-kb-card-title' }, kbIcon('bytes', 16), t('kb.data.storageTitle')), h('span', { className: 'vg-kb-hint' }, t('kb.data.pathHint'))),
       h('p', { className: 'vg-kb-hint' }, t('kb.data.storageDesc')),
       h(
         'dl',
@@ -30,8 +31,12 @@ function kbDataPane(props) {
     h(
       'section',
       { className: 'vg-kb-card' },
-      h('h3', { className: 'vg-kb-card-title' }, t('kb.data.pipelineTitle')),
-      h('ol', { className: 'vg-kb-pipeline' }, pipeline.map((s, i) => h('li', { key: i }, s))),
+      h('h3', { className: 'vg-kb-card-title' }, kbIcon('spark', 16), t('kb.data.pipelineTitle')),
+      h(
+        'ol',
+        { className: 'vg-kb-pipeline' },
+        pipeline.map((s, i) => h('li', { key: i }, h('span', { className: 'vg-kb-step-n' }, String(i + 1)), h('span', null, s)))
+      ),
       !(status && totals.chunks > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
     ),
     h(
@@ -40,8 +45,13 @@ function kbDataPane(props) {
       h(
         'div',
         { className: 'vg-kb-card-head' },
-        h('h3', { className: 'vg-kb-card-title' }, t('kb.data.videoTitle', { n: videos.length })),
-        h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus && loadStatus(), disabled: reindexing }, reindexing ? t('kb.reindexing') : t('kb.refresh'))
+        h('h3', { className: 'vg-kb-card-title' }, kbIcon('video', 16), t('kb.data.videoTitle')),
+        h(
+          'div',
+          { className: 'vg-kb-samples' },
+          h('span', { className: 'vg-kb-chip vg-kb-chip-sem' }, t('kb.stat.embedded') + ' ' + (totals.embedded || 0) + ' / ' + (totals.chunks || 0)),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadStatus && loadStatus(), disabled: reindexing }, reindexing ? t('kb.reindexing') : t('kb.refresh'))
+        )
       ),
       videos.length
         ? h(
@@ -82,12 +92,13 @@ function kbDataPane(props) {
               )
             )
           )
-        : h('div', { className: 'vg-kb-hint' }, t('kb.data.noVideos'))
+        : h('div', { className: 'vg-kb-hint' }, t('kb.data.noVideos')),
+      covered ? h('div', { className: 'vg-kb-hint' }, covered + ' / ' + videos.length + ' ' + t('kb.stat.videos') + ' · ' + t('kb.cover.label') + ' ' + Math.round((covered / videos.length) * 100) + '%') : null
     ),
     h(
       'section',
       { className: 'vg-kb-card' },
-      h('h3', { className: 'vg-kb-card-title' }, t('kb.data.settingsTitle')),
+      h('h3', { className: 'vg-kb-card-title' }, kbIcon('dim', 16), t('kb.data.settingsTitle')),
       h(
         'div',
         { className: 'vg-kb-form' },
