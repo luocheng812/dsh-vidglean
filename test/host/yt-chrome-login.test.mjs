@@ -211,6 +211,23 @@ test('chrome login session: missing browser, expiry and CDP failures degrade wit
   await login2.cancel();
 });
 
+test('chrome login session: concurrent finish calls share one save/dispose (no double credential write)', async () => {
+  const h = harness({ jar: AUTH });
+  let saves = 0;
+  const origSave = h.deps.saveCookies;
+  h.deps.saveCookies = async (c) => {
+    saves++;
+    await origSave(c);
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  const [a, b] = await Promise.all([login.finish(), login.finish()]);
+  assert.equal(a.ok, true);
+  assert.equal(b.ok, true);
+  assert.equal(saves, 1, 'cookies are saved once even when finish is called concurrently');
+  assert.equal(h.state.closed, 1, 'Browser.close is called once');
+  assert.equal(h.state.removed.length, 1, 'temp profile is removed once');
+});
 test('chrome login session: a synchronous spawn failure removes the just-created temp profile and reports error', async () => {
   const h = harness({ jar: VISITOR });
   h.deps.spawn = () => {

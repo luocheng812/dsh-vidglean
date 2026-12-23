@@ -6,7 +6,7 @@ All notable changes to this plugin are documented here.
 
 ### Fixed (Chrome login temp-profile leak — 2026-12-23)
 
-- **启动失败时清理临时 Chrome profile**：`media/chrome-login.js` 的 `start()` 在 `mkdtemp` 之后、`session` 赋值之前若 `spawn` 同步抛错（如 EACCES / 路径无效），原实现直接进 catch：没有 session 可 dispose，刚创建的 `vg-yt-login-*` 临时目录会残留在系统临时目录。现在 catch 在 `!session && dir` 时调用 `d.rmrf(dir)` 再返回 `{active:false, phase:"error"}`；后续再 `start()`/`finish()` 不残留会话。回归测试：`test/host/yt-chrome-login.test.mjs` +1（627 → **628** 用例 / 35 文件）；`docs:counts` 同步 host 11,684 → 11,690 行、11,767 → 11,773（含 index）。
+- **启动失败时清理临时 Chrome profile**：`media/chrome-login.js` 的 `start()` 在 `mkdtemp` 之后、`session` 赋值之前若 `spawn` 同步抛错（如 EACCES / 路径无效），原实现直接进 catch：没有 session 可 dispose，刚创建的 `vg-yt-login-*` 临时目录会残留在系统临时目录。现在 catch 在 `!session && dir` 时调用 `d.rmrf(dir)` 再返回 `{active:false, phase:"error"}`；后续再 `start()`/`finish()` 不残留会话。回归测试：`test/host/yt-chrome-login.test.mjs` +1（627 → 628 用例）。**另：`finish()` 并发去重**——两次并发 `POST /yt-login/finish`（或自动轮询与手动保存同时触发）原先会各跑一遍 `Storage.getCookies` → `saveCookies` → `disposeSession`（重复写凭据 / 重复 close / 重复删目录）；现在 `finishing` 共享同一个 Promise，并发调用只保存、关闭、清理一次。再 +1 回归（628 → **629** 用例 / 35 文件）；`docs:counts` 同步 host 11,684 → 11,698 行、11,767 → 11,781（含 index）。
 
 ### Fixed (embedding cache lifecycle — 2026-12-23)
 

@@ -158,6 +158,8 @@ export function createChromeLogin(overrides = {}) {
   let session = null;
   let lastPhase = 'idle';
   let probing = null;
+  /** In-flight finish() promise: a second concurrent finish reuses it instead of double-saving/disposing. */
+  let finishing = null;
 
   const snapshot = () => {
     if (!session) return { active: false, phase: lastPhase };
@@ -333,34 +335,40 @@ export function createChromeLogin(overrides = {}) {
 
   /** Import the signed-in cookies into the DSH credential store, close the window, erase the temp profile. */
   async function finish() {
-    if (!session) return { ok: false, phase: lastPhase, code: 'YT_LOGIN_NONE', error: '没有正在进行的 Chrome 登录窗口。' };
-    const s = session;
-    await probe(s, { keepPhase: true });
-    if (s.phase === 'closed' || s.phase === 'error') {
-      return { ok: false, phase: s.phase, code: 'YT_LOGIN_CLOSED', error: 'Chrome 登录窗口已关闭，请重新打开。' };
-    }
-    if (!s.cookieSummary || !s.cookieSummary.loggedIn) {
-      return { ok: false, phase: s.phase, code: 'YT_LOGIN_NOT_READY', error: '还没有检测到 Google 登录完成：请先在 Chrome 窗口里登录 YouTube，完成后再点保存。' };
-    }
-    let cookies = [];
-    try {
-      const v = await d.fetchJson(`http://127.0.0.1:${s.port}/json/version`);
-      const r = await d.request(v.webSocketDebuggerUrl, 'Storage.getCookies', {});
-      cookies = r && Array.isArray(r.cookies) ? r.cookies : [];
-    } catch (e) {
-      return { ok: false, phase: s.phase, code: 'YT_LOGIN_CDP', error: '读取 Chrome 登录窗口的 cookies 失败，请重试或改用导入 cookies.txt。' };
-    }
-    const content = toNetscapeCookies(cookies);
-    const summary = summarizeCookies(cookies);
-    if (!summary.loggedIn || summary.yt < 1) {
-      return { ok: false, phase: s.phase, code: 'YT_LOGIN_NOT_READY', error: '还没有检测到 Google 登录完成：请先在 Chrome 窗口里登录 YouTube，完成后再点保存。' };
-    }
-    if (typeof d.saveCookies !== 'function') return { ok: false, phase: s.phase, code: 'YT_LOGIN_UNAVAILABLE', error: '未配置凭据存储，无法保存 cookies。' };
-    await d.saveCookies(content);
-    session = null;
-    lastPhase = 'saved';
-    await disposeSession(s);
-    return { ok: true, value: { configured: true, bytes: Buffer.byteLength(content, 'utf8'), cookieCount: summary.total, ytCookieCount: summary.yt } };
+    if (finishing) return finishing;
+    finishing = (async () => {
+      if (!session) return { ok: false, phase: lastPhase, code: 'YT_LOGIN_NONE', error: '没有正在进行的 Chrome 登录窗口。' };
+      const s = session;
+      await probe(s, { keepPhase: true });
+      if (s.phase === 'closed' || s.phase === 'error') {
+        return { ok: false, phase: s.phase, code: 'YT_LOGIN_CLOSED', error: 'Chrome 登录窗口已关闭，请重新打开。' };
+      }
+      if (!s.cookieSummary || !s.cookieSummary.loggedIn) {
+        return { ok: false, phase: s.phase, code: 'YT_LOGIN_NOT_READY', error: '还没有检测到 Google 登录完成：请先在 Chrome 窗口里登录 YouTube，完成后再点保存。' };
+      }
+      let cookies = [];
+      try {
+        const v = await d.fetchJson(`http://127.0.0.1:${s.port}/json/version`);
+        const r = await d.request(v.webSocketDebuggerUrl, 'Storage.getCookies', {});
+        cookies = r && Array.isArray(r.cookies) ? r.cookies : [];
+      } catch (e) {
+        return { ok: false, phase: s.phase, code: 'YT_LOGIN_CDP', error: '读取 Chrome 登录窗口的 cookies 失败，请重试或改用导入 cookies.txt。' };
+      }
+      const content = toNetscapeCookies(cookies);
+      const summary = summarizeCookies(cookies);
+      if (!summary.loggedIn || summary.yt < 1) {
+        return { ok: false, phase: s.phase, code: 'YT_LOGIN_NOT_READY', error: '还没有检测到 Google 登录完成：请先在 Chrome 窗口里登录 YouTube，完成后再点保存。' };
+      }
+      if (typeof d.saveCookies !== 'function') return { ok: false, phase: s.phase, code: 'YT_LOGIN_UNAVAILABLE', error: '未配置凭据存储，无法保存 cookies。' };
+      await d.saveCookies(content);
+      session = null;
+      lastPhase = 'saved';
+      await disposeSession(s);
+      return { ok: true, value: { configured: true, bytes: Buffer.byteLength(content, 'utf8'), cookieCount: summary.total, ytCookieCount: summary.yt } };
+    })().finally(() => {
+      finishing = null;
+    });
+    return finishing;
   }
 
   /** Close the window and remove the throwaway profile. */
