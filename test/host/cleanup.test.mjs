@@ -64,6 +64,19 @@ test('opDelete removes the per-video cache dir (chunk summaries) as well as the 
   assert.equal(cacheNames.includes(id), false, 'cache/<id> must be removed by opDelete');
 });
 
+test('opDelete removes the derived embedding index cache/embeddings/<id>.json and leaves other vectors alone', async () => {
+  const id = 'vid-embed-del';
+  await mkdir(join(store.LIB_DIR, id), { recursive: true });
+  await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'x', platform: 'bilibili' }));
+  await mkdir(join(dir, 'cache', 'embeddings'), { recursive: true });
+  await writeFile(join(dir, 'cache', 'embeddings', `${id}.json`), JSON.stringify({ schema: 'dsh-vidglean/embeddings@1', chunks: [] }));
+  await writeFile(join(dir, 'cache', 'embeddings', 'keep-me.json'), JSON.stringify({ schema: 'dsh-vidglean/embeddings@1', chunks: [] }));
+  await opDelete({ id });
+  const left = await readdir(join(dir, 'cache', 'embeddings'));
+  assert.equal(left.includes(`${id}.json`), false, 'cache/embeddings/<id>.json is removed with the video');
+  assert.equal(left.includes('keep-me.json'), true, 'other videos embedding indexes survive');
+});
+
 test('storageClean also removes stale .part downloads but never completed media or the library', async () => {
   const id = 'vid-part-clean';
   const vdir = join(store.LIB_DIR, id);

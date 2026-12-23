@@ -178,12 +178,48 @@ async function listEmbeddingIndexes() {
   return docs.filter((d) => d && d.schema === EMBEDDING_SCHEMA && Array.isArray(d.chunks));
 }
 
+/** Remove the derived embedding index of one video (called when the video itself is deleted). */
+export async function removeEmbeddingIndex(id) {
+  try {
+    const safe = store.safeId(id);
+    await fs.rm(embeddingFile(safe), { force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
 /** Save one index atomically (pretty JSON is fine: the float payload is base64, not a JSON array). */
 async function saveEmbeddingIndex(id, doc) {
   await fs.mkdir(EMBED_DIR, { recursive: true });
   await store.atomicWrite(embeddingFile(id), JSON.stringify(doc));
 }
 
+/**
+ * Remove derived embedding indexes whose video no longer exists in the library (orphans left by
+ * pre-fix deletes, crashes or manual folder removal). Only touches cache/embeddings/*.json.
+ * @returns {Promise<{removed:number, files:string[]}>}
+ */
+export async function pruneOrphanEmbeddingIndexes() {
+  let names = [];
+  try {
+    names = (await fs.readdir(EMBED_DIR)).filter((n) => n.endsWith('.json'));
+  } catch {
+    return { removed: 0, files: [] };
+  }
+  if (!names.length) return { removed: 0, files: [] };
+  const library = await store.listVideos();
+  const live = new Set(library.map((v) => store.safeId(v.id)));
+  const removed = [];
+  for (const name of names) {
+    const id = name.slice(0, -'.json'.length);
+    if (live.has(id)) continue;
+    try {
+      await fs.rm(join(EMBED_DIR, name), { force: true });
+      removed.push(name);
+    } catch {}
+  }
+  return { removed: removed.length, files: removed };
+}
 /** Read everything needed to chunk a video: meta + transcript/notes/summary/cards/quiz. */
 export async function loadVideoForIndex(id) {
   const data = await store.loadVideo(id);
@@ -203,6 +239,9 @@ export async function ensureEmbeddings(opts = {}) {
   throwIfAborted(opts.signal);
   const all = await store.listVideos();
   const want = Array.isArray(opts.ids) && opts.ids.length ? new Set(opts.ids.map((x) => String(x))) : null;
+  // A full rebuild (no ids filter) also drops derived indexes whose video is gone.
+  let orphansRemoved = 0;
+  if (!want) orphansRemoved = (await pruneOrphanEmbeddingIndexes()).removed;
   const targets = all.filter((v) => !want || want.has(v.id));
   const embedFn = opts.embedFn || embedTexts;
   const videos = [];
@@ -274,7 +313,7 @@ export async function ensureEmbeddings(opts = {}) {
     totalReused += chunks.length - embeddedHere;
     videos.push({ id: summary.id, title: summary.title || summary.id, chunks: chunks.length, embedded: embeddedHere, reused: chunks.length - embeddedHere });
   }
-  return { provider: 'ollama', model: cfg.model, dim, videos, chunks: totalChunks, embedded: totalEmbedded, reused: totalReused };
+  return { provider: 'ollama', model: cfg.model, dim, videos, chunks: totalChunks, embedded: totalEmbedded, reused: totalReused, orphansRemoved };
 }
 
 /* ------------------------------ lexical chunk ranking ------------------------------ */

@@ -121,7 +121,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 ### 4.2 删除（opDelete）与导出快照
 
 - 删除前：要求 `id` 非空；若有任何 job（读或写）还在跑这个视频则拒绝——按 `params.id` 或由 `url` 归一化出的目标键（`jobTargetKey`：`yt-<id>`、`<BV>-p<n>`、generic `web-…`）比对，所以 URL 启动的 ingest / learn 也会被拦。`videoDir(params.id)` 之后用 `path.relative(LIB_DIR, dir)` 证明 `rel` 非空、不是 `.`、不以 `..` 开头、不是绝对路径，否则抛 `bad path`。
-- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（`cleanExportSnapshots` 的精确正则 `^<id>-(ingest|summary|notes|cards|quiz|learn)\.json$`；只列写快照的这六类，**ask / export 不写快照**——export 只写 `library/<id>/notes.md`）+ `cache/<safeId>/` 分块缓存。不会删别的视频。
+- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（`cleanExportSnapshots` 的精确正则 `^<id>-(ingest|summary|notes|cards|quiz|learn)\.json$`；只列写快照的这六类，**ask / export 不写快照**——export 只写 `library/<id>/notes.md`）+ `cache/<safeId>/` 分块缓存 + `cache/embeddings/<safeId>.json` 派生向量索引（`removeEmbeddingIndex`）。不会删别的视频。
 - 导出快照名只用 `safeId(id || 'latest')` + 已知 action 白名单，不接任意文件名。`GET /job` 读 `resultRef` 时只从已知快照路径读；`resultRef` 本身由路由写死，不接受用户提供路径。
 - 打开文件夹（`POST /open-folder`）只接受 `which='library'` 或默认 `dataRoot`，目标是固定的两个常量目录，不接受任意路径。
 

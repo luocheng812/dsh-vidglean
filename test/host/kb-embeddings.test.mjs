@@ -302,6 +302,24 @@ test('ensureEmbeddings: rejects when disabled, respects ids filter and abort', a
   await assert.rejects(() => vector.ensureEmbeddings({ settings: SETTINGS, signal: ac.signal, fetchImpl: fakeOllama() }));
 });
 
+test('ensureEmbeddings: a full run prunes orphan embedding indexes of deleted videos, an ids-filtered run leaves them alone', async () => {
+  await seed('v1', '梯度下降入门', [{ start: 0, end: 20, text: '学习率太大会导致训练震荡' }]);
+  await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() });
+  // Simulate a pre-fix delete / crash / manual library removal that leaves a stale index behind.
+  await writeFile(join(HOME, 'cache', 'embeddings', 'ghost.json'), JSON.stringify({ schema: emb.EMBEDDING_SCHEMA, id: 'ghost', model: 'fake-embed', chunks: [] }));
+  // ids-filtered rebuild must not drop anything (it only owns the selected videos).
+  const partial = await vector.ensureEmbeddings({ settings: SETTINGS, ids: ['v1'], fetchImpl: fakeOllama() });
+  assert.equal(partial.orphansRemoved, 0);
+  assert.equal((await readdir(join(HOME, 'cache', 'embeddings'))).includes('ghost.json'), true);
+  const full = await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() });
+  assert.equal(full.orphansRemoved, 1);
+  const left = await readdir(join(HOME, 'cache', 'embeddings'));
+  assert.equal(left.includes('ghost.json'), false, 'orphan index is pruned');
+  assert.equal(left.includes('v1.json'), true, 'live video index survives');
+  // A second full run finds nothing left to prune.
+  assert.equal((await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() })).orphansRemoved, 0);
+});
+
 test('loadEmbeddingIndex tolerates a missing or corrupt file', async () => {
   assert.equal(await vector.loadEmbeddingIndex('nope'), null);
   await mkdir(join(HOME, 'cache', 'embeddings'), { recursive: true });

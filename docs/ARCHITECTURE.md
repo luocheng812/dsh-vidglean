@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，11,725 行（`src/host` 11,642 + `index.js` 83）；另有 28 个客户端分片 6,067 行、35 个测试文件 625 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，11,767 行（`src/host` 11,684 + `index.js` 83）；另有 28 个客户端分片 6,067 行、35 个测试文件 627 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -70,7 +70,7 @@ src/host/
 | **编排**     | `ops.js`                                                                                                               |                 422 | 11 个 `op*`：两条入口共用（含 `opAskAll` / `opReindex`）。                                                                                                                                                      |
 |              | `tools.js` · `format.js` · `pipeline.js`                                                                               |              21–282 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                                  |
 | **客户端**   | `src/client/**/*.js`（28 片，4 个子目录）                                                                              |              10–449 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                |
-| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                      | 625 用例（35 文件） | `node --test`。含 QR / yt-dlp / Whisper / Chrome 登录注入式测试；**以 `pnpm run docs:counts` 输出为准**。                                                                                                       |
+| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                      | 627 用例（35 文件） | `node --test`。含 QR / yt-dlp / Whisper / Chrome 登录注入式测试；**以 `pnpm run docs:counts` 输出为准**。                                                                                                       |
 
 ### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
 
@@ -290,6 +290,8 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **设置**：schema 3 的 `embedding:{provider:'ollama'|'off', baseUrl, model}` ↔ 扁平字段 `embeddingProvider / embeddingBaseUrl / embeddingModel`（`DEFAULT_SETTINGS` 默认 ollama，`HTTP_WRITABLE_SETTINGS` 可写，`validateSettingsPatch` 校验枚举与 http(s) 地址）；`GET /status` 与 `POST /settings` 的白名单同步包含这三个字段。默认值让真实安装开箱即用；测试里的 `{}` / 旧 settings 没有字段时 `embeddingConfig()` 视为 off，不会触网。
 - **路由**：`GET /kb/status`（`kbStatus`）、`GET /kb/search`（`kbSearch`，缺 q → 400 BAD_REQUEST；`keywordOnly=1` 等价 mode=keyword）、以及既有 `POST /jobs {action:'reindex'}`（JOB_HANDLERS 新增 reindex）。**reindex 是全局独占写（round 7）**：它把 `reindex` 加入 `WRITE_ACTIONS` 并单独判定——运行期间阻塞任何其它写任务（不论 id/url）与另一个 reindex，任何运行中的写任务也阻塞 reindex；只读 `ask-all` 不受影响，也不阻塞 reindex。
 
+- **删除与孤儿清理**：`opDelete` 同时删 `cache/embeddings/<safeId>.json`（`vector.removeEmbeddingIndex`）；全量重建（`ensureEmbeddings` 不带 `ids`）会 `pruneOrphanEmbeddingIndexes()` 清掉库里已不存在视频的向量索引并在 `opReindex` 日志里报告数量，`ids` 过滤重建不动其它索引。
+
 ## 10. 客户端（`src/client/*` → `client.js`）
 
 - **源码分片**（28 片，按领域分子目录；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.js` 防漏登记）：
@@ -334,7 +336,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 1. **平台**：generic 已有独立 `genericProxy`（空则回退 YouTube 代理/自动探测）/ `genericMaxHeight`（默认 720，不跟随 YouTube）；**仍未做**：per-site 凭据（YouTube cookies 仍全局一个）、真正的 per-site 设置页（目前 generic 与 YouTube 共用设置页的「其他站点」区）。B 站 durl 多段已支持（0.6.0）。
 2. **存储**：刻意保留多 JSON 文件真源（不做 knowledge.json）；**0.6.0 起**持久搜索索引 `cache/search-index.json`（gzip+base64，按文件签名增量失效；不是倒排 posting list，仍是每视频 token 数组的全量快照，体积随全库全文线性增长——真倒排 posting list 仍未做；**向量语义索引已做**：`cache/embeddings/<id>.json` + `GET /kb/search` 的 hybrid 检索，见 §9.1）；无 `Config` 落地（settings.json 仍是唯一非敏感配置）。
 3. **状态**：**0.6.0 起**同机文件锁 `library/<id>/.meta.lock` 覆盖多进程写（NFS/多主机不适用）；job 重启自动续跑白名单 `summary/notes/cards/quiz/export`（ask/ingest/learn/delete 仍只标 interrupted）；job 终态 50 条 + 30 天龄期双上限；长视频分块缓存随 opDelete 清理，但失败/取消留下的 `.part` 需手动 `storage/clean` 才清。
-4. **测试**：node:test 用例数**以 `pnpm test` 输出为准**（本批实测 625 用例 / 35 个测试文件；0.6.0 时为 485、0.5.0 时为 393）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 22/24/26。
+4. **测试**：node:test 用例数**以 `pnpm test` 输出为准**（本批实测 627 用例 / 35 个测试文件；0.6.0 时为 485、0.5.0 时为 393）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 22/24/26。
 5. **AI**：**0.6.0 起**有跨视频问答（BM25-lite + IDF 打分 + 可选 embedding 语义检索、topK 来源、`[#n mm:ss]` 引用验证；不是端到端 RAG 训练模型）；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：有知识库首页（统计瓦片 + 静态「今日复习」清单 + 跨视频概念索引 + 最近更新）与站内播放器；但「今日复习」只是按复习状态/最近复习时间排序的静态清单（**不是 SM-2 间隔重复**，没有到期日/间隔调度、没有每日统计历史）；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
 7. **客户端**：`src/client` 的 tsc 是 strict:false 的尽力检查（client.js 整体）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证；a11y 0.6.0 已做 tablist/aria/方向键/闪卡 aria-expanded/label/live region，但未做完整 WCAG 审计 / 自动化 axe 扫描。

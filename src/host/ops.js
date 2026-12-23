@@ -350,6 +350,7 @@ export async function opReindex(params, { settings, log, signal, setProgress }) 
     onProgress: (p) => setProgress?.({ ...p, phase: '构建检索索引', phaseKey: 'progress.phase.reindex' }),
   });
   throwIfAborted(signal);
+  if (out.orphansRemoved) log(`清理 ${out.orphansRemoved} 个已删除视频的孤儿向量索引`);
   log(`完成：${out.chunks} 个片段，新嵌入 ${out.embedded}，复用 ${out.reused}，维度 ${out.dim || '?'}。`);
   return out;
 }
@@ -418,5 +419,7 @@ export async function opDelete(params) {
   } catch {}
   // Drop the video from the persistent search index now, not just on the next search.
   await forgetSearchVideo(params.id);
+  // Derived embedding index lives outside cache/<id>/: drop it too so a deleted video leaves no orphan.
+  await vector.removeEmbeddingIndex(params.id);
   return { id: params.id, deleted: true };
 }

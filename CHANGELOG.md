@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (embedding cache lifecycle — 2026-12-23)
+
+- **删除视频时清理派生向量索引**：`opDelete` 原先只删 `cache/<id>/` 分块缓存，`cache/embeddings/<id>.json`（0.6.0 新增的每视频向量索引，存放在 `cache/embeddings/` 而非 `cache/<id>/`）会留成孤儿。新增 `vector.removeEmbeddingIndex(id)` 并在 `opDelete` 中调用；全量重建（`opReindex` / `ensureEmbeddings` 不带 `ids`）新增 `pruneOrphanEmbeddingIndexes()`，清掉库里已不存在视频的孤儿索引并在 `opReindex` 日志里报告 `orphansRemoved`；`ids` 过滤重建不动其它视频索引。回归测试：`test/host/cleanup.test.mjs` +1、`test/host/kb-embeddings.test.mjs` +1（625 → **627** 用例 / 35 文件）。同步 `docs:counts` 数字：host 11,642 → 11,684 行、11,725 → 11,767（含 index）、ARCHITECTURE/CONTRIBUTING 用例数 627；`docs/SECURITY.md` §4.2 删除范围补上 `cache/embeddings/<id>.json`；`docs/ARCHITECTURE.md` §9.1 记录清理规则。
+
 ### Changed (docs integrity — 2026-12-23)
 
 - **修复被拼接损坏的文档**：`311e32b` 误把整份文档粘进自身——`docs/ARCHITECTURE.md` 曾出现两份 §1–§11（第二份缺 §9.1 且正文不出现 embeddings；第 339 行在句子中间拼进旧 H1），`docs/SECURITY.md` 的 §1–§4 重复一次（第 116 行同样在句中拼进标题），`docs/GLOSSARY.md` 的 exports 行在表格里被拼进 `| ask）。 |`、`strict` 行标题被换成 `strict⟩`。本批从损坏点前恢复：ARCHITECTURE 只保留带 §9.1 / round 1–7 条目的那份 §1–§11（699 → 约 373 行），SECURITY 只保留一份 §1–§4（330 → 约 230 行），GLOSSARY 两行改回合法表格行与 `strict` 行名；同时刷新 ARCHITECTURE §2 模块树 / 行数表（补 embeddings / vector / home / chrome-login / yt-login 等已存在模块，逐文件行数对齐 `docs:counts`）并把 GLOSSARY 的客户端分片数 25 → 28。
