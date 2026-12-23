@@ -150,15 +150,58 @@ export function embeddingFile(id) {
   return join(EMBED_DIR, `${store.safeId(id)}.json`);
 }
 
-/** Read one persisted embedding index (null when absent/corrupt/wrong schema). */
+/** Read one persisted embedding index (null when absent/corrupt/wrong schema). Uses the same stat-validated cache as the KB listings. */
 export async function loadEmbeddingIndex(id) {
+  const name = `${store.safeId(id)}.json`;
+  const file = embeddingFile(id);
   try {
-    const doc = JSON.parse(await fs.readFile(embeddingFile(id), 'utf8'));
-    if (!doc || doc.schema !== EMBEDDING_SCHEMA || !Array.isArray(doc.chunks)) return null;
-    return doc;
+    const st = await fs.stat(file);
+    const sig = `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
+    const hit = embedCache.get(name);
+    if (hit && hit.sig === sig) {
+      embedCacheHits += 1;
+      return hit.doc;
+    }
+    embedCacheLoads += 1;
+    const doc = JSON.parse(await fs.readFile(file, 'utf8'));
+    const valid = doc && doc.schema === EMBEDDING_SCHEMA && Array.isArray(doc.chunks) ? doc : null;
+    bumpEmbedCache(name, valid ? { sig, doc: valid } : null);
+    return valid;
   } catch {
+    embedCache.delete(name);
     return null;
   }
+}
+
+/**
+ * In-process cache of parsed embedding indexes (file name -> { sig, doc }). Embedding payloads are
+ * large (base64 Float32 per chunk); re-reading + JSON.parse on every KB search/ask adds up as the
+ * library grows. Each entry is validated against the file's size/mtime/ctime/inode signature, so
+ * atomic rewrites (new inode/ctime), external edits, deletions and rebuilds are picked up without
+ * an explicit invalidate. Bounded so memory stays proportional to the most recently read indexes.
+ */
+const embedCache = new Map();
+const EMBED_CACHE_MAX = 500;
+let embedCacheLoads = 0;
+let embedCacheHits = 0;
+
+function bumpEmbedCache(name, entry) {
+  embedCache.delete(name);
+  if (entry) embedCache.set(name, entry);
+  while (embedCache.size > EMBED_CACHE_MAX) {
+    const oldest = embedCache.keys().next().value;
+    if (oldest === undefined) break;
+    embedCache.delete(oldest);
+  }
+}
+
+/** Drop parsed embedding indexes from memory (normal invalidation is stat-signature based). */
+export function clearEmbeddingIndexCache() {
+  embedCache.clear();
+}
+
+export function embeddingCacheStats() {
+  return { size: embedCache.size, loads: embedCacheLoads, hits: embedCacheHits };
 }
 
 async function listEmbeddingIndexes() {
@@ -166,16 +209,35 @@ async function listEmbeddingIndexes() {
   try {
     names = (await fs.readdir(EMBED_DIR)).filter((n) => n.endsWith('.json'));
   } catch {
+    if (embedCache.size) embedCache.clear();
     return [];
   }
+  // Drop cached documents for files that no longer exist.
+  if (embedCache.size) {
+    const present = new Set(names);
+    for (const name of [...embedCache.keys()]) if (!present.has(name)) embedCache.delete(name);
+  }
   const docs = await mapLimit(names, 8, async (name) => {
+    const file = join(EMBED_DIR, name);
     try {
-      return JSON.parse(await fs.readFile(join(EMBED_DIR, name), 'utf8'));
+      const st = await fs.stat(file);
+      const sig = `${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`;
+      const hit = embedCache.get(name);
+      if (hit && hit.sig === sig) {
+        embedCacheHits += 1;
+        return hit.doc;
+      }
+      embedCacheLoads += 1;
+      const doc = JSON.parse(await fs.readFile(file, 'utf8'));
+      const valid = doc && doc.schema === EMBEDDING_SCHEMA && Array.isArray(doc.chunks) ? doc : null;
+      bumpEmbedCache(name, valid ? { sig, doc: valid } : null);
+      return valid;
     } catch {
+      embedCache.delete(name);
       return null;
     }
   });
-  return docs.filter((d) => d && d.schema === EMBEDDING_SCHEMA && Array.isArray(d.chunks));
+  return docs.filter(Boolean);
 }
 
 /** Remove the derived embedding index of one video (called when the video itself is deleted). */
@@ -183,6 +245,7 @@ export async function removeEmbeddingIndex(id) {
   try {
     const safe = store.safeId(id);
     await fs.rm(embeddingFile(safe), { force: true });
+    embedCache.delete(`${safe}.json`);
     return true;
   } catch {
     return false;
@@ -192,6 +255,7 @@ export async function removeEmbeddingIndex(id) {
 async function saveEmbeddingIndex(id, doc) {
   await fs.mkdir(EMBED_DIR, { recursive: true });
   await store.atomicWrite(embeddingFile(id), JSON.stringify(doc));
+  embedCache.delete(`${store.safeId(id)}.json`);
 }
 
 /**
@@ -232,6 +296,7 @@ export async function pruneOrphanEmbeddingIndexes() {
     if (live.has(id)) continue;
     try {
       await fs.rm(join(EMBED_DIR, name), { force: true });
+      embedCache.delete(name);
       removed.push(name);
     } catch {}
   }

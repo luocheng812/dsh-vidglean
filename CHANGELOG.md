@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (embedding index memory cache — 2026-12-23)
+
+- **语义检索不再每次查询都重新读盘 + JSON.parse 全部向量索引**：`library/vector.js` 新增进程内 `embedCache`（文件名 → `{sig, doc}`），`sig = size:mtimeMs:ctimeMs:ino`；`listEmbeddingIndexes()`（hybrid 搜索 / 语义来源 / kbStatus / 索引统计共用）与 `loadEmbeddingIndex(id)` 都走同一缓存；`saveEmbeddingIndex` / `removeEmbeddingIndex` / `pruneOrphanEmbeddingIndexes` 成功后主动删除对应缓存项，外部文件改写由 stat 签名自动失效，上限 500 个文件防内存无界增长。新增 `clearEmbeddingIndexCache()` / `embeddingCacheStats()` 诊断导出。实测本机 3 个真实向量索引（235 chunks，约 1.3 MB）：重复读取 3.4 ms/轮 → 0.73 ms/轮；`kbStatus(probe:false)` 与 `GET /kb/search` 的磁盘读取成本随之下降。回归测试 +1（`test/host/kb-embeddings.test.mjs`：重复读取命中同对象、force 重建后读取新对象、外部改写内容被检测）。`docs:counts` 同步 host 11,790 行、11,873（含 index）、测试 630。
+
 ### Fixed (settings persist temp cleanup — 2026-12-23)
 
 - **设置写入失败不再遗留 `.tmp`**：`settings/settings.js` 的 `persist()` 先写 `settings.json.<pid>.<ts>.<rand>.tmp` 再重试 rename；与 `atomicWrite` 同类问题——`fs.writeFile(tmp, …)` 自身抛错（磁盘满/权限）时不会清理临时文件。现在 writeFile 外层 catch 里 `fs.rm(tmp,{force:true})` 后再抛出。`docs:counts` 同步 host 11,725 行、11,808（含 index）。

@@ -336,6 +336,31 @@ test('loadEmbeddingIndex tolerates a missing or corrupt file', async () => {
   assert.equal(await vector.loadEmbeddingIndex('wrong'), null);
 });
 
+test('embedding index cache: repeated reads hit memory, stat changes and rebuilds invalidate it', async () => {
+  await seed('cache-v1', '缓存测试', [{ start: 0, end: 20, text: '缓存命中与失效' }]);
+  vector.clearEmbeddingIndexCache();
+  await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() });
+  vector.clearEmbeddingIndexCache();
+  const first = await vector.loadEmbeddingIndex('cache-v1');
+  assert.ok(first && first.chunks.length > 0);
+  const hitsBefore = vector.embeddingCacheStats().hits;
+  const second = await vector.loadEmbeddingIndex('cache-v1');
+  assert.equal(second, first, 'second read returns the same cached object');
+  assert.ok(vector.embeddingCacheStats().hits > hitsBefore, 'cache hit recorded');
+  // A full rebuild with force=true writes a new file (atomic rename -> new inode/ctime): must not return the stale object.
+  await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama(), ids: ['cache-v1'], force: true });
+  const third = await vector.loadEmbeddingIndex('cache-v1');
+  assert.notEqual(third, first, 'rebuilt index is re-read, not the cached object');
+  assert.ok(third.chunks.length > 0);
+  // External overwrite (same path, new content) is detected by the stat signature.
+  const file = join(HOME, 'cache', 'embeddings', 'cache-v1.json');
+  const edited = JSON.parse(await readFile(file, 'utf8'));
+  edited.updatedAt = '2000-01-01T00:00:00.000Z';
+  edited.note = 'x'.repeat(64);
+  await writeFile(file, JSON.stringify(edited));
+  const fourth = await vector.loadEmbeddingIndex('cache-v1');
+  assert.equal(fourth.updatedAt, '2000-01-01T00:00:00.000Z', 'edited file content is picked up');
+});
 /* ------------------------------ hybrid search ------------------------------ */
 
 async function seedIndexed() {
