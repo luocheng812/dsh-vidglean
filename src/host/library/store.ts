@@ -134,7 +134,16 @@ async function acquireMetaFileLock(dir: any) {
       // EEXIST = held by someone. Windows can also surface a transient EPERM/EACCES/EBUSY while
       // another process is creating/removing the lock file; treat those as busy and retry until
       // the wait budget instead of failing the whole meta write with a raw errno.
-      if (e?.code !== 'EEXIST') {
+      if (e?.code === 'ENOENT') {
+        // The video directory disappeared while we waited for its lock (another process deleted the
+        // video and the lock file with it). Callers treat a vanished video as "no meta" rather than
+        // surfacing a raw ENOENT, so retry the lockless path like a never-existing directory.
+        try {
+          await fs.stat(dir);
+        } catch (st) {
+          if (st?.code === 'ENOENT') return null;
+        }
+      } else if (e?.code !== 'EEXIST') {
         if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
         if (Date.now() >= deadline) throw lockTimeoutError();
         await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
@@ -277,6 +286,7 @@ async function runWithMetaFileLock(key: any, fn: any) {
   }
   if (!exists) return fn();
   const held = await acquireMetaFileLock(dir);
+  if (!held) return fn();
   try {
     return await fn();
   } finally {

@@ -82,6 +82,15 @@ for (const f of hostTsFiles) {
   if (paths.includes(rel)) problems.push(`TypeScript source should not be packed: ${rel}`);
 }
 if (!hostFiles.length) problems.push('no compiled host JS found — run pnpm run build');
+// Every compiled host JS must still have a TS source; orphan .js would be packed as if valid.
+for (const js of hostFiles) {
+  const ts = js.replace(/\.js$/, '.ts');
+  if (!hostTsFiles.some((f) => relative(ROOT, f).replace(/\\/g, '/') === ts)) problems.push(`orphaned host JS (no .ts source): ${js}`);
+}
+for (const ts of hostTsFiles) {
+  const js = relative(ROOT, ts).replace(/\\/g, '/').replace(/\.ts$/, '.js');
+  if (!hostFiles.includes(js)) problems.push(`missing compiled host JS for ${relative(ROOT, ts).replace(/\\/g, '/')} — run pnpm run build`);
+}
 const required = [
   'index.js',
   'client.js',

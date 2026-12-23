@@ -4,6 +4,16 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (post-migration audit: conflicts, learn force, lock ENOENT, build guards — 2026-12-24)
+
+- **B 站 URL 冲突保护对称**：`jobConflict` 现在从 `url`/`id` 都能取 B 站身份，运行中的短链 `{url}` 会挡住新的 BV URL 作业与删除（反向也一样）；此前只有带 `params.id` 的目标才触发保护，`tools learn/ingest` 与 `POST /jobs` 只传 `url` 时可绕过并发。补 2 向回归测试。
+- **`learn` 的 `force` 真正落到 4 个 AI 步骤**：`opLearn` 现在给 summary / notes / cards / quiz 都传 `force: params.force === true`，长视频分块缓存会重新生成（此前 `learn force` 只重转写，不重算 AI）。`longvideo.test.mjs` 新增 opLearn+force 回归。
+- **`import-pack` 参与 per-video 冲突**：tool 与 HTTP 入口在导入前读取 manifest ids，`beginActiveOp('import-pack', { ids })` 登记；运行中会被 `jobConflict` / `findRunningJobFor` / delete 看到，`/jobs` 也会列出（synthetic 行）。
+- **meta 锁等待期间目录消失（ENOENT）不再抛裸错**：`acquireMetaFileLock` 遇到 ENOENT 时若目录已不在，走无锁路径让 `updateMeta` 返回 null（如 opDelete 删目录）；补等待者 + 删除的回归。
+- **GET /jobs 显示 tool 侧 active ops**：`listActiveOps()` 生成只读 synthetic 行（status=running, synthetic=true），client 启动恢复 `resumeOrphanJobs` 跳过 synthetic 行，避免误轮询不存在的 job。
+- **构建守卫补孤儿 .js**：`build-host --check` / `verify-pack` 现在拒绝没有 `.ts` 源的 `.js`（反之缺产物也报错）；`buildHostSources` 用 try/finally 保证临时目录清理。
+- **恢复 `StudyError` 对象形状**：`detailCode` 改为 `declare`（不 emit 字段），没有设置时不再是自有 `detailCode: undefined` 键；补形状回归测试。
+
 ### Changed (strictNullChecks: library knowledge/vector + ai/ask — 2026-12-24)
 
 - `src/host/library/knowledge.ts`、`src/host/library/vector.ts`、`src/host/ai/ask.ts` 纳入 `tsconfig.shared.json` 的 strictNullChecks 域，均 0 error。过程中补了这些文件里的初始化类型（`arr/out/searchIndexLoad/fh/raw/rec/againRaw/entries/hits/docs/scored/quiz/localMeta`、search index 的 manifest `items as any[]`、import-pack `out` 结果对象、vector 的 `out/winStart/embedCache/names/dirs/live/removed/videos/pending/kept/df/scored/tf/hits/lexicalHits/chunksByVideo/semanticHits/byKey/perVideoHits/videoHits/sources/picked`、ask 的 `out/scored/sources/picked` 数组），并给 `rankChunksLexical`/`rankSegments` 的 `docs[i]` 加了 `|| []` 空值兜底。

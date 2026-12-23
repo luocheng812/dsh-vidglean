@@ -182,10 +182,18 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'import-pack') {
           if (!args.dir) return '缺少 dir：请提供知识包目录（含 manifest.json 与 videos/）';
-          const r = await tracked('import-pack', {}, () =>
+          // Register the manifest's target ids for conflict checks. The params object stays the
+          // same reference held by activeOps, so mutating ids below is visible to conflict checks.
+          // Register the manifest's ids while the import runs: conflict checks (and findRunningJobFor,
+          // which per-item isBusy uses) then see a running import for those videos. Check then track
+          // is synchronous (no await between) so no other op can slip in between.
+          const opParams = { ids: await kb.readPackManifestIds(String(args.dir)) };
+          const conflict = jobConflict('import-pack', opParams);
+          if (conflict) return `无法执行 import-pack：${conflict}`;
+          const r = await tracked('import-pack', opParams, () =>
             (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), {
               overwrite: args.overwrite === true,
-              isBusy: (id) => Boolean(findRunningJobFor(id)),
+              isBusy: (id) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
             })
           );
           const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e) => `${e.id}「${e.message}」`).join('；')}` : '';

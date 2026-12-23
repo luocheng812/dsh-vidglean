@@ -225,3 +225,34 @@ test('release files: CI, license text, peer dependency pin', () => {
   const toolsSource = readFileSync(join(ROOT, 'src/host/tools.ts'), 'utf8');
   assert.match(toolsSource, /import \{ defineTool \} from '@deepseek-ai\/dsh-tools'/);
 });
+
+test('StudyError does not grow an own detailCode key unless set (TS emit shape stays compatible)', async () => {
+  const { StudyError } = await import('../../src/host/shared/errors.ts');
+  const e = new StudyError('X', 'msg');
+  assert.equal(Object.prototype.hasOwnProperty.call(e, 'detailCode'), false);
+  assert.equal('detailCode' in e, false);
+  e.detailCode = 'CAUSE';
+  assert.equal(e.detailCode, 'CAUSE');
+});
+
+test('build-host orphan detection flags .js with no TS source and accepts an exact mapping', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync: exists } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { orphanedHostJs, buildHostSources } = await import('../../scripts/build-host.mjs');
+  const tmp = mkdtempSync(join(tmpdir(), 'vg-buildhost-'));
+  try {
+    mkdirSync(join(tmp, 'src', 'host', 'shared'), { recursive: true });
+    writeFileSync(join(tmp, 'src', 'host', 'shared', 'a.js'), '');
+    writeFileSync(join(tmp, 'src', 'host', 'shared', 'a.ts'), '');
+    writeFileSync(join(tmp, 'src', 'host', 'ghost.js'), '');
+    writeFileSync(join(tmp, 'index.js'), '');
+    assert.deepEqual(orphanedHostJs(['index.js', 'src/host/shared/a.js'], tmp), ['src/host/ghost.js']);
+    assert.deepEqual(orphanedHostJs(['index.js', 'src/host/shared/a.js', 'src/host/ghost.js'], tmp), []);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+  // buildHostSources cleans its temp dir after a successful run
+  const docs = await buildHostSources();
+  assert.equal(exists(join(ROOT, '.tmp-host-build')), false);
+  assert.ok(docs.length >= 61);
+});

@@ -41,6 +41,42 @@ test('Bilibili short-link / av URL conflicts conservatively with BV id targets',
   })();
 });
 
+test('Bilibili URL conflicts are symmetric: a running {url} op blocks a BV URL and a running BV-URL op blocks a short link', () => {
+  const releaseUrl = jm.beginActiveOp('ingest', { url: 'https://b23.tv/abc123X' });
+  try {
+    // A new BV URL job has no params.id (tool learn/ingest and POST /jobs send {url}), it must still conflict.
+    assert.match(jm.jobConflict('ingest', { url: 'https://www.bilibili.com/video/BV1xx411c7mD' }) || '', /B 站短链|已有任务|正在运行/);
+    assert.match(jm.jobConflict('learn', { url: 'https://www.bilibili.com/video/BV1xx411c7mD' }) || '', /B 站短链|已有任务|正在运行/);
+    assert.match(jm.jobConflict('delete', { id: 'BV1xx411c7mD-p1' }) || '', /B 站短链|还有任务/);
+  } finally {
+    releaseUrl();
+  }
+  const releaseBvUrl = jm.beginActiveOp('ingest', { url: 'https://www.bilibili.com/video/BV1xx411c7mD' });
+  try {
+    assert.match(jm.jobConflict('ingest', { url: 'https://b23.tv/abc123X' }) || '', /已有任务|正在运行/);
+    // Two different, fully resolved BV URLs are unrelated and stay parallel-safe.
+    assert.equal(jm.jobConflict('summary', { url: 'https://www.bilibili.com/video/BV1xx411c7mE' }), null);
+    assert.match(jm.jobConflict('summary', { url: 'https://www.bilibili.com/video/BV1xx411c7mD' }) || '', /已有任务|正在运行/);
+  } finally {
+    releaseBvUrl();
+  }
+});
+
+test('import-pack active op registers manifest ids: per-video writers are blocked while it runs and delete is refused', () => {
+  const release = jm.beginActiveOp('import-pack', { ids: ['import-a', 'import-b'] });
+  try {
+    assert.match(jm.jobConflict('summary', { id: 'import-a' }) || '', /任务正在运行|已有任务/);
+    assert.match(jm.jobConflict('delete', { id: 'import-b' }) || '', /任务正在运行|还有任务/);
+    assert.ok(jm.findRunningJobFor('import-a'), 'findRunningJobFor sees an in-flight import-pack target');
+    assert.equal(jm.jobConflict('summary', { id: 'unrelated-import' }), null);
+    // Another import-pack cannot overlap an active one.
+    assert.ok(jm.jobConflict('import-pack', { ids: ['import-a'] }));
+  } finally {
+    release();
+  }
+  assert.equal(jm.jobConflict('summary', { id: 'import-a' }), null);
+});
+
 test('beginActiveOp: tool-side ops are visible to hasRunningJobs, jobConflict and findRunningJobFor; release is idempotent', () => {
   assert.equal(jm.hasRunningJobs(), false);
   const release = jm.beginActiveOp('summary', { id: 'v-tool-active' });

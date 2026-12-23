@@ -356,28 +356,28 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
   };
   try {
-    out.summary = await opSummary({ id }, { settings, log, ctx, signal, setProgress });
+    out.summary = await opSummary({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log(`总结失败：${e.message}`);
     out.summaryError = e.message;
   }
   try {
-    out.notes = await opNotes({ id }, { settings, log, ctx, signal, setProgress });
+    out.notes = await opNotes({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log(`知识点提取失败：${e.message}`);
     out.notesError = e.message;
   }
   try {
-    out.cards = await opCards({ id }, { settings, log, ctx, signal, setProgress });
+    out.cards = await opCards({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log(`闪卡失败：${e.message}`);
     out.cardsError = e.message;
   }
   try {
-    out.quiz = await opQuiz({ id }, { settings, log, ctx, signal, setProgress });
+    out.quiz = await opQuiz({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
     log(`出题失败：${e.message}`);

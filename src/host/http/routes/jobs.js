@@ -3,7 +3,7 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../../library/store.js';
 import * as ops from '../../ops.js';
-import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs } from '../../runtime/jobs.js';
+import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs, listActiveOps } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
 const JOB_HANDLERS = {
   ingest: ops.opIngest,
@@ -100,8 +100,11 @@ export async function start({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: compactJob(job) });
 }
 export async function list({ req, res, url, settings, ctx }) {
-  const sorted = [...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
-  json(res, 200, { ok: true, value: sorted.slice(0, 30).map(compactJob) });
+  // Tool-side active ops (vidglean tool learn/summary/...) are not persistent jobs but are running
+  // work: include them as read-only synthetic rows so the task history / storage-clean refusal is visible.
+  const active = listActiveOps().map((op) => ({ ...op, synthetic: true }));
+  const sorted = [...active, ...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+  json(res, 200, { ok: true, value: sorted.slice(0, 30).map((j) => (j.synthetic ? { ...compactJob(j), synthetic: true } : compactJob(j))) });
 }
 export async function get({ req, res, url, settings, ctx }) {
   const job = jobs.get(url.searchParams.get('id') || '');

@@ -22,7 +22,7 @@ let activeOpSeq = 0;
 /** Register a tool-side operation for the duration of `fn`; returns its release function. */
 export function beginActiveOp(action: any, params: any = {}) {
   const key = `tool-${++activeOpSeq}`;
-  activeOps.set(key, { action, params: params || {} });
+  activeOps.set(key, { action, params: params || {}, startedAt: nowIso() });
   return () => {
     activeOps.delete(key);
   };
@@ -443,13 +443,17 @@ export function jobConflict(action: any, params: any = {}) {
   const targetId = typeof params.id === 'string' && params.id ? params.id : null;
   const key = jobTargetKey(params);
   // Conservative Bilibili guard for short links / av ids whose BV id is not known synchronously.
+  // A target can carry its BV id either in params.id or in params.url (learn/ingest get a URL), so
+  // "is this a Bilibili target" must be decided from both, using jobTargetKey for URLs.
   const newIsBiliUnresolved = isUnresolvedBilibiliUrl(params);
-  const targetsBilibili = /^BV/i.test(targetId || '') || newIsBiliUnresolved;
+  const targetKeyIsBili = /^id:BV/i.test(key || '');
+  const targetsBilibili = /^BV/i.test(targetId || '') || targetKeyIsBili || newIsBiliUnresolved;
   const unresolvedBiliBusy = targetsBilibili ? running.find((j: any) => isUnresolvedBilibiliUrl(j.params)) : null;
   if (unresolvedBiliBusy && WRITE_ACTIONS.has(action)) return `有一个 B 站短链/av 链接任务正在运行（${unresolvedBiliBusy.action}），无法确认是否指向同一视频；请等它结束或先取消`;
   // A new short-link job while a Bilibili-targeted write is running: block per-video writers too.
+  // The running target may be a {url} job (no params.id), so look at its normalized key as well.
   if (newIsBiliUnresolved && WRITE_ACTIONS.has(action)) {
-    const biliBusy = running.find((j: any) => WRITE_ACTIONS.has(j.action) && (j.params?.id ? /^BV/i.test(String(j.params.id)) : false));
+    const biliBusy = running.find((j: any) => WRITE_ACTIONS.has(j.action) && (/^BV/i.test(String(j.params?.id || '')) || /^id:BV/i.test(jobTargetKey(j.params || {}))));
     if (biliBusy) return `该视频已有任务在运行（${biliBusy.action}），请等待其完成或先取消`;
   }
   // Global write lock for reindex: a running rebuild owns every video's embedding cache, so no
@@ -460,9 +464,22 @@ export function jobConflict(action: any, params: any = {}) {
     const busy = running.find((j: any) => WRITE_ACTIONS.has(j.action));
     if (busy) return `检索索引重建需要独占写入：${busy.action} 任务正在运行，请等待其完成或先取消`;
   }
+  // import-pack registers the manifest's target ids once known: any writer on those ids is
+  // blocked, and a new per-video writer cannot start while that pack is being imported.
+  const packIds = Array.isArray(params?.ids) ? params.ids.map(String) : [];
+  if (action === 'import-pack' && packIds.length) {
+    const busy = running.find((j: any) => {
+      if (j.action === 'import-pack') return true; // serialise pack imports
+      if (j.params?.id && packIds.includes(String(j.params.id))) return true;
+      const jk = jobTargetKey(j.params || {});
+      return jk.startsWith('id:') && packIds.includes(jk.slice(3));
+    });
+    if (busy) return `该知识包要导入的视频有任务正在运行（${busy.action}），请等它结束或取消后再导入`;
+  }
   if (action === 'delete' && targetId) {
     const busy = running.find((j: any) => {
       if (j.params?.id === targetId) return true;
+      if (j.action === 'import-pack' && Array.isArray(j.params?.ids) && j.params.ids.includes(targetId)) return true;
       // an ingest/learn job started from a URL has no params.id yet: resolve its URL to the
       // same stable id so deleting the video while it is downloading is refused.
       const jk = jobTargetKey(j.params || {});
@@ -471,7 +488,10 @@ export function jobConflict(action: any, params: any = {}) {
     if (busy) return `该视频还有任务正在运行（${busy.action}），请等它结束或取消后再删除`;
   }
   if (WRITE_ACTIONS.has(action)) {
-    const busy = running.find((j: any) => WRITE_ACTIONS.has(j.action) && ((key && jobTargetKey(j.params || {}) === key) || (targetId && j.params?.id === targetId)));
+    const busy = running.find((j: any) => {
+      if (j.action === 'import-pack' && targetId && Array.isArray(j.params?.ids) && j.params.ids.includes(targetId)) return true;
+      return WRITE_ACTIONS.has(j.action) && ((key && jobTargetKey(j.params || {}) === key) || (targetId && j.params?.id === targetId));
+    });
     if (busy) return `该视频已有任务在运行（${busy.action}），请等待其完成或先取消`;
   }
   return null;
@@ -484,11 +504,22 @@ export function hasRunningJobs() {
   return false;
 }
 
+/** Active tool-side operations in the compact job shape, so GET /jobs can show them beside jobs. */
+export function listActiveOps() {
+  const out: any[] = [];
+  for (const [id, op] of activeOps) {
+    out.push({ id, action: op.action, params: op.params, status: 'running', startedAt: op.startedAt, finishedAt: null, error: null, progress: null, logs: [] });
+  }
+  return out;
+}
+
 /** Is any running job (optionally excluding some actions) targeting this video id? */
 export function findRunningJobFor(id: any, { excludeActions = [] }: any = {}) {
   for (const j of runningOperations()) {
     if (excludeActions.includes(j.action)) continue;
     if (j.params?.id === id) return j;
+    // import-pack registers the manifest target ids; a running import blocks per-video work too.
+    if (Array.isArray(j.params?.ids) && j.params.ids.includes(id)) return j;
     // URL-started ingest/learn jobs carry no params.id; compare the normalized target key.
     const jk = jobTargetKey(j.params || {});
     if (jk && jk === `id:${id}`) return j;

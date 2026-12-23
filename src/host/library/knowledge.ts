@@ -841,6 +841,17 @@ async function readPackJsonOptional(file: any, label: any) {
  * @param {{ overwrite?: boolean, isBusy?: (id: string) => boolean }} [opts] isBusy is an optional running-job probe; busy ids are reported in errors
  * @returns {Promise<{dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[]}>}
  */
+/** Best-effort read of the manifest's video ids: lets the caller register those targets for conflict checks before importing. */
+export async function readPackManifestIds(dir: any) {
+  try {
+    const manifest = JSON.parse(await fs.readFile(join(resolve(String(dir ?? '')), 'manifest.json'), 'utf8'));
+    if (!manifest || !Array.isArray(manifest.items)) return [];
+    return manifest.items.map((item: any) => (item && typeof item.id === 'string' ? item.id : '')).filter((id: string) => id && isSafePackId(id));
+  } catch {
+    return [];
+  }
+}
+
 export async function importKnowledgePack(dir: any, { overwrite = false, isBusy }: any = {}) {
   const input = String(dir ?? '').trim();
   if (!input) throw new Error('缺少知识包目录');

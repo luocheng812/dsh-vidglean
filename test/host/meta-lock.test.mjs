@@ -487,3 +487,27 @@ test('concurrent appendChat calls never lose a chat entry', async () => {
   assert.equal(chat.length, 20, 'all 20 chat entries survive');
   assert.deepEqual(chat.map((c) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
 });
+
+test('a video directory deleted while a writer waits for .meta.lock does not surface raw ENOENT', async () => {
+  const id = 'ml-file-vanished';
+  await seed(id);
+  const lock = lockFileOf(id);
+  // Another process holds a fresh lock; a concurrent opDelete removes the whole video dir.
+  const child = await liveChild();
+  const waitMs = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '900';
+  try {
+    await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'deleter' }), 'utf8');
+    const pending = store.patchMeta(id, { shouldNotThrow: true });
+    // Wait until the writer is actually waiting on the held lock, then delete the video dir like opDelete does.
+    await new Promise((r) => setTimeout(r, 60));
+    await rm(join(store.LIB_DIR, id), { recursive: true, force: true });
+    const ret = await pending;
+    assert.equal(ret, null, 'a vanished video is treated as no-meta, not a thrown ENOENT');
+  } finally {
+    if (waitMs === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
+    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = waitMs;
+    child.kill();
+    await rm(join(store.LIB_DIR, id), { recursive: true, force: true }).catch(() => {});
+  }
+});

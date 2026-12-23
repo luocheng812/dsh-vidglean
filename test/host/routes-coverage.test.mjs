@@ -1733,3 +1733,29 @@ test('cleanExportSnapshots removes only the six actions that can write snapshots
   assert.equal((await readdir(ex)).includes(`${id}x-summary.json`), true);
   await rm(ex, { recursive: true, force: true });
 });
+
+test('GET /jobs includes synthetic running rows for tool-side active ops without persisting them', async () => {
+  const jm = await import('../../src/host/runtime/jobs.ts');
+  assert.equal(typeof jm.listActiveOps, 'function');
+  assert.deepEqual(jm.listActiveOps(), []);
+  const release = jm.beginActiveOp('summary', { id: 'v-tool-row' });
+  try {
+    assert.equal(jm.listActiveOps().length, 1);
+    const r = await apiGet('/jobs');
+    assert.equal(r.status, 200);
+    const rows = r.json.value;
+    const row = rows.find((j) => j.id && j.id.startsWith('tool-') && j.action === 'summary');
+    assert.ok(row, 'active tool op is listed');
+    assert.equal(row.status, 'running');
+    assert.equal(row.synthetic, true);
+    assert.deepEqual(row.params, { id: 'v-tool-row' });
+    assert.equal(jm.jobs.has(row.id), false, 'synthetic rows are not inserted into the persistent jobs map');
+  } finally {
+    release();
+  }
+  const afterRelease = await apiGet('/jobs');
+  assert.equal(
+    afterRelease.json.value.some((j) => j.id && j.id.startsWith('tool-') && j.action === 'summary'),
+    false
+  );
+});

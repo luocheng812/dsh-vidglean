@@ -25,20 +25,39 @@ function compiledFiles(dir, base = dir, out = []) {
 export async function buildHostSources() {
   fs.rmSync(OUT, { recursive: true, force: true });
   try {
-    execFileSync(process.execPath, [TSC, '-p', path.join(ROOT, 'tsconfig.build.json'), '--outDir', OUT], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
-  } catch (e) {
-    process.stderr.write(String(e.stderr || e.stdout || e.message));
-    throw new Error('tsc build failed', { cause: e });
+    try {
+      execFileSync(process.execPath, [TSC, '-p', path.join(ROOT, 'tsconfig.build.json'), '--outDir', OUT], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
+    } catch (e) {
+      process.stderr.write(String(e.stderr || e.stdout || e.message));
+      throw new Error('tsc build failed', { cause: e });
+    }
+    const docs = [];
+    for (const rel of compiledFiles(OUT)) {
+      const raw = fs.readFileSync(path.join(OUT, rel), 'utf8');
+      const cfg = await prettier.resolveConfig(path.join(ROOT, rel));
+      const text = await prettier.format(raw, { ...cfg, parser: 'babel' });
+      docs.push({ rel, text: text.endsWith('\n') ? text : `${text}\n` });
+    }
+    return docs;
+  } finally {
+    fs.rmSync(OUT, { recursive: true, force: true });
   }
-  const docs = [];
-  for (const rel of compiledFiles(OUT)) {
-    const raw = fs.readFileSync(path.join(OUT, rel), 'utf8');
-    const cfg = await prettier.resolveConfig(path.join(ROOT, rel));
-    const text = await prettier.format(raw, { ...cfg, parser: 'babel' });
-    docs.push({ rel, text: text.endsWith('\n') ? text : `${text}\n` });
-  }
-  fs.rmSync(OUT, { recursive: true, force: true });
-  return docs;
+}
+
+/** .js files on disk that no longer have a .ts source (renamed/deleted sources leave orphans). */
+export function orphanedHostJs(expectedRel, root = ROOT) {
+  const want = new Set(expectedRel);
+  const out = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith('.js')) out.push(path.relative(root, p).replace(/\\/g, '/'));
+    }
+  };
+  walk(path.join(root, 'src', 'host'));
+  if (fs.existsSync(path.join(root, 'index.js'))) out.push('index.js');
+  return out.filter((rel) => !want.has(rel)).sort();
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -57,5 +76,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else {
     for (const { rel, text } of docs) fs.writeFileSync(path.join(ROOT, rel), text, 'utf8');
     console.log(`built host JS from TS: ${docs.length} files`);
+  }
+  const orphans = orphanedHostJs(docs.map((d) => d.rel));
+  if (orphans.length) {
+    console.error(`orphaned host JS (no TS source; delete or rebuild): ${orphans.slice(0, 8).join(', ')}${orphans.length > 8 ? ` … ${orphans.length} files` : ''}`);
+    process.exit(1);
   }
 }

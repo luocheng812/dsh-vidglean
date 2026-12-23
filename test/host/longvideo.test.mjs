@@ -18,6 +18,9 @@ const quizMod = await import('../../src/host/ai/quiz.ts');
 const sum = await import('../../src/host/ai/summarize.ts');
 
 const ROUTE = { provider: 'p', model: 'm' };
+const opsMod = await import('../../src/host/ops.ts');
+const storeMod = await import('../../src/host/library/store.ts');
+const { registerAdapter, unregisterAdapter } = await import('../../src/host/media/adapters.ts');
 
 function seg(start, end, text) {
   return { start, end, text };
@@ -1006,4 +1009,80 @@ test('chunkKey includes index so byte-identical split chunks do not collide (0.4
   assert.ok(hashes.size < cs.length, 'raw content hashes collide for identical prefixes');
   const keys = new Set(cs.map((c) => chunks.chunkKey(c)));
   assert.equal(keys.size, cs.length, 'chunkKey (index:hash) is unique per position');
+});
+
+test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches are regenerated', async () => {
+  const tr = longTranscript();
+  const id = 'long-learn-force';
+  const adapter = {
+    id: 'long-learn-test',
+    label: 'Long Learn Test',
+    matches: (input) => String(input ?? '').startsWith('longlearn://'),
+    resolveId: async () => id,
+    async prepare(input, opts) {
+      await storeMod.saveTranscript(id, tr);
+      return storeMod.writeMeta(id, {
+        id,
+        platform: 'long-learn-test',
+        title: '长视频 learn force',
+        author: '测试作者',
+        duration: tr.duration,
+        url: input,
+        transcriptSource: 'longlearn:zh',
+        transcriptChars: 1,
+      });
+    },
+    capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),
+  };
+  const responder = (o) => {
+    if (o.system === prompts.SUMMARY_CHUNK_SYSTEM) return '- [00:00] 摘要';
+    if (o.system === prompts.SUMMARY_REDUCE_SYSTEM) return '最终总结';
+    if (o.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(chunkNotes(chunkInfo(o)));
+    if (o.system === prompts.NOTES_SYSTEM) return JSON.stringify(finalNotes(tr));
+    if (o.system === prompts.CARDS_CHUNK_SYSTEM) return JSON.stringify(chunkCards(chunkInfo(o)));
+    if (o.system === prompts.QUIZ_CHUNK_SYSTEM) return JSON.stringify(chunkQuiz(chunkInfo(o)));
+    throw new Error(`unexpected system ${String(o.system).slice(0, 60)}`);
+  };
+  const ctxFor = () => ({
+    llm: {
+      stream(o) {
+        const text = responder(o);
+        return (async function* () {
+          yield { type: 'text-delta', text };
+          yield { type: 'finish', reason: { kind: 'stop' } };
+        })();
+      },
+    },
+  });
+  const settings = { provider: 'p', model: 'm', youtubeProxy: 'http://127.0.0.1:9', youtubeMaxHeight: 720, keepMedia: false, asrModel: 'tiny', language: 'zh' };
+  const runOpts = (ctx) => ({ settings, log: () => {}, ctx, signal: undefined, setProgress: () => {} });
+  registerAdapter(adapter);
+  try {
+    const first = await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false }, runOpts(ctxFor()));
+    assert.ok(first.summary && first.notes && first.cards && first.quiz);
+    const warm = await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false }, runOpts(ctxFor()));
+    assert.ok(warm.summary && warm.notes && warm.cards && warm.quiz);
+    const forced = await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false, force: true }, runOpts(ctxFor()));
+    assert.ok(forced.summary && forced.notes && forced.cards && forced.quiz);
+    // Second (non-forced) run reuses all chunk caches. Re-run force on a fresh ctx and count calls:
+    const countCalls = async (force) => {
+      let n = 0;
+      const base = ctxFor();
+      const ctx = {
+        llm: {
+          stream(o) {
+            n++;
+            return base.llm.stream(o);
+          },
+        },
+      };
+      await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false, ...(force ? { force: true } : {}) }, runOpts(ctx));
+      return n;
+    };
+    const warmCalls = await countCalls(false);
+    const forceCalls = await countCalls(true);
+    assert.ok(forceCalls > warmCalls, `force=true must regenerate chunk caches (warm=${warmCalls}, force=${forceCalls})`);
+  } finally {
+    unregisterAdapter('long-learn-test');
+  }
 });

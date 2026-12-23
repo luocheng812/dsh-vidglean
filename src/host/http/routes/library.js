@@ -4,7 +4,7 @@ import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as store from '../../library/store.js';
 import * as kb from '../../library/knowledge.js';
 import { loadVideo, opAskAll } from '../../ops.js';
-import { findRunningJobFor } from '../../runtime/jobs.js';
+import { findRunningJobFor, beginActiveOp } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
 export async function videoTags({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
@@ -64,10 +64,19 @@ export async function knowledgePackImport({ req, res, url, settings, ctx }) {
     return;
   }
   try {
-    // Refuse per-item import over a video with a running job (ingest/summary/...): it would
-    // race the job's meta/artifact writes. Busy ids are reported in value.errors.
-    const value = await kb.importKnowledgePack(dir, { overwrite: body.overwrite === true, isBusy: (id) => Boolean(findRunningJobFor(id)) });
-    json(res, 200, { ok: true, value });
+    // Register the manifest's ids (same per-video mutex as jobs) so a per-video writer or delete
+    // cannot race the import; busy ids are still reported per-item in value.errors (not a 409).
+    const opParams = { ids: await kb.readPackManifestIds(dir) };
+    const release = beginActiveOp('import-pack', opParams);
+    try {
+      const value = await kb.importKnowledgePack(dir, {
+        overwrite: body.overwrite === true,
+        isBusy: (id) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
+      });
+      json(res, 200, { ok: true, value });
+    } finally {
+      release();
+    }
   } catch (e) {
     json(res, 400, { ok: false, error: String(e?.message || e) });
   }

@@ -331,7 +331,8 @@
           if (!aliveRef.current || !Array.isArray(listed)) return;
           setJobHistory(listed);
           if (busyRef.current || jobRef.current) return;
-          const running = listed.find((j) => j && j.id && j.status === 'running');
+          // synthetic rows are tool-side active ops (not persisted jobs), never poll them here
+          const running = listed.find((j) => j && j.id && j.status === 'running' && !j.synthetic);
           const interrupted = listed.find((j) => j && j.status === 'interrupted');
           if (interrupted && !running && !jobNoticeRef.current) {
             jobNoticeRef.current = true;
