@@ -194,7 +194,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 1. **同源 API 无额外鉴权**：`/api/vidglean/*` 依赖 DSH Web 的访问控制。任何能访问该 Web 源的页面 / 用户（在浏览器同源内）都能调 API——包括读资料库、改设置、导入知识包。**别把 DSH Web 暴露到公网**；若要共享，换独立用户 / 独立实例。
 2. **前端无 CSP 自管**：插件不设置 CSP，也没有独立页面；CSP 由 DSH 宿主决定。如宿主没开严格 CSP，残余 XSS 风险主要来自同页的其它来源，而非本插件（插件不用 innerHTML / eval）。
-3. **多进程只护受锁路径**：0.6.0 起 `withMetaLock` 除进程内队列外还取 `library/<id>/.meta.lock`（`wx` 独占 + stale 清理 + `META_LOCK_TIMEOUT`）；导入的 meta/产物 RMW 与 `appendChat` 也走同一把锁（跨进程串行）。**但** 其它产物（summary/notes/cards/quiz 的普通写路径）仍非跨进程写入；job 队列也是进程内的（重启时白名单自动续跑，没有进程归属检查；`ask` / `ask-all` 不自动续跑）。不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
+3. **多进程只护受锁路径**：0.6.0 起 `withMetaLock` 除进程内队列外还取 `library/<id>/.meta.lock`（`wx` 独占 + stale 清理 + `META_LOCK_TIMEOUT`）；导入的 meta/产物 RMW 与 `appendChat` 也走同一把锁（跨进程串行）。**但** 其它产物（summary/notes/cards/quiz 的普通写路径）仍非跨进程写入；job 队列本身是进程内的——重启时白名单 `summary/notes/cards/quiz/export` 自动续跑（`ask` / `ask-all` / `ingest` / `learn` / `delete` / `reindex` 不自动续跑），且 311e32b 起 `recoverJobs` 会跳过 `ownerPid` 为另一个仍存活进程的 running 记录（不双跑、不标 interrupted）。这些都不等于完整的多实例支持：不要并跑多个实例指向同一个 `VIDGLEAN_HOME`。
 4. **B 站非官方 API**：随时可能变 / 风控（-352）/ 要求登录；cookie 会随请求发给 api.bilibili.com（你的登录态）；不保证长期可用。
 5. **yt-dlp 是第三方**：它能访问任意站点、执行站点的下载器逻辑、读你给它的 cookies 文件；其解析漏洞 / 站点风控不在本插件控制内。cookies 只用于 YouTube、且写临时文件 0600 后即删，但 yt-dlp 进程存续期间能看到该文件。签名 / 校验只覆盖「下载到的 yt-dlp 二进制与官方校验和一致」，不审计其源码。
 6. **本地数据是明文**：`library/`、`exports/`、`jobs/`、`cache/`、`settings.json` 都是本机明文（`settings.json` 尽量 chmod 0600，Windows 依目录 ACL）；凭据以 DSH 凭据库的加密 / 权限为准（非本插件实现）。磁盘加密 / OS 账户是你的责任。
