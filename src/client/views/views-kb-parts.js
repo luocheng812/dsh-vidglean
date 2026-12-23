@@ -125,3 +125,176 @@ function kbAnswerBody(text, cites, openCite) {
     .filter(Boolean);
   return blocks.map((b, i) => h('p', { key: i, className: 'vg-kb-answer-p' }, inline(b.replace(/\n/g, ' '))));
 }
+
+/** Filters shared by the KB search and ask panes: platform chips + tag / collection selects. */
+function kbFilterBar(props) {
+  const { library, filters, setFilter, disabled } = props;
+  const lib = Array.isArray(library) ? library : [];
+  const f = filters || { platform: 'all', tag: '', collection: '' };
+  const hasGeneric = lib.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+  const platforms = [
+    ['all', t('library.filter.all')],
+    ['bilibili', t('library.filter.bilibili')],
+    ['youtube', t('library.filter.youtube')],
+  ];
+  if (hasGeneric) platforms.push(['generic', t('library.filter.generic')]);
+  const tags = [...new Set(lib.flatMap((v) => (Array.isArray(v.tags) ? v.tags : [])))];
+  const collections = [...new Set(lib.flatMap((v) => (Array.isArray(v.collections) ? v.collections : [])))];
+  const active = (f.platform && f.platform !== 'all') || f.tag || f.collection;
+  const clear = () => {
+    setFilter('platform', 'all');
+    setFilter('tag', '');
+    setFilter('collection', '');
+  };
+  return h(
+    'div',
+    { className: 'vg-kb-filters', role: 'group', 'aria-label': t('kb.filter.aria') },
+    h(
+      'div',
+      { className: 'vg-kb-seg', role: 'group', 'aria-label': t('kb.filter.platformAria') },
+      platforms.map(([k, l]) =>
+        h(
+          'button',
+          {
+            key: k,
+            type: 'button',
+            className: 'vg-kb-filter-btn' + (f.platform === k ? ' on' : ''),
+            'aria-pressed': f.platform === k,
+            disabled,
+            onClick: () => setFilter('platform', k),
+          },
+          l
+        )
+      )
+    ),
+    h(
+      'select',
+      {
+        className: 'vg-input vg-kb-filter-select',
+        'aria-label': t('kb.filter.tagAria'),
+        value: f.tag,
+        disabled,
+        onChange: (e) => setFilter('tag', e.target.value),
+      },
+      [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
+    ),
+    h(
+      'select',
+      {
+        className: 'vg-input vg-kb-filter-select',
+        'aria-label': t('library.collectionFilterAria'),
+        value: f.collection,
+        disabled,
+        onChange: (e) => setFilter('collection', e.target.value),
+      },
+      [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
+    ),
+    active ? h('button', { type: 'button', className: 'vg-link-btn vg-kb-filter-clear', onClick: clear, disabled }, t('kb.filter.clear')) : null
+  );
+}
+
+function kbAskPane(props) {
+  const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
+  const cites = (askRes && askRes.citations) || [];
+  const sources = (askRes && askRes.sources) || [];
+  const retrieval = askRes && askRes.retrieval;
+  const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
+  const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+  const askSamples = h(
+    'div',
+    { className: 'vg-kb-samples' },
+    h('span', { className: 'vg-kb-samples-label' }, t('kb.ask.sampleTitle')),
+    samples.map((s) => h('button', { key: s, type: 'button', className: 'vg-kb-sample', onClick: () => { setAskQ(s); runAsk(s); } }, s))
+  );
+  return h(
+    'div',
+    { className: 'vg-kb-pane' },
+    h('p', { className: 'vg-kb-pane-desc' }, t('kb.ask.desc')),
+    h(
+      'div',
+      { className: 'vg-kb-searchbox' },
+      h(
+        'div',
+        { className: 'vg-kb-searchwrap' },
+        h('span', { className: 'vg-kb-search-ico' }, kbIcon('spark', 17)),
+        h('input', {
+          className: 'vg-input vg-kb-input',
+          type: 'text',
+          value: askQ,
+          placeholder: t('kb.ask.placeholder'),
+          'aria-label': t('kb.ask.aria'),
+          disabled: askBusy,
+          onChange: (e) => setAskQ(e.target.value),
+          onKeyDown: (e) => {
+            if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
+          },
+        })
+      ),
+      h('button', { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() }, askBusy ? t('kb.ask.busy') : t('kb.ask.button'))
+    ),
+    h(kbFilterBar, { library, filters, setFilter, disabled: askBusy }),
+    askErr ? h('div', { className: 'vg-banner err', role: 'alert' }, askErr) : null,
+    askBusy
+      ? h(
+          'div',
+          { className: 'vg-kb-ask-live' },
+          progressBlock(askProgress, t('kb.ask.busy')),
+          canCancel ? h('div', { className: 'vg-kb-ask-actions' }, h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-ask-cancel', onClick: cancelAsk }, t('progress.cancel'))) : null,
+          askLogs.length ? h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, askLogs.join('\n')) : null
+        )
+      : null,
+    askRes
+      ? h(
+          'div',
+          { className: 'vg-kb-answer' },
+          h(
+            'div',
+            { className: 'vg-kb-answer-head' },
+            h('span', { className: 'vg-kb-answer-badge' }, kbIcon('spark', 13), t('kb.ask.ai')),
+            retrieval && retrieval.mode ? h('span', { className: 'vg-kb-chip' }, t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })) : null,
+            retrieval && retrieval.model ? h('span', { className: 'vg-kb-hint' }, retrieval.model) : null
+          ),
+          h('div', { className: 'vg-kb-answer-text' }, kbAnswerBody(askRes.text || '', cites, openCite)),
+          cites.length
+            ? h(
+                'div',
+                { className: 'vg-kb-cites' },
+                h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
+                cites.map((c, i) =>
+                  h(
+                    'button',
+                    { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
+                    h('span', { className: 'vg-kb-cite-n' }, '#' + c.label),
+                    h('span', { className: 'vg-kb-cite-time' }, '[' + clock(c.t) + ']'),
+                    h('span', { className: 'vg-kb-cite-body' }, h('span', { className: 'vg-kb-cite-title' }, c.title || ''), h('span', { className: 'vg-kb-cite-quote' }, String(c.text || '').slice(0, 100)))
+                  )
+                )
+              )
+            : null,
+          sources.length
+            ? h(
+                'div',
+                { className: 'vg-kb-sources' },
+                h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
+                sources.map((s) =>
+                  h(
+                    'div',
+                    { key: s.id, className: 'vg-kb-source' },
+                    h('span', { className: 'vg-kb-source-n' }, '#' + s.label),
+                    h(
+                      'div',
+                      { className: 'vg-kb-source-body' },
+                      h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, s.title),
+                      h('span', { className: 'vg-kb-hint' }, String((s.segments || []).length) + ' ' + t('kb.result.kind.transcript') + (s.score !== undefined && s.score !== null ? ' · ' + t('kb.result.semantic', { n: Number(s.score).toFixed(2) }) : ''))
+                    )
+                  )
+                )
+              )
+            : null
+        )
+      : askBusy
+        ? null
+        : h('div', { className: 'vg-kb-empty vg-kb-empty-slim' }, h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)), h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')), askSamples)
+  );
+}
+

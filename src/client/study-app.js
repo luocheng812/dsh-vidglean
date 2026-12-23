@@ -11,15 +11,15 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
-        askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
+        home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
         setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setHomeAll, setSeek, mediaRef,
+        setImportDir, setImportOverwrite, setImportBusy, setHomeAll, setSeek, mediaRef,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
-        askAll, openAskAll, closeAskAll, goKb, kbReturnRef,
+        goKb, kbReturnRef, kbAskSeedRef,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
         startChromeLogin, cancelChromeLogin, finishChromeLogin,
@@ -169,7 +169,6 @@
             kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
             clearFilters, clearKbSearch, runKbSearch, openVideo, openHome,
             setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery,
-            askAllQ, askAllResult, askAllBusy, askAllOpen, setAskAllQ, askAll, openAskAll, closeAskAll,
           }),
           h(
             'div',
@@ -197,7 +196,7 @@
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'kb'
-                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit })
+                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit, library, askSeedRef: kbAskSeedRef })
                   : tab === 'progress'
                   ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
                   : h(

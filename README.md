@@ -36,7 +36,7 @@ winget install Gyan.FFmpeg
 | Whisper ONNX 模型（sherpa-onnx-whisper-small int8） | `~/.dsh/vidglean/models/sherpa-onnx-whisper-small/` | ~358 MiB | 首次无字幕转写时下载，按大小 + SHA-256 校验              |
 | Silero VAD                                          | `~/.dsh/vidglean/models/silero-vad/silero_vad.onnx` | 1.7 MB   | 语音切块（Whisper 单次解码 ≤ 30 s）                      |
 
-模型可选 `base` / `small` / `medium`（设置 → 转写与模型）；`tiny` / `large-v3` 也在清单里但面板未列出。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
+模型可选 `tiny` / `base` / `small`（默认）/ `medium` / `large-v3`（设置 → 转写与模型，共 5 个；未知值回显）。可用环境变量 `HF_ENDPOINT` 指定镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 指定已有 yt-dlp 二进制。
 
 已实测平台：Windows x64（Node 22/24/26）与 Linux x64（Node 22，Docker Debian）。macOS 尚未实测。
 
@@ -82,7 +82,7 @@ winget install Gyan.FFmpeg
 
 ### 跨视频问答（全库提问）
 
-- **面板**：资料库侧栏（搜索/筛选区下方）的「💬 全库提问」按钮 → 侧栏展开提问面板：输入问题 →「提问」→ 走 `POST /jobs {action:"ask-all", question}`（进度 / 日志可在进度页看，可取消）。结果留在面板里：答案文本 +「依据片段（N）」（`[#编号 mm:ss]`，点击打开对应视频）+「来源视频（N）」。没有选中视频时也能用；答案带 `[#n mm:ss]` 来源编号引用，无匹配时直接返回 `NO_CROSS_MATCH_ANSWER`（不调用模型）。
+- **入口**：**知识库 → 全库问答** tab（全库唯一入口；侧栏旧的「💬 全库提问」浮层已在 UX round 6 删除）。输入问题 →「提问」→ 走 `POST /jobs {action:"ask-all", question, platform?, tag?, collection?}`（可取消 / 看进度与日志；取消不算错误）；结果渲染为答案文本 +「引用（N）」（`[#编号 mm:ss]` chip，点击打开对应视频并跳时间点）+「依据片段（N）」。答案带 `[#n mm:ss]` 来源编号引用，无匹配时直接返回 `NO_CROSS_MATCH_ANSWER`（不调用模型）。
 - **Agent**：`vidglean(action="ask-all", question="…", topK?=4, perVideo?=4, platform?/tag?/collection?)`；或 `action="ask"` 不带 `id` / `url`（同义）。
 - **HTTP**：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` → 普通 job（`GET /job?id=` 取 `progress` / `logs` / `result: {text, citations, sources, retrieved}`，`POST /jobs/cancel` 取消；只读、不参与 `JOB_CONFLICT`、不写 exports 快照、重启后不自动续跑）。同步 `POST /ask-all {question, …}` 仍保留兼容（请求断开即中止，返回 `{ok, value, logs}`）。
 - **刷新接回**：面板挂载时 `GET /jobs` 查最近 `running` 的 job 并用 `pollJob` 接回（busy / 进度 / 日志）；重启后 `interrupted` 的 job 给一次提示。
@@ -94,9 +94,9 @@ winget install Gyan.FFmpeg
 ### 知识库：观笺内的 embedding 检索视图
 
 - **入口**：知识库是「观笺」**同一个侧栏面板内的视图**（`tab === 'kb'`），不再有第二个侧栏入口 / 第二个主面板 / 会话 tab。学习页顶栏有「◈ 知识库 →」，学习首页有同名入口按钮；知识库页有「← 返回视频学习」（回到进入前的 study tab，默认概览）。
-- **检索**：知识库 → 检索 → 输入自然语言问题，选「混合 / 语义 / 关键词」。混合 = Ollama cosine 语义相似度 + BM25 关键词分（+0.08 上限）；每条结果显示类型（字幕/笔记/概念/闪卡/自测/总结）、时间戳、语义分与关键词分，可一键打开视频并跳到该时间点。
+- **检索**：知识库 → 检索 → 输入自然语言问题，选「混合 / 语义 / 关键词」，并可按 **平台（全部 / B 站 / YouTube / 其他站点）/ 标签 / 合辑** 筛选（`GET /kb/search?...&platform=&tag=&collection=`；同一个筛选条也作用于全库问答）。混合 = Ollama cosine 语义相似度 + BM25 关键词分（+0.08 上限）；每条结果显示类型（字幕/笔记/概念/闪卡/自测/总结）、时间戳、语义分与关键词分，可一键打开视频并跳到该时间点。
 - **建立向量索引**：知识库 → 索引与数据 → 「⚡ 重建向量索引」（job 可取消）；先在本机 Ollama 拉取模型（`ollama pull qwen3-embedding:0.6b`）。索引存 `~/.dsh/vidglean/cache/embeddings/<视频ID>.json`（base64 Float32，每视频一个文件，不写进 meta.json）；内容 hash 不变不重复嵌入，换模型才需重建。
-- **全库问答**：知识库 → 全库问答；语义检索找 evidence → 模型按 `[#编号 mm:ss]` 引用作答；Ollama 不可达自动回退关键词。
+- **全库问答**：知识库 → 全库问答；**异步 job**（`POST /jobs {action:"ask-all"}` → 轮询 `GET /job?id=`，进度条 / 日志 / 取消按钮）→ 语义检索找 evidence → 模型按 `[#编号 mm:ss]` 引用作答；Ollama 不可达自动回退关键词。筛选（平台 / 标签 / 合辑）同样传入 ask-all。刷新后由挂载时的 `GET /jobs` 接回，完成后自动切到知识库并显示已生成的答案。
 - **设置**：`embeddingProvider`（`ollama` 默认 / `off`）、`embeddingBaseUrl`、`embeddingModel`（schema 3 `embedding:{provider,baseUrl,model}`，可写、有校验）。
 
 ## 数据、隐私与外部请求
@@ -255,7 +255,7 @@ shared  → node:* only
 ## 边界（诚实说明）
 
 - 0.6.0 已做：持久搜索索引（`cache/search-index.json`）、跨视频问答（`vidglean(action="ask")` 不带 id 或 `action="ask-all"`、`POST /ask-all`）、多进程 meta 文件锁、job 重启自动续跑（summary/notes/cards/quiz/export）、B 站 durl 多段拼接、per-site generic 代理/画质、a11y 专项（tablist/aria/方向键/闪回 aria-expanded/label）。
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、向量 embedding / 真倒排 posting list（现为每视频 token 数组全量快照）、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）、真实浏览器 E2E。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、srt 导出、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、真倒排 posting list（现为每视频 token 数组全量快照；向量 embedding 已做）、间隔重复复习算法 / 复习队列、主题树（合辑是平铺）、真实浏览器 E2E。
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（0.6.0 起；代理留空回退 YouTube 代理或自动探测；画质默认 720，**不**跟随 YouTube 的 youtubeMaxHeight）；**不再共享 cookies**。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。

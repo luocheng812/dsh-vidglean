@@ -63,10 +63,6 @@
       const [qrLeft, setQrLeft] = useState(0);
       const [jobProgress, setJobProgress] = useState(null);
       const [dialog, setDialog] = useState(null);
-      const [askAllQ, setAskAllQ] = useState('');
-      const [askAllResult, setAskAllResult] = useState(null);
-      const [askAllBusy, setAskAllBusy] = useState(false);
-      const [askAllOpen, setAskAllOpen] = useState(false);
       const [home, setHome] = useState(null);
       const [seek, setSeek] = useState(null);
       const [homeAll, setHomeAll] = useState(false);
@@ -175,6 +171,8 @@
       const prevTabRef = useRef('overview');
       // Where the in-app knowledge-base view returns to ("← Back to video learning").
       const kbReturnRef = useRef('overview');
+      // Finished cross-video answer handed to KbApp after a mount-time job resume.
+      const kbAskSeedRef = useRef(null);
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
@@ -262,7 +260,7 @@
       const ASK_ALL_BUSY_KEYS = {
         summary: 'job.label.summary', notes: 'job.label.notes', cards: 'job.label.cards', quiz: 'job.label.quiz',
         export: 'job.label.export', delete: 'job.label.delete', ingest: 'job.ingestBusy', learn: 'job.learnBusy',
-        ask: 'ask.thinking', 'ask-all': 'askAll.thinking',
+        ask: 'ask.thinking', 'ask-all': 'kb.ask.busy',
       };
       const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
 
@@ -295,9 +293,10 @@
           try {
             const done = await videoActions.pollJob(running.id);
             if (done && running.action === 'ask-all' && done.result) {
-              const res = done.result;
-              setAskAllResult({ question: (done.params && done.params.question) || '', text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
-              setAskAllOpen(true);
+              // The knowledge-base Q&A view owns the answer: hand the finished result over,
+              // switch to the KB and let KbApp pick the seed up when it mounts.
+              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: done.result };
+              if (aliveRef.current) setTab('kb');
             }
             await refreshLibrary();
           } catch (e) {
@@ -314,40 +313,10 @@
         } catch (e) {}
       }
 
-      function openAskAll() {
-        if (tab === 'settings' || (tab === 'progress' && !busyRef.current)) setTab(prevTabRef.current || 'overview');
-        setAskAllOpen(true);
-      }
-      function closeAskAll() {
-        setAskAllOpen(false);
-      }
-
       /** Enter the in-app knowledge-base view, remembering which study view to return to. */
       function goKb() {
         if (tab !== 'kb' && tab !== 'settings' && tab !== 'progress' && !busyRef.current) kbReturnRef.current = tab;
-        setAskAllOpen(false);
         setTab('kb');
-      }
-
-      /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
-      async function askAll() {
-        const q = String(askAllQ || '').trim();
-        if (!q || askAllBusy || askRef.current || busyRef.current || jobRef.current) return;
-        askRef.current = true;
-        setAskAllBusy(true);
-        setAskAllOpen(true);
-        setAskAllResult(null);
-        try {
-          const done = await videoActions.runJob('ask-all', { question: q }, t('askAll.thinking'));
-          if (done && done.result) {
-            const res = done.result;
-            setAskAllResult({ question: q, text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
-            setAskAllQ('');
-          }
-        } finally {
-          askRef.current = false;
-          setAskAllBusy(false);
-        }
       }
 
       return {
@@ -357,15 +326,15 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
-        jobProgress, dialog, askAllQ, askAllResult, askAllBusy, askAllOpen, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
+        jobProgress, dialog, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
         setYtLogin, setYtLoginMsg, setYtLoginBusy,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setAskAllResult, setAskAllOpen, setSeek, setHomeAll,
+        setImportDir, setImportOverwrite, setImportBusy, setSeek, setHomeAll,
         // refs
-        ytFileRef, mediaRef, kbReturnRef,
+        ytFileRef, mediaRef, kbReturnRef, kbAskSeedRef,
         // in-page confirm dialog controller
         confirmDialog, closeDialog,
         // data loaders
@@ -373,6 +342,6 @@
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
-        askAll, openAskAll, closeAskAll, goKb, resumeOrphanJobs,
+        goKb, resumeOrphanJobs,
       };
     }

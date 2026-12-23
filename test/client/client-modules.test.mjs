@@ -473,8 +473,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (56 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 56, 'expected 56 useState slots in src/client/state.js (50 + home + seek + homeAll + 3 Chrome-login slots)');
+test('state slot map is derived from state.js (52 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 52, 'expected 52 useState slots in src/client/state.js (46 + home + seek + homeAll + 3 Chrome-login slots); the old askAll* slots were removed');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -3258,121 +3258,175 @@ test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height con
 // P1-C: cross-video Q&A, GET /jobs re-attachment, filter fallback, EN errors, ASR models
 // ---------------------------------------------------------------------------
 
-const ASK_ALL_RESULT = {
-  text: '两个视频都提到了主题。 [#1 01:30] 还给出了步骤。 [#2 00:10]',
-  citations: [
-    { label: 1, id: 'v1', title: '示例视频', t: 90, end: 100, text: '片段一' },
-    { label: 2, id: 'v2', title: '英语视频', t: 10, end: 20, text: '片段二' },
-  ],
-  sources: [
-    { label: 1, id: 'v1', title: '示例视频', author: '作者甲', duration: 125, platform: 'bilibili', score: 3, segments: [{ start: 90, end: 100, text: '片段一' }] },
-    { label: 2, id: 'v2', title: '英语视频', author: 'Author B', duration: 61, platform: 'youtube', score: 2, segments: [{ start: 10, end: 20, text: '片段二' }] },
-  ],
-  retrieved: 2,
-};
-
-test('P1-C ask-all: entry is available without a current video, submits POST /jobs ask-all, shows answer + citations + sources and opens the video', async () => {
-  const windowOpen = [];
-  const fetch = recordingFetch(async (u) => {
+test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job until done before rendering the answer', async () => {
+  let jobGets = 0;
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-aa', action: 'ask-all', status: 'running' };
-    if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', action: 'ask-all', status: 'done', logs: [], params: { question: '共同主题' }, result: ASK_ALL_RESULT };
+    if (u.startsWith('api/vidglean/job?id=j-aa')) {
+      jobGets++;
+      return jobGets === 1
+        ? { id: 'j-aa', action: 'ask-all', status: 'running', logs: ['检索候选片段'], progress: { mode: 'indeterminate', phase: '检索与回答', phaseKey: 'progress.phase.ask' } }
+        : { id: 'j-aa', action: 'ask-all', status: 'done', logs: ['检索候选片段', '生成回答完成'], params: { question: '学习率太大会怎么样' }, result: KB_ASK };
+    }
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
     return baseApiValue(u);
   });
-  const app = createAppHarness({ fetch, windowOpen: (url) => windowOpen.push(url) });
-  let text = await app.render();
-  assert.equal(app.hooks.state('current'), null, 'no video is open');
-  const openBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('全库提问'))[0];
-  assert.ok(openBtn, 'Ask all trigger renders without a current video');
-  assert.equal(openBtn.props['aria-expanded'], false);
-  openBtn.props.onClick();
-  await app.render();
-  assert.equal(app.hooks.state('askAllOpen'), true);
-  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '向整个资料库提问...')[0];
-  assert.ok(input, 'ask-all input has an accessible name');
-  assert.ok(collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '提问').length >= 1, 'submit button exists');
-  input.props.onChange({ target: { value: '共同主题' } });
-  await app.render();
-  const pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
-  const pending = pane.props.askAll();
-  await new Promise((r) => setImmediate(r));
-  await pending;
-  await app.render();
-  const post = fetch.calls.find((c) => c.url === 'api/vidglean/jobs' && c.method === 'POST');
+  let tick = null;
+  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const flush = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+  };
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  input.props.onChange({ target: { value: '学习率太大会怎么样' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  const pending = go.props.onClick();
+  await flush();
+  await kb.render();
+  assert.equal(typeof tick, 'function', 'polling scheduled a timer while the job is running');
+  const post = calls.find((c) => c.u === 'api/vidglean/jobs' && c.init && c.init.method === 'POST');
   assert.ok(post, 'ask-all job was posted');
-  assert.deepEqual(post.body, { action: 'ask-all', question: '共同主题' });
-  assert.equal(app.hooks.state('askAllResult').text, ASK_ALL_RESULT.text);
-  assert.equal(app.hooks.state('askAllQ'), '', 'question input is cleared after a successful result');
-  text = await app.render();
-  assert.ok(text.includes('两个视频都提到了主题'), 'answer text rendered');
-  assert.ok(text.includes('依据片段（2）'), 'citation count rendered');
-  assert.ok(text.includes('[#1 01:30] 示例视频'), 'citation carries source label, timestamp and title');
-  assert.ok(text.includes('[#2 00:10] 英语视频'));
-  assert.ok(text.includes('来源视频（2）'), 'sources summary rendered');
-  assert.ok(text.includes('#1 示例视频') && text.includes('#2 英语视频'), 'source rows rendered');
-  // Clicking a citation opens that source video (and only that video).
-  const citeBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('[#1 01:30]'))[0];
-  assert.ok(citeBtn, 'citation is a button');
-  await citeBtn.props.onClick();
-  await app.render();
-  assert.equal(app.hooks.state('current').meta.id, 'v1', 'citation opens the source video');
-  app.hooks.dispose();
+  assert.deepEqual(post.init.body, { action: 'ask-all', question: '学习率太大会怎么样' });
+  const midText = kb.textOf(kb.tree);
+  assert.ok(midText.includes('检索与回答'), 'progress phase shown while running');
+  assert.ok(midText.includes('检索候选片段'), 'job logs shown while running');
+  assert.ok(midText.includes('取消任务'), 'cancel button shown while running');
+  assert.ok(collectNodes(kb.tree, (n) => n.props && n.props.role === 'progressbar').length >= 1, 'progressbar while running');
+  tick();
+  await pending;
+  await flush();
+  await kb.render();
+  const text = kb.textOf(kb.tree);
+  assert.ok(jobGets >= 2, 'the job was polled');
+  assert.ok(text.includes('学习率太大会震荡'), 'answer text');
+  assert.ok(text.includes('引用（1）'), 'citations heading');
+  assert.ok(text.includes('依据片段（1）'), 'sources heading');
+  assert.ok(text.includes('检索方式：语义'), 'retrieval mode shown');
+  const cite = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-cite'))[0];
+  await cite.props.onClick();
+  await kb.render();
+  assert.equal(kb.hooks.state('tab'), 'transcript', 'the citation opened the transcript study view');
+  assert.equal(kb.hooks.state('current').meta.id, 'v1', 'the citation loaded its video');
+  assert.equal(kb.hooks.state('seek').sec, 20, 'the citation sought to its start time');
+  kb.hooks.dispose();
 });
 
-test('P1-C ask-all: empty questions and IME Enter do not submit; busy guards duplicate submits', async () => {
-  const pending = deferred();
-  const fetch = recordingFetch(async (u) => {
-    if (u === 'api/vidglean/jobs') return pending.promise;
-    if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', status: 'done', logs: [], result: ASK_ALL_RESULT };
+test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancelled job shows no error banner and clears busy', async () => {
+  let cancelled = false;
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u === 'api/vidglean/jobs') return { id: 'j-cc', action: 'ask-all', status: 'running' };
+    if (u === 'api/vidglean/jobs/cancel') {
+      cancelled = true;
+      return { id: 'j-cc', status: 'running', cancelling: true };
+    }
+    if (u.startsWith('api/vidglean/job?id=j-cc'))
+      return { id: 'j-cc', action: 'ask-all', status: cancelled ? 'cancelled' : 'running', logs: ['检索候选片段'], progress: { mode: 'indeterminate', phase: '检索与回答' } };
     return baseApiValue(u);
   });
-  const app = createAppHarness({ fetch });
-  await app.render();
-  let pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
-  await pane.props.askAll(); // empty question
-  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'empty question does not POST');
-  app.set('askAllQ', '问题');
-  app.set('askAllOpen', true);
-  await app.render();
-  pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
-  const input = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '向整个资料库提问...')[0];
-  assert.ok(input, 'ask-all input rendered when the panel is open');
-  input.props.onKeyDown({ key: 'Enter', isComposing: true });
-  await app.render();
-  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 0, 'IME Enter does not submit');
-  const p1 = pane.props.askAll();
-  const p2 = pane.props.askAll();
-  await new Promise((r) => setImmediate(r));
-  assert.equal(fetch.calls.filter((c) => c.url === 'api/vidglean/jobs').length, 1, 'only one ask-all POST while busy');
-  pending.resolve({ id: 'j-aa', status: 'running' });
-  await Promise.all([p1, p2]);
-  await app.render();
-  assert.equal(app.hooks.state('askAllBusy'), false);
-  assert.equal(app.hooks.state('busy'), '', 'shared busy is cleared after the job settles');
-  app.hooks.dispose();
+  let tick = null;
+  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const flush = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+  };
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  input.props.onChange({ target: { value: '学习率' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  const pending = go.props.onClick();
+  await flush();
+  await kb.render();
+  const cancel = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-ask-cancel'))[0];
+  assert.ok(cancel, 'cancel button rendered while the ask job runs');
+  await cancel.props.onClick();
+  assert.equal(typeof tick, 'function', 'a poll timer is pending');
+  tick();
+  await pending;
+  await flush();
+  await kb.render();
+  const cancelPost = calls.find((c) => c.u === 'api/vidglean/jobs/cancel' && c.init && c.init.method === 'POST');
+  assert.ok(cancelPost, 'jobs/cancel was posted');
+  assert.deepEqual(cancelPost.init.body, { id: 'j-cc' });
+  const text = kb.textOf(kb.tree);
+  assert.ok(!text.includes('问答失败'), 'a user cancel is not an error');
+  assert.ok(!collectNodes(kb.tree, (n) => n.type === 'div' && n.props.role === 'alert').some((n) => kb.textOf(n).includes('失败')), 'no failure banner after cancel');
+  assert.equal(collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-ask-cancel')).length, 0, 'cancel button gone after settle');
+  kb.hooks.dispose();
 });
 
-test('P1-C ask-all: a job-level JOB_CONFLICT from POST /jobs is shown in English and no Chinese leaks', async () => {
+test('KB ask (P1-1): empty questions and IME Enter do not submit; busy guards duplicate submits', async () => {
+  const pendingPost = deferred();
+  const calls = [];
+  const fetch = recordingFetch(async (u) => {
+    calls.push(u);
+    if (u === 'api/vidglean/jobs') return pendingPost.promise;
+    if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', status: 'done', logs: [], result: KB_ASK };
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  let input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  // Enter on an empty field does not POST (the button is disabled and runAsk trims).
+  input.props.onKeyDown({ key: 'Enter' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.filter((u) => u === 'api/vidglean/jobs').length, 0, 'empty question does not POST');
+  input.props.onChange({ target: { value: '问题' } });
+  await kb.render();
+  input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  input.props.onKeyDown({ key: 'Enter', isComposing: true });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.filter((u) => u === 'api/vidglean/jobs').length, 0, 'IME Enter does not submit');
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  go.props.onClick();
+  go.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  assert.equal(calls.filter((u) => u === 'api/vidglean/jobs').length, 1, 'only one ask-all POST while busy');
+  pendingPost.resolve({ id: 'j-aa', status: 'running' });
+  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setImmediate(r));
+  await kb.render();
+  assert.ok(kb.textOf(kb.tree).includes('学习率太大会震荡'), 'answer rendered after the poll settles');
+  kb.hooks.dispose();
+});
+
+test('KB ask (P1-1): a job-level JOB_CONFLICT from POST /jobs is shown in English and no Chinese leaks', async () => {
   const fetch = async (url) => {
     const u = String(url);
     if (u === 'api/vidglean/jobs') return { ok: true, status: 409, json: async () => ({ ok: false, error: '该视频已有任务在运行', code: 'JOB_CONFLICT' }) };
     return { ok: true, status: 200, json: async () => ({ ok: true, value: baseApiValue(u) }) };
   };
-  const app = createAppHarness({ fetch });
-  await app.render();
-  app.locale.setLanguage('en');
-  await app.render();
-  app.set('askAllQ', 'question');
-  await app.render();
-  const pane = collectNodes(app.tree, (n) => typeof n.type === 'function' && n.type.name === 'libraryPane')[0];
-  await pane.props.askAll();
-  await app.render();
-  const error = String(app.hooks.state('error'));
-  assert.ok(error.includes('Another job is already running'), 'JOB_CONFLICT maps to the English dictionary');
-  assert.equal(/[\u4e00-\u9fff]/.test(error), false, 'no host Chinese message leaks in en');
-  assert.equal(app.hooks.state('askAllBusy'), false);
-  assert.equal(app.hooks.state('busy'), '', 'busy cleared after a failed POST');
-  app.hooks.dispose();
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  kb.locale.setLanguage('en');
+  await kb.render();
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === 'Ask the library')[0];
+  assert.ok(input, 'en ask input has an accessible name');
+  input.props.onChange({ target: { value: 'question' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await go.props.onClick();
+  await kb.render();
+  const text = kb.textOf(kb.tree);
+  assert.ok(text.includes('Another job is already running'), 'JOB_CONFLICT maps to the English dictionary');
+  assert.equal(/[\u4e00-\u9fff]/.test(text), false, 'no host Chinese message leaks in en');
+  kb.hooks.dispose();
 });
 
 test('P1-C EN host error codes: META_LOCK_TIMEOUT localizes via errorText and other codes have dictionary entries', async () => {
@@ -3946,12 +4000,17 @@ const KB_ASK = {
 function createKbHarness(options = {}) {
   const fetch =
     options.fetch ||
-    recordingFetch((u) => {
+    recordingFetch((u, init) => {
       if (u === 'api/vidglean/kb/status' || u.startsWith('api/vidglean/kb/status?')) return KB_STATUS;
       if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
-      if (u === 'api/vidglean/ask-all') return KB_ASK;
       if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
-      if (u === 'api/vidglean/jobs') return { id: 'j-reindex', action: 'reindex', status: 'running' };
+      if (u === 'api/vidglean/jobs') {
+        const action = (init && init.body && init.body.action) || '';
+        if (action === 'ask-all') return { id: 'j-ask', action: 'ask-all', status: 'running' };
+        return { id: 'j-reindex', action: 'reindex', status: 'running' };
+      }
+      if (u.startsWith('api/vidglean/job?id=j-ask'))
+        return { id: 'j-ask', action: 'ask-all', status: 'done', logs: [], params: { question: '学习率太大会怎么样' }, result: KB_ASK };
       if (u.startsWith('api/vidglean/job?id=j-reindex')) return { id: 'j-reindex', status: 'done', logs: ['完成'], result: { chunks: 120, embedded: 120, reused: 0, dim: 1024 } };
       if (u === 'api/vidglean/settings') return {};
       return baseApiValue(u);
@@ -4080,6 +4139,83 @@ test('KB is an in-app view of the single VidGlean panel: no second sidebar, main
   assert.equal(page.type.name, 'StudyApp');
 });
 
+test('KB filters (P1-2): platform and tag filters are sent to kb/search and as ask-all job params', async () => {
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u === 'api/vidglean/jobs') return { id: 'j-f', action: 'ask-all', status: 'running' };
+    if (u.startsWith('api/vidglean/job?id=j-f')) return { id: 'j-f', action: 'ask-all', status: 'done', logs: [], result: KB_ASK };
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
+    return baseApiValue(u);
+  });
+  const kb = createKbHarness({ fetch });
+  await kb.render();
+  const platformBtns = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-filter-btn'));
+  assert.deepEqual(
+    platformBtns.map((n) => String(n.props.children)),
+    ['全部', 'B 站', 'YouTube', '其他站点'],
+    'platform chips derive from the library'
+  );
+  assert.equal(platformBtns[0].props['aria-pressed'], true, 'all platforms is the default');
+  platformBtns[2].props.onClick();
+  await kb.render();
+  const selects = collectNodes(kb.tree, (n) => n.type === 'select' && classHas(n, 'vg-kb-filter-select'));
+  assert.equal(selects.length, 2, 'tag + collection selects');
+  const tagSelect = collectNodes(kb.tree, (n) => n.type === 'select' && String(n.props['aria-label']) === '按标签筛选知识库')[0];
+  assert.deepEqual(
+    collectNodes(tagSelect, (n) => n.type === 'option').map((n) => String(n.props.children)),
+    ['全部标签', '#tagA', '#tagB']
+  );
+  tagSelect.props.onChange({ target: { value: 'tagA' } });
+  await kb.render();
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && classHas(n, 'vg-kb-input'))[0];
+  input.props.onChange({ target: { value: '学习率' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await go.props.onClick();
+  await kb.render();
+  const searchCall = calls.find((c) => c.u.startsWith('api/vidglean/kb/search'));
+  assert.ok(searchCall, 'kb/search requested');
+  assert.ok(searchCall.u.includes('platform=youtube'), 'platform forwarded');
+  assert.ok(searchCall.u.includes('tag=tagA'), 'tag forwarded');
+  assert.ok(!searchCall.u.includes('collection='), 'no collection filter active');
+  // The same active filters go to the ask-all job.
+  const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
+  askTab.props.onClick();
+  await kb.render();
+  const askInput = collectNodes(kb.tree, (n) => n.type === 'input' && String(n.props['aria-label']) === '向全库提问')[0];
+  askInput.props.onChange({ target: { value: '学习率' } });
+  await kb.render();
+  const askGo = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await askGo.props.onClick();
+  await kb.render();
+  const post = calls.find((c) => c.u === 'api/vidglean/jobs' && c.init && c.init.method === 'POST');
+  assert.deepEqual(post.init.body, { action: 'ask-all', question: '学习率', platform: 'youtube', tag: 'tagA' }, 'filters travel with the ask job');
+  kb.hooks.dispose();
+});
+
+test('KB ask (P1-1): a resumed ask-all job switches to the KB view and displays the finished answer via the shared seed ref', async () => {
+  const fetch = recordingFetch((u) => {
+    if (u === 'api/vidglean/jobs?list=1') return [{ id: 'j-res', action: 'ask-all', status: 'running', logs: ['检索中'], progress: null }];
+    if (u.startsWith('api/vidglean/job?id=j-res'))
+      return { id: 'j-res', action: 'ask-all', status: 'done', logs: ['完成'], params: { question: '学习率太大会怎么样' }, result: KB_ASK };
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'kb', 'a resumed ask-all lands in the KB view');
+  assert.equal(app.hooks.state('busy'), '', 'the shared busy state is cleared');
+  const text = await app.render();
+  assert.ok(text.includes('学习率太大会震荡'), 'the resumed answer is shown in the KB ask pane');
+  assert.ok(text.includes('引用（1）'), 'citations render after resume');
+  app.hooks.dispose();
+});
+
 test('KB page renders hero status, stats, tabs and the search empty state; status failure is shown', async () => {
   const kb = createKbHarness();
   const text = await kb.render();
@@ -4167,7 +4303,7 @@ test('KB search: mode switch changes the request and an empty result offers samp
   kb.hooks.dispose();
 });
 
-test('KB ask: a question POSTs /ask-all and renders the answer, citations and sources (clicking jumps)', async () => {
+test('KB ask: a question renders the answer, citations and sources (clicking jumps) once the job is done', async () => {
   const kb = createKbHarness();
   await kb.render();
   const askTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-ask')[0];
@@ -4304,6 +4440,7 @@ test('KB ask: inline [#n mm:ss] marks become clickable chips that jump to the ci
   await kb.render();
   const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
   await go.props.onClick();
+  await new Promise((r) => setImmediate(r));
   await kb.render();
   const chips = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-cite-inline'));
   assert.equal(chips.length, 1, 'one inline citation chip');

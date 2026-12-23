@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (UX round 6 — KB 全库问答 job 化 + 筛选 + 删旧全库提问浮层，2026-12-23)
+
+- **KB 全库问答走可取消 job**：`views-kb.js` 的 `runAsk` 不再同步 `POST /ask-all`，改为 `POST /jobs {action:"ask-all", question, ...filters}` + 每 1.2 s `GET /job?id=` 轮询；running 时显示 `progressBlock(askProgress)`（`progress.phase.ask`）、日志（`role=log`）与「取消任务」按钮（`POST /jobs/cancel {id}`，取消不算错误、不弹失败横幅），done 后渲染 `result`（答案 / 引用 / 来源 / 检索方式）。`askRef` 同步锁防同 tick 重复提交；空问题与 IME Enter 不提交；`JOB_CONFLICT` 等错误码仍走 `errorText` → EN 本地化。挂载时 `GET /jobs?list=1` 接回的 ask-all 完成后写 `kbAskSeedRef` 并 `setTab('kb')`，`KbApp` 首次挂载消费 seed 直接展示答案（不再写已删除的 `askAll*` state）。
+- **KB 搜索与问答接 platform / tag / collection 筛选（P1-2）**：`kbFilterBar`（新增于 `views-kb-parts.js`）渲染平台分段按钮（全部 / B 站 / YouTube / 其他站点，按 `library` 派生）+ 标签 / 合辑 `<select>`；`runSearch` 把 `platform/tag/collection` 拼进 `GET /kb/search` 查询串，`runAsk` 把它们作为 `ask-all` job 参数传入（host 的 `hybridSearch` 与 `opAskAll` 已支持）；检索与问答共用同一组筛选状态（`KbApp` 自管，不占 state.js 槽位）。i18n 新增 `kb.filter.*` 5 key（zh/en 同步），并清掉 5 个孤儿 key（`kb.panelLabel` / `kb.reindexRunning` / `kb.ask.title` / `kb.ask.noMatch` / `kb.data.title`）与 `askAll.*` 10 key。
+- **删除侧栏旧「全库提问」浮层（P1-3）**：`app-shell.js` 删 `.vg-askall-btn` 与 `askAllPanel` 整段；`state.js` 删 `askAllOpen/askAllQ/askAllResult/askAllBusy` 4 个 useState 槽位（56 → **52**）并改由 `kbAskSeedRef`（`useRef`）把接回的答案交给 KB；`styles.js` 删 11 条 `.vg-askall*` 规则，新增筛选 / 进度块样式。全库问答现在只有 **知识库 → 全库问答** 一个入口。
+- **文档漂移修正（P1-4）**：README 不再写 tiny/large-v3「面板未列出」；README/ARCHITECTURE/PERFORMANCE 把「向量 embedding 未做 / 不是向量 RAG」改为已落地（`cache/embeddings` + hybrid 检索），仅保留「真倒排 posting list 未做」；README 的「跨视频问答」入口段改指知识库 tab；TROUBLESHOOTING 的 5 个 ASR 模型说明同步为面板全列。
+- **测试**：`state slot map` 56 → 52；删除 3 个旧侧栏 ask-all 用例，改写为 4 个 KB ask job 用例（提交/轮询/进度/取消、jobs/cancel + 取消无错误横幅、空问题/IME/busy 防重、EN JOB_CONFLICT）；`createKbHarness` 默认 fetch 支持 ask-all job；`KB ask`/内联引用用例改走 job；新增 2 例（筛选 → kb/search 与 ask-all 参数、ask-all 孤儿任务接回后切 KB 并显示答案）→ 616 用例（35 文件）。计数：28 客户端分片 / 5,880 client 行 / 596 i18n keys（zh=en）/ `client.js` 352,858 字节（~344 KB）；client 分片最大 441 行（`i18n-zh.js`），docs 范围 10–441。
+
 ### Changed (UX round 5 — 知识库收归观笺单入口，2026-12-23)
 
 - **入口纠正**：知识库本来就是同一 `dsh-vidglean` 包 / 同一个 client plugin 的代码，但 round 3 把它注册成了第二侧栏入口 `dsh-vidglean-kb`（order 31）、第二个 keyed main panel、以及 `conversation.view` 会话 tab，并让 `plugin.inject` 依赖 `layout`（`ctx.layout.selectPanel` 跨 panel 跳转）——看起来像「独立插件」，属于设计错误。现在**只保留一个侧栏入口「观笺」与一个 `main` key（`dsh-vidglean`）**：知识库是 `StudyApp` 里 `tab === 'kb'` 的条件视图；`register` 5 → 2、`plugin.inject` 3 → 2（`slots,locale`）。

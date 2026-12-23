@@ -161,18 +161,6 @@ window.__ModuleLoader__.load({
       .vg-dialog-desc{font-size:13px;line-height:1.7;color:var(--dsw-alias-label-secondary);white-space:pre-wrap;word-break:break-word}
       .vg-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px;flex-wrap:wrap}
       .vg-dialog-actions .vg-btn:focus-visible,.vg-dialog:focus-visible{outline:2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));outline-offset:2px}
-      .vg-askall-trigger{padding-top:2px}
-      .vg-askall{flex:none;max-height:62%;overflow:auto;border-top:1px solid var(--dsw-alias-border-l1);padding:8px 10px;background:var(--dsw-alias-bg-layer-1)}
-      .vg-askall-head{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;font-size:12px}
-      .vg-askall .vg-askbar{margin-top:6px}
-      .vg-askall-result{margin-top:8px}
-      .vg-askall-cites{margin-top:8px;border-top:1px dashed var(--dsw-alias-border-l1);padding-top:6px}
-      .vg-askall-cite{font-size:11px;line-height:1.6;margin:3px 0}
-      .vg-askall-jump{font-size:11px;text-align:left}
-      .vg-askall-sources{margin-top:6px;font-size:11px}
-      .vg-askall-source{padding:2px 0}
-      .vg-askall .vg-a{font-size:12px}
-      .vg-askall .vg-q{font-size:12px}
       .vg-home{padding:14px 20px 34px;overflow:auto;flex:1;min-height:0}
       .vg-home-head{margin-bottom:10px}
       .vg-home-title{margin:0 0 4px;font-size:18px;font-weight:650}
@@ -359,6 +347,15 @@ window.__ModuleLoader__.load({
       .vg-kb-segbtn:hover{color:var(--dsw-alias-label-primary)}
       .vg-kb-segbtn.on{background:var(--kb-ink);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
       .vg-kb-segbtn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
+      .vg-kb-filters{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+      .vg-kb-filter-select{font-size:12px;padding:5px 8px;border-radius:9px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-1);color:inherit;min-width:0}
+      .vg-kb-filter-btn{padding:4px 11px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary);font-size:12px;cursor:pointer}
+      .vg-kb-filter-btn:hover{color:var(--dsw-alias-label-primary)}
+      .vg-kb-filter-btn.on{background:var(--kb-ink);color:var(--dsw-alias-label-primary-foreground);font-weight:600}
+      .vg-kb-filter-btn:focus-visible{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary));outline-offset:-2px}
+      .vg-kb-filter-clear{font-size:12px}
+      .vg-kb-ask-live{display:flex;flex-direction:column;gap:4px}
+      .vg-kb-ask-actions{display:flex;gap:8px}
       .vg-kb-hint{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary))}
       .vg-kb-hint-block{margin-top:8px}
       .vg-kb-results{display:flex;flex-direction:column;gap:10px}
@@ -871,16 +868,6 @@ window.__ModuleLoader__.load({
       'st.importPackErrors': '失败项：{detail}',
       'error.importPack': '导入知识包失败：{message}',
       'markdown.jumpTo': '跳到视频 {ts}',
-      'askAll.title': '全库提问',
-      'askAll.intro': '跨资料库检索相关片段，生成带来源的回答；点击引用可跳到对应视频的时间点。',
-      'askAll.placeholder': '向整个资料库提问...',
-      'askAll.submit': '提问',
-      'askAll.thinking': '检索与回答中...',
-      'askAll.back': '← 返回',
-      'askAll.sources': '来源视频（{n}）',
-      'askAll.jump': '跳到《{title}》{ts}',
-      'askAll.noMatch': '资料库里没有明显提到相关内容的视频。可以换个问法，或换更具体的关键词/主题再试。',
-      'askAll.examples': '试着问：这些视频的共同主题是什么？ / 某个概念在不同视频里怎么讲？',
       'error.code.jobConflict': '已有任务正在运行，请等待其完成或先取消当前任务。',
       'error.code.metaLockTimeout': '等待写入锁超时，请稍后重试。',
       'error.code.badSetting': '设置项不受支持，请刷新后重试。',
@@ -945,7 +932,6 @@ window.__ModuleLoader__.load({
       'error.code.youtubePrivate': '这是私有视频，需要登录后才有权限：请从浏览器读取 cookies 或导入 cookies.txt。',
       'error.code.youtubeMembers': '会员专属视频，需要加入频道会员的账号 cookies。',
       'kb.back': '← 返回视频学习',
-      'kb.panelLabel': '知识库',
       'kb.eyebrow': '语义知识库',
       'kb.title': '知识库',
       'kb.subtitle': '对全部视频的转写、笔记与题目做语义检索：embedding 找意思相近的片段，再与 BM25 关键词混合排序。',
@@ -960,7 +946,6 @@ window.__ModuleLoader__.load({
       'kb.reindexing': '正在建立向量索引…',
       'kb.reindexFail': '重建索引失败：{message}',
       'kb.reindexDone': '索引完成：{chunks} 个片段，新嵌入 {embedded}，复用 {reused}，维度 {dim}。',
-      'kb.reindexRunning': '正在运行：{log}',
       'kb.status.ready': '语义检索就绪',
       'kb.status.partial': '索引需要更新',
       'kb.status.offline': 'Embedding 服务未连接',
@@ -1005,7 +990,6 @@ window.__ModuleLoader__.load({
       'kb.result.kind.quiz': '自测',
       'kb.result.kind.summary': '总结',
       'kb.result.kind.meta': '简介',
-      'kb.ask.title': '全库问答',
       'kb.ask.desc': '先用语义检索找出证据片段，再让模型按编号与时间戳引用作答。',
       'kb.ask.placeholder': '基于全库提问，例如「这几期视频都提到了哪些学习方法？」',
       'kb.ask.aria': '向全库提问',
@@ -1015,9 +999,7 @@ window.__ModuleLoader__.load({
       'kb.ask.cites': '引用（{n}）',
       'kb.ask.sources': '依据片段（{n}）',
       'kb.ask.fail': '问答失败：{message}',
-      'kb.ask.noMatch': '资料库里没有明显提到相关内容的视频。换个问法再试。',
       'kb.ask.retrieval': '检索方式：{mode}',
-      'kb.data.title': '索引与数据',
       'kb.data.storageTitle': '数据存在哪里',
       'kb.data.storageDesc': '原始学习资料都在 library/，是唯一事实来源；向量索引只是可重建的缓存，删掉不会丢学习内容。',
       'kb.data.pathRoot': '数据根目录',
@@ -1058,6 +1040,11 @@ window.__ModuleLoader__.load({
       'kb.ask.sample2': 'TextFold 的折叠层级是什么？',
       'kb.ask.sample3': '怎么调整学习率？',
       'kb.data.pathHint': '原始资料只读；cache/embeddings 是可删除、可重建的派生缓存。',
+      'kb.filter.aria': '限定检索范围',
+      'kb.filter.platformAria': '按平台筛选知识库',
+      'kb.filter.tagAria': '按标签筛选知识库',
+      'kb.filter.allTags': '全部标签',
+      'kb.filter.clear': '清除筛选',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -1496,16 +1483,6 @@ window.__ModuleLoader__.load({
       'st.importPackErrors': 'Failed items: {detail}',
       'error.importPack': 'Failed to import knowledge pack: {message}',
       'markdown.jumpTo': 'Jump to {ts}',
-      'askAll.title': 'Ask all videos',
-      'askAll.intro': 'Search across the whole library and answer with source attribution; click a citation to jump to that moment in the source video.',
-      'askAll.placeholder': 'Ask a question across all videos...',
-      'askAll.submit': 'Ask',
-      'askAll.thinking': 'Searching and answering...',
-      'askAll.back': '← Back',
-      'askAll.sources': 'Source videos ({n})',
-      'askAll.jump': 'Jump to {ts} in {title}',
-      'askAll.noMatch': 'No video in the library seems to cover this. Try rephrasing the question or using a more specific topic.',
-      'askAll.examples': 'Try: What themes do these videos share? / How do different videos explain a concept?',
       'error.code.jobConflict': 'Another job is already running. Wait for it to finish or cancel it first.',
       'error.code.metaLockTimeout': 'Timed out waiting for the metadata write lock. Please try again.',
       'error.code.badSetting': 'This setting is not supported. Refresh and try again.',
@@ -1575,7 +1552,6 @@ window.__ModuleLoader__.load({
       'error.code.youtubePrivate': 'This is a private video and requires sign-in: read cookies from a browser or import cookies.txt.',
       'error.code.youtubeMembers': 'Members-only video: it needs cookies from an account with a channel membership.',
       'kb.back': '← Back to video learning',
-      'kb.panelLabel': 'Knowledge base',
       'kb.eyebrow': 'Semantic knowledge base',
       'kb.title': 'Knowledge base',
       'kb.subtitle': 'Semantic search across every transcript, note and quiz: embeddings find passages by meaning, fused with BM25 keywords.',
@@ -1590,7 +1566,6 @@ window.__ModuleLoader__.load({
       'kb.reindexing': 'Building the vector index…',
       'kb.reindexFail': 'Rebuild failed: {message}',
       'kb.reindexDone': 'Index built: {chunks} chunks, {embedded} newly embedded, {reused} reused, dimension {dim}.',
-      'kb.reindexRunning': 'Running: {log}',
       'kb.status.ready': 'Semantic search ready',
       'kb.status.partial': 'Index needs a rebuild',
       'kb.status.offline': 'Embedding service unreachable',
@@ -1635,7 +1610,6 @@ window.__ModuleLoader__.load({
       'kb.result.kind.quiz': 'Quiz',
       'kb.result.kind.summary': 'Summary',
       'kb.result.kind.meta': 'Metadata',
-      'kb.ask.title': 'Ask the library',
       'kb.ask.desc': 'Semantic retrieval finds the evidence, then the model answers with numbered, timestamped citations.',
       'kb.ask.placeholder': 'Ask across the library, e.g. what learning methods do these videos share?',
       'kb.ask.aria': 'Ask the library',
@@ -1645,9 +1619,7 @@ window.__ModuleLoader__.load({
       'kb.ask.cites': 'Citations ({n})',
       'kb.ask.sources': 'Sources ({n})',
       'kb.ask.fail': 'Ask failed: {message}',
-      'kb.ask.noMatch': 'No video in the library seems to cover this. Try rephrasing.',
       'kb.ask.retrieval': 'Retrieval: {mode}',
-      'kb.data.title': 'Index & data',
       'kb.data.storageTitle': 'Where your data lives',
       'kb.data.storageDesc': 'Your study material lives in library/ and is the source of truth. The vector index is a rebuildable cache — deleting it loses no study data.',
       'kb.data.pathRoot': 'Data root',
@@ -1689,6 +1661,11 @@ window.__ModuleLoader__.load({
       'kb.ask.sample2': "What is TextFold's folding level?",
       'kb.ask.sample3': 'How do I tune the learning rate?',
       'kb.data.pathHint': 'Original material is read-only; cache/embeddings is a disposable, rebuildable derived cache.',
+      'kb.filter.aria': 'Limit the search scope',
+      'kb.filter.platformAria': 'Filter the knowledge base by platform',
+      'kb.filter.tagAria': 'Filter the knowledge base by tag',
+      'kb.filter.allTags': 'All tags',
+      'kb.filter.clear': 'Clear filters',
     };
 
     /* ---------------- client i18n ----------------
@@ -2054,10 +2031,6 @@ window.__ModuleLoader__.load({
       const [qrLeft, setQrLeft] = useState(0);
       const [jobProgress, setJobProgress] = useState(null);
       const [dialog, setDialog] = useState(null);
-      const [askAllQ, setAskAllQ] = useState('');
-      const [askAllResult, setAskAllResult] = useState(null);
-      const [askAllBusy, setAskAllBusy] = useState(false);
-      const [askAllOpen, setAskAllOpen] = useState(false);
       const [home, setHome] = useState(null);
       const [seek, setSeek] = useState(null);
       const [homeAll, setHomeAll] = useState(false);
@@ -2166,6 +2139,8 @@ window.__ModuleLoader__.load({
       const prevTabRef = useRef('overview');
       // Where the in-app knowledge-base view returns to ("← Back to video learning").
       const kbReturnRef = useRef('overview');
+      // Finished cross-video answer handed to KbApp after a mount-time job resume.
+      const kbAskSeedRef = useRef(null);
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
@@ -2331,7 +2306,7 @@ window.__ModuleLoader__.load({
         ingest: 'job.ingestBusy',
         learn: 'job.learnBusy',
         ask: 'ask.thinking',
-        'ask-all': 'askAll.thinking',
+        'ask-all': 'kb.ask.busy',
       };
       const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
 
@@ -2364,15 +2339,10 @@ window.__ModuleLoader__.load({
           try {
             const done = await videoActions.pollJob(running.id);
             if (done && running.action === 'ask-all' && done.result) {
-              const res = done.result;
-              setAskAllResult({
-                question: (done.params && done.params.question) || '',
-                text: res.text || '',
-                citations: res.citations || [],
-                sources: res.sources || [],
-                retrieved: Number(res.retrieved) || 0,
-              });
-              setAskAllOpen(true);
+              // The knowledge-base Q&A view owns the answer: hand the finished result over,
+              // switch to the KB and let KbApp pick the seed up when it mounts.
+              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: done.result };
+              if (aliveRef.current) setTab('kb');
             }
             await refreshLibrary();
           } catch (e) {
@@ -2389,40 +2359,10 @@ window.__ModuleLoader__.load({
         } catch (e) {}
       }
 
-      function openAskAll() {
-        if (tab === 'settings' || (tab === 'progress' && !busyRef.current)) setTab(prevTabRef.current || 'overview');
-        setAskAllOpen(true);
-      }
-      function closeAskAll() {
-        setAskAllOpen(false);
-      }
-
       /** Enter the in-app knowledge-base view, remembering which study view to return to. */
       function goKb() {
         if (tab !== 'kb' && tab !== 'settings' && tab !== 'progress' && !busyRef.current) kbReturnRef.current = tab;
-        setAskAllOpen(false);
         setTab('kb');
-      }
-
-      /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
-      async function askAll() {
-        const q = String(askAllQ || '').trim();
-        if (!q || askAllBusy || askRef.current || busyRef.current || jobRef.current) return;
-        askRef.current = true;
-        setAskAllBusy(true);
-        setAskAllOpen(true);
-        setAskAllResult(null);
-        try {
-          const done = await videoActions.runJob('ask-all', { question: q }, t('askAll.thinking'));
-          if (done && done.result) {
-            const res = done.result;
-            setAskAllResult({ question: q, text: res.text || '', citations: res.citations || [], sources: res.sources || [], retrieved: Number(res.retrieved) || 0 });
-            setAskAllQ('');
-          }
-        } finally {
-          askRef.current = false;
-          setAskAllBusy(false);
-        }
       }
 
       return {
@@ -2473,10 +2413,6 @@ window.__ModuleLoader__.load({
         importBusy,
         jobProgress,
         dialog,
-        askAllQ,
-        askAllResult,
-        askAllBusy,
-        askAllOpen,
         home,
         seek,
         homeAll,
@@ -2512,15 +2448,13 @@ window.__ModuleLoader__.load({
         setImportDir,
         setImportOverwrite,
         setImportBusy,
-        setAskAllQ,
-        setAskAllResult,
-        setAskAllOpen,
         setSeek,
         setHomeAll,
         // refs
         ytFileRef,
         mediaRef,
         kbReturnRef,
+        kbAskSeedRef,
         // in-page confirm dialog controller
         confirmDialog,
         closeDialog,
@@ -2532,9 +2466,6 @@ window.__ModuleLoader__.load({
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
-        askAll,
-        openAskAll,
-        closeAskAll,
         goKb,
         resumeOrphanJobs,
       };
@@ -4488,9 +4419,27 @@ window.__ModuleLoader__.load({
     function kbModeLabel(mode) {
       return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
     }
+    /** Only the active KB filters, as URL query params (blank values are omitted). */
+    function kbFilterQuery(f) {
+      const x = f || {};
+      let out = '';
+      if (x.platform && x.platform !== 'all') out += '&platform=' + encodeURIComponent(x.platform);
+      if (x.tag) out += '&tag=' + encodeURIComponent(x.tag);
+      if (x.collection) out += '&collection=' + encodeURIComponent(x.collection);
+      return out;
+    }
+    /** The same filters as the POST /jobs body for ask-all (host reads platform/tag/collection). */
+    function kbFilterParams(f) {
+      const x = f || {};
+      const out = {};
+      if (x.platform && x.platform !== 'all') out.platform = x.platform;
+      if (x.tag) out.tag = x.tag;
+      if (x.collection) out.collection = x.collection;
+      return out;
+    }
 
     function kbSearchPane(props) {
-      const { query, setQuery, mode, setMode, busy, res, err, runSearch } = props;
+      const { query, setQuery, mode, setMode, busy, res, err, runSearch, library, filters, setFilter } = props;
       const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
       const modes = [
         ['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'],
@@ -4559,6 +4508,7 @@ window.__ModuleLoader__.load({
           ),
           h('span', { className: 'vg-kb-hint' }, t(modes.find((m) => m[0] === mode)[2]))
         ),
+        h(kbFilterBar, { library, filters, setFilter, disabled: busy }),
         err ? h('div', { className: 'vg-banner err', role: 'alert' }, err) : null,
         res && res.degraded ? h('div', { className: 'vg-banner', role: 'status' }, t('kb.search.degraded', { reason: res.reason || '' })) : null,
         res
@@ -4592,140 +4542,6 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function kbAskPane(props) {
-      const { askQ, setAskQ, askBusy, askRes, askErr, runAsk, openHit, openSource } = props;
-      const cites = (askRes && askRes.citations) || [];
-      const sources = (askRes && askRes.sources) || [];
-      const retrieval = askRes && askRes.retrieval;
-      const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
-      const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
-      const askSamples = h(
-        'div',
-        { className: 'vg-kb-samples' },
-        h('span', { className: 'vg-kb-samples-label' }, t('kb.ask.sampleTitle')),
-        samples.map((s) =>
-          h(
-            'button',
-            {
-              key: s,
-              type: 'button',
-              className: 'vg-kb-sample',
-              onClick: () => {
-                setAskQ(s);
-                runAsk(s);
-              },
-            },
-            s
-          )
-        )
-      );
-      return h(
-        'div',
-        { className: 'vg-kb-pane' },
-        h('p', { className: 'vg-kb-pane-desc' }, t('kb.ask.desc')),
-        h(
-          'div',
-          { className: 'vg-kb-searchbox' },
-          h(
-            'div',
-            { className: 'vg-kb-searchwrap' },
-            h('span', { className: 'vg-kb-search-ico' }, kbIcon('spark', 17)),
-            h('input', {
-              className: 'vg-input vg-kb-input',
-              type: 'text',
-              value: askQ,
-              placeholder: t('kb.ask.placeholder'),
-              'aria-label': t('kb.ask.aria'),
-              onChange: (e) => setAskQ(e.target.value),
-              onKeyDown: (e) => {
-                if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
-              },
-            })
-          ),
-          h(
-            'button',
-            { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() },
-            askBusy ? t('kb.ask.busy') : t('kb.ask.button')
-          )
-        ),
-        askErr ? h('div', { className: 'vg-banner err', role: 'alert' }, askErr) : null,
-        askRes
-          ? h(
-              'div',
-              { className: 'vg-kb-answer' },
-              h(
-                'div',
-                { className: 'vg-kb-answer-head' },
-                h('span', { className: 'vg-kb-answer-badge' }, kbIcon('spark', 13), t('kb.ask.ai')),
-                retrieval && retrieval.mode
-                  ? h(
-                      'span',
-                      { className: 'vg-kb-chip' },
-                      t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })
-                    )
-                  : null,
-                retrieval && retrieval.model ? h('span', { className: 'vg-kb-hint' }, retrieval.model) : null
-              ),
-              h('div', { className: 'vg-kb-answer-text' }, kbAnswerBody(askRes.text || '', cites, openCite)),
-              cites.length
-                ? h(
-                    'div',
-                    { className: 'vg-kb-cites' },
-                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
-                    cites.map((c, i) =>
-                      h(
-                        'button',
-                        { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
-                        h('span', { className: 'vg-kb-cite-n' }, '#' + c.label),
-                        h('span', { className: 'vg-kb-cite-time' }, '[' + clock(c.t) + ']'),
-                        h(
-                          'span',
-                          { className: 'vg-kb-cite-body' },
-                          h('span', { className: 'vg-kb-cite-title' }, c.title || ''),
-                          h('span', { className: 'vg-kb-cite-quote' }, String(c.text || '').slice(0, 100))
-                        )
-                      )
-                    )
-                  )
-                : null,
-              sources.length
-                ? h(
-                    'div',
-                    { className: 'vg-kb-sources' },
-                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
-                    sources.map((s) =>
-                      h(
-                        'div',
-                        { key: s.id, className: 'vg-kb-source' },
-                        h('span', { className: 'vg-kb-source-n' }, '#' + s.label),
-                        h(
-                          'div',
-                          { className: 'vg-kb-source-body' },
-                          h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, s.title),
-                          h(
-                            'span',
-                            { className: 'vg-kb-hint' },
-                            String((s.segments || []).length) +
-                              ' ' +
-                              t('kb.result.kind.transcript') +
-                              (s.score !== undefined && s.score !== null ? ' · ' + t('kb.result.semantic', { n: Number(s.score).toFixed(2) }) : '')
-                          )
-                        )
-                      )
-                    )
-                  )
-                : null
-            )
-          : h(
-              'div',
-              { className: 'vg-kb-empty vg-kb-empty-slim' },
-              h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)),
-              h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')),
-              askSamples
-            )
-      );
-    }
-
     function KbApp(props) {
       const kbProps = props || {};
       const [sect, setSect] = useState('search');
@@ -4740,6 +4556,11 @@ window.__ModuleLoader__.load({
       const [askBusy, setAskBusy] = useState(false);
       const [askRes, setAskRes] = useState(null);
       const [askErr, setAskErr] = useState('');
+      const [askProgress, setAskProgress] = useState(null);
+      const [askLogs, setAskLogs] = useState([]);
+      const [askJobId, setAskJobId] = useState('');
+      const [askCancelling, setAskCancelling] = useState(false);
+      const [filters, setFilters] = useState({ platform: 'all', tag: '', collection: '' });
       const [reindexing, setReindexing] = useState(false);
       const [reindexLog, setReindexLog] = useState('');
       const [reindexErr, setReindexErr] = useState('');
@@ -4751,6 +4572,7 @@ window.__ModuleLoader__.load({
       const aliveRef = useRef(true);
       const seqRef = useRef(0);
       const askSeqRef = useRef(0);
+      const askRef = useRef(false);
       const reindexRef = useRef(false);
 
       async function loadStatus(probe) {
@@ -4775,6 +4597,14 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         aliveRef.current = true;
         loadStatus();
+        // A mount-time orphan resume (state.js) may have a finished ask-all answer waiting.
+        const seed = kbProps.askSeedRef && kbProps.askSeedRef.current;
+        if (seed && seed.result) {
+          kbProps.askSeedRef.current = null;
+          setSect('ask');
+          setAskQ(seed.question || '');
+          setAskRes(seed.result);
+        }
         return () => {
           aliveRef.current = false;
         };
@@ -4787,7 +4617,7 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setErr('');
         try {
-          const data = await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20');
+          const data = await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20' + kbFilterQuery(filters));
           if (seq !== seqRef.current || !aliveRef.current) return;
           setRes(data);
         } catch (e) {
@@ -4799,18 +4629,62 @@ window.__ModuleLoader__.load({
 
       async function runAsk(qOverride) {
         const q = String(qOverride !== undefined ? qOverride : askQ).trim();
-        if (!q || askBusy) return;
+        if (!q || askBusy || askRef.current) return;
+        askRef.current = true;
         const seq = ++askSeqRef.current;
         setAskBusy(true);
         setAskErr('');
+        setAskRes(null);
+        setAskProgress(null);
+        setAskLogs([]);
+        setAskCancelling(false);
         try {
-          const data = await apiPost('ask-all', { question: q });
+          const job = await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) });
           if (seq !== askSeqRef.current || !aliveRef.current) return;
-          setAskRes(data || null);
+          setAskJobId(job.id || '');
+          let cur = null;
+          for (let i = 0; i < 6000; i++) {
+            if (seq !== askSeqRef.current || !aliveRef.current) return;
+            cur = await apiGet('job?id=' + encodeURIComponent(job.id));
+            if (seq !== askSeqRef.current || !aliveRef.current) return;
+            setAskLogs(Array.isArray(cur.logs) ? cur.logs.slice(-30) : []);
+            setAskProgress(cur.status === 'running' && cur.progress && typeof cur.progress === 'object' ? cur.progress : null);
+            if (cur.status === 'done') break;
+            if (cur.status === 'cancelled') {
+              const err = /** @type {any} */ (new Error(t('job.cancelled')));
+              err.code = 'CANCELLED';
+              throw err;
+            }
+            if (cur.status === 'error' || cur.status === 'interrupted') {
+              const jerr = /** @type {any} */ (new Error((cur.error && cur.error.message) || t('job.failed')));
+              if (cur.error && cur.error.code) jerr.code = cur.error.code;
+              throw jerr;
+            }
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+          }
+          if (!cur || cur.status !== 'done') throw new Error(t('job.timeout'));
+          if (seq !== askSeqRef.current || !aliveRef.current) return;
+          setAskRes(cur.result || null);
         } catch (e) {
-          if (seq === askSeqRef.current) setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+          if (seq === askSeqRef.current && e.code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
         } finally {
-          if (seq === askSeqRef.current) setAskBusy(false);
+          askRef.current = false;
+          if (seq === askSeqRef.current) {
+            setAskBusy(false);
+            setAskJobId('');
+            setAskProgress(null);
+            setAskCancelling(false);
+          }
+        }
+      }
+
+      async function cancelAsk() {
+        if (!askJobId || askCancelling) return;
+        setAskCancelling(true);
+        try {
+          await apiPost('jobs/cancel', { id: askJobId });
+        } catch (e) {
+          if (aliveRef.current) setAskErr(t('kb.ask.fail', { message: errorText(e) }));
         }
       }
 
@@ -4873,6 +4747,9 @@ window.__ModuleLoader__.load({
       function openSource(src) {
         const seg = (src && src.segments && src.segments[0]) || {};
         openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
+      }
+      function setFilter(key, value) {
+        setFilters((prev) => ({ ...prev, [key]: value }));
       }
 
       const tabs = [
@@ -4941,9 +4818,25 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'vg-kb-panel', role: 'tabpanel', id: 'vg-kb-panel', 'aria-labelledby': 'vg-kb-tab-' + sect },
           sect === 'search'
-            ? h(kbSearchPane, { query, setQuery, mode, setMode, busy, res, err, runSearch, openHit })
+            ? h(kbSearchPane, { query, setQuery, mode, setMode, busy, res, err, runSearch, openHit, library: kbProps.library, filters, setFilter })
             : sect === 'ask'
-              ? h(kbAskPane, { askQ, setAskQ, askBusy, askRes, askErr, runAsk, openHit, openSource })
+              ? h(kbAskPane, {
+                  askQ,
+                  setAskQ,
+                  askBusy,
+                  askRes,
+                  askErr,
+                  askProgress,
+                  askLogs,
+                  canCancel: Boolean(askJobId) && !askCancelling,
+                  runAsk,
+                  cancelAsk,
+                  openHit,
+                  openSource,
+                  library: kbProps.library,
+                  filters,
+                  setFilter,
+                })
               : h(kbDataPane, {
                   status,
                   loadStatus,
@@ -4960,7 +4853,6 @@ window.__ModuleLoader__.load({
         )
       );
     }
-
     /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
     /** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency). */
     function kbIcon(name, size) {
@@ -5116,6 +5008,226 @@ window.__ModuleLoader__.load({
         .map((b) => b.trim())
         .filter(Boolean);
       return blocks.map((b, i) => h('p', { key: i, className: 'vg-kb-answer-p' }, inline(b.replace(/\n/g, ' '))));
+    }
+
+    /** Filters shared by the KB search and ask panes: platform chips + tag / collection selects. */
+    function kbFilterBar(props) {
+      const { library, filters, setFilter, disabled } = props;
+      const lib = Array.isArray(library) ? library : [];
+      const f = filters || { platform: 'all', tag: '', collection: '' };
+      const hasGeneric = lib.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+      const platforms = [
+        ['all', t('library.filter.all')],
+        ['bilibili', t('library.filter.bilibili')],
+        ['youtube', t('library.filter.youtube')],
+      ];
+      if (hasGeneric) platforms.push(['generic', t('library.filter.generic')]);
+      const tags = [...new Set(lib.flatMap((v) => (Array.isArray(v.tags) ? v.tags : [])))];
+      const collections = [...new Set(lib.flatMap((v) => (Array.isArray(v.collections) ? v.collections : [])))];
+      const active = (f.platform && f.platform !== 'all') || f.tag || f.collection;
+      const clear = () => {
+        setFilter('platform', 'all');
+        setFilter('tag', '');
+        setFilter('collection', '');
+      };
+      return h(
+        'div',
+        { className: 'vg-kb-filters', role: 'group', 'aria-label': t('kb.filter.aria') },
+        h(
+          'div',
+          { className: 'vg-kb-seg', role: 'group', 'aria-label': t('kb.filter.platformAria') },
+          platforms.map(([k, l]) =>
+            h(
+              'button',
+              {
+                key: k,
+                type: 'button',
+                className: 'vg-kb-filter-btn' + (f.platform === k ? ' on' : ''),
+                'aria-pressed': f.platform === k,
+                disabled,
+                onClick: () => setFilter('platform', k),
+              },
+              l
+            )
+          )
+        ),
+        h(
+          'select',
+          {
+            className: 'vg-input vg-kb-filter-select',
+            'aria-label': t('kb.filter.tagAria'),
+            value: f.tag,
+            disabled,
+            onChange: (e) => setFilter('tag', e.target.value),
+          },
+          [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
+        ),
+        h(
+          'select',
+          {
+            className: 'vg-input vg-kb-filter-select',
+            'aria-label': t('library.collectionFilterAria'),
+            value: f.collection,
+            disabled,
+            onChange: (e) => setFilter('collection', e.target.value),
+          },
+          [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
+        ),
+        active ? h('button', { type: 'button', className: 'vg-link-btn vg-kb-filter-clear', onClick: clear, disabled }, t('kb.filter.clear')) : null
+      );
+    }
+
+    function kbAskPane(props) {
+      const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
+      const cites = (askRes && askRes.citations) || [];
+      const sources = (askRes && askRes.sources) || [];
+      const retrieval = askRes && askRes.retrieval;
+      const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
+      const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+      const askSamples = h(
+        'div',
+        { className: 'vg-kb-samples' },
+        h('span', { className: 'vg-kb-samples-label' }, t('kb.ask.sampleTitle')),
+        samples.map((s) =>
+          h(
+            'button',
+            {
+              key: s,
+              type: 'button',
+              className: 'vg-kb-sample',
+              onClick: () => {
+                setAskQ(s);
+                runAsk(s);
+              },
+            },
+            s
+          )
+        )
+      );
+      return h(
+        'div',
+        { className: 'vg-kb-pane' },
+        h('p', { className: 'vg-kb-pane-desc' }, t('kb.ask.desc')),
+        h(
+          'div',
+          { className: 'vg-kb-searchbox' },
+          h(
+            'div',
+            { className: 'vg-kb-searchwrap' },
+            h('span', { className: 'vg-kb-search-ico' }, kbIcon('spark', 17)),
+            h('input', {
+              className: 'vg-input vg-kb-input',
+              type: 'text',
+              value: askQ,
+              placeholder: t('kb.ask.placeholder'),
+              'aria-label': t('kb.ask.aria'),
+              disabled: askBusy,
+              onChange: (e) => setAskQ(e.target.value),
+              onKeyDown: (e) => {
+                if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
+              },
+            })
+          ),
+          h(
+            'button',
+            { type: 'button', className: 'vg-btn vg-btn-primary vg-kb-go', onClick: () => runAsk(), disabled: askBusy || !String(askQ || '').trim() },
+            askBusy ? t('kb.ask.busy') : t('kb.ask.button')
+          )
+        ),
+        h(kbFilterBar, { library, filters, setFilter, disabled: askBusy }),
+        askErr ? h('div', { className: 'vg-banner err', role: 'alert' }, askErr) : null,
+        askBusy
+          ? h(
+              'div',
+              { className: 'vg-kb-ask-live' },
+              progressBlock(askProgress, t('kb.ask.busy')),
+              canCancel
+                ? h(
+                    'div',
+                    { className: 'vg-kb-ask-actions' },
+                    h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-ask-cancel', onClick: cancelAsk }, t('progress.cancel'))
+                  )
+                : null,
+              askLogs.length ? h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, askLogs.join('\n')) : null
+            )
+          : null,
+        askRes
+          ? h(
+              'div',
+              { className: 'vg-kb-answer' },
+              h(
+                'div',
+                { className: 'vg-kb-answer-head' },
+                h('span', { className: 'vg-kb-answer-badge' }, kbIcon('spark', 13), t('kb.ask.ai')),
+                retrieval && retrieval.mode
+                  ? h(
+                      'span',
+                      { className: 'vg-kb-chip' },
+                      t('kb.ask.retrieval', { mode: retrieval.mode === 'semantic' ? t('kb.search.mode.semantic') : kbModeLabel(retrieval.mode) })
+                    )
+                  : null,
+                retrieval && retrieval.model ? h('span', { className: 'vg-kb-hint' }, retrieval.model) : null
+              ),
+              h('div', { className: 'vg-kb-answer-text' }, kbAnswerBody(askRes.text || '', cites, openCite)),
+              cites.length
+                ? h(
+                    'div',
+                    { className: 'vg-kb-cites' },
+                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
+                    cites.map((c, i) =>
+                      h(
+                        'button',
+                        { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
+                        h('span', { className: 'vg-kb-cite-n' }, '#' + c.label),
+                        h('span', { className: 'vg-kb-cite-time' }, '[' + clock(c.t) + ']'),
+                        h(
+                          'span',
+                          { className: 'vg-kb-cite-body' },
+                          h('span', { className: 'vg-kb-cite-title' }, c.title || ''),
+                          h('span', { className: 'vg-kb-cite-quote' }, String(c.text || '').slice(0, 100))
+                        )
+                      )
+                    )
+                  )
+                : null,
+              sources.length
+                ? h(
+                    'div',
+                    { className: 'vg-kb-sources' },
+                    h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
+                    sources.map((s) =>
+                      h(
+                        'div',
+                        { key: s.id, className: 'vg-kb-source' },
+                        h('span', { className: 'vg-kb-source-n' }, '#' + s.label),
+                        h(
+                          'div',
+                          { className: 'vg-kb-source-body' },
+                          h('button', { type: 'button', className: 'vg-kb-hit-title', onClick: () => openSource(s) }, s.title),
+                          h(
+                            'span',
+                            { className: 'vg-kb-hint' },
+                            String((s.segments || []).length) +
+                              ' ' +
+                              t('kb.result.kind.transcript') +
+                              (s.score !== undefined && s.score !== null ? ' · ' + t('kb.result.semantic', { n: Number(s.score).toFixed(2) }) : '')
+                          )
+                        )
+                      )
+                    )
+                  )
+                : null
+            )
+          : askBusy
+            ? null
+            : h(
+                'div',
+                { className: 'vg-kb-empty vg-kb-empty-slim' },
+                h('span', { className: 'vg-kb-empty-ico' }, kbIcon('spark', 22)),
+                h('div', { className: 'vg-kb-hint' }, t('kb.ask.empty')),
+                askSamples
+              )
+      );
     }
 
     /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
@@ -6183,14 +6295,6 @@ window.__ModuleLoader__.load({
         setLibCollection,
         setLibReview,
         setLibQuery,
-        askAllQ,
-        askAllResult,
-        askAllBusy,
-        askAllOpen,
-        setAskAllQ,
-        askAll,
-        openAskAll,
-        closeAskAll,
       } = props;
       return h(
         'div',
@@ -6314,12 +6418,7 @@ window.__ModuleLoader__.load({
                   )
                 )
               )
-            : null,
-          h(
-            'div',
-            { className: 'vg-askall-trigger' },
-            h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-askall-btn', onClick: openAskAll, 'aria-expanded': Boolean(askAllOpen) }, '💬 ' + t('askAll.title'))
-          )
+            : null
         ),
         h(
           'div',
@@ -6415,103 +6514,10 @@ window.__ModuleLoader__.load({
                   h('br'),
                   h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters, style: { marginTop: 8 } }, t('library.clearFilters'))
                 )
-        ),
-        askAllOpen ? h(askAllPanel, { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo }) : null
+        )
       );
     }
 
-    /** Cross-video Q&A panel rendered at the bottom of the library sidebar. */
-    function askAllPanel(props) {
-      const { askAllQ, askAllResult, askAllBusy, setAskAllQ, askAll, closeAskAll, openVideo } = props;
-      const citations = (askAllResult && askAllResult.citations) || [];
-      const sources = (askAllResult && askAllResult.sources) || [];
-      const jump = (id, t0) => {
-        const src = sources.find((s) => s.id === id);
-        openVideo(id);
-        if (src && src.url) openAt({ url: src.url }, t0);
-      };
-      return h(
-        'div',
-        { className: 'vg-askall', role: 'region', 'aria-label': t('askAll.title') },
-        h(
-          'div',
-          { className: 'vg-askall-head' },
-          h('strong', null, t('askAll.title')),
-          h('button', { type: 'button', className: 'vg-link-btn', onClick: closeAskAll }, t('askAll.back'))
-        ),
-        h('div', { className: 'vg-muted' }, t('askAll.intro')),
-        h(
-          'div',
-          { className: 'vg-askbar' },
-          h('input', {
-            className: 'vg-input',
-            'aria-label': t('askAll.placeholder'),
-            placeholder: t('askAll.placeholder'),
-            value: askAllQ,
-            onChange: (e) => setAskAllQ(e.target.value),
-            onKeyDown: (e) => {
-              if (e.key === 'Enter' && !isImeComposing(e)) askAll();
-            },
-            disabled: askAllBusy,
-          }),
-          h(
-            'button',
-            { type: 'button', className: 'vg-btn vg-btn-primary vg-btn-sm', onClick: askAll, disabled: askAllBusy || !String(askAllQ || '').trim() },
-            askAllBusy ? t('askAll.thinking') : t('askAll.submit')
-          )
-        ),
-        askAllBusy ? h('div', { className: 'vg-muted', role: 'status' }, t('askAll.thinking')) : null,
-        askAllResult
-          ? h(
-              'div',
-              { className: 'vg-askall-result', 'aria-live': 'polite' },
-              askAllResult.question ? h('div', { className: 'vg-q' }, askAllResult.question) : null,
-              h('div', { className: 'vg-a' }, askAllResult.text),
-              citations.length
-                ? h(
-                    'div',
-                    { className: 'vg-askall-cites' },
-                    h('div', { className: 'vg-muted' }, t('ask.citations', { n: citations.length })),
-                    citations.map((c, i) =>
-                      h(
-                        'div',
-                        { key: i, className: 'vg-askall-cite' },
-                        h(
-                          'button',
-                          {
-                            type: 'button',
-                            className: 'vg-link-btn vg-askall-jump',
-                            onClick: () => jump(c.id, c.t),
-                            title: t('askAll.jump', { title: c.title || c.id, ts: clock(c.t) }),
-                          },
-                          '[#' + (c.label || '?') + ' ' + clock(c.t) + '] ' + (c.title || c.id || '')
-                        ),
-                        h('span', { className: 'vg-muted' }, ' ' + String(c.text || ''))
-                      )
-                    )
-                  )
-                : null,
-              sources.length
-                ? h(
-                    'details',
-                    { className: 'vg-askall-sources' },
-                    h('summary', null, t('askAll.sources', { n: sources.length })),
-                    sources.map((s) =>
-                      h(
-                        'div',
-                        { key: s.id, className: 'vg-askall-source' },
-                        h('button', { type: 'button', className: 'vg-link-btn', onClick: () => openVideo(s.id) }, '#' + s.label + ' ' + (s.title || s.id)),
-                        h('span', { className: 'vg-muted' }, ' · ' + platformLabel(s.platform) + ' · ' + clock(s.duration))
-                      )
-                    )
-                  )
-                : null
-            )
-          : askAllBusy
-            ? null
-            : h('div', { className: 'vg-muted' }, t('askAll.examples'))
-      );
-    }
     /* ---------------- stateful container ----------------
      * StudyApp owns no markup of its own any more: useStudyState() provides the
      * state bag (state, setters, loaders, actions), this function derives the
@@ -6566,10 +6572,6 @@ window.__ModuleLoader__.load({
         importDir,
         importOverwrite,
         importBusy,
-        askAllQ,
-        askAllResult,
-        askAllBusy,
-        askAllOpen,
         home,
         seek,
         homeAll,
@@ -6600,7 +6602,6 @@ window.__ModuleLoader__.load({
         setImportDir,
         setImportOverwrite,
         setImportBusy,
-        setAskAllQ,
         setHomeAll,
         setSeek,
         mediaRef,
@@ -6627,11 +6628,9 @@ window.__ModuleLoader__.load({
         doExport,
         doDelete,
         ask,
-        askAll,
-        openAskAll,
-        closeAskAll,
         goKb,
         kbReturnRef,
+        kbAskSeedRef,
         openBiliQr,
         closeBiliQr,
         testYoutube,
@@ -6839,14 +6838,6 @@ window.__ModuleLoader__.load({
             setLibCollection,
             setLibReview,
             setLibQuery,
-            askAllQ,
-            askAllResult,
-            askAllBusy,
-            askAllOpen,
-            setAskAllQ,
-            askAll,
-            openAskAll,
-            closeAskAll,
           }),
           h(
             'div',
@@ -6877,7 +6868,7 @@ window.__ModuleLoader__.load({
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'kb'
-                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit })
+                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit, library, askSeedRef: kbAskSeedRef })
                   : tab === 'progress'
                     ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
                     : h(
