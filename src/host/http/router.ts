@@ -12,7 +12,7 @@ import * as homeRoutes from './routes/home.ts';
 import * as ytLoginRoutes from './routes/yt-login.ts';
 import * as kbRoutes from './routes/kb.ts';
 
-const ROUTES = {
+const ROUTES: Record<string, (arg: any) => any> = {
   'GET /': statusRoutes.status,
   'GET /status': statusRoutes.status,
   'GET /library': statusRoutes.library,

@@ -215,7 +215,7 @@ export const CHUNK_CACHE_FILES = {
  * @param {'summary'|'notes'|'cards'|'quiz'} [kind]
  */
 export function chunkCachePath(id: any, kind: any = 'summary') {
-  const file = CHUNK_CACHE_FILES[kind] || CHUNK_CACHE_FILES.summary;
+  const file = (CHUNK_CACHE_FILES as Record<string, string>)[kind] || CHUNK_CACHE_FILES.summary;
   return join(store.DATA_ROOT, 'cache', store.safeId(id), file);
 }
 
@@ -342,7 +342,7 @@ export async function runChunkMap({
 }: any) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
-  const schema = CHUNK_CACHE_SCHEMAS[kind];
+  const schema = (CHUNK_CACHE_SCHEMAS as Record<string, string>)[kind];
   if (!schema) throw new Error(`未知的分块缓存类型：${kind}`);
   const id = cacheId || meta?.id || sessionId || 'unknown';
   const cacheFile = chunkCachePath(id, kind);

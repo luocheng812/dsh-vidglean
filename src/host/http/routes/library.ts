@@ -399,7 +399,7 @@ export async function media({ req, res, url }: any) {
   const start = (range ? range.start : 0) as number;
   const end = (range ? range.end : size - 1) as number;
   const status = range ? 206 : 200;
-  const headers = { ...baseHeaders, 'content-length': String(size === 0 ? 0 : end - start + 1) };
+  const headers: Record<string, string> = { ...baseHeaders, 'content-length': String(size === 0 ? 0 : end - start + 1) };
   if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
   res.writeHead(status, headers);
   if (size === 0) {

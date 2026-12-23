@@ -26,7 +26,7 @@ function hfBase() {
 /** Pinned model files: exact size + SHA-256 (from the HF repositories LFS metadata). */
 const SHARED_TOKENS_SHA = 'b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126';
 const TOKENS_SIZE = 816730;
-const MODELS = {
+const MODELS: Record<string, any> = {
   tiny: {
     encoder: { name: 'tiny-encoder.int8.onnx', size: 12937772, sha256: 'd24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434' },
     decoder: { name: 'tiny-decoder.int8.onnx', size: 89855401, sha256: 'd2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925' },
@@ -206,8 +206,7 @@ export async function downloadModelFile(url: any, dest: any, meta: any, { log = 
   const p = (async () => {
     await fs.mkdir(join(dest, '..'), { recursive: true });
     const part = `${dest}.part`;
-    /** @type {any} */
-    let agent;
+    let agent: any;
     if (proxy) {
       try {
         agent = new HttpsProxyAgent(proxy);

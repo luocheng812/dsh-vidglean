@@ -27,7 +27,7 @@ export async function status({ req, res, url, settings, ctx }: any) {
   const hasYoutubeCookies = Boolean(secrets.youtube.content);
   const biliLoggedIn = Boolean(accNow?.bilibili?.loggedIn);
   const biliTitle = biliLoggedIn
-    ? `已登录${accNow.bilibili.uname ? ` ${accNow.bilibili.uname}` : accNow.bilibili.mid ? ` UID ${accNow.bilibili.mid}` : ''}`
+    ? `已登录${accNow?.bilibili?.uname ? ` ${accNow.bilibili.uname}` : accNow?.bilibili?.mid ? ` UID ${accNow.bilibili.mid}` : ''}`
     : hasCookie
       ? '登录已失效'
       : '未登录';

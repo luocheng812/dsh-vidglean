@@ -171,11 +171,11 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - **唯一手写真源是 TypeScript**：`index.ts`、`src/host/**/*.ts`、`src/client/**/*.ts`。同目录的 `.js` 与根 `client.js` 是构建产物，随 git 提交（DSH 加载器与 npm 消费者运行 `.js`，Node 规定 `node_modules` 内不能做类型剥离）。
 - **构建**：`pnpm run build` = `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` 编译到临时目录 → Prettier → 写回同目录 `.js`，`rewriteRelativeImportExtensions` 把 `.ts` 相对导入改写成 `.js`）+ `scripts/build-client.mjs`（把 `src/client/**/*.ts` 28 个闭包分片拼接后 `stripTypeScriptTypes` 去类型 → Prettier → `client.js`）。`pnpm run build:check` 只读比对，CI/`check` 会挡住过期产物。
 - **改了任何 `.ts`（或 `tsconfig`）必须 `pnpm run build` 并提交对应 `.js`/`client.js`**；不要手改编译产物。
-- `tsconfig.json`：noEmit，覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`；`strict:false`，已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`alwaysStrict` 等（0 error）。
-- `tsconfig.shared.json`：继承主配置，对 `index.ts` + 全部 `src/host/**/*.ts` 开启 `strictNullChecks:true`（0 error）。
+- `tsconfig.json`：noEmit，覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`、`test/client/**/*.mjs`；`strict:false`，已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`alwaysStrict` 等（0 error）。host 另有 `tsconfig.shared.json` 的 `strict:true` 门禁。
+- `tsconfig.shared.json`：继承主配置，对 `index.ts` + 全部 `src/host/**/*.ts` 开启 **`strict:true`**（含 strictNullChecks + noImplicitAny；0 error）。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strict:false`）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 已覆盖全 host（`index.ts` + `src/host/**/*.ts`），scripts/tests/client 仍按主配置 strict:false 检查。`noImplicitAny` 剩余 26 条（host），后续继续收紧。
+- **已知债**：host 已全量 `strict: true`（`index.ts` + `src/host/**/*.ts`）；scripts/tests（`tsconfig.json`）与 client.js（`tsconfig.client.json`）仍按 `strict:false` 渐进检查，`noImplicitAny` 在主配置未开。迁移时为参数补的显式 `any` 仍是按域收紧的入口。
 
 写法约定：
 

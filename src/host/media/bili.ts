@@ -530,7 +530,7 @@ async function downloadAttempt(url: any, { dest, part, onProgress, signal }: any
   // response ends the WHATWG stream silently (done=true), so a broken transfer
   // could be mistaken for a complete small file. node:http emits 'aborted'/
   // ECONNRESET via async iteration on every supported Node version.
-  let res;
+  let res: any;
   try {
     res = await nodeGet(url, headers, signal);
   } catch (e) {

@@ -6,7 +6,7 @@ import * as ops from '../../ops.ts';
 import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs, listActiveOps } from '../../runtime/jobs.ts';
 import { json, readBody } from '../http.ts';
 
-const JOB_HANDLERS = {
+const JOB_HANDLERS: Record<string, any> = {
   ingest: ops.opIngest,
   summary: ops.opSummary,
   notes: ops.opNotes,
@@ -98,8 +98,7 @@ export async function start({ req, res, url, settings, ctx }: any) {
     json(res, 409, { ok: false, error: conflict, code: 'JOB_CONFLICT' });
     return;
   }
-  /** @type {any} */
-  let jobRef = null;
+  let jobRef: any = null;
   const job = startJob(body.action, params, jobExecutor(body.action, params, { getSettings: async () => settings, getCtx: () => ctx, getJob: () => jobRef }));
   jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });

@@ -188,7 +188,6 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
   const p = (async () => {
     await fs.mkdir(join(dest, '..'), { recursive: true });
     const part = `${dest}.part`;
-    /** @type {any} */
     let agent;
     if (proxy) {
       try {

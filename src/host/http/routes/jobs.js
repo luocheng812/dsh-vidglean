@@ -93,7 +93,6 @@ export async function start({ req, res, url, settings, ctx }) {
     json(res, 409, { ok: false, error: conflict, code: 'JOB_CONFLICT' });
     return;
   }
-  /** @type {any} */
   let jobRef = null;
   const job = startJob(body.action, params, jobExecutor(body.action, params, { getSettings: async () => settings, getCtx: () => ctx, getJob: () => jobRef }));
   jobRef = job;

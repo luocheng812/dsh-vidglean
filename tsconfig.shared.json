@@ -1,7 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "strictNullChecks": true
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "strict": true
   },
   "include": ["index.ts", "src/host/**/*.ts"],
   "exclude": ["node_modules", "client.js", "src/client"]

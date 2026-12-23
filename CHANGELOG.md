@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (host TypeScript now fully strict:true — 2026-12-24)
+
+- **`tsconfig.shared.json` 从 strictNullChecks 升级为 `strict: true`**：`index.ts` + 全部 `src/host/**/*.ts`（60 模块）在 strict 下 0 error；等价于开启 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noImplicitThis、strictPropertyInitialization（类无属性声明，无影响）、useUnknownInCatchVariables（catch 变量仍用 any 标注处已被显式类型）、alwaysStrict、noFallthroughCasesInSwitch。
+- 清掉最后 26 条 `noImplicitAny`：`ai/chunks` 的 `CHUNK_CACHE_FILES/CHUNK_CACHE_SCHEMAS` 查找加 `Record<string, string>` 视图；`http/router` 的 `ROUTES: Record<string, (arg:any)=>any>`；`http/routes/jobs` 的 `JOB_HANDLERS: Record<string, any>` 与 `jobRef: any`；`http/routes/library` 的 headers `Record<string,string>`；`http/routes/status` 的 `accNow?.bilibili?.uname/mid` 空值保护；`media/bili` 的 `let res: any`；`media/whisper` 的 `MODELS: Record<string,any>` 与 `agent: any`；`settings/settings` 的 `next: any`。
+- 剩余：`tsconfig.json`（scripts/tests）与 `tsconfig.client.json`（client.js）仍是 strict:false 渐进门禁；tests 的 strictNullChecks 债 ~291 条、client strict 债未测。
+
 ### Changed (strictNullChecks covers ALL host TypeScript — 2026-12-24)
 
 - **`tsconfig.shared.json` 的 strict 域从逐文件白名单收敛成全 host**：`include: ["index.ts", "src/host/**/*.ts"]`，`strictNullChecks: true`，0 error。此前分 5 批加的白名单（shared/settings、AI、library、http、runtime、media 等）全部合并；host 剩余 strictNullChecks 从 194 → 0。

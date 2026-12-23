@@ -285,7 +285,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     return ensureMigrated().then((migration: any) =>
       queue(async () => {
         const raw = await readRaw();
-        const next = normalizeSettings(raw);
+        const next: any = normalizeSettings(raw);
         for (const k of SETTINGS_KEYS) if (patch && Object.hasOwn(patch, k)) next[k] = patch[k];
         const legacy = legacySecrets(raw);
         const legacyStillPending = raw?.schema === 2 && Boolean(legacy.biliCookie || legacy.youtubeCookiesPath);
