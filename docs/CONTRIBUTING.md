@@ -175,7 +175,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` + 4 个 AI 叶模块（`ai/markdown.ts`、`ai/timestamps.ts`、`ai/llm.ts`、`ai/embeddings.ts`）开启 `strictNullChecks:true`（0 error）。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strict:false`）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 仅覆盖 shared+settings。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。
+- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 覆盖 shared+settings+ai 4 个叶模块。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。
 
 写法约定：
 

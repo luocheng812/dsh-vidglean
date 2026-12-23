@@ -161,7 +161,7 @@ pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-pnpm run typecheck      # tsc --noEmit：host/test/scripts + strictNullChecks shared 域 + client.js
+pnpm run typecheck      # tsc --noEmit：host/test/scripts + strictNullChecks shared/settings/ai 叶模块域 + client.js
 pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
 pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
