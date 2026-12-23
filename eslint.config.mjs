@@ -29,7 +29,7 @@ const hostOnlyRules = {
 
 /** Lint the hand-written host, built client bundle, test and script code. src/client fragments are assembled by scripts/build-client.mjs and linted via the generated client.js. */
 export default [
-  { ignores: ['node_modules/**', 'coverage/**', 'dist/**', 'src/client/**'] },
+  { ignores: ['node_modules/**', 'coverage/**', 'dist/**', 'src/client/**', '.tmp-*', '.tmp-*/**'] },
   js.configs.recommended,
   {
     files: ['index.js', 'src/host/**/*.js', 'test/**/*.mjs', 'scripts/**/*.mjs'],

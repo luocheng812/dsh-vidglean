@@ -158,13 +158,13 @@ export async function fetchRemoteCover(url: any, { timeoutMs = COVER_FETCH_TIMEO
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const ctype = String(r.headers.get('content-type') || '').toLowerCase();
-    const mime = ctype.split(';')[0].trim();
+    const mime = (ctype.split(';')[0] || '').trim();
     if (!mime.startsWith('image/')) throw new Error('响应不是图片（content-type 非 image/*）');
     const declared = Number(r.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > maxBytes) throw new Error('封面过大（超过上限）');
     if (!r.body) throw new Error('响应没有内容');
     const reader = r.body.getReader();
-    const chunks = [];
+    const chunks: any[] = [];
     let total = 0;
     for (;;) {
       const { done, value } = await reader.read();
@@ -213,7 +213,7 @@ export async function cover({ req, res, url, settings, ctx }: any) {
     return;
   }
   const remote = data.meta.cover;
-  let remoteUrl = null;
+  let remoteUrl: URL | null = null;
   try {
     remoteUrl = typeof remote === 'string' && /^https?:\/\//i.test(remote) ? new URL(remote) : null;
   } catch {}
@@ -338,13 +338,12 @@ export async function media({ req, res, url }: any) {
     return;
   }
   const dir = store.videoDir(id);
-  let meta = null;
+  let meta: any = null;
   try {
     meta = JSON.parse(await fs.readFile(join(dir, 'meta.json'), 'utf8'));
   } catch {}
   const files = meta && typeof meta === 'object' && meta.files && typeof meta.files === 'object' ? meta.files : {};
-  /** @type {{ candidate: string, fromMeta: boolean }[]} */
-  const candidates = [];
+  const candidates: { candidate: string; fromMeta: boolean }[] = [];
   const pushPath = (v: any, fromMeta: any) => {
     if (typeof v !== 'string' || !v) return;
     candidates.push({ candidate: resolve(dir, v), fromMeta });
@@ -357,7 +356,7 @@ export async function media({ req, res, url }: any) {
     pushPath(files.audio, true);
     pushPath(join(dir, 'audio.m4a'), false);
   }
-  let found = null;
+  let found: any = null;
   let outside = false;
   for (const { candidate, fromMeta } of candidates) {
     const hit = await resolveCandidate(dir, candidate, { fromMeta });
@@ -388,8 +387,8 @@ export async function media({ req, res, url }: any) {
     res.end();
     return;
   }
-  const start = range ? range.start : 0;
-  const end = range ? range.end : size - 1;
+  const start = (range ? range.start : 0) as number;
+  const end = (range ? range.end : size - 1) as number;
   const status = range ? 206 : 200;
   const headers = { ...baseHeaders, 'content-length': String(size === 0 ? 0 : end - start + 1) };
   if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
@@ -459,7 +458,7 @@ export async function askAll({ req, res, url, settings, ctx }: any) {
       json(res, 400, { ok: false, error: 'missing question' });
       return;
     }
-    const logs = [];
+    const logs: any[] = [];
     try {
       const value = await opAskAll(
         { question, topK: body.topK, platform: body.platform || '', tag: body.tag || '', collection: body.collection || '', perVideo: body.perVideo },

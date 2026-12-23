@@ -16,7 +16,7 @@ export class BodyTooLargeError extends Error {
   }
 }
 export async function readBody(req: any) {
-  const chunks = [];
+  const chunks: any[] = [];
   let bytes = 0;
   for await (const c of req) {
     bytes += c.length;

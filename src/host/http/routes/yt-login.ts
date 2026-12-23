@@ -4,7 +4,7 @@ import { settingsStore } from '../../runtime/state.ts';
 import { invalidateEnvironmentCache } from '../../runtime/environment.ts';
 import { json } from '../http.ts';
 
-let instance = null;
+let instance: any = null;
 
 /** @param {any} [overrides] test hook: swap the Chrome login implementation and reset lazily. */
 export function setChromeLogin(overrides?: any) {

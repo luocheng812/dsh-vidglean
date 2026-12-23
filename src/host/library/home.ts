@@ -203,7 +203,7 @@ export async function knowledgeHome({ now = new Date() }: any = {}) {
     })
     .slice(0, CONCEPT_LIMIT);
 
-  const queue = [];
+  const queue: any[] = [];
   for (const { summary, counts } of rows) {
     const item = queueItem(summary, counts.quiz, nowValue);
     if (item) queue.push(item);

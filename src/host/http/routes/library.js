@@ -149,7 +149,7 @@ export async function fetchRemoteCover(url, { timeoutMs = COVER_FETCH_TIMEOUT_MS
     });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const ctype = String(r.headers.get('content-type') || '').toLowerCase();
-    const mime = ctype.split(';')[0].trim();
+    const mime = (ctype.split(';')[0] || '').trim();
     if (!mime.startsWith('image/')) throw new Error('响应不是图片（content-type 非 image/*）');
     const declared = Number(r.headers.get('content-length'));
     if (Number.isFinite(declared) && declared > maxBytes) throw new Error('封面过大（超过上限）');
@@ -327,7 +327,6 @@ export async function media({ req, res, url }) {
     meta = JSON.parse(await fs.readFile(join(dir, 'meta.json'), 'utf8'));
   } catch {}
   const files = meta && typeof meta === 'object' && meta.files && typeof meta.files === 'object' ? meta.files : {};
-  /** @type {{ candidate: string, fromMeta: boolean }[]} */
   const candidates = [];
   const pushPath = (v, fromMeta) => {
     if (typeof v !== 'string' || !v) return;

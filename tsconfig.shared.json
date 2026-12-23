@@ -15,7 +15,10 @@
     "src/host/ai/notes.ts",
     "src/host/ai/cards.ts",
     "src/host/ai/quiz.ts",
-    "src/host/ai/summarize.ts"
+    "src/host/ai/summarize.ts",
+    "src/host/http/http.ts",
+    "src/host/library/home.ts",
+    "src/host/http/routes/home.ts"
   ],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

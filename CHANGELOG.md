@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks: library/home + http/routes/home — 2026-12-24)
+
+- 在上一批基础上把 `src/host/library/home.ts`（`queue: any[]`）与 `src/host/http/routes/home.ts` 也纳入 `tsconfig.shared.json` 的 strictNullChecks 域，0 error。
+
+### Changed (strictNullChecks: http routes + http helpers — 2026-12-24)
+
+- 新增 `src/host/http/http.ts` 纳入 `tsconfig.shared.json`（`readBody` 的 `chunks: any[]`），并清掉 `http/routes/*.ts` 在 strict 域下的全部推断错误：`account.ts` 的 `info: any`、`library.ts` 的 `remoteUrl: URL | null`、`candidates`/`found`/`chunks`/`logs` 数组、`meta: any`、`start/end` 的 number 收窄、`yt-login.ts` 的 `instance: any`、`storage.ts` 的 `names: string[]`/`ents: any[]`。路由文件整体仍然是隐性经 shared 配置传递检查吗？否——**路由文件尚未加入 strict include**，仍按主 `tsconfig.json`（strictNullChecks:false）检查。
+- 本轮因新增 `.tmp-repro-bili*.mjs`/`.tmp-*` 审计脚本被 lint 扫到，给 `eslint.config.mjs` 的 ignores 增加 `.tmp-*`；`.gitignore` 已忽略 `.tmp-*`。
+
 ### Changed (strictNullChecks: library/store + all AI modules — 2026-12-24)
 
 - `tsconfig.shared.json` 继续扩域：加入 `src/host/library/store.ts` 与全部 `src/host/ai/*.ts`（chunks/notes/cards/quiz/summarize + 之前的 markdown/timestamps/llm/embeddings），全部 0 error。

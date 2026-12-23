@@ -43,8 +43,8 @@ export async function storageClean({ req, res, url, settings, ctx }: any) {
   }
   let removed = 0;
   let freed = 0;
-  const names = [];
-  let ents = [];
+  const names: string[] = [];
+  let ents: any[] = [];
   try {
     ents = await fs.readdir(store.DATA_ROOT, { withFileTypes: true });
   } catch {}
