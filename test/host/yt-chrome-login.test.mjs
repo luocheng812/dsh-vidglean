@@ -211,6 +211,20 @@ test('chrome login session: missing browser, expiry and CDP failures degrade wit
   await login2.cancel();
 });
 
+test('chrome login session: a synchronous spawn failure removes the just-created temp profile and reports error', async () => {
+  const h = harness({ jar: VISITOR });
+  h.deps.spawn = () => {
+    throw new Error('spawn EACCES');
+  };
+  const login = createChromeLogin(h.deps);
+  const r = await login.start();
+  assert.equal(r.active, false);
+  assert.equal(r.phase, 'error');
+  assert.match(String(r.error), /EACCES/);
+  assert.equal(h.state.removed.length, 1, 'leaked temp profile is removed when spawn throws');
+  assert.equal(await login.finish().then((x) => x.code), 'YT_LOGIN_NONE');
+});
+
 test('chrome login routes: start/status/finish/cancel are wired and never echo cookie values', async () => {
   const routes = await import('../../src/host/http/routes/yt-login.js');
   const calls = [];

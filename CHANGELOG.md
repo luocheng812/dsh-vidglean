@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (Chrome login temp-profile leak — 2026-12-23)
+
+- **启动失败时清理临时 Chrome profile**：`media/chrome-login.js` 的 `start()` 在 `mkdtemp` 之后、`session` 赋值之前若 `spawn` 同步抛错（如 EACCES / 路径无效），原实现直接进 catch：没有 session 可 dispose，刚创建的 `vg-yt-login-*` 临时目录会残留在系统临时目录。现在 catch 在 `!session && dir` 时调用 `d.rmrf(dir)` 再返回 `{active:false, phase:"error"}`；后续再 `start()`/`finish()` 不残留会话。回归测试：`test/host/yt-chrome-login.test.mjs` +1（627 → **628** 用例 / 35 文件）；`docs:counts` 同步 host 11,684 → 11,690 行、11,767 → 11,773（含 index）。
+
 ### Fixed (embedding cache lifecycle — 2026-12-23)
 
 - **删除视频时清理派生向量索引**：`opDelete` 原先只删 `cache/<id>/` 分块缓存，`cache/embeddings/<id>.json`（0.6.0 新增的每视频向量索引，存放在 `cache/embeddings/` 而非 `cache/<id>/`）会留成孤儿。新增 `vector.removeEmbeddingIndex(id)` 并在 `opDelete` 中调用；全量重建（`opReindex` / `ensureEmbeddings` 不带 `ids`）新增 `pruneOrphanEmbeddingIndexes()`，清掉库里已不存在视频的孤儿索引并在 `opReindex` 日志里报告 `orphansRemoved`；`ids` 过滤重建不动其它视频索引。回归测试：`test/host/cleanup.test.mjs` +1、`test/host/kb-embeddings.test.mjs` +1（625 → **627** 用例 / 35 文件）。同步 `docs:counts` 数字：host 11,642 → 11,684 行、11,725 → 11,767（含 index）、ARCHITECTURE/CONTRIBUTING 用例数 627；`docs/SECURITY.md` §4.2 删除范围补上 `cache/embeddings/<id>.json`；`docs/ARCHITECTURE.md` §9.1 记录清理规则。

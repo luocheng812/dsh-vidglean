@@ -300,6 +300,12 @@ export function createChromeLogin(overrides = {}) {
       return snapshot();
     } catch (e) {
       lastPhase = 'error';
+      // If spawn threw after mkdtemp, no session exists yet: remove the orphaned temp profile now.
+      if (!session && dir) {
+        try {
+          await d.rmrf(dir);
+        } catch {}
+      }
       if (session) failSession(session, String(e && e.message ? e.message : e));
       return { active: false, phase: 'error', error: String(e && e.message ? e.message : e) };
     }
