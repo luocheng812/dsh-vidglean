@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (UX round 5 — 知识库收归观笺单入口，2026-12-23)
+
+- **入口纠正**：知识库本来就是同一 `dsh-vidglean` 包 / 同一个 client plugin 的代码，但 round 3 把它注册成了第二侧栏入口 `dsh-vidglean-kb`（order 31）、第二个 keyed main panel、以及 `conversation.view` 会话 tab，并让 `plugin.inject` 依赖 `layout`（`ctx.layout.selectPanel` 跨 panel 跳转）——看起来像「独立插件」，属于设计错误。现在**只保留一个侧栏入口「观笺」与一个 `main` key（`dsh-vidglean`）**：知识库是 `StudyApp` 里 `tab === 'kb'` 的条件视图；`register` 5 → 2、`plugin.inject` 3 → 2（`slots,locale`）。
+- **同一 App 内导航**：`state.js` 新增 `kbReturnRef`（`useRef`，useState 仍 56 槽）与 `goKb()`（记住来处 study tab、关闭旧的全库问答浮层、`setTab('kb')`）；`study-app.js` 新增 `openKbHit(hit)`：检索命中 / 引用 / 内联 chip 不再走 `kbHandoff` + `selectPanel`，而是在同一个 `StudyApp` 里 `openVideo(id)` → 按 hit.kind 切 study tab（transcript/cards/quiz/notes/overview/summary）→ `setSeek({id,sec})`；`KbApp` 改吃 `props.onOpenHit` / `props.openStudy` / `props.canGoStudy`；「← 返回视频学习」回到进入前 tab（`kbReturnRef`），从知识库进设置再返回落 `overview`。KB 视图下不渲染 study tabs / 播放器 / study tabpanel ARIA（外层 `vg-content-kb` 去 padding），首页 + 顶栏各一个入口按钮（复用现有 `kb.open` / `kb.subtitle`，不新增 i18n key）。
+- **代码清理**：`panel-apply.js` 删 `KbIcon` / 第二 sidebar / 第二 main / `conversation.view` / `layout` 注入；`bundle-header.js` 删 `kbHandoff` / `kbRequestOpen` / `openKbPanel` / `openStudyPanel`；`state.js` 删 mount 时 handoff 消费；`styles.js` 增加 `.vg-content-kb` / `.vg-content-kb>.vg-kb` / `.vg-kb-enter` 三条规则。
+- **测试**：`createKbHarness` 改为基于 `createAppHarness` 的整 App harness（共享 56 槽 state + KbApp 自己的 23 个 hook；`createHooksHarness` 增加 `childCursor` / `componentStart` / `seek`），KB 测试断言从 `kb.selected`（selectPanel）改为同 App 的 `tab` / `current.meta.id` / `seek`；loader 契约 / legacy ctx / 原「第二入口」契约测试改为单入口断言；新增 2 例集成用例（首页+顶栏入口、返回来处 study tab；从 KB 进设置返回 overview）。用例 611 → **613**；client 行 5,942 → **5,868**（删的多于加）；`client.js` 354,943 → **352,731** 字节（~344 KB）；其余计数不变（28 分片 / 60 host modules / 11,631 host lines / 35 routes / 606 i18n keys）。
+
 ### Changed (UX round 4 — 知识库页面视觉打磨，2026-12-23)
 
 - **视觉层**：`styles.js` 的 `.vg-kb*` 整块重写（仍只用 `--dsw-alias-*` token / `color-mix`，hex 4 / rgba 3 不超限）：顶部渐变 hero + 4px 强调色带 + 46px 渐变品牌徽标 + 状态胶囊 + 模型/探测信息；5 个统计瓦片全部带 inline SVG 图标（`kbIcon`），数字用 22px tabular-nums，右侧「向量覆盖率」进度条与百分比；tab 改为分段 pill 导航（icon + 文字 + 选中投影）；搜索框加放大镜图标与 focus ring；空态改为渐变虚线卡 + 44px 图标 + 可点击示例问题；命中卡加序号、左侧 kind chip 色彩区分、时钟 chip、分数条、右侧主按钮；数据页的路径改为代码 chip 行、pipeline 改为圆点序号列表、表格加表头底色/圆角/待重建行高亮、设置表单加 gutter；问答结果改为分区卡片（AI 回答徽标 + 语义/模型 + 正文 + 引用 + 依据片段）。

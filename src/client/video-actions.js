@@ -15,7 +15,7 @@
       } = ctx;
 
       const openSettings = () => {
-        if (tab !== 'settings') prevTabRef.current = tab;
+        if (tab !== 'settings') prevTabRef.current = tab === 'kb' ? 'overview' : tab;
         setTab('settings');
         loadStatus();
         loadAccount();
@@ -142,7 +142,7 @@
         currentRef.current = null;
         setCurrent(null);
         setError('');
-        if (tab === 'settings' || tab === 'progress') setTab('overview');
+        if (tab === 'settings' || tab === 'progress' || tab === 'kb') setTab('overview');
         if (typeof loadHome === 'function') loadHome();
       }
 

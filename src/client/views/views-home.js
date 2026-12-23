@@ -18,7 +18,7 @@
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
     function viewHome(props) {
-      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek } = props;
+      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
       const queue = homeList(hh.queue);
@@ -79,7 +79,8 @@
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
             )
-          )
+          ),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-kb vg-kb-enter', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open'))
         ),
         libCount
           ? h(

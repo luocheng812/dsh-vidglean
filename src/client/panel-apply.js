@@ -10,23 +10,8 @@
       );
     }
 
-    const KB_PANEL_ID = 'dsh-vidglean-kb';
-
-    function KbIcon(props) {
-      const size = (props && props.size) || 18;
-      return h(
-        'svg',
-        { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': 'true' },
-        h('circle', { cx: 10.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 25.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 10.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 25.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('path', { d: 'M15 10.5h6M15 25.5h6M10.5 15v6M25.5 15v6', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round' })
-      );
-    }
-
     return {
-      inject: ['slots', 'locale', 'layout'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
         if (ctx.locale && typeof ctx.locale.register === 'function') {
           ctx.effect(function () {
@@ -34,25 +19,6 @@
           }, 'dsh-vidglean: dictionaries');
         }
         bindLocale(ctx && ctx.locale);
-        const layout = (() => {
-          try {
-            return ctx && ctx.layout ? ctx.layout : null;
-          } catch (e) {
-            return null;
-          }
-        })();
-        // Cross-panel navigation through the layout service: a keyed `main` slot unmounts
-        // the inactive panel, so "open video from a KB hit" and "back to KB" both go here.
-        openStudyPanel = function () {
-          try {
-            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID);
-          } catch (e) {}
-        };
-        openKbPanel = function () {
-          try {
-            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(KB_PANEL_ID);
-          } catch (e) {}
-        };
 
         ctx.effect(function () {
           const el = document.createElement('style');
@@ -87,45 +53,6 @@
           });
         });
 
-        ctx.slots.inject('sidebar.panellist', function () {
-          return ctx.slots.register(
-            {
-              name: 'sidebar.panellist',
-              id: KB_PANEL_ID,
-              order: 31,
-              label() {
-                return t('kb.panelLabel');
-              },
-              locale: I18N_NS,
-            },
-            KbIcon
-          );
-        });
-
-        ctx.slots.inject('main', function () {
-          return ctx.slots.register({ name: 'main', key: KB_PANEL_ID, locale: I18N_NS }, function KbPage() {
-            return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
-          });
-        });
-
-        // Same knowledge-base page as a session view tab (next to chat / trajectory / stats),
-        // so it is reachable from a conversation without leaving the session.
-        ctx.slots.inject('conversation.view', function () {
-          return ctx.slots.register(
-            {
-              name: 'conversation.view',
-              id: 'dsh-vidglean-kb',
-              order: 90,
-              label() {
-                return t('kb.panelLabel');
-              },
-              locale: I18N_NS,
-            },
-            function KbConversationView() {
-              return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
-            }
-          );
-        });
       },
     };
   },

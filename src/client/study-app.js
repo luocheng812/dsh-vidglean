@@ -19,7 +19,7 @@
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
-        askAll, openAskAll, closeAskAll,
+        askAll, openAskAll, closeAskAll, goKb, kbReturnRef,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
         startChromeLogin, cancelChromeLogin, finishChromeLogin,
@@ -41,6 +41,20 @@
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
+      // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
+      // study view that matches the hit kind, then seek the timestamp (no panel switch).
+      const openKbHit = (hit) => {
+        if (!hit || !hit.id) return Promise.resolve(null);
+        const kindTab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : hit.kind === 'notes' ? 'notes' : hit.kind === 'meta' ? 'overview' : 'summary';
+        const sec = Math.max(0, Math.floor(Number(hit.start) || 0));
+        return openVideo(hit.id).then((data) => {
+          if (data) {
+            setTab(kindTab);
+            if (sec > 0) setSeek({ id: hit.id, sec });
+          }
+          return data;
+        });
+      };
 
       const q = libQuery.trim().toLowerCase();
       // The "generic" tab is only offered while the library has a generic-site video.
@@ -145,7 +159,7 @@
         h(appHeader, {
           status, tab, url, busy, error, packMsg, packBusy,
           setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack,
-          openKb: openKbPanel,
+          openKb: goKb,
         }),
         h(
           'div',
@@ -160,7 +174,7 @@
           h(
             'div',
             { className: 'vg-main' },
-            current && tab !== 'settings'
+            current && tab !== 'settings' && tab !== 'kb'
               ? h(
                   React.Fragment,
                   null,
@@ -179,10 +193,12 @@
               : null,
             h(
               'div',
-              { className: 'vg-content', ...(current && tab !== 'settings' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}) },
+              { className: 'vg-content' + (tab === 'kb' ? ' vg-content-kb' : ''), ...(current && tab !== 'settings' && tab !== 'kb' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}) },
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
-                : tab === 'progress'
+                : tab === 'kb'
+                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit })
+                  : tab === 'progress'
                   ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
                   : h(
                       React.Fragment,
@@ -197,7 +213,7 @@
                         : null,
                       h(partialBanner, { partial, current, doTabAction, setPartial }),
                       !current
-                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek })
+                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb: goKb })
                         : tab === 'overview'
                           ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                           : tab === 'summary'

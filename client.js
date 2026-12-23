@@ -8,12 +8,7 @@ window.__ModuleLoader__.load({
 
     const PANEL_ID = 'dsh-vidglean';
     const API = 'api/vidglean';
-    // Cross-panel hand-off: a KB search hit stores { id, sec, tab } here, then switches the
-    // main panel to the study app, which consumes it on mount (state.js). Reset on consume.
-    let kbHandoff = null;
-    // Cross-panel navigation callbacks, filled in by panel-apply.js from ctx.layout.selectPanel.
-    let openKbPanel = null;
-    let openStudyPanel = null;
+
     const CSS = `
       .vg-root{display:flex;flex-direction:column;height:100%;min-height:0;box-sizing:border-box;font-family:inherit;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base)}
       .vg-head{padding:16px 20px 10px;border-bottom:1px solid var(--dsw-alias-border-l1)}
@@ -444,6 +439,9 @@ window.__ModuleLoader__.load({
       .vg-kb-field-label{font-size:12px;color:var(--dsw-alias-label-secondary)}
       .vg-kb-field .vg-input{width:100%;box-sizing:border-box;padding:9px 11px;font-size:13px;border-radius:9px}
       .vg-btn-kb{border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 35%,transparent)}
+      .vg-content-kb{padding:0;display:flex;flex-direction:column}
+      .vg-content-kb>.vg-kb{flex:1;height:auto;min-height:0}
+      .vg-kb-enter{margin-top:14px;align-self:flex-start}
       @media (max-width: 1120px){.vg-kb-stats{grid-template-columns:1fr}.vg-kb-stat-grid{grid-template-columns:repeat(5,minmax(80px,1fr))}.vg-kb-cover{flex-direction:row;align-items:center;flex-wrap:wrap}.vg-kb-meter{flex:1;min-width:120px}}
       @media (max-width: 980px){.vg-kb{padding:16px 14px 32px}.vg-kb-stat-grid{grid-template-columns:repeat(2,minmax(90px,1fr))}.vg-kb-path-row{grid-template-columns:1fr}.vg-kb-hero{padding:18px 16px}}
     `;
@@ -2166,6 +2164,8 @@ window.__ModuleLoader__.load({
         } catch (e) {}
       }, []);
       const prevTabRef = useRef('overview');
+      // Where the in-app knowledge-base view returns to ("← Back to video learning").
+      const kbReturnRef = useRef('overview');
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
@@ -2202,17 +2202,6 @@ window.__ModuleLoader__.load({
         refreshLibrary();
         // Re-attach to a job the host is still running (e.g. after a panel reload).
         resumeOrphanJobs();
-        // A search hit clicked in the knowledge-base panel left a hand-off here: open
-        // that video and jump to the hit's timestamp once its data has loaded.
-        const handoff = kbTakeHandoff();
-        if (handoff && handoff.id) {
-          videoActions.openVideo(handoff.id).then((data) => {
-            if (data && aliveRef.current) {
-              setTab(handoff.tab || 'overview');
-              if (handoff.sec > 0) setSeek({ id: handoff.id, sec: handoff.sec });
-            }
-          });
-        }
         return () => {
           aliveRef.current = false;
           if (pollRef.current) clearTimeout(pollRef.current);
@@ -2408,6 +2397,13 @@ window.__ModuleLoader__.load({
         setAskAllOpen(false);
       }
 
+      /** Enter the in-app knowledge-base view, remembering which study view to return to. */
+      function goKb() {
+        if (tab !== 'kb' && tab !== 'settings' && tab !== 'progress' && !busyRef.current) kbReturnRef.current = tab;
+        setAskAllOpen(false);
+        setTab('kb');
+      }
+
       /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
       async function askAll() {
         const q = String(askAllQ || '').trim();
@@ -2524,6 +2520,7 @@ window.__ModuleLoader__.load({
         // refs
         ytFileRef,
         mediaRef,
+        kbReturnRef,
         // in-page confirm dialog controller
         confirmDialog,
         closeDialog,
@@ -2538,6 +2535,7 @@ window.__ModuleLoader__.load({
         askAll,
         openAskAll,
         closeAskAll,
+        goKb,
         resumeOrphanJobs,
       };
     }
@@ -2602,7 +2600,7 @@ window.__ModuleLoader__.load({
       } = ctx;
 
       const openSettings = () => {
-        if (tab !== 'settings') prevTabRef.current = tab;
+        if (tab !== 'settings') prevTabRef.current = tab === 'kb' ? 'overview' : tab;
         setTab('settings');
         loadStatus();
         loadAccount();
@@ -2729,7 +2727,7 @@ window.__ModuleLoader__.load({
         currentRef.current = null;
         setCurrent(null);
         setError('');
-        if (tab === 'settings' || tab === 'progress') setTab('overview');
+        if (tab === 'settings' || tab === 'progress' || tab === 'kb') setTab('overview');
         if (typeof loadHome === 'function') loadHome();
       }
 
@@ -4057,7 +4055,7 @@ window.__ModuleLoader__.load({
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
     function viewHome(props) {
-      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek } = props;
+      const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
       const queue = homeList(hh.queue);
@@ -4118,7 +4116,8 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
             )
-          )
+          ),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-kb vg-kb-enter', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open'))
         ),
         libCount
           ? h(
@@ -4481,19 +4480,6 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
-    // The KB is a second main panel (sidebar entry "知识库"). Main is a keyed slot, so switching
-    // between panels unmounts this app; the only shared hand-off is the pending "open video at t"
-    // target stored in kbHandoff by kbRequestOpen() and consumed by StudyApp on mount (state.js).
-    function kbRequestOpen(hit) {
-      if (!hit || !hit.id) return;
-      const tab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : 'summary';
-      kbHandoff = { id: hit.id, sec: Math.max(0, Math.floor(Number(hit.start) || 0)), tab };
-    }
-    function kbTakeHandoff() {
-      const h0 = kbHandoff;
-      kbHandoff = null;
-      return h0;
-    }
     function kbKindLabel(kind) {
       const key = 'kb.result.kind.' + kind;
       const s = t(key);
@@ -4741,7 +4727,7 @@ window.__ModuleLoader__.load({
     }
 
     function KbApp(props) {
-      const layout = props || {};
+      const kbProps = props || {};
       const [sect, setSect] = useState('search');
       const [status, setStatus] = useState(null);
       const [statusErr, setStatusErr] = useState('');
@@ -4882,8 +4868,7 @@ window.__ModuleLoader__.load({
       }
 
       function openHit(hit) {
-        kbRequestOpen(hit);
-        if (typeof layout.openStudy === 'function') layout.openStudy();
+        if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
       }
       function openSource(src) {
         const seg = (src && src.segments && src.segments[0]) || {};
@@ -4923,8 +4908,8 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-kb-hero-actions' },
-            layout.canGoStudy
-              ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => layout.openStudy && layout.openStudy() }, t('kb.back'))
+            kbProps.canGoStudy
+              ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => kbProps.openStudy && kbProps.openStudy() }, t('kb.back'))
               : null,
             h(
               'button',
@@ -6645,6 +6630,8 @@ window.__ModuleLoader__.load({
         askAll,
         openAskAll,
         closeAskAll,
+        goKb,
+        kbReturnRef,
         openBiliQr,
         closeBiliQr,
         testYoutube,
@@ -6680,6 +6667,31 @@ window.__ModuleLoader__.load({
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
+      // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
+      // study view that matches the hit kind, then seek the timestamp (no panel switch).
+      const openKbHit = (hit) => {
+        if (!hit || !hit.id) return Promise.resolve(null);
+        const kindTab =
+          hit.kind === 'transcript'
+            ? 'transcript'
+            : hit.kind === 'card'
+              ? 'cards'
+              : hit.kind === 'quiz'
+                ? 'quiz'
+                : hit.kind === 'notes'
+                  ? 'notes'
+                  : hit.kind === 'meta'
+                    ? 'overview'
+                    : 'summary';
+        const sec = Math.max(0, Math.floor(Number(hit.start) || 0));
+        return openVideo(hit.id).then((data) => {
+          if (data) {
+            setTab(kindTab);
+            if (sec > 0) setSeek({ id: hit.id, sec });
+          }
+          return data;
+        });
+      };
 
       const q = libQuery.trim().toLowerCase();
       // The "generic" tab is only offered while the library has a generic-site video.
@@ -6797,7 +6809,7 @@ window.__ModuleLoader__.load({
           backFromSettings,
           doLearn,
           exportKnowledgePack,
-          openKb: openKbPanel,
+          openKb: goKb,
         }),
         h(
           'div',
@@ -6839,7 +6851,7 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-main' },
-            current && tab !== 'settings'
+            current && tab !== 'settings' && tab !== 'kb'
               ? h(
                   React.Fragment,
                   null,
@@ -6858,75 +6870,80 @@ window.__ModuleLoader__.load({
               : null,
             h(
               'div',
-              { className: 'vg-content', ...(current && tab !== 'settings' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}) },
+              {
+                className: 'vg-content' + (tab === 'kb' ? ' vg-content-kb' : ''),
+                ...(current && tab !== 'settings' && tab !== 'kb' ? { role: 'tabpanel', id: tabPanelId('study'), 'aria-labelledby': tabId('study', tab) } : {}),
+              },
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
-                : tab === 'progress'
-                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
-                  : h(
-                      React.Fragment,
-                      null,
-                      currentHidden
-                        ? h(
-                            'div',
-                            { className: 'vg-banner', role: 'status' },
-                            t('app.filteredOut'),
-                            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, t('app.backToAll'))
-                          )
-                        : null,
-                      h(partialBanner, { partial, current, doTabAction, setPartial }),
-                      !current
-                        ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek })
-                        : tab === 'overview'
-                          ? h(viewOverview, {
-                              meta,
-                              busy,
-                              doDelete,
-                              doExport,
-                              doTabAction,
-                              favBusy,
-                              reviewBusy,
-                              saveTagsFor,
-                              setTagEdit,
-                              tagEdit,
-                              toggleFavorite,
-                              saveCollectionsFor,
-                              setCollectionEdit,
-                              collectionEdit,
-                              setReviewState,
-                            })
-                          : tab === 'summary'
-                            ? h(viewSummary, { current, meta, busy, doTabAction })
-                            : tab === 'notes'
-                              ? h(viewNotes, { current, meta, busy, doTabAction })
-                              : tab === 'mindmap'
-                                ? h(viewMindmap, { current, meta, busy, doTabAction })
-                                : tab === 'cards'
-                                  ? h(viewCards, { current, meta, busy, doTabAction, flashOpen, setFlashOpen })
-                                  : tab === 'quiz'
-                                    ? h(viewQuiz, { current, meta, busy, doTabAction, quizShow, setQuizShow })
-                                    : tab === 'transcript'
-                                      ? h(viewTranscript, { current, meta })
-                                      : tab === 'ask'
-                                        ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
-                                        : h(viewOverview, {
-                                            meta,
-                                            busy,
-                                            doDelete,
-                                            doExport,
-                                            doTabAction,
-                                            favBusy,
-                                            reviewBusy,
-                                            saveTagsFor,
-                                            setTagEdit,
-                                            tagEdit,
-                                            toggleFavorite,
-                                            saveCollectionsFor,
-                                            setCollectionEdit,
-                                            collectionEdit,
-                                            setReviewState,
-                                          })
-                    )
+                : tab === 'kb'
+                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit })
+                  : tab === 'progress'
+                    ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
+                    : h(
+                        React.Fragment,
+                        null,
+                        currentHidden
+                          ? h(
+                              'div',
+                              { className: 'vg-banner', role: 'status' },
+                              t('app.filteredOut'),
+                              h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: clearFilters }, t('app.backToAll'))
+                            )
+                          : null,
+                        h(partialBanner, { partial, current, doTabAction, setPartial }),
+                        !current
+                          ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb: goKb })
+                          : tab === 'overview'
+                            ? h(viewOverview, {
+                                meta,
+                                busy,
+                                doDelete,
+                                doExport,
+                                doTabAction,
+                                favBusy,
+                                reviewBusy,
+                                saveTagsFor,
+                                setTagEdit,
+                                tagEdit,
+                                toggleFavorite,
+                                saveCollectionsFor,
+                                setCollectionEdit,
+                                collectionEdit,
+                                setReviewState,
+                              })
+                            : tab === 'summary'
+                              ? h(viewSummary, { current, meta, busy, doTabAction })
+                              : tab === 'notes'
+                                ? h(viewNotes, { current, meta, busy, doTabAction })
+                                : tab === 'mindmap'
+                                  ? h(viewMindmap, { current, meta, busy, doTabAction })
+                                  : tab === 'cards'
+                                    ? h(viewCards, { current, meta, busy, doTabAction, flashOpen, setFlashOpen })
+                                    : tab === 'quiz'
+                                      ? h(viewQuiz, { current, meta, busy, doTabAction, quizShow, setQuizShow })
+                                      : tab === 'transcript'
+                                        ? h(viewTranscript, { current, meta })
+                                        : tab === 'ask'
+                                          ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
+                                          : h(viewOverview, {
+                                              meta,
+                                              busy,
+                                              doDelete,
+                                              doExport,
+                                              doTabAction,
+                                              favBusy,
+                                              reviewBusy,
+                                              saveTagsFor,
+                                              setTagEdit,
+                                              tagEdit,
+                                              toggleFavorite,
+                                              saveCollectionsFor,
+                                              setCollectionEdit,
+                                              collectionEdit,
+                                              setReviewState,
+                                            })
+                      )
             )
           )
         ),
@@ -6945,23 +6962,8 @@ window.__ModuleLoader__.load({
       );
     }
 
-    const KB_PANEL_ID = 'dsh-vidglean-kb';
-
-    function KbIcon(props) {
-      const size = (props && props.size) || 18;
-      return h(
-        'svg',
-        { width: size, height: size, viewBox: '0 0 36 36', fill: 'none', 'aria-hidden': 'true' },
-        h('circle', { cx: 10.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 25.5, cy: 10.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 10.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('circle', { cx: 25.5, cy: 25.5, r: 4.6, stroke: 'currentColor', strokeWidth: 2.6 }),
-        h('path', { d: 'M15 10.5h6M15 25.5h6M10.5 15v6M25.5 15v6', stroke: 'currentColor', strokeWidth: 2.4, strokeLinecap: 'round' })
-      );
-    }
-
     return {
-      inject: ['slots', 'locale', 'layout'],
+      inject: ['slots', 'locale'],
       apply(ctx) {
         if (ctx.locale && typeof ctx.locale.register === 'function') {
           ctx.effect(function () {
@@ -6969,25 +6971,6 @@ window.__ModuleLoader__.load({
           }, 'dsh-vidglean: dictionaries');
         }
         bindLocale(ctx && ctx.locale);
-        const layout = (() => {
-          try {
-            return ctx && ctx.layout ? ctx.layout : null;
-          } catch (e) {
-            return null;
-          }
-        })();
-        // Cross-panel navigation through the layout service: a keyed `main` slot unmounts
-        // the inactive panel, so "open video from a KB hit" and "back to KB" both go here.
-        openStudyPanel = function () {
-          try {
-            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(PANEL_ID);
-          } catch (e) {}
-        };
-        openKbPanel = function () {
-          try {
-            if (layout && typeof layout.selectPanel === 'function') layout.selectPanel(KB_PANEL_ID);
-          } catch (e) {}
-        };
 
         ctx.effect(function () {
           const el = document.createElement('style');
@@ -7020,46 +7003,6 @@ window.__ModuleLoader__.load({
           return ctx.slots.register({ name: 'main', key: PANEL_ID, locale: I18N_NS }, function StudyPage() {
             return h(StudyApp);
           });
-        });
-
-        ctx.slots.inject('sidebar.panellist', function () {
-          return ctx.slots.register(
-            {
-              name: 'sidebar.panellist',
-              id: KB_PANEL_ID,
-              order: 31,
-              label() {
-                return t('kb.panelLabel');
-              },
-              locale: I18N_NS,
-            },
-            KbIcon
-          );
-        });
-
-        ctx.slots.inject('main', function () {
-          return ctx.slots.register({ name: 'main', key: KB_PANEL_ID, locale: I18N_NS }, function KbPage() {
-            return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
-          });
-        });
-
-        // Same knowledge-base page as a session view tab (next to chat / trajectory / stats),
-        // so it is reachable from a conversation without leaving the session.
-        ctx.slots.inject('conversation.view', function () {
-          return ctx.slots.register(
-            {
-              name: 'conversation.view',
-              id: 'dsh-vidglean-kb',
-              order: 90,
-              label() {
-                return t('kb.panelLabel');
-              },
-              locale: I18N_NS,
-            },
-            function KbConversationView() {
-              return h(KbApp, { canGoStudy: true, openStudy: openStudyPanel });
-            }
-          );
         });
       },
     };

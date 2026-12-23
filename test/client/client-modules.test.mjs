@@ -202,8 +202,8 @@ test('loader contract: id, inject, locale registration and both slot registratio
   assert.equal(def.id, 'dsh-vidglean');
   assert.equal(typeof def.factory, 'function');
   const plugin = createPlugin(def, React);
-  assert.equal(Array.from(plugin.inject).join(','), 'slots,locale,layout', 'plugin.inject declares slots, locale and layout (cross-panel navigation)');
-  assert.equal(plugin.inject.length, 3);
+  assert.equal(Array.from(plugin.inject).join(','), 'slots,locale', 'plugin.inject declares slots and locale only (the knowledge base is an in-app view)');
+  assert.equal(plugin.inject.length, 2);
   assert.equal(typeof plugin.apply, 'function');
 
   const injects = [];
@@ -227,9 +227,9 @@ test('loader contract: id, inject, locale registration and both slot registratio
     locale,
   });
 
-  // Two sidebar entries (video learning / knowledge base), two global main panels and one conversation tab.
-  assert.deepEqual(injects, ['sidebar.panellist', 'main', 'sidebar.panellist', 'main', 'conversation.view']);
-  assert.equal(registers.length, 5);
+  // One sidebar entry and one main panel; the knowledge base is a view inside that panel.
+  assert.deepEqual(injects, ['sidebar.panellist', 'main']);
+  assert.equal(registers.length, 2);
 
   // The dictionaries are registered through ctx.effect so teardown unregisters them.
   assert.deepEqual(
@@ -246,7 +246,7 @@ test('loader contract: id, inject, locale registration and both slot registratio
   dispose();
   assert.equal(locale.registrations.length, 0, 'disposer unregisters the dictionaries');
 
-  const [sidebar, main, kbSidebar, kbMain, convView] = registers;
+  const [sidebar, main] = registers;
   assert.deepEqual(Object.keys(sidebar.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
   assert.equal(sidebar.meta.name, 'sidebar.panellist');
   assert.equal(sidebar.meta.id, 'dsh-vidglean');
@@ -270,36 +270,15 @@ test('loader contract: id, inject, locale registration and both slot registratio
   assert.equal(typeof page.type, 'function');
   assert.equal(page.type.name, 'StudyApp');
 
-  assert.deepEqual(Object.keys(kbSidebar.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
-  assert.equal(kbSidebar.meta.name, 'sidebar.panellist');
-  assert.equal(kbSidebar.meta.id, 'dsh-vidglean-kb');
-  assert.equal(kbSidebar.meta.order, 31);
-  assert.equal(kbSidebar.meta.locale, 'dsh-vidglean');
-  assert.equal(kbSidebar.meta.label(), '知识库');
-  assert.equal(kbSidebar.comp({ size: 18 }).type, 'svg');
-  assert.equal(kbSidebar.comp({ size: 18 }).props.children.length, 5);
-  assert.deepEqual(Object.keys(kbMain.meta).sort(), ['key', 'locale', 'name']);
-  assert.equal(kbMain.meta.name, 'main');
-  assert.equal(kbMain.meta.key, 'dsh-vidglean-kb');
-  const kbPage = kbMain.comp();
-  assert.equal(typeof kbPage.type, 'function');
-  assert.equal(kbPage.type.name, 'KbApp');
-  assert.deepEqual(Object.keys(convView.meta).sort(), ['id', 'label', 'locale', 'name', 'order']);
-  assert.equal(convView.meta.name, 'conversation.view');
-  assert.equal(convView.meta.id, 'dsh-vidglean-kb');
-  assert.equal(convView.meta.order, 90);
-  assert.equal(convView.meta.label(), '知识库');
-  assert.equal(typeof convView.comp, 'function');
+  assert.ok(!registers.some((r) => r.meta.id === 'dsh-vidglean-kb' || r.meta.key === 'dsh-vidglean-kb'), 'no second KB sidebar entry, main panel or conversation view');
 
   // Re-register for the locale switch check: the sidebar label thunk reads the live locale.
   effects[0].fn();
   assert.equal(locale.registrations.length, 1);
   locale.setLanguage('en');
   assert.equal(sidebar.meta.label(), 'VidGlean', 'sidebar label follows the active locale');
-  assert.equal(kbSidebar.meta.label(), 'Knowledge base');
   locale.setLanguage('zh');
   assert.equal(sidebar.meta.label(), '观笺');
-  assert.equal(kbSidebar.meta.label(), '知识库');
 });
 
 test('legacy ctx without locale: apply still works and falls back to the zh dictionary', () => {
@@ -318,9 +297,8 @@ test('legacy ctx without locale: apply still works and falls back to the zh dict
       },
     },
   });
-  assert.equal(labels.length, 3, 'video sidebar label, knowledge-base sidebar label and the conversation view label');
+  assert.equal(labels.length, 1, 'the single sidebar label');
   assert.equal(labels[0](), '观笺', 'no ctx.locale => zh fallback, no exception');
-  assert.equal(labels[1](), '知识库');
 });
 
 test('apply injects one stylesheet and its cleanup removes it', () => {
@@ -361,6 +339,8 @@ function createHooksHarness() {
   const hooks = [];
   const setters = [];
   let cursor = 0;
+  let childCursor = 0;
+  const componentStart = {};
   let pendingEffects = [];
   let dirty = false;
   let cleanups = [];
@@ -404,6 +384,9 @@ function createHooksHarness() {
       pendingEffects = [];
       dirty = false;
       const tree = Component();
+      // Cursor position right after the root component's own hooks: where its
+      // children's hooks begin when they are expanded in traversal order.
+      childCursor = cursor;
       // Simulate React's commit phase: element refs are attached before effects run.
       // Only plain element nodes are walked here (function components are not re-invoked).
       const doc = api.document || null;
@@ -415,6 +398,7 @@ function createHooksHarness() {
         }
         if (typeof node.type === 'function') {
           if (node.type.name === 'ConfirmDialog') return;
+          if (node.type.name) componentStart[node.type.name] = cursor;
           attachRefs(node.type(node.props));
           return;
         }
@@ -447,6 +431,16 @@ function createHooksHarness() {
     },
     get dirty() {
       return dirty;
+    },
+    /** Where the root component's children start consuming hooks on a full render. */
+    get childCursor() {
+      return childCursor;
+    },
+    /** First hook slot of each function component seen in the last tree walk. */
+    componentStart,
+    /** Rewind the cursor so a subtree can be re-expanded at its own slot base. */
+    seek(index) {
+      cursor = index;
     },
     state(name) {
       const slot = hooks[ST[name]];
@@ -643,8 +637,6 @@ function createAppHarness(options = {}) {
   const plugin = createPlugin(def, React);
   const locale = options.locale || createLocaleStub('zh');
   let main = null;
-  let kbMain = null;
-  const selected = [];
   plugin.apply({
     effect(fn, label) {
       // Run the dictionary registration effect like the host does; the styles
@@ -657,18 +649,18 @@ function createAppHarness(options = {}) {
       },
       register(meta, comp) {
         if (meta.name === 'main' && meta.key === 'dsh-vidglean') main = comp;
-        if (meta.name === 'main' && meta.key === 'dsh-vidglean-kb') kbMain = comp;
         return () => {};
       },
     },
     locale,
-    layout: { selectPanel: (id) => selected.push(id) },
   });
   const App = main().type;
-  const Kb = kbMain ? kbMain().type : null;
   hooks.document = document;
   const textOf = (tree) => {
     const parts = [];
+    // Re-expand function components from the hook base of the last full render,
+    // so hook-using views (KbApp, settingsBili) see their own slots.
+    hooks.seek(hooks.childCursor);
     const visit = (node) => {
       if (node === null || node === undefined || typeof node === 'boolean') return;
       if (typeof node === 'string' || typeof node === 'number') {
@@ -712,9 +704,7 @@ function createAppHarness(options = {}) {
     fetch,
     document,
     locale,
-    selected,
     App,
-    Kb,
     set(name, value) {
       hooks.setters[ST[name]](value);
     },
@@ -3952,23 +3942,23 @@ const KB_ASK = {
   retrieval: { mode: 'semantic', model: 'qwen3-embedding:0.6b' },
 };
 
-/** Hooks harness for the KB page (its useState order is independent of StudyApp). */
+/** Harness for the knowledge base, which is now an in-app view of the single StudyApp panel. */
 function createKbHarness(options = {}) {
-  const hooks = createHooksHarness();
   const fetch =
     options.fetch ||
     recordingFetch((u) => {
       if (u === 'api/vidglean/kb/status' || u.startsWith('api/vidglean/kb/status?')) return KB_STATUS;
       if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
       if (u === 'api/vidglean/ask-all') return KB_ASK;
+      if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
       if (u === 'api/vidglean/jobs') return { id: 'j-reindex', action: 'reindex', status: 'running' };
       if (u.startsWith('api/vidglean/job?id=j-reindex')) return { id: 'j-reindex', status: 'done', logs: ['完成'], result: { chunks: 120, embedded: 120, reused: 0, dim: 1024 } };
       if (u === 'api/vidglean/settings') return {};
       return baseApiValue(u);
     });
-  const { def, React, document } = loadClientModule({
-    hooks: hooks.api,
+  const app = createAppHarness({
     fetch,
+    locale: options.locale,
     setTimeout:
       options.setTimeout ||
       ((fn) => {
@@ -3977,47 +3967,33 @@ function createKbHarness(options = {}) {
       }),
     clearTimeout: () => {},
   });
-  const plugin = createPlugin(def, React);
-  const locale = options.locale || createLocaleStub('zh');
-  const selected = [];
-  let kbComp = null;
-  plugin.apply({
-    effect(fn, label) {
-      if (label === 'dsh-vidglean: dictionaries') fn();
-    },
-    slots: {
-      inject(_name, cb) {
-        return cb();
-      },
-      register(meta, comp) {
-        if (meta.name === 'main' && meta.key === 'dsh-vidglean-kb') kbComp = comp;
-        return () => {};
-      },
-    },
-    locale,
-    layout: { selectPanel: (id) => selected.push(id) },
-  });
-  const page = kbComp();
-  const Kb = page.type;
-  const kbProps = page.props;
-  const Page = () => Kb(kbProps);
-  hooks.document = document;
-  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  const hooks = app.hooks;
   let lastTree = null;
-  async function render() {
-    await flush();
-    await flush();
-    let tree = hooks.render(Page);
-    await flush();
-    await flush();
-    for (let i = 0; i < 6 && hooks.dirty; i++) {
-      tree = hooks.render(Page);
-      await flush();
-      await flush();
+  let started = false;
+  const findKbEl = (node) => {
+    if (!node || typeof node !== 'object') return null;
+    if (Array.isArray(node)) {
+      for (const child of node) {
+        const hit = findKbEl(child);
+        if (hit) return hit;
+      }
+      return null;
     }
-    lastTree = tree;
-    return textOf(tree);
-  }
+    if (typeof node.type === 'function') return node.type.name === 'KbApp' ? node : null;
+    return findKbEl(node.props && node.props.children);
+  };
+  // Re-expand KbApp at its own hook slots (the shared hooks harness keeps one slot map).
+  const expandKb = () => {
+    const kbEl = findKbEl(app.tree);
+    if (!kbEl || hooks.componentStart.KbApp === undefined) {
+      lastTree = null;
+      return null;
+    }
+    hooks.seek(hooks.componentStart.KbApp);
+    lastTree = kbEl.type(kbEl.props);
+    return lastTree;
+  };
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
   const textOf = (tree) => {
     const parts = [];
     const visit = (node) => {
@@ -4041,11 +4017,26 @@ function createKbHarness(options = {}) {
     visit(tree);
     return parts.join(' ');
   };
+  async function render() {
+    if (!started) {
+      started = true;
+      await app.render();
+      app.set('tab', 'kb');
+    }
+    await app.render();
+    expandKb();
+    for (let i = 0; i < 10 && hooks.dirty; i++) {
+      await flush();
+      await app.render();
+      expandKb();
+    }
+    return lastTree ? textOf(lastTree) : '';
+  }
   return {
     hooks,
     fetch,
-    locale,
-    selected,
+    locale: app.locale,
+    app,
     render,
     textOf,
     get tree() {
@@ -4054,14 +4045,13 @@ function createKbHarness(options = {}) {
   };
 }
 
-test('KB page: registers a second sidebar entry, a second main panel and a conversation.view tab', async () => {
+test('KB is an in-app view of the single VidGlean panel: no second sidebar, main panel, conversation tab or layout dependency', async () => {
   const { def, React } = loadClientModule();
   const plugin = createPlugin(def, React);
   const entries = [];
-  const effects = [];
   plugin.apply({
     effect(fn, label) {
-      effects.push({ fn, label });
+      if (label === 'dsh-vidglean: dictionaries') fn();
     },
     slots: {
       inject(_n, cb) {
@@ -4073,21 +4063,21 @@ test('KB page: registers a second sidebar entry, a second main panel and a conve
       },
     },
     locale: createLocaleStub('zh'),
-    layout: { selectPanel() {} },
   });
   const sidebar = entries.filter((e) => e.meta.name === 'sidebar.panellist');
-  assert.equal(sidebar.length, 2);
-  assert.equal(sidebar[1].meta.id, 'dsh-vidglean-kb');
+  assert.equal(sidebar.length, 1, 'one sidebar entry');
+  assert.equal(sidebar[0].meta.id, 'dsh-vidglean');
   const mains = entries.filter((e) => e.meta.name === 'main');
   assert.deepEqual(
     mains.map((e) => e.meta.key),
-    ['dsh-vidglean', 'dsh-vidglean-kb']
+    ['dsh-vidglean'],
+    'only the VidGlean main panel is registered'
   );
-  const views = entries.filter((e) => e.meta.name === 'conversation.view');
-  assert.equal(views.length, 1);
-  assert.equal(views[0].meta.id, 'dsh-vidglean-kb');
-  const page = views[0].comp();
-  assert.equal(page.type.name, 'KbApp');
+  assert.equal(entries.filter((e) => e.meta.name === 'conversation.view').length, 0, 'no conversation tab');
+  assert.equal(entries.length, 2, 'exactly one sidebar entry and one main panel');
+  assert.ok(!Array.from(plugin.inject).includes('layout'), 'no host layout dependency');
+  const page = mains[0].comp();
+  assert.equal(page.type.name, 'StudyApp');
 });
 
 test('KB page renders hero status, stats, tabs and the search empty state; status failure is shown', async () => {
@@ -4136,8 +4126,12 @@ test('KB search: finds nothing before a query; a search shows hit cards with kin
   assert.ok(open);
   await open.props.onClick();
   await kb.render();
-  // The hit was handed off and the layout switched to the study panel.
-  assert.ok(kb.selected.includes('dsh-vidglean'), 'selectPanel(study) called');
+  // The hit stays inside the same StudyApp: load the video, switch to the study view
+  // that matches the hit kind and seek to its timestamp (no panel switch).
+  assert.equal(kb.hooks.state('tab'), 'transcript', 'the hit opened the transcript study view');
+  assert.equal(kb.hooks.state('current').meta.id, 'v1', 'the hit loaded its video');
+  assert.equal(kb.hooks.state('seek').id, 'v1', 'the hit sought the right video');
+  assert.equal(kb.hooks.state('seek').sec, 20, 'the hit sought to its start time');
   kb.hooks.dispose();
 });
 
@@ -4197,7 +4191,10 @@ test('KB ask: a question POSTs /ask-all and renders the answer, citations and so
   const cite = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-cite'))[0];
   await cite.props.onClick();
   await kb.render();
-  assert.ok(kb.selected.includes('dsh-vidglean'));
+  assert.equal(kb.hooks.state('tab'), 'transcript', 'the citation opened the transcript study view');
+  assert.equal(kb.hooks.state('current').meta.id, 'v1', 'the citation loaded its video');
+  assert.equal(kb.hooks.state('seek').id, 'v1', 'the citation sought the right video');
+  assert.equal(kb.hooks.state('seek').sec, 20, 'the citation sought to its start time');
   kb.hooks.dispose();
 });
 
@@ -4316,7 +4313,10 @@ test('KB ask: inline [#n mm:ss] marks become clickable chips that jump to the ci
   assert.ok(!kb.textOf(answer).includes('[#1'), 'raw bracket marker is not shown');
   await chips[0].props.onClick();
   await kb.render();
-  assert.ok(kb.selected.includes('dsh-vidglean'), 'inline chip jumps to the study panel');
+  assert.equal(kb.hooks.state('tab'), 'transcript', 'the inline chip opened the transcript study view');
+  assert.equal(kb.hooks.state('current').meta.id, 'v1', 'the inline chip loaded its video');
+  assert.equal(kb.hooks.state('seek').id, 'v1', 'the inline chip sought the right video');
+  assert.equal(kb.hooks.state('seek').sec, 20, 'the inline chip sought to the cited segment');
   kb.hooks.dispose();
 });
 
@@ -4353,5 +4353,78 @@ test('KB page renders in en with no Chinese left in the visible copy', async () 
   assert.ok(text.includes('Semantic search ready'));
   assert.ok(text.includes('Searchable chunks'));
   assert.ok(!/[\u4e00-\u9fff]/.test(text), 'en KB page has no Chinese');
+  kb.hooks.dispose();
+});
+
+test('KB is reached from the single panel header and home page, and returns to the study view', async () => {
+  const app = createAppHarness({
+    fetch: recordingFetch((u) => {
+      if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+      if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
+      return baseApiValue(u);
+    }),
+  });
+  // After a full app render the cursor sits at the end of the last text walk; rewind to
+  // the child hook base before expanding the live tree (KbApp owns hook slots too).
+  const collectApp = (pred) => {
+    app.hooks.seek(app.hooks.childCursor);
+    return collectNodes(app.tree, pred);
+  };
+  let text = await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview', 'the app starts on the study home');
+  const homeEnter = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-enter'))[0];
+  assert.ok(homeEnter, 'the home page offers the knowledge base entry');
+  assert.equal(String(homeEnter.props.children).includes('知识库'), true);
+  await homeEnter.props.onClick();
+  text = await app.render();
+  assert.equal(app.hooks.state('tab'), 'kb', 'the home entry switches to the in-app KB view');
+  assert.ok(text.includes('语义知识库'), 'the KB renders within the same StudyApp tree');
+  app.hooks.seek(app.hooks.childCursor);
+  assert.equal(tabsFor(app.tree, 'study').length, 0, 'the study tab bar is not rendered over the KB view');
+  assert.equal(collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back')).length, 1, 'the KB view has a back-to-study button');
+
+  // The header entry is part of the same panel, not a second sidebar entry.
+  const headerKb = collectApp((n) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
+  assert.ok(headerKb, 'the StudyApp header carries the KB entry');
+
+  const back = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
+  await back.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview', 'back returns to the study view');
+
+  // Opening the KB from a study tab remembers that tab for the back button.
+  app.set('current', VIDEO);
+  app.set('tab', 'notes');
+  await app.render();
+  app.hooks.seek(app.hooks.childCursor);
+  assert.equal(tabsFor(app.tree, 'study').length, 8, 'the study tabs are shown for a current video');
+  const headerKb2 = collectApp((n) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
+  await headerKb2.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'kb');
+  const back2 = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
+  await back2.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'notes', 'back returns to the study tab the KB was opened from');
+  app.hooks.dispose();
+});
+
+test('opening settings from the KB view returns to a study view, not back into the KB', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  const app = kb.app;
+  assert.equal(app.hooks.state('tab'), 'kb');
+  app.hooks.seek(app.hooks.childCursor);
+  const settingsBtn = collectNodes(app.tree, (n) => n.type === 'button' && n.props['aria-label'] === '打开设置')[0];
+  assert.ok(settingsBtn, 'settings button exists in the KB header');
+  await settingsBtn.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'settings');
+  app.hooks.seek(app.hooks.childCursor);
+  const back = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('返回资料库'))[0];
+  assert.ok(back, 'settings back button exists');
+  await back.props.onClick();
+  await app.render();
+  assert.equal(app.hooks.state('tab'), 'overview', 'leaving settings after entering from KB lands on a study view');
   kb.hooks.dispose();
 });

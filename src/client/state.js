@@ -173,6 +173,8 @@
         } catch (e) {}
       }, []);
       const prevTabRef = useRef('overview');
+      // Where the in-app knowledge-base view returns to ("← Back to video learning").
+      const kbReturnRef = useRef('overview');
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
@@ -209,17 +211,6 @@
         refreshLibrary();
         // Re-attach to a job the host is still running (e.g. after a panel reload).
         resumeOrphanJobs();
-        // A search hit clicked in the knowledge-base panel left a hand-off here: open
-        // that video and jump to the hit's timestamp once its data has loaded.
-        const handoff = kbTakeHandoff();
-        if (handoff && handoff.id) {
-          videoActions.openVideo(handoff.id).then((data) => {
-            if (data && aliveRef.current) {
-              setTab(handoff.tab || 'overview');
-              if (handoff.sec > 0) setSeek({ id: handoff.id, sec: handoff.sec });
-            }
-          });
-        }
         return () => {
           aliveRef.current = false;
           if (pollRef.current) clearTimeout(pollRef.current);
@@ -331,6 +322,13 @@
         setAskAllOpen(false);
       }
 
+      /** Enter the in-app knowledge-base view, remembering which study view to return to. */
+      function goKb() {
+        if (tab !== 'kb' && tab !== 'settings' && tab !== 'progress' && !busyRef.current) kbReturnRef.current = tab;
+        setAskAllOpen(false);
+        setTab('kb');
+      }
+
       /** Cross-video Q&A over the whole library: POST /jobs { action: 'ask-all', question }, poll, keep result in state. */
       async function askAll() {
         const q = String(askAllQ || '').trim();
@@ -367,7 +365,7 @@
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
         setImportDir, setImportOverwrite, setImportBusy, setAskAllQ, setAskAllResult, setAskAllOpen, setSeek, setHomeAll,
         // refs
-        ytFileRef, mediaRef,
+        ytFileRef, mediaRef, kbReturnRef,
         // in-page confirm dialog controller
         confirmDialog, closeDialog,
         // data loaders
@@ -375,6 +373,6 @@
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
-        askAll, openAskAll, closeAskAll, resumeOrphanJobs,
+        askAll, openAskAll, closeAskAll, goKb, resumeOrphanJobs,
       };
     }

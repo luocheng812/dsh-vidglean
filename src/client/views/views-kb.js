@@ -1,17 +1,4 @@
 /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
-// The KB is a second main panel (sidebar entry "知识库"). Main is a keyed slot, so switching
-// between panels unmounts this app; the only shared hand-off is the pending "open video at t"
-// target stored in kbHandoff by kbRequestOpen() and consumed by StudyApp on mount (state.js).
-function kbRequestOpen(hit) {
-  if (!hit || !hit.id) return;
-  const tab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : 'summary';
-  kbHandoff = { id: hit.id, sec: Math.max(0, Math.floor(Number(hit.start) || 0)), tab };
-}
-function kbTakeHandoff() {
-  const h0 = kbHandoff;
-  kbHandoff = null;
-  return h0;
-}
 function kbKindLabel(kind) {
   const key = 'kb.result.kind.' + kind;
   const s = t(key);
@@ -184,7 +171,7 @@ function kbAskPane(props) {
 }
 
 function KbApp(props) {
-  const layout = props || {};
+  const kbProps = props || {};
   const [sect, setSect] = useState('search');
   const [status, setStatus] = useState(null);
   const [statusErr, setStatusErr] = useState('');
@@ -320,8 +307,7 @@ function KbApp(props) {
   }
 
   function openHit(hit) {
-    kbRequestOpen(hit);
-    if (typeof layout.openStudy === 'function') layout.openStudy();
+    if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
   }
   function openSource(src) {
     const seg = (src && src.segments && src.segments[0]) || {};
@@ -357,7 +343,7 @@ function KbApp(props) {
       h(
         'div',
         { className: 'vg-kb-hero-actions' },
-        layout.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => layout.openStudy && layout.openStudy() }, t('kb.back')) : null,
+        kbProps.canGoStudy ? h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-back', onClick: () => kbProps.openStudy && kbProps.openStudy() }, t('kb.back')) : null,
         h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-refresh', onClick: () => loadStatus(), title: t('kb.refresh'), 'aria-label': t('kb.refresh') }, kbIcon('refresh', 14)),
         h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: runReindex, disabled: reindexing || !status || !status.enabled }, reindexing ? t('kb.reindexing') : '⚡ ' + t('kb.reindex'))
       )
