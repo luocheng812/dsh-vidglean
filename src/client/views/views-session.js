@@ -161,7 +161,7 @@
       return s.length > 90 ? s.slice(0, 89) + '…' : s;
     }
     function jobHistoryList(props) {
-      const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory, openProgress } = props;
+      const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory } = props;
       const list = Array.isArray(jobHistory) ? jobHistory : [];
       const settledCount = list.filter((j) => j && j.status !== 'running').length;
       const stamp = (j) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
@@ -198,8 +198,7 @@
                     { className: 'vg-job-item-main' },
                     h('span', { className: 'vg-job-action' }, jobActionLabel(j.action)),
                     h('span', { className: 'vg-job-state vg-job-state-' + status }, t('jobs.status.' + status)),
-                    h('span', { className: 'vg-job-when' }, t('jobs.startedAt', { time: stamp(j) })),
-                    status === 'running' && openProgress ? h('button', { type: 'button', className: 'vg-link-btn vg-job-open', onClick: openProgress }, t('jobs.viewProgress')) : null
+                    h('span', { className: 'vg-job-when' }, t('jobs.startedAt', { time: stamp(j) }))
                   ),
                   target ? h('div', { className: 'vg-job-target' }, target) : null,
                   errMsg ? h('div', { className: 'vg-job-error' }, errMsg) : null,
@@ -228,7 +227,7 @@
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
         h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
-        h(jobHistoryList, { ...props, openProgress: null }),
+        h(jobHistoryList, props),
         // Always offer a way back when idle, even if no video is loaded (e.g. a
         // learn job failed before the first ingest produced a current video).
         !running
