@@ -72,7 +72,7 @@ export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}
       onLine?.(s);
     });
     child.on('error', (e) => {
-      finish({ code: -1, stdout, stderr: String(e?.message || e) });
+      finish({ code: -1, stdout, stderr: String(e?.message || e), aborted: Boolean(signal?.aborted) });
     });
     child.on('close', (code) => {
       finish({ code: code ?? -1, stdout, stderr, aborted: Boolean(signal?.aborted) });

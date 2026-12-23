@@ -26,6 +26,27 @@ test('pipeline.run kills the child and resolves with aborted=true when the signa
   assert.ok(Date.now() - started < 8000, 'child was killed promptly instead of waiting for the timeout');
 });
 
+test('exec.run: spawn error resolves with code -1 and message in stderr (no throw)', async () => {
+  const { run } = await import('../../src/host/media/exec.js');
+  const r = await run('vg-definitely-not-a-real-command-xyz', ['--version'], { timeoutMs: 5000 });
+  assert.equal(r.code, -1);
+  assert.equal(r.aborted, false);
+  assert.match(r.stderr, /ENOENT|not found|spawn/i);
+});
+
+test('exec.run: streams stdout/stderr via onLine, collects stdout, and kills the child on timeout', async () => {
+  const { run } = await import('../../src/host/media/exec.js');
+  const seen = [];
+  const r = await run(process.execPath, ['-e', 'console.log("hello-out"); console.error("hello-err")'], { onLine: (s) => seen.push(s), timeoutMs: 10000 });
+  assert.equal(r.code, 0);
+  assert.ok(r.stdout.includes('hello-out'));
+  assert.ok(r.stderr.includes('hello-err'));
+  assert.ok(seen.join('').includes('hello-out') && seen.join('').includes('hello-err'));
+  const t0 = Date.now();
+  const killed = await run(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { timeoutMs: 150 });
+  assert.ok(Date.now() - t0 < 8000, 'timed-out child is killed promptly');
+  assert.notEqual(killed.code, 0);
+});
 test('pipeline.run with a pre-aborted signal never spawns and reports aborted', async () => {
   const { run } = await import('../../src/host/media/exec.js');
   const r = await run(process.execPath, ['-e', 'process.exit(0)'], { signal: AbortSignal.abort() });
