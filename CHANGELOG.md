@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (settings persist temp cleanup — 2026-12-23)
+
+- **设置写入失败不再遗留 `.tmp`**：`settings/settings.js` 的 `persist()` 先写 `settings.json.<pid>.<ts>.<rand>.tmp` 再重试 rename；与 `atomicWrite` 同类问题——`fs.writeFile(tmp, …)` 自身抛错（磁盘满/权限）时不会清理临时文件。现在 writeFile 外层 catch 里 `fs.rm(tmp,{force:true})` 后再抛出。`docs:counts` 同步 host 11,725 行、11,808（含 index）。
+
 ### Fixed (atomicWrite temp cleanup — 2026-12-23)
 
 - **写入失败时清理临时文件**：`library/store.js` 的 `atomicWrite()` 先写 `<file>.<pid>.<ts>.<rand>.tmp` 再 `renameWithRetry`；若 `fs.writeFile(tmp)` 自身失败（磁盘满 / 权限 / EIO），临时 `.tmp` 会留在目录里（以前只有 rename 最终失败才在 `renameWithRetry` 里清理）。现在 writeFile 失败时 `fs.rm(tmp, {force:true})` 再抛出原错误。`docs:counts` 同步 host 11,720 行、11,803（含 index）。
