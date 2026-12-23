@@ -108,7 +108,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.mjs`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
-- **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`）+ `tsc -p tsconfig.shared.json`（shared+settings 开 `strictNullChecks`）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
+- **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`）+ `tsc -p tsconfig.shared.json`（shared+settings+library/store+全部 AI 模块+http/http.ts+home+state/storage+knowledge/vector/ask 开 `strictNullChecks`）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
 - **已知债**：`strict:false`、`noImplicitAny:false`；迁移时为通过 tsc 给函数参数补了显式 `any`（不是完整类型化）。按域继续收紧（当前 shared+settings+library/store+全部 ai 模块+http/http.ts+library/home.ts+http/routes/home.ts+runtime/state.ts+runtime/storage.ts+library/knowledge.ts+library/vector.ts+ai/ask.ts 有 strictNullChecks）。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
