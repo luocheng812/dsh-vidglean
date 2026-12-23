@@ -732,9 +732,9 @@ function parsePackSummary(markdown, title) {
     .replace(/\r\n?/g, '\n')
     .split('\n');
   let i = 0;
-  while (i < lines.length && lines[i].trim() === '') i++;
+  while (i < lines.length && (lines[i] ?? '').trim() === '') i++;
   const m = /^#\s+(.+?)\s*$/.exec(lines[i] || '');
-  if (m && String(title || '').trim() && m[1].trim() === String(title).trim()) i++;
+  if (m && String(title || '').trim() && (m[1] ?? '').trim() === String(title).trim()) i++;
   return lines.slice(i).join('\n').trim();
 }
 /** Structural checks for imported notes.json. Returns '' when valid, otherwise a human-readable reason. */
@@ -820,7 +820,13 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
   if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
   const videosRoot = resolve(root, 'videos');
   /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
-  const out = { dir: root, total: manifest.items.length, imported: [], skipped: [], errors: [] };
+  const out = {
+    dir: root,
+    total: manifest.items.length,
+    imported: [],
+    skipped: [],
+    errors: [],
+  };
   // Reject a pack whose videos/ directory itself is a symlink/junction to somewhere else: comparing
   // realpath(videos/) to realpath(videos/<id>) alone always agrees when the root itself was redirected.
   try {

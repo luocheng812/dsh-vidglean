@@ -16,10 +16,10 @@ export function normTag(t: any) {
     .slice(0, 40);
 }
 export function normTags(v: any) {
-  let arr = [];
+  let arr: any[] = [];
   if (Array.isArray(v)) arr = v;
   else if (typeof v === 'string') arr = v.split(/[,，;；]/);
-  const out = [];
+  const out: string[] = [];
   for (const t of arr) {
     const n = normTag(t);
     if (n && !out.includes(n)) out.push(n);
@@ -84,7 +84,7 @@ let searchLoads = 0;
 let searchSaves = 0;
 let searchIndexLoaded = false;
 /** @type {Promise<void> | null} */
-let searchIndexLoad = null;
+let searchIndexLoad: any = null;
 /** The persisted index existed but could not be used (corrupt / wrong version); rewrite it after the next scan. */
 let searchIndexBroken = false;
 /** Serialize persisted-index writes: overlapping searches must not clobber each other's snapshot. */
@@ -140,7 +140,7 @@ async function acquireSearchIndexLock() {
     return null;
   }
   for (;;) {
-    let fh = null;
+    let fh: any = null;
     try {
       fh = await fs.open(file, 'wx');
     } catch (e) {
@@ -161,7 +161,7 @@ async function acquireSearchIndexLock() {
       }
     }
     // Someone holds the lock (or is in the tiny window between open and write).
-    let raw = null;
+    let raw: string | null = null;
     let mtimeMs = Date.now();
     try {
       raw = await fs.readFile(file, 'utf8');
@@ -176,7 +176,7 @@ async function acquireSearchIndexLock() {
       }
       return null;
     }
-    let rec = null;
+    let rec: any = null;
     try {
       rec = JSON.parse(raw);
     } catch {}
@@ -188,7 +188,7 @@ async function acquireSearchIndexLock() {
     const stale = !recOk ? age > cfg.staleMs : !alive || age > cfg.staleMs;
     if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter took.
-      let againRaw = null;
+      let againRaw: string | null = null;
       try {
         againRaw = await fs.readFile(file, 'utf8');
       } catch {}
@@ -333,7 +333,7 @@ async function buildSearchDoc(dir: any) {
  */
 function encodeSearchIndex() {
   /** @type {Array<{ n: string, s: string, m: any, t: string, k: string[] }>} */
-  const entries = [];
+  const entries: any[] = [];
   for (const [name, entry] of searchCache) {
     if (!entry?.doc) continue;
     entries.push({ n: name, s: entry.sig, m: entry.doc.meta, t: entry.doc.text, k: [...entry.doc.tokens] });
@@ -483,7 +483,7 @@ export async function searchLibrary(query: any, { platform = '', tag = '', colle
       searchCache.delete(key);
       indexDirty = true;
     }
-  const hits = [];
+  const hits: any[] = [];
   // Chunked bounded fan-out: within a chunk of 16 videos the signature checks run in parallel,
   // but we still stop as soon as `limit` hits are collected (so a warm search over a large
   // library does not stat every video). Listing order is preserved.
@@ -563,7 +563,7 @@ export async function searchLibraryScored(query: any, { platform = '', tag = '',
       indexDirty = true;
     }
   /** @type {Array<{ doc: any, order: number }>} */
-  const docs = [];
+  const docs: any[] = [];
   let order = 0;
   const CHUNK = 16;
   const entryFor = async (name: any) => {
@@ -600,7 +600,7 @@ export async function searchLibraryScored(query: any, { platform = '', tag = '',
     for (const { doc } of docs) for (const t of terms) if (doc.tokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
     const idf = (t: any) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
     /** @type {Array<{ hit: any, score: number, order: number }>} */
-    const scored = [];
+    const scored: any[] = [];
     for (const { doc, order: ord } of docs) {
       const matched = terms.filter((t: any) => doc.tokens.has(t));
       if (!matched.length) continue;
@@ -653,7 +653,7 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
     exportedAt: new Date().toISOString(),
     count: 0,
     includes: { transcript: Boolean(includeTranscript), chat: Boolean(includeChat), media: false, cookies: false },
-    items: [],
+    items: [] as any[],
   };
   for (const v of chosen) {
     const data = await store.getVideo(v.id);
@@ -683,7 +683,7 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
       await fs.writeFile(join(sub, 'cards.json'), JSON.stringify(data.cards, null, 2), 'utf8');
       files.push('cards.json');
     }
-    let quiz = [];
+    let quiz: any[] = [];
     try {
       quiz = JSON.parse(await fs.readFile(join(store.videoDir(v.id), 'quiz.json'), 'utf8'));
     } catch {}
@@ -762,9 +762,9 @@ function parsePackSummary(markdown: any, title: any) {
     .replace(/\r\n?/g, '\n')
     .split('\n');
   let i = 0;
-  while (i < lines.length && lines[i].trim() === '') i++;
+  while (i < lines.length && (lines[i] ?? '').trim() === '') i++;
   const m = /^#\s+(.+?)\s*$/.exec(lines[i] || '');
-  if (m && String(title || '').trim() && m[1].trim() === String(title).trim()) i++;
+  if (m && String(title || '').trim() && (m[1] ?? '').trim() === String(title).trim()) i++;
   return lines.slice(i).join('\n').trim();
 }
 
@@ -856,7 +856,13 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
   if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
   const videosRoot = resolve(root, 'videos');
   /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
-  const out = { dir: root, total: manifest.items.length, imported: [], skipped: [], errors: [] };
+  const out: { dir: string; total: number; imported: string[]; skipped: string[]; errors: { id: string; message: string }[] } = {
+    dir: root,
+    total: manifest.items.length,
+    imported: [],
+    skipped: [],
+    errors: [],
+  };
   // Reject a pack whose videos/ directory itself is a symlink/junction to somewhere else: comparing
   // realpath(videos/) to realpath(videos/<id>) alone always agrees when the root itself was redirected.
   try {
@@ -938,7 +944,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         // Do not import over a video that has a running job: the job would overwrite our artifacts
         // or lose its own updates. Busy items are reported in out.errors (not skipped).
         if (typeof isBusy === 'function' && isBusy(id)) throw new Error('该视频有任务正在运行，请等它结束或取消后再导入');
-        let localMeta = null;
+        let localMeta: any = null;
         try {
           localMeta = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
           if (!isPackObject(localMeta)) localMeta = null;

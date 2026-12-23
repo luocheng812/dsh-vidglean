@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks: library knowledge/vector + ai/ask — 2026-12-24)
+
+- `src/host/library/knowledge.ts`、`src/host/library/vector.ts`、`src/host/ai/ask.ts` 纳入 `tsconfig.shared.json` 的 strictNullChecks 域，均 0 error。过程中补了这些文件里的初始化类型（`arr/out/searchIndexLoad/fh/raw/rec/againRaw/entries/hits/docs/scored/quiz/localMeta`、search index 的 manifest `items as any[]`、import-pack `out` 结果对象、vector 的 `out/winStart/embedCache/names/dirs/live/removed/videos/pending/kept/df/scored/tf/hits/lexicalHits/chunksByVideo/semanticHits/byKey/perVideoHits/videoHits/sources/picked`、ask 的 `out/scored/sources/picked` 数组），并给 `rankChunksLexical`/`rankSegments` 的 `docs[i]` 加了 `|| []` 空值兜底。
+
+- 剩余 strictNullChecks 债：media（168）、runtime/jobs（13）、runtime/environment+account（8）、ops/tools（2），约 200 条。
+
 ### Changed (strictNullChecks: runtime state + storage — 2026-12-24)
 
 - `src/host/runtime/state.ts`（`svc: any`）与 `src/host/runtime/storage.ts`（`ents: any[]`、`parts: Record<string, any>`、`roots: [string, string][]`）纳入 `tsconfig.shared.json` strictNullChecks 域，0 error。

@@ -397,9 +397,10 @@ export function rankChunksLexical(chunks, query) {
   const b = 0.75;
   const scored = [];
   for (let i = 0; i < n; i++) {
-    const dl = docs[i].length || 1;
+    const doc = docs[i] || [];
+    const dl = doc.length || 1;
     const tf = new Map();
-    for (const t of docs[i]) tf.set(t, (tf.get(t) || 0) + 1);
+    for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
     let score = 0;
     for (const t of terms) {
       const f = tf.get(t) || 0;

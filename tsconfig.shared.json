@@ -20,7 +20,10 @@
     "src/host/library/home.ts",
     "src/host/http/routes/home.ts",
     "src/host/runtime/state.ts",
-    "src/host/runtime/storage.ts"
+    "src/host/runtime/storage.ts",
+    "src/host/library/knowledge.ts",
+    "src/host/library/vector.ts",
+    "src/host/ai/ask.ts"
   ],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

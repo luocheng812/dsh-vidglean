@@ -52,7 +52,7 @@ function secOf(v: any) {
 export function buildChunks(video: any) {
   const meta = video?.meta || {};
   /** @type {Array<{ id: string, kind: string, start: number, end: number, text: string, hash: string }>} */
-  const out = [];
+  const out: any[] = [];
   const add = (kind: any, start: any, end: any, text: any) => {
     const body = clampText(text);
     if (body.length < 2) return;
@@ -64,7 +64,7 @@ export function buildChunks(video: any) {
   //    first start and last end so a hit can jump to (and cite) the right moment.
   const segs = Array.isArray(video?.transcript?.segments) ? video.transcript.segments : [];
   let buf = '';
-  let winStart = null;
+  let winStart: number | null = null;
   let winEnd = 0;
   const flush = () => {
     if (buf.trim()) add('transcript', winStart, winEnd, buf);
@@ -180,7 +180,7 @@ export async function loadEmbeddingIndex(id: any): Promise<any> {
  * atomic rewrites (new inode/ctime), external edits, deletions and rebuilds are picked up without
  * an explicit invalidate. Bounded so memory stays proportional to the most recently read indexes.
  */
-const embedCache = new Map();
+const embedCache: any = new Map();
 const EMBED_CACHE_MAX = 500;
 let embedCacheLoads = 0;
 let embedCacheHits = 0;
@@ -205,7 +205,7 @@ export function embeddingCacheStats() {
 }
 
 async function listEmbeddingIndexes() {
-  let names = [];
+  let names: string[] = [];
   try {
     names = (await fs.readdir(EMBED_DIR)).filter((n: any) => n.endsWith('.json'));
   } catch {
@@ -264,7 +264,7 @@ async function saveEmbeddingIndex(id: any, doc: any) {
  * @returns {Promise<{removed:number, files:string[]}>}
  */
 export async function pruneOrphanEmbeddingIndexes() {
-  let names = [];
+  let names: string[] = [];
   try {
     names = (await fs.readdir(EMBED_DIR)).filter((n: any) => n.endsWith('.json'));
   } catch {
@@ -274,7 +274,7 @@ export async function pruneOrphanEmbeddingIndexes() {
   // Base liveness on library DIRECTORY names, not listVideos(): a directory whose meta.json is
   // missing/unreadable (crash mid-import, manual edit) is still a live video; listVideos skips
   // dirs without meta, so using it could delete a valid index for a still-present video.
-  let dirs = null;
+  let dirs: any = null;
   try {
     dirs = await fs.readdir(store.LIB_DIR, { withFileTypes: true });
   } catch {
@@ -282,7 +282,7 @@ export async function pruneOrphanEmbeddingIndexes() {
     return { removed: 0, files: [] };
   }
   if (!dirs) return { removed: 0, files: [] };
-  const live = new Set();
+  const live: Set<string> = new Set();
   for (const d of dirs) {
     if (!d.isDirectory()) continue;
     live.add(d.name);
@@ -290,7 +290,7 @@ export async function pruneOrphanEmbeddingIndexes() {
       live.add(store.safeId(d.name));
     } catch {}
   }
-  const removed = [];
+  const removed: string[] = [];
   for (const name of names) {
     const id = name.slice(0, -'.json'.length);
     if (live.has(id)) continue;
@@ -326,7 +326,7 @@ export async function ensureEmbeddings(opts: any = {}) {
   if (!want) orphansRemoved = (await pruneOrphanEmbeddingIndexes()).removed;
   const targets = all.filter((v: any) => !want || want.has(v.id));
   const embedFn = opts.embedFn || embedTexts;
-  const videos = [];
+  const videos: any[] = [];
   let totalChunks = 0;
   let totalEmbedded = 0;
   let totalReused = 0;
@@ -341,7 +341,7 @@ export async function ensureEmbeddings(opts: any = {}) {
     const prev = await loadEmbeddingIndex(summary.id);
     const sameModel = Boolean(prev && prev.model === cfg.model && prev.schema === EMBEDDING_SCHEMA);
     const prevById: Map<string, any> = new Map(sameModel ? prev.chunks.filter((c: any) => c && c.id).map((c: any) => [c.id, c]) : []);
-    const pending = [];
+    const pending: any[] = [];
     const kept = new Map();
     for (const c of chunks) {
       const old = !opts.force && prevById.get(c.id);
@@ -407,15 +407,16 @@ export function rankChunksLexical(chunks: any, query: any) {
   const docs = chunks.map((c: any) => tokenizeIndex(String(c?.text ?? '').toLowerCase()));
   const n = docs.length;
   const avgdl = docs.reduce((a: any, d: any) => a + d.length, 0) / n || 1;
-  const df = new Map();
+  const df: any = new Map();
   for (const d of docs) for (const t of new Set(d)) df.set(t, (df.get(t) || 0) + 1);
   const k1 = 1.2;
   const b = 0.75;
-  const scored = [];
+  const scored: any[] = [];
   for (let i = 0; i < n; i++) {
-    const dl = docs[i].length || 1;
-    const tf = new Map();
-    for (const t of docs[i]) tf.set(t, (tf.get(t) || 0) + 1);
+    const doc = docs[i] || [];
+    const dl = doc.length || 1;
+    const tf: any = new Map();
+    for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
     let score = 0;
     for (const t of terms) {
       const f = tf.get(t) || 0;
@@ -438,7 +439,7 @@ async function semanticChunkScores(query: any, cfg: any, { signal, fetchImpl, pl
   const [qvec] = await embedTexts([query], { baseUrl: cfg.baseUrl, model: cfg.model, signal, fetchImpl });
   const qn = normalizeVector(Array.isArray(qvec) ? qvec : []);
   if (!qn.length) throw new StudyError('EMBED_UNAVAILABLE', 'embedding 服务返回了空查询向量');
-  const hits = [];
+  const hits: any[] = [];
   for (const doc of indexes) {
     const meta = metas.get(doc.id);
     if (!meta) continue;
@@ -474,13 +475,13 @@ export async function hybridSearch(query: any, opts: any = {}) {
   if (!q) return { hits: [], mode: 'keyword', requestedMode, degraded: false, reason: 'empty', tookMs: 0, stats: await indexStats(cfg) };
   const library = await store.listVideos();
   const metas = new Map(library.map((v: any) => [v.id, v]));
-  let lexicalHits = [];
+  let lexicalHits: any[] = [];
   let chunksScanned = 0;
   // Load chunks for every video: reuse a compatible embedding index when present; otherwise
   // build the chunks from the library files (no vectors needed for lexical scoring).
   const indexes = await listEmbeddingIndexes();
   const indexByVideo = new Map(indexes.map((d: any) => [d.id, d]));
-  const chunksByVideo = new Map();
+  const chunksByVideo: any = new Map();
   const chunkDocs = await mapLimit(library, 4, async (v: any) => {
     if (opts.platform && (v.platform || 'bilibili') !== opts.platform) return null;
     if (opts.tag && !(Array.isArray(v.tags) && v.tags.includes(opts.tag))) return null;
@@ -499,7 +500,7 @@ export async function hybridSearch(query: any, opts: any = {}) {
   }
   lexicalHits.sort((a: any, b: any) => b.lexical - a.lexical);
   lexicalHits = lexicalHits.slice(0, Math.max(limit * 3, 60));
-  let semanticHits = [];
+  let semanticHits: any[] = [];
   let mode = 'keyword';
   let degraded = false;
   let reason = cfg.enabled ? '' : 'disabled';
@@ -519,7 +520,7 @@ export async function hybridSearch(query: any, opts: any = {}) {
   // hits (semantic found nothing for them) appended with a small score so exact-term matches
   // still surface. Scores are comparable across modes; semantic/lexical keep their raw values.
   const maxLex = lexicalHits.reduce((m: any, h: any) => Math.max(m, h.lexical), 0) || 1;
-  const byKey = new Map();
+  const byKey: any = new Map();
   const keyOf = (h: any) => `${h.id}:${h.kind}:${h.start}:${h.text}`;
   const touch = (h: any) => {
     const k = keyOf(h);
@@ -597,7 +598,7 @@ export async function retrieveSemanticSources(question: any, opts: any = {}) {
   const [qvec] = await embedTexts([q], { baseUrl: cfg.baseUrl, model: cfg.model, signal: opts.signal, fetchImpl: opts.fetchImpl });
   const qn = normalizeVector(Array.isArray(qvec) ? qvec : []);
   if (!qn.length) throw new StudyError('EMBED_UNAVAILABLE', 'embedding 服务返回了空查询向量');
-  const perVideoHits = new Map();
+  const perVideoHits: any = new Map();
   let candidates = 0;
   for (const doc of indexes) {
     const meta = metas.get(doc.id);
@@ -606,7 +607,7 @@ export async function retrieveSemanticSources(question: any, opts: any = {}) {
     if (opts.tag && !(Array.isArray(meta.tags) && meta.tags.includes(opts.tag))) continue;
     if (opts.collection && !(Array.isArray(meta.collections) && meta.collections.includes(opts.collection))) continue;
     if (doc.model !== cfg.model) continue;
-    const videoHits = [];
+    const videoHits: any[] = [];
     for (const c of doc.chunks) {
       if (!c || c.kind !== 'transcript' || typeof c.vec !== 'string' || !c.vec) continue;
       const vec = decodeVector(c.vec);
@@ -624,12 +625,12 @@ export async function retrieveSemanticSources(question: any, opts: any = {}) {
   opts.onProgress?.({ current: Math.min(candidates, 1), total: Math.max(candidates, 1) });
   const ordered = [...perVideoHits.entries()].sort((a: any, b: any) => Math.max(...b[1].map((h: any) => h.score)) - Math.max(...a[1].map((h: any) => h.score)));
   let budget = maxChars;
-  const sources = [];
+  const sources: any[] = [];
   for (const [id, hits] of ordered) {
     if (sources.length >= topK || budget <= 0) break;
     throwIfAborted(opts.signal);
     const meta = metas.get(id) || {};
-    const picked = [];
+    const picked: any[] = [];
     for (const h of hits.slice(0, per)) {
       const text = String(h.text).replace(/\s+/g, ' ').trim().slice(0, 360);
       if (!text) continue;
@@ -669,7 +670,7 @@ export async function kbStatus({ settings, probe = true, fetchImpl, signal }: an
   const library = await store.listVideos();
   const indexes = await listEmbeddingIndexes();
   const byId = new Map(indexes.map((d: any) => [d.id, d]));
-  const videos = [];
+  const videos: any[] = [];
   let chunks = 0;
   let embedded = 0;
   let bytes = 0;

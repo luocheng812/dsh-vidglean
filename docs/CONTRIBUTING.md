@@ -172,10 +172,10 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - **构建**：`pnpm run build` = `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` 编译到临时目录 → Prettier → 写回同目录 `.js`，`rewriteRelativeImportExtensions` 把 `.ts` 相对导入改写成 `.js`）+ `scripts/build-client.mjs`（把 `src/client/**/*.ts` 28 个闭包分片拼接后 `stripTypeScriptTypes` 去类型 → Prettier → `client.js`）。`pnpm run build:check` 只读比对，CI/`check` 会挡住过期产物。
 - **改了任何 `.ts`（或 `tsconfig`）必须 `pnpm run build` 并提交对应 `.js`/`client.js`**；不要手改编译产物。
 - `tsconfig.json`：noEmit，覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`；`strict:false`，已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`alwaysStrict` 等（0 error）。
-- `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` + `src/host/library/store.ts` + 全部 AI 模块 + `src/host/http/http.ts` + `src/host/library/home.ts` + `src/host/http/routes/home.ts` + `src/host/runtime/state.ts` + `src/host/runtime/storage.ts` 开启 `strictNullChecks:true`（0 error）。**其余 HTTP 路由文件仍不在 strict 域内**。
+- `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` + `src/host/library/store.ts` + 全部 AI 模块 + `src/host/http/http.ts` + `src/host/library/home.ts` + `src/host/http/routes/home.ts` + `src/host/runtime/state.ts` + `src/host/runtime/storage.ts` + `src/host/library/knowledge.ts` + `src/host/library/vector.ts` + `src/host/ai/ask.ts` 开启 `strictNullChecks:true`（0 error）。**其余 HTTP 路由文件仍不在 strict 域内**。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strict:false`）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 覆盖 shared+settings+store+全部 AI 模块+http/http.ts+library/home.ts+http/routes/home.ts+runtime/state.ts+runtime/storage.ts。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。
+- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 覆盖 shared+settings+store+全部 AI 模块+http/http.ts+library/home.ts+http/routes/home.ts+runtime/state.ts+runtime/storage.ts+library/knowledge.ts+library/vector.ts+ai/ask.ts。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。
 
 写法约定：
 

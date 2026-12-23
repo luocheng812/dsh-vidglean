@@ -24,7 +24,7 @@ function numericQuery(question: any) {
 
 /** Parse explicit mm:ss / h:mm:ss mentions in the question into seconds. */
 function timeRefs(question: any) {
-  const out = [];
+  const out: any[] = [];
   for (const m of String(question ?? '').matchAll(/\b(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\b/g)) {
     const h = Number(m[1] || 0);
     const mm = Number(m[2]);
@@ -66,12 +66,13 @@ export function rankSegments(segments: any, question: any, limit: any = 8) {
   };
   const qnums = numericQuery(question);
   const qt = timeRefs(question);
-  const scored = [];
+  const scored: any[] = [];
   for (let i = 0; i < n; i++) {
-    const dl = docs[i].length || 1;
+    const doc = docs[i] || [];
+    const dl = doc.length || 1;
     /** @type {Map<string, number>} */
     const tf = new Map();
-    for (const t of docs[i]) tf.set(t, (tf.get(t) || 0) + 1);
+    for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
     let score = 0;
     for (const t of terms) {
       const f = tf.get(t) || 0;
@@ -111,7 +112,7 @@ export function citationsFromAnswer(answer: any, segments: any) {
   const segs = Array.isArray(segments) ? segments : [];
   if (!segs.length) return [];
   const seen = new Set();
-  const out = [];
+  const out: any[] = [];
   for (const m of String(answer ?? '').matchAll(/\[(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\]/g)) {
     const t = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
     let idx = -1;
@@ -267,7 +268,7 @@ export async function retrieveCrossSources(
   throwIfAborted(signal);
   if (!candidates.length) return { sources: [], candidates: 0 };
   let budget = Math.max(600, Math.trunc(Number(maxChars)) || CROSS_CONTEXT_CHARS);
-  const sources = [];
+  const sources: any[] = [];
   for (let i = 0; i < candidates.length; i++) {
     throwIfAborted(signal);
     if (sources.length >= maxVideos || budget <= 0) break;
@@ -279,7 +280,7 @@ export async function retrieveCrossSources(
     const segs = data?.transcript?.segments || [];
     const ranked = rankSegments(segs, q, per);
     if (!ranked.length) continue;
-    const picked = [];
+    const picked: any[] = [];
     for (const s of ranked) {
       const text = String(s.text ?? '')
         .replace(/\s+/g, ' ')
@@ -349,7 +350,7 @@ export function parseCrossCitations(answer: any, sources: any) {
   const list = Array.isArray(sources) ? sources : [];
   const byLabel = new Map(list.map((s: any, i: any) => [Number(s.label ?? i + 1), s]));
   const seen = new Set();
-  const out = [];
+  const out: any[] = [];
   for (const m of String(answer ?? '').matchAll(/\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g)) {
     const label = Number(m[1]);
     const src = byLabel.get(label);
