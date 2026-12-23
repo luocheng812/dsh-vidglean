@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (Windows meta-lock acquire transient errno — 2026-12-24)
+
+- **消除真实出现的 `EPERM` 偶发失败**：本轮全量测试中 `meta-lock.test.mjs` 的 `ml-file-wait` 用例曾在 Windows 上报 `EPERM: operation not permitted, open …\.meta.lock`（随后重跑全绿）。根因：`store.js` 的 `acquireMetaFileLock()` 用 `fs.open(file, 'wx')` 抢锁，只把 `EEXIST` 当作「被占用」重试；Windows 在另一进程创建/删除锁文件的瞬间还会偶发 `EPERM`/`EACCES`/`EBUSY`（与同文件里的 `atomicWrite`/`releaseMetaFileLock` 已有重试同一类）。现在遇到这三种码也按 busy 处理，在等待预算内重试（预算耗尽仍抛标准 `META_LOCK_TIMEOUT`），不再把瞬态操作系统错误直接抛给上层。`docs:counts` 同步 host 11,812 行、11,895（含 index）。
+
+### Changed (TypeScript: alwaysStrict on both configs — 2026-12-24)
+
+- **类型门禁再收紧一格**：`tsconfig.json`（host/test）与 `tsconfig.client.json`（client.js）在保留 `strict:false` 的前提下都启用独立开关 `alwaysStrict: true`（实测两套编译均 0 error，运行时代码不变、无 `use strict` 改写风险）。同时把下一步 strict 化的成本量化进文档：`--strictNullChecks` 734（host incl. tests）/ 90（client）、`--noImplicitAny` 2487 / 298、`--useUnknownInCatchVariables` 108 / 5；其中 host/src 去掉测试后 `strictNullChecks` 约 180 条（最大单文件 `library/knowledge.js` 31、`media/youtube.js` 22、`library/store.js` 18）——这是把「JS+JSDoc」渐进迁到 strict TS 的下一步清单，未在本轮擅自全局打开（怕把运行时风险混进配置改动）。无版本号变化。
+
 ### Changed (parallel video reads — 2026-12-23)
 
 - **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。

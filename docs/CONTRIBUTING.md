@@ -183,6 +183,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 | `noUncheckedIndexedAccess`   | ✅                                        | ✅                                  | `arr[i]` / `obj[k]` 的结果可能是 `undefined`：先判空或收窄。                                               |
 | `noUnusedLocals`             | ✅                                        | ✅                                  | 未使用的局部变量 / 导入会报错。                                                                            |
 | `noImplicitAny`              | ❌ false                                  | ❌ false                            | 0.4.0 仍未开（约 1255 条错误）；新增代码尽量写全 JSDoc。                                                   |
+| `alwaysStrict`               | 已开启                                    | 已开启                              | 两个 tsconfig 均为 0 error（与 `strict:false` 并存的独立严格性开关）。                                     |
 | `strictNullChecks`           | 随 `strict:false` 关闭                    | 同左                                | 仍未开（约 300 条错误）；但受 `noUncheckedIndexedAccess` 约束，下标 / `Map.get` 结果仍可能为 `undefined`。 |
 | `noImplicitThis`             | ✅ true                                   | ❌ false                            | host 侧更严。                                                                                              |
 | `useUnknownInCatchVariables` | `false`                                   | —                                   | catch 变量仍按 any 处理，取值前先判空。                                                                    |

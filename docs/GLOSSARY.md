@@ -149,7 +149,7 @@
 | `CLIENT_ORDER`               | `scripts/build-client.mjs` 里显式的分片拼接顺序；新增分片必须登记。                                                                                                                                          |
 | `pnpm run check`             | 全门禁：build:check → format:check → typecheck → lint → test → verify:pack。                                                                                                                                 |
 | `verify:pack`                | 在临时目录 `pnpm pack` 并核对 tarball 的脚本 / 白名单 / 无本机路径。                                                                                                                                         |
-| `strict`（严格模式）         | 并未开启（`strict: false`）；开了 `strictFunctionTypes / strictBindCallApply / noImplicitReturns / noUncheckedIndexedAccess / noUnusedLocals` 五个子项，共 0 error。                                         |
+| `strict`（严格模式）         | 并未开启（`strict: false`）；开了 `strictFunctionTypes / strictBindCallApply / noImplicitReturns / noUncheckedIndexedAccess / noUnusedLocals` 五个子项 + 独立的 `alwaysStrict`，共 0 error。                 |
 | 依赖方向                     | 见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1：shared 只 import node:*；ai 不反向 import media；library/store 是磁盘布局唯一所有者。                                                                            |
 | `safeId`                     | id 归一：非 `[a-zA-Z0-9_-]` → `_`，截断 80；用于目录名与快照名的路径安全（[SECURITY.md](SECURITY.md) §4）。                                                                                                  |
 | `DATA_ROOT` / `LIB_DIR`      | `store.js` 计算的数据根 / 资料库目录常量；其它模块不要自己拼。                                                                                                                                               |

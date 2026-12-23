@@ -131,7 +131,15 @@ async function acquireMetaFileLock(dir) {
     try {
       fh = await fs.open(file, 'wx');
     } catch (e) {
-      if (e?.code !== 'EEXIST') throw e;
+      // EEXIST = held by someone. Windows can also surface a transient EPERM/EACCES/EBUSY while
+      // another process is creating/removing the lock file; treat those as busy and retry until
+      // the wait budget instead of failing the whole meta write with a raw errno.
+      if (e?.code !== 'EEXIST') {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
+        if (Date.now() >= deadline) throw lockTimeoutError();
+        await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
+        continue;
+      }
     }
     if (fh) {
       // Write the lock record before returning. If the write fails we must not leave a
