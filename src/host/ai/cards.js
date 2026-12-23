@@ -72,7 +72,7 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
 }
 
 /** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
-export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress } = {}) {
+export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
   const outline = notes?.chapters?.map((c) => `- [${clock(c.start)}] ${c.title}`).join('\n') || '';
@@ -108,6 +108,7 @@ export async function buildCards(ctx, route, { meta, notes, transcript, signal, 
     // chunk prompts embed metaBlock(meta): include a meta digest so title/author/desc edits invalidate cached chunks.
     signatureExtra: metaBlock(meta),
     writeSignatureAlias: true,
+    force,
     system: CARDS_CHUNK_SYSTEM,
     maxTokens: 4096,
     promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),

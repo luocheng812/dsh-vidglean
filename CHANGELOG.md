@@ -12,6 +12,10 @@ All notable changes to this plugin are documented here.
 
 - **类型门禁再收紧一格**：`tsconfig.json`（host/test）与 `tsconfig.client.json`（client.js）在保留 `strict:false` 的前提下都启用独立开关 `alwaysStrict: true`（实测两套编译均 0 error，运行时代码不变、无 `use strict` 改写风险）。同时把下一步 strict 化的成本量化进文档：`--strictNullChecks` 734（host incl. tests）/ 90（client）、`--noImplicitAny` 2487 / 298、`--useUnknownInCatchVariables` 108 / 5；其中 host/src 去掉测试后 `strictNullChecks` 约 180 条（最大单文件 `library/knowledge.js` 31、`media/youtube.js` 22、`library/store.js` 18）——这是把「JS+JSDoc」渐进迁到 strict TS 的下一步清单，未在本轮擅自全局打开（怕把运行时风险混进配置改动）。无版本号变化。
 
+### Added (force regeneration for long-video chunk caches — 2026-12-24)
+
+- **`force: true` 现在真正穿透到分块缓存**：`opSummary/opNotes/opCards/opQuiz` 之前不接受 `force`，`runChunkMap` 也没有强制重算入口——长视频即使要求「重新生成」也只能命中旧的分块缓存。现在 `runChunkMap` 新增 `force` 参数（为真时跳过 `readChunkCache`，逐个重算并覆盖写回）；`summarize/buildNotes/buildCards/buildQuiz` 透传 `force`；`ops.js` 从 `params.force` 读取并传入；`tools.js` 对 summary/notes/cards/quiz 传 `args.force === true`；HTTP `POST /jobs` 的 params 本就原样透传，因此 `{action:'summary', id, force:true}` 等也可用。回归测试 +1（`longvideo.test.mjs`：notes/summary 冷热缓存行为 + force 重算全部 map 块）。`docs:counts` 同步 host 11,908 行、11,991（含 index）、638 用例。
+
 ### Fixed (deep-audit findings from read-only host review — 2026-12-24)
 
 - **opDelete 与 updateMeta 串行化**：`opDelete` 之前不持 per-video meta 锁；若 `POST /video-tags` / `POST /video-review` 的 `updateMeta` 已读完 meta 正在写，`opDelete` 的 `fs.rm(dir)` 之后 `writeJson` 的 `fs.mkdir(..., {recursive:true})` 会把 `library/<id>/` 重建为只剩 meta 的半残目录。现在整个删除动作放进 `store.withMetaLock(id, …)`（等待中的 writer 释放后 opDelete 再删，后续 writer 在锁内读不到 meta 返回 null）。回归测试 +1（`cleanup.test.mjs`：updateMeta 持锁挂起期间 opDelete 等待、放行后目录保持已删状态）。

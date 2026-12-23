@@ -262,19 +262,19 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const data = await ops.loadVideo(id);
           if (!data) return `找不到视频 ${id}。先 action=ingest 准备素材。`;
           if (a === 'summary') {
-            const r = await tracked('summary', { id }, () => op.summary({ id }, { settings, log, ctx: ctxRef, signal }));
+            const r = await tracked('summary', { id }, () => op.summary({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
             return `【${data.meta.title}】\n${data.meta.url}\n\n${r.text}`;
           }
           if (a === 'notes') {
-            const r = await tracked('notes', { id }, () => op.notes({ id }, { settings, log, ctx: ctxRef, signal }));
+            const r = await tracked('notes', { id }, () => op.notes({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
             return formatNotes(id, r.notes, data.meta);
           }
           if (a === 'cards') {
-            const r = await tracked('cards', { id }, () => op.cards({ id }, { settings, log, ctx: ctxRef, signal }));
+            const r = await tracked('cards', { id }, () => op.cards({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
             return r.cards.map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ` [${store.clock(c.t)}]` : ''}`).join('\n');
           }
           if (a === 'quiz') {
-            const r = await tracked('quiz', { id }, () => op.quiz({ id }, { settings, log, ctx: ctxRef, signal }));
+            const r = await tracked('quiz', { id }, () => op.quiz({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
             return r.quiz
               .map(
                 (q, i) =>

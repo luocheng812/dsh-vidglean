@@ -308,6 +308,7 @@ export async function writeChunkCache(file, { schema, promptVersion: pv, signatu
  * @param {string} [opts.cacheField] payload key in cache chunks (default 'value'; summary keeps 'summary')
  * @param {boolean} [opts.writeSignatureAlias] also persist `transcriptSignature` next to `signature`
  * @param {string} [opts.signatureExtra] extra input that affects the map output (e.g. quiz notes digest); folded into the cache signature
+ * @param {boolean} [opts.force] ignore the on-disk chunk cache and regenerate every chunk
  * @param {(chunk: TranscriptChunk, total: number) => string} opts.promptForChunk
  * @param {(raw: string, chunk: TranscriptChunk) => any | null} opts.parse returns null when the raw answer is unusable
  * @param {string} [opts.label] human-readable artifact name used in logs/errors (e.g. 分块笔记)
@@ -332,6 +333,7 @@ export async function runChunkMap({
   cacheField = 'value',
   writeSignatureAlias = false,
   signatureExtra = '',
+  force = false,
   promptForChunk,
   parse,
   label = kind,
@@ -348,7 +350,7 @@ export async function runChunkMap({
   const id = cacheId || meta?.id || sessionId || 'unknown';
   const cacheFile = chunkCachePath(id, kind);
   const signature = transcriptSignature(transcript) + (signatureExtra ? `+${chunkHash(signatureExtra)}` : '');
-  const cached = await readChunkCache(cacheFile, { schema, promptVersion: pv, signature, chunkChars, field: cacheField });
+  const cached = force ? new Map() : await readChunkCache(cacheFile, { schema, promptVersion: pv, signature, chunkChars, field: cacheField });
   /** @type {Map<string, any>} */
   const values = new Map();
   /** @type {Map<string, string>} */

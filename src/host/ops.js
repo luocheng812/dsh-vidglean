@@ -144,6 +144,7 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
   const text = await summarize(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
+    force: params?.force === true,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
@@ -176,6 +177,7 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
   const notes = await buildNotes(ctx, route, {
     meta: data.meta,
     transcript: data.transcript,
+    force: params?.force === true,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
@@ -207,6 +209,7 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
     meta: data.meta,
     notes: data.notes,
     transcript: data.transcript,
+    force: params?.force === true,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,
@@ -237,6 +240,7 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
     meta: data.meta,
     notes: data.notes,
     transcript: data.transcript,
+    force: params?.force === true,
     sessionId: `vidglean-${params.id}`,
     signal,
     log,

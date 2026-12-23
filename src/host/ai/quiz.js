@@ -90,7 +90,7 @@ function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
 }
 
 /** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
-export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress } = {}) {
+export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
   const noteText = notes ? JSON.stringify(notes).slice(0, 16000) : '';
@@ -127,6 +127,7 @@ export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, s
     // chunk prompts embed metaBlock(meta): include a meta digest so title/author/desc edits invalidate cached chunks.
     signatureExtra: `${metaBlock(meta)}\n${digest}`,
     writeSignatureAlias: true,
+    force,
     system: QUIZ_CHUNK_SYSTEM,
     maxTokens: 4096,
     promptForChunk: (chunk, all) => chunkPrompt(meta, digest, chunk, all, transcript?.segments?.length || 0),

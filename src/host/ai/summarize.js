@@ -50,7 +50,7 @@ function reducePrompt(meta, chunks, summaries, transcript) {
  * @param {{ provider: string, model: string } | null} route
  * @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts]
  */
-export async function summarize(ctx, route, { meta, transcript, signal, sessionId, log, onProgress } = {}) {
+export async function summarize(ctx, route, { meta, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
   // 不超预算：保持历史路径——把完整转写稿（transcriptForPrompt 预算内）一次送入 LLM。
@@ -81,6 +81,7 @@ export async function summarize(ctx, route, { meta, transcript, signal, sessionI
     system: SUMMARY_CHUNK_SYSTEM,
     maxTokens: 1600,
     cacheField: 'summary',
+    force,
     // chunkPrompt embeds metaBlock(meta): a title/author/desc change must invalidate cached chunks.
     signatureExtra: metaBlock(meta),
     promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),

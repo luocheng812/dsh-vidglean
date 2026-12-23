@@ -313,6 +313,32 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   assert.ok(cache.chunks.every((c) => typeof c.value === 'string' && c.value.includes(`第${c.hash}块`) === false && c.value.includes('chapters')));
 });
 
+test('force=true bypasses the chunk cache and regenerates every map chunk; default keeps reusing', async () => {
+  const tr = longTranscript();
+  const id = 'long-notes-force';
+  const meta = { ...META, id };
+  const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
+  const ctx1 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx1, ROUTE, { meta, transcript: tr });
+  assert.equal(ctx1.calls.length, total + 1);
+  const ctx2 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr });
+  assert.equal(ctx2.calls.length, 1, 'warm cache: reduce only');
+  const ctx3 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx3, ROUTE, { meta, transcript: tr, force: true });
+  assert.equal(ctx3.calls.length, total + 1, 'force=true regenerates all map chunks + reduce');
+  // force also works through summarize()
+  const sid = 'long-sum-force';
+  const smeta = { ...META, id: sid };
+  const sctx1 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  await sum.summarize(sctx1, ROUTE, { meta: smeta, transcript: tr });
+  const sctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  await sum.summarize(sctx2, ROUTE, { meta: smeta, transcript: tr });
+  assert.equal(sctx2.calls.length, 1, 'summary warm cache: reduce only');
+  const sctx3 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  await sum.summarize(sctx3, ROUTE, { meta: smeta, transcript: tr, force: true });
+  assert.ok(sctx3.calls.length > 1, 'summary force=true regenerates chunks');
+});
 test('notes chunk cache is invalidated when metaBlock changes (title/author/desc)', async () => {
   const tr = longTranscript();
   const id = 'long-notes-meta-invalid';
