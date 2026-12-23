@@ -61,7 +61,12 @@ export async function renameWithRetry(from, to, attempts = 6) {
 export async function atomicWrite(file, text) {
   const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await fs.mkdir(join(file, '..'), { recursive: true });
-  await fs.writeFile(tmp, text, 'utf8');
+  try {
+    await fs.writeFile(tmp, text, 'utf8');
+  } catch (e) {
+    await fs.rm(tmp, { force: true }).catch(() => {});
+    throw e;
+  }
   await renameWithRetry(tmp, file);
 }
 

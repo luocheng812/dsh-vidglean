@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (atomicWrite temp cleanup — 2026-12-23)
+
+- **写入失败时清理临时文件**：`library/store.js` 的 `atomicWrite()` 先写 `<file>.<pid>.<ts>.<rand>.tmp` 再 `renameWithRetry`；若 `fs.writeFile(tmp)` 自身失败（磁盘满 / 权限 / EIO），临时 `.tmp` 会留在目录里（以前只有 rename 最终失败才在 `renameWithRetry` 里清理）。现在 writeFile 失败时 `fs.rm(tmp, {force:true})` 再抛出原错误。`docs:counts` 同步 host 11,720 行、11,803（含 index）。
+
 ### Fixed (orphan embedding index pruning safety — 2026-12-23)
 
 - **孤儿向量清理不再误删仍存在的视频**：`pruneOrphanEmbeddingIndexes()`（全量重建时运行）此前用 `store.listVideos()` 的返回结果判断视频是否还活着；但 `listVideos()` 会跳过没有 `meta.json` 的目录（崩溃/手工编辑导致），一个仍有 `library/<id>/` 目录的视频会被误判为已删除，其 `cache/embeddings/<id>.json` 被清掉。现在改为基于 `library/` 的实际目录名（外加 `safeId` 归一形式）判定存活；若 `library/` 目录读不出来（移动/瞬态 IO 失败）则直接跳过清理而不是把全部向量当孤儿。测试扩展了 无 `meta.json` 目录的场景（无 `meta.json` 的目录其索引保留，目录删掉后才清理）。`docs:counts` 同步 host 11,711 → 11,715 行、11,794 → 11,798（含 index）。
