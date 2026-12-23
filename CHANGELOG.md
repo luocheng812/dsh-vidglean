@@ -8,6 +8,10 @@ All notable changes to this plugin are documented here.
 
 - **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。
 
+### Fixed (cancel during in-flight Chrome login finish — 2026-12-23)
+
+- **宿主 `cancel()` 与进行中的 `finish()` 串行化**：自动保存（轮询检测到已登录后调用 `/yt-login/finish`）尚在 `Storage.getCookies` / `saveCookies` 时，若用户点「取消登录窗口」，原 `cancel()` 会立即 `Browser.close` 并删临时 profile，导致保存中的 CDP 读取可能失败、窗口/目录被并发关闭两次。现在 `cancel()` 若发现 `finishing` 在飞行中先 `await` 其结束，再收尾关闭窗口与清理；期间不再提前关窗。回归测试 +1（`yt-chrome-login.test.mjs`：saveCookies 延迟期间 cancel 不提前关窗、最终 Browser.close 与 rm 各只发生一次）。`docs:counts` 同步 host 11,797 行、11,880（含 index）、测试 632。
+
 ### Fixed (Chrome login client poll race — 2026-12-23)
 
 - **客户端 Chrome 登录轮询竞态**：`settings-actions.js` 原有 QR 扫描用 `qrSessionRef` 隔离迟到响应，但 Chrome 登录没有对应会话令牌——用户点「取消登录窗口」（或重新开始）时，仍在飞行的 `GET /yt-login` 轮询若返回 `loggedIn: true`，会调用 `finishChromeLogin()` 并把 `ytLogin` 设回 active，甚至在取消后触发一次 `/yt-login/finish`。新增 `ytLoginSessionRef`（`state.js`，`useRef` 不占 useState 槽位）：`startChromeLogin` 递增令牌并带着它执行；`pollChromeLogin` / `finishChromeLogin` 在 `await` 后校验令牌，过期直接 return；`cancelChromeLogin` 先递增令牌再清 timer / 清 busy / 清 state。回归测试 +1（`client-modules.test.mjs`：取消后迟到 poll 不再发 finish、不复活 ytLogin、提示保持「已关闭」）。`client.js` 重建 367,828 字节 / 28 分片 / 6,084 行；`docs:counts` 同步 631 用例、PERFORMANCE 字节数。

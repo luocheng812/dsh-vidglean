@@ -211,6 +211,40 @@ test('chrome login session: missing browser, expiry and CDP failures degrade wit
   await login2.cancel();
 });
 
+test('chrome login session: cancel during an in-flight finish waits and does not close the window under it', async () => {
+  const h = harness({ jar: AUTH });
+  let releaseSave;
+  let saveStarted;
+  const started = new Promise((r) => {
+    saveStarted = r;
+  });
+  const origSave = h.deps.saveCookies;
+  h.deps.saveCookies = async (c) => {
+    saveStarted();
+    await new Promise((r) => {
+      releaseSave = r;
+    });
+    await origSave(c);
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  const fin = login.finish();
+  await started;
+  let cancelDone = false;
+  const can = login.cancel().then((r) => {
+    cancelDone = true;
+    return r;
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(cancelDone, false, 'cancel waits while finish is still importing cookies');
+  assert.equal(h.state.closed, 0, 'window is not closed while getCookies/save is in flight');
+  releaseSave();
+  const [f, c] = await Promise.all([fin, can]);
+  assert.equal(f.ok, true);
+  assert.equal(c.active, false);
+  assert.equal(h.state.closed, 1, 'Browser.close called once in total');
+  assert.equal(h.state.removed.length, 1, 'temp profile removed once');
+});
 test('chrome login session: concurrent finish calls share one save/dispose (no double credential write)', async () => {
   const h = harness({ jar: AUTH });
   let saves = 0;

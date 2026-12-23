@@ -373,6 +373,13 @@ export function createChromeLogin(overrides = {}) {
 
   /** Close the window and remove the throwaway profile. */
   async function cancel() {
+    // A finish() may be importing cookies right now; let it settle first so cancel never closes the
+    // CDP window or deletes the temp profile underneath an in-flight Storage.getCookies call.
+    if (finishing) {
+      try {
+        await finishing;
+      } catch {}
+    }
     const s = session;
     session = null;
     lastPhase = 'idle';
