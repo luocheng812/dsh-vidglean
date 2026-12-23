@@ -46,3 +46,6 @@ dist/
 
 # scratch directory used by scripts/build-host.mjs
 .tmp-host-build/
+
+# scratch/temp files used during local audits and builds
+.tmp-*
