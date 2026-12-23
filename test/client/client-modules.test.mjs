@@ -3843,6 +3843,59 @@ test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies
   app.hooks.dispose();
 });
 
+test('YouTube Chrome login: a poll response arriving after cancel is ignored (no finish, no resurrected active state)', async () => {
+  let tick = null;
+  let pending = null;
+  let polls = 0;
+  const fetch = recordingFetch((u, init) => {
+    if (u === 'api/vidglean/yt-login') {
+      if ((init && init.method) === 'POST') return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
+      polls++;
+      // First poll (the immediate probe in startChromeLogin) returns right away; the next one is deferred
+      // so the test can click Cancel while it is still in flight.
+      if (polls === 1) return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
+      return new Promise((resolve) => {
+        pending = () => resolve({ active: true, phase: 'logged-in', loggedIn: true, browser: 'chrome' });
+      });
+    }
+    if (u === 'api/vidglean/yt-login/finish') return { configured: true, bytes: 300, cookieCount: 5, ytCookieCount: 4 };
+    if (u === 'api/vidglean/yt-login/cancel') return { active: false, phase: 'idle' };
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({
+    fetch,
+    setInterval: (fn) => {
+      tick = fn;
+      return 1;
+    },
+    clearInterval: () => {},
+  });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const startBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('用 Chrome 登录 YouTube'))[0];
+  await startBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  const pollPromise = tick(); // in-flight poll
+  assert.equal(typeof pending, 'function', 'second poll is deferred');
+  const cancelBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '取消登录窗口')[0];
+  await cancelBtn.props.onClick();
+  await new Promise((r) => setImmediate(r));
+  pending(); // the stale poll now resolves as logged-in
+  await pollPromise;
+  await new Promise((r) => setImmediate(r));
+  await app.render();
+  assert.equal(
+    fetch.calls.some((c) => c.url === 'api/vidglean/yt-login/finish'),
+    false,
+    'stale poll must not trigger finish after cancel'
+  );
+  assert.equal(app.hooks.state('ytLogin'), null, 'stale poll must not resurrect ytLogin');
+  assert.ok((await app.render()).includes('已关闭 Chrome 登录窗口'), 'cancel message remains');
+  app.hooks.dispose();
+});
 test('knowledge home: clicking a concept source seeks to the concept timestamp', async () => {
   const fetch = recordingFetch((u) => {
     if (u === 'api/vidglean/knowledge-home') return HOME_FIXTURE;

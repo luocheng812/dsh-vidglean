@@ -8,6 +8,10 @@ All notable changes to this plugin are documented here.
 
 - **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。
 
+### Fixed (Chrome login client poll race — 2026-12-23)
+
+- **客户端 Chrome 登录轮询竞态**：`settings-actions.js` 原有 QR 扫描用 `qrSessionRef` 隔离迟到响应，但 Chrome 登录没有对应会话令牌——用户点「取消登录窗口」（或重新开始）时，仍在飞行的 `GET /yt-login` 轮询若返回 `loggedIn: true`，会调用 `finishChromeLogin()` 并把 `ytLogin` 设回 active，甚至在取消后触发一次 `/yt-login/finish`。新增 `ytLoginSessionRef`（`state.js`，`useRef` 不占 useState 槽位）：`startChromeLogin` 递增令牌并带着它执行；`pollChromeLogin` / `finishChromeLogin` 在 `await` 后校验令牌，过期直接 return；`cancelChromeLogin` 先递增令牌再清 timer / 清 busy / 清 state。回归测试 +1（`client-modules.test.mjs`：取消后迟到 poll 不再发 finish、不复活 ytLogin、提示保持「已关闭」）。`client.js` 重建 367,828 字节 / 28 分片 / 6,084 行；`docs:counts` 同步 631 用例、PERFORMANCE 字节数。
+
 ### Changed (embedding index memory cache — 2026-12-23)
 
 - **语义检索不再每次查询都重新读盘 + JSON.parse 全部向量索引**：`library/vector.js` 新增进程内 `embedCache`（文件名 → `{sig, doc}`），`sig = size:mtimeMs:ctimeMs:ino`；`listEmbeddingIndexes()`（hybrid 搜索 / 语义来源 / kbStatus / 索引统计共用）与 `loadEmbeddingIndex(id)` 都走同一缓存；`saveEmbeddingIndex` / `removeEmbeddingIndex` / `pruneOrphanEmbeddingIndexes` 成功后主动删除对应缓存项，外部文件改写由 stat 签名自动失效，上限 500 个文件防内存无界增长。新增 `clearEmbeddingIndexCache()` / `embeddingCacheStats()` 诊断导出。实测本机 3 个真实向量索引（235 chunks，约 1.3 MB）：重复读取 3.4 ms/轮 → 0.73 ms/轮；`kbStatus(probe:false)` 与 `GET /kb/search` 的磁盘读取成本随之下降。回归测试 +1（`test/host/kb-embeddings.test.mjs`：重复读取命中同对象、force 重建后读取新对象、外部改写内容被检测）。`docs:counts` 同步 host 11,790 行、11,873（含 index）、测试 630。

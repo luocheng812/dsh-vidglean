@@ -80,6 +80,8 @@
       const aliveRef = useRef(true);
       const ytFileRef = useRef(null);
       const ytLoginTimerRef = useRef(null);
+      // Each Chrome sign-in window gets a session token: a stale poll/finish response must not resurrect state after cancel/reopen.
+      const ytLoginSessionRef = useRef(0);
       const mediaRef = useRef(null);
       const dialogResolveRef = useRef(null);
       // Latest-value refs for async callbacks: a closure from an earlier render
@@ -255,7 +257,7 @@
         setJobProgress, confirmDialog,
       });
       const settingsActions = createSettingsActions({
-        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef, ytLoginSessionRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLogin, ytLoginMsg, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,

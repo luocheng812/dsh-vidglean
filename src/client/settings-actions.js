@@ -1,7 +1,7 @@
     /* ---------------- settings, QR login and storage actions ---------------- */
     function createSettingsActions(ctx) {
       const {
-        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef,
+        settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef, ytLoginSessionRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,
@@ -321,12 +321,19 @@
           ytLoginTimerRef.current = null;
         }
       }
-      async function finishChromeLogin() {
+      /** Start a new logical login session; any in-flight poll/finish from an older token becomes stale. */
+      function bumpYtLoginSession() {
+        ytLoginSessionRef.current = (ytLoginSessionRef.current || 0) + 1;
+        return ytLoginSessionRef.current;
+      }
+      async function finishChromeLogin(session) {
+        const mine = session === undefined ? ytLoginSessionRef.current : session;
         stopYtLoginTimer();
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginSaving'));
         try {
           const r = await apiPost('yt-login/finish', {});
+          if (ytLoginSessionRef.current !== mine) return; // cancelled/reopened while the request was in flight
           if (r && r.configured) {
             setYtLogin(null);
             setYtLoginMsg(t('yt.chromeLoginDone', { n: r.ytCookieCount || r.cookieCount || 0 }));
@@ -337,17 +344,20 @@
             setYtLoginMsg(t('yt.chromeLoginFail', { message: t('error.unknownError') }));
           }
         } catch (e) {
+          if (ytLoginSessionRef.current !== mine) return;
           const code = e && e.code;
           if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
           else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
           else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
         } finally {
-          setYtLoginBusy(false);
+          if (ytLoginSessionRef.current === mine) setYtLoginBusy(false);
         }
       }
       async function pollChromeLogin() {
+        const mine = ytLoginSessionRef.current;
         try {
           const r = await apiGet('yt-login');
+          if (ytLoginSessionRef.current !== mine) return; // stale response from a cancelled/reopened session
           setYtLogin(r || null);
           if (!r || !r.active) {
             stopYtLoginTimer();
@@ -357,7 +367,7 @@
           }
           if (r.loggedIn) {
             stopYtLoginTimer();
-            await finishChromeLogin();
+            await finishChromeLogin(mine);
           } else {
             setYtLoginMsg(t('yt.chromeLoginWaiting'));
           }
@@ -368,10 +378,12 @@
       async function startChromeLogin() {
         if (ytLoginBusy) return;
         stopYtLoginTimer();
+        const mine = bumpYtLoginSession();
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginOpening'));
         try {
           const r = await apiPost('yt-login', {});
+          if (ytLoginSessionRef.current !== mine) return; // cancelled while the window was being opened
           setYtLogin(r || null);
           if (r && r.phase === 'no-browser') {
             setYtLoginMsg(t('yt.chromeLoginNoBrowser'));
@@ -386,17 +398,20 @@
           // Probe once right away so an already-signed-in temp window (rare) is handled.
           pollChromeLogin();
         } catch (e) {
+          if (ytLoginSessionRef.current !== mine) return;
           setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
         } finally {
-          setYtLoginBusy(false);
+          if (ytLoginSessionRef.current === mine) setYtLoginBusy(false);
         }
       }
       async function cancelChromeLogin() {
+        bumpYtLoginSession();
         stopYtLoginTimer();
+        setYtLoginBusy(false);
+        setYtLogin(null);
         try {
           await apiPost('yt-login/cancel', {});
         } catch (e) {}
-        setYtLogin(null);
         setYtLoginMsg(t('yt.chromeLoginCanceled'));
       }
 
