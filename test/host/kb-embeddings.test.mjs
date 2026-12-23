@@ -2,7 +2,7 @@
 import test, { after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, mkdir, writeFile, readFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, rm as fs_rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -307,6 +307,9 @@ test('ensureEmbeddings: a full run prunes orphan embedding indexes of deleted vi
   await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() });
   // Simulate a pre-fix delete / crash / manual library removal that leaves a stale index behind.
   await writeFile(join(HOME, 'cache', 'embeddings', 'ghost.json'), JSON.stringify({ schema: emb.EMBEDDING_SCHEMA, id: 'ghost', model: 'fake-embed', chunks: [] }));
+  // A library directory with no meta.json (e.g. a crash mid-import) is still a live video: its index must survive.
+  await mkdir(join(store.LIB_DIR, 'nometa'), { recursive: true });
+  await writeFile(join(HOME, 'cache', 'embeddings', 'nometa.json'), JSON.stringify({ schema: emb.EMBEDDING_SCHEMA, id: 'nometa', model: 'fake-embed', chunks: [] }));
   // ids-filtered rebuild must not drop anything (it only owns the selected videos).
   const partial = await vector.ensureEmbeddings({ settings: SETTINGS, ids: ['v1'], fetchImpl: fakeOllama() });
   assert.equal(partial.orphansRemoved, 0);
@@ -316,6 +319,10 @@ test('ensureEmbeddings: a full run prunes orphan embedding indexes of deleted vi
   const left = await readdir(join(HOME, 'cache', 'embeddings'));
   assert.equal(left.includes('ghost.json'), false, 'orphan index is pruned');
   assert.equal(left.includes('v1.json'), true, 'live video index survives');
+  assert.equal(left.includes('nometa.json'), true, 'a library dir without meta.json is still live');
+  await fs_rm(join(store.LIB_DIR, 'nometa'), { recursive: true, force: true });
+  await writeFile(join(HOME, 'cache', 'embeddings', 'nometa.json'), JSON.stringify({ schema: emb.EMBEDDING_SCHEMA, id: 'nometa', model: 'fake-embed', chunks: [] }));
+  assert.equal((await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() })).orphansRemoved, 1, 'index is pruned once the directory is gone');
   // A second full run finds nothing left to prune.
   assert.equal((await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama() })).orphansRemoved, 0);
 });

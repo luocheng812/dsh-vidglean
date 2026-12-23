@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (orphan embedding index pruning safety — 2026-12-23)
+
+- **孤儿向量清理不再误删仍存在的视频**：`pruneOrphanEmbeddingIndexes()`（全量重建时运行）此前用 `store.listVideos()` 的返回结果判断视频是否还活着；但 `listVideos()` 会跳过没有 `meta.json` 的目录（崩溃/手工编辑导致），一个仍有 `library/<id>/` 目录的视频会被误判为已删除，其 `cache/embeddings/<id>.json` 被清掉。现在改为基于 `library/` 的实际目录名（外加 `safeId` 归一形式）判定存活；若 `library/` 目录读不出来（移动/瞬态 IO 失败）则直接跳过清理而不是把全部向量当孤儿。测试扩展了 无 `meta.json` 目录的场景（无 `meta.json` 的目录其索引保留，目录删掉后才清理）。`docs:counts` 同步 host 11,711 → 11,715 行、11,794 → 11,798（含 index）。
+
 ### Fixed (Chrome login temp-profile leak — 2026-12-23)
 
 - **启动失败时清理临时 Chrome profile**：`media/chrome-login.js` 的 `start()` 在 `mkdtemp` 之后、`session` 赋值之前若 `spawn` 同步抛错（如 EACCES / 路径无效），原实现直接进 catch：没有 session 可 dispose，刚创建的 `vg-yt-login-*` 临时目录会残留在系统临时目录。现在 catch 在 `!session && dir` 时调用 `d.rmrf(dir)` 再返回 `{active:false, phase:"error"}`；后续再 `start()`/`finish()` 不残留会话。回归测试：`test/host/yt-chrome-login.test.mjs` +1（627 → 628 用例）。**另：`finish()` 并发去重**——两次并发 `POST /yt-login/finish`（或自动轮询与手动保存同时触发）原先会各跑一遍 `Storage.getCookies` → `saveCookies` → `disposeSession`（重复写凭据 / 重复 close / 重复删目录）；现在 `finishing` 共享同一个 Promise，并发调用只保存、关闭、清理一次。再 +1 回归（628 → **629** 用例 / 35 文件）；`docs:counts` 同步 host 11,684 → 11,698 行、11,767 → 11,781（含 index）。

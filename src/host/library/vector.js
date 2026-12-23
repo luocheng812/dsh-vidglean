@@ -207,8 +207,25 @@ export async function pruneOrphanEmbeddingIndexes() {
     return { removed: 0, files: [] };
   }
   if (!names.length) return { removed: 0, files: [] };
-  const library = await store.listVideos();
-  const live = new Set(library.map((v) => store.safeId(v.id)));
+  // Base liveness on library DIRECTORY names, not listVideos(): a directory whose meta.json is
+  // missing/unreadable (crash mid-import, manual edit) is still a live video; listVideos skips
+  // dirs without meta, so using it could delete a valid index for a still-present video.
+  let dirs = null;
+  try {
+    dirs = await fs.readdir(store.LIB_DIR, { withFileTypes: true });
+  } catch {
+    // Library unreadable (moved / transient IO error): cannot tell orphans from live videos.
+    return { removed: 0, files: [] };
+  }
+  if (!dirs) return { removed: 0, files: [] };
+  const live = new Set();
+  for (const d of dirs) {
+    if (!d.isDirectory()) continue;
+    live.add(d.name);
+    try {
+      live.add(store.safeId(d.name));
+    } catch {}
+  }
   const removed = [];
   for (const name of names) {
     const id = name.slice(0, -'.json'.length);
