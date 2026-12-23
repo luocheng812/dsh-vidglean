@@ -9,7 +9,7 @@ export async function dirStats(root: any) {
   let files = 0;
   let bytes = 0;
   async function walk(p: any) {
-    let ents = [];
+    let ents: any[] = [];
     try {
       ents = await fs.readdir(p, { withFileTypes: true });
     } catch {
@@ -32,8 +32,8 @@ export async function dirStats(root: any) {
 }
 
 export async function storageInfo(settings: any) {
-  const parts = {};
-  for (const [name, dir] of [
+  const parts: Record<string, any> = {};
+  const roots: [string, string][] = [
     ['library', store.LIB_DIR],
     ['models', join(store.DATA_ROOT, 'models')],
     ['venv', join(store.DATA_ROOT, 'venv')],
@@ -41,7 +41,8 @@ export async function storageInfo(settings: any) {
     ['jobs', join(store.DATA_ROOT, 'jobs')],
     ['cache', join(store.DATA_ROOT, 'cache')],
     ['bin', join(store.DATA_ROOT, 'bin')],
-  ]) {
+  ];
+  for (const [name, dir] of roots) {
     const s = await dirStats(dir);
     parts[name] = { path: dir, files: s.files, bytes: s.bytes, exists: s.files > 0 };
   }

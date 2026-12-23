@@ -7,7 +7,7 @@ import { createSettingsStore } from '../settings/settings.ts';
 export const ctxRefRef = { current: null };
 function credentialsOf(ctx: any) {
   if (!ctx) return null;
-  let svc = null;
+  let svc: any = null;
   try {
     svc = typeof ctx.get === 'function' ? ctx.get('credentials') : null;
   } catch {}

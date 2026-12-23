@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks: runtime state + storage — 2026-12-24)
+
+- `src/host/runtime/state.ts`（`svc: any`）与 `src/host/runtime/storage.ts`（`ents: any[]`、`parts: Record<string, any>`、`roots: [string, string][]`）纳入 `tsconfig.shared.json` strictNullChecks 域，0 error。
+
 ### Changed (strictNullChecks: library/home + http/routes/home — 2026-12-24)
 
 - 在上一批基础上把 `src/host/library/home.ts`（`queue: any[]`）与 `src/host/http/routes/home.ts` 也纳入 `tsconfig.shared.json` 的 strictNullChecks 域，0 error。

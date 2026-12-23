@@ -18,7 +18,9 @@
     "src/host/ai/summarize.ts",
     "src/host/http/http.ts",
     "src/host/library/home.ts",
-    "src/host/http/routes/home.ts"
+    "src/host/http/routes/home.ts",
+    "src/host/runtime/state.ts",
+    "src/host/runtime/storage.ts"
   ],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

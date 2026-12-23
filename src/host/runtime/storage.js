@@ -31,7 +31,7 @@ export async function dirStats(root) {
 }
 export async function storageInfo(settings) {
   const parts = {};
-  for (const [name, dir] of [
+  const roots = [
     ['library', store.LIB_DIR],
     ['models', join(store.DATA_ROOT, 'models')],
     ['venv', join(store.DATA_ROOT, 'venv')],
@@ -39,7 +39,8 @@ export async function storageInfo(settings) {
     ['jobs', join(store.DATA_ROOT, 'jobs')],
     ['cache', join(store.DATA_ROOT, 'cache')],
     ['bin', join(store.DATA_ROOT, 'bin')],
-  ]) {
+  ];
+  for (const [name, dir] of roots) {
     const s = await dirStats(dir);
     parts[name] = { path: dir, files: s.files, bytes: s.bytes, exists: s.files > 0 };
   }
