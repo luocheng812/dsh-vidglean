@@ -316,6 +316,13 @@ export function createChromeLogin(overrides = {}) {
   /** Poll the current session state; also expires abandoned windows. */
   async function status() {
     if (!session) return { active: false, phase: lastPhase };
+    // A finish() in flight owns this session (importing cookies); do not expire/dispose it underneath.
+    if (finishing && d.now() - session.startedAt > SESSION_TTL_MS) {
+      try {
+        await finishing;
+      } catch {}
+      if (!session) return { active: false, phase: lastPhase };
+    }
     if (d.now() - session.startedAt > SESSION_TTL_MS) {
       const old = session;
       session = null;

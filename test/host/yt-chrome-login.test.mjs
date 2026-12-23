@@ -211,6 +211,34 @@ test('chrome login session: missing browser, expiry and CDP failures degrade wit
   await login2.cancel();
 });
 
+test('chrome login session: status() does not expire a session while finish is importing cookies', async () => {
+  const h = harness({ jar: AUTH });
+  let releaseSave;
+  let saveStarted;
+  const started = new Promise((r) => {
+    saveStarted = r;
+  });
+  const origSave = h.deps.saveCookies;
+  h.deps.saveCookies = async (c) => {
+    saveStarted();
+    await new Promise((r) => {
+      releaseSave = r;
+    });
+    await origSave(c);
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  const fin = login.finish();
+  await started;
+  h.state.t += 16 * 60 * 1000; // past the 15-minute TTL while saveCookies is still running
+  const stPromise = login.status(); // must wait for finish instead of expiring/disposing underneath it
+  releaseSave();
+  const [st, f] = await Promise.all([stPromise, fin]);
+  assert.equal(f.ok, true);
+  assert.equal(st.active, false, 'session is already complete after finish');
+  assert.equal(h.state.closed, 1, 'window closed once by finish, not twice');
+  assert.equal(h.state.removed.length, 1);
+});
 test('chrome login session: cancel during an in-flight finish waits and does not close the window under it', async () => {
   const h = harness({ jar: AUTH });
   let releaseSave;

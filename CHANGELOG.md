@@ -8,6 +8,10 @@ All notable changes to this plugin are documented here.
 
 - **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。
 
+### Fixed (Chrome login TTL expiry during finish — 2026-12-23)
+
+- **`status()` 的 15 分钟 TTL 过期不再在 `finish()` 保存过程中拆台**：`status()` 原本若发现 `now - startedAt > SESSION_TTL_MS` 就直接 dispose 会话（关窗 + 删临时 profile），即使此刻 `finish()` 正在 `Storage.getCookies` / `saveCookies` 也可能被提前关窗。现在过期分支若存在飞行中的 `finishing` 先等它完成再判断：保存成功则 `session` 已为 null，返回 `{active:false, phase:"saved"}`，不会重复 dispose。回归测试 +1（`yt-chrome-login.test.mjs`：saveCookies 挂起期间把时钟推过 TTL，`status()` 等到 finish 完成后返回非 active，`Browser.close` 与 `rmrf` 各只一次）。`docs:counts` 同步 host 11,804 行、11,887（含 index）、测试 633。
+
 ### Fixed (cancel during in-flight Chrome login finish — 2026-12-23)
 
 - **宿主 `cancel()` 与进行中的 `finish()` 串行化**：自动保存（轮询检测到已登录后调用 `/yt-login/finish`）尚在 `Storage.getCookies` / `saveCookies` 时，若用户点「取消登录窗口」，原 `cancel()` 会立即 `Browser.close` 并删临时 profile，导致保存中的 CDP 读取可能失败、窗口/目录被并发关闭两次。现在 `cancel()` 若发现 `finishing` 在飞行中先 `await` 其结束，再收尾关闭窗口与清理；期间不再提前关窗。回归测试 +1（`yt-chrome-login.test.mjs`：saveCookies 延迟期间 cancel 不提前关窗、最终 Browser.close 与 rm 各只发生一次）。`docs:counts` 同步 host 11,797 行、11,880（含 index）、测试 632。
