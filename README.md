@@ -86,8 +86,9 @@ winget install Gyan.FFmpeg
 - **Agent**：`vidglean(action="ask-all", question="…", topK?=4, perVideo?=4, platform?/tag?/collection?)`；或 `action="ask"` 不带 `id` / `url`（同义）。
 - **HTTP**：`POST /jobs {action:"ask-all", question, topK?, perVideo?, platform?, tag?, collection?}` → 普通 job（`GET /job?id=` 取 `progress` / `logs` / `result: {text, citations, sources, retrieved}`，`POST /jobs/cancel` 取消；只读、不参与 `JOB_CONFLICT`、不写 exports 快照、重启后不自动续跑）。同步 `POST /ask-all {question, …}` 仍保留兼容（请求断开即中止，返回 `{ok, value, logs}`）。
 - **刷新接回**：面板挂载时 `GET /jobs` 查最近 `running` 的 job 并用 `pollJob` 接回（busy / 进度 / 日志）；重启后 `interrupted` 的 job 给一次提示。
+- **任务历史**：进度页列出最近任务（`GET /jobs?list=1`：动作 / 状态 / 开始时间 / 目标 / 错误 / 可折叠日志）；「清除已结束」经页内确认后 `POST /jobs/clear`，运行中的任务保留。打开进度页即刷新；也可以通过顶栏 busy 横幅的「查看」进入。
 - **错误本地化**：EN 界面按 host 的稳定 `code` 映射（`JOB_CONFLICT` / `META_LOCK_TIMEOUT` / `BAD_SETTING` / `BODY_TOO_LARGE` / `JOB_INTERRUPTED` / `NO_LLM` / `NO_MODEL`，以及 YouTube 的 `YOUTUBE_COOKIE_DB_LOCKED` / `YOUTUBE_COOKIE_DECRYPT` / `YOUTUBE_COOKIE_DB_MISSING` / `YOUTUBE_BOT` / `YOUTUBE_PRIVATE` / `YOUTUBE_MEMBERS`），无 `code` 时回退 host message。
-- **数据源 / 筛选**：删掉最后一条 generic 视频后，资料库的 generic 平台筛选自动回退到「全部」（不会留一个空 tab）。
+- **数据源 / 筛选**：删掉最后一条 generic 视频后，资料库的 generic 平台筛选自动回退到「全部」（不会留一个空 tab）。**侧栏与知识库筛选双向联动**（round 7）：平台 / 标签 / 合辑是同一份 state——在 KB 的筛选条里选平台会写回侧栏筛选，在侧栏改筛选 KB 的 chips/selects 同步；侧栏「搜正文」的 `GET /search` 也带 platform / tag / collection。
 
 0.3.0 新增：概览里的**复习状态**（未学 / 学习中 / 已复习 / 已掌握，记录复习次数与最近时间）与**合辑**编辑；资料库按复习状态 / 合辑筛选；设置 → 存储与依赖里的**导入知识包**；长视频的 notes / cards / quiz 也会**分块生成**（不再丢中段）；VTT / SRT 字幕回退；generic 链接自动去掉 utm 等跟踪参数。
 
@@ -95,8 +96,8 @@ winget install Gyan.FFmpeg
 
 - **入口**：知识库是「观笺」**同一个侧栏面板内的视图**（`tab === 'kb'`），不再有第二个侧栏入口 / 第二个主面板 / 会话 tab。学习页顶栏有「◈ 知识库 →」，学习首页有同名入口按钮；知识库页有「← 返回视频学习」（回到进入前的 study tab，默认概览）。
 - **检索**：知识库 → 检索 → 输入自然语言问题，选「混合 / 语义 / 关键词」，并可按 **平台（全部 / B 站 / YouTube / 其他站点）/ 标签 / 合辑** 筛选（`GET /kb/search?...&platform=&tag=&collection=`；同一个筛选条也作用于全库问答）。混合 = Ollama cosine 语义相似度 + BM25 关键词分（+0.08 上限）；每条结果显示类型（字幕/笔记/概念/闪卡/自测/总结）、时间戳、语义分与关键词分，可一键打开视频并跳到该时间点。
-- **建立向量索引**：知识库 → 索引与数据 → 「⚡ 重建向量索引」（job 可取消）；先在本机 Ollama 拉取模型（`ollama pull qwen3-embedding:0.6b`）。索引存 `~/.dsh/vidglean/cache/embeddings/<视频ID>.json`（base64 Float32，每视频一个文件，不写进 meta.json）；内容 hash 不变不重复嵌入，换模型才需重建。
-- **全库问答**：知识库 → 全库问答；**异步 job**（`POST /jobs {action:"ask-all"}` → 轮询 `GET /job?id=`，进度条 / 日志 / 取消按钮）→ 语义检索找 evidence → 模型按 `[#编号 mm:ss]` 引用作答；Ollama 不可达自动回退关键词。筛选（平台 / 标签 / 合辑）同样传入 ask-all。刷新后由挂载时的 `GET /jobs` 接回，完成后自动切到知识库并显示已生成的答案。
+- **建立向量索引**：知识库 → 索引与数据 → 「⚡ 重建向量索引」（走共享 job：KB data pane 显示进度 / 日志 / 「取消任务」，也可在进度页查看；完成后显示索引完成摘要）。**`reindex` 是全局独占写**：运行期间不能启动其它写任务，其它写任务运行时也不能启动 reindex（只读 `ask-all` 不受影响）。先在本机 Ollama 拉取模型（`ollama pull qwen3-embedding:0.6b`）。索引存 `~/.dsh/vidglean/cache/embeddings/<视频ID>.json`（base64 Float32，每视频一个文件，不写进 meta.json）；内容 hash 不变不重复嵌入，换模型才需重建。
+- **全库问答**：知识库 → 全库问答；**异步 job**（`POST /jobs {action:"ask-all"}` → 轮询 `GET /job?id=`，进度条 / 日志 / 取消按钮）→ 语义检索找 evidence → 模型按 `[#编号 mm:ss]` 引用作答；Ollama 不可达自动回退关键词。筛选（平台 / 标签 / 合辑，与侧栏联动）同样传入 ask-all。刷新后由挂载时的 `GET /jobs` 接回，完成后自动切到知识库并显示已生成的答案。
 - **设置**：`embeddingProvider`（`ollama` 默认 / `off`）、`embeddingBaseUrl`、`embeddingModel`（schema 3 `embedding:{provider,baseUrl,model}`，可写、有校验）。
 
 ## 数据、隐私与外部请求

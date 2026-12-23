@@ -11,6 +11,7 @@
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, jobProgress, dialog, importDir, importOverwrite, importBusy,
+        jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory,
         home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
         setTab, setUrl, setError, setSettingsTab, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
@@ -18,7 +19,7 @@
         setImportDir, setImportOverwrite, setImportBusy, setHomeAll, setSeek, mediaRef,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
-        exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask,
+        exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask, runJob,
         goKb, kbReturnRef, kbAskSeedRef,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
@@ -61,6 +62,14 @@
       // After deleting the last one, fall back to All instead of an empty, unlabelled view.
       const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
       const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
+      // The knowledge-base view and the sidebar library share one filter set (P2-12):
+      // platform/tag/collection chosen in either place is reflected in the other.
+      const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
+      const setKbFilter = (key, value) => {
+        if (key === 'platform') setLibFilter(value);
+        else if (key === 'tag') setLibTag(value);
+        else if (key === 'collection') setLibCollection(value);
+      };
       const statusOf = (v) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
@@ -196,9 +205,23 @@
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'kb'
-                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit, library, askSeedRef: kbAskSeedRef })
+                  ? h(KbApp, {
+                      canGoStudy: true,
+                      openStudy: () => setTab(kbReturnRef.current || 'overview'),
+                      onOpenHit: openKbHit,
+                      library,
+                      askSeedRef: kbAskSeedRef,
+                      filters: kbFilters,
+                      onFilterChange: setKbFilter,
+                      runJob,
+                      cancelJob,
+                      busy,
+                      jobProgress,
+                      logs,
+                      error,
+                    })
                   : tab === 'progress'
-                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
+                  ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress, jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory })
                   : h(
                       React.Fragment,
                       null,

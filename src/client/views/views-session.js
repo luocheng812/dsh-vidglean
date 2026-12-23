@@ -147,6 +147,72 @@
       );
     }
 
+    /** Human label for a job-history action; unknown actions fall back to the raw id. */
+    function jobActionLabel(action) {
+      const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      const s = t(key);
+      return s === key ? String(action || '') : s;
+    }
+    /** A short one-line summary of what a history row worked on (question / video / url). */
+    function jobHistoryTarget(j) {
+      const p = (j && j.params) || {};
+      const raw = p.question || p.url || p.id || p.title || '';
+      const s = String(raw || '');
+      return s.length > 90 ? s.slice(0, 89) + '…' : s;
+    }
+    function jobHistoryList(props) {
+      const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory, openProgress } = props;
+      const list = Array.isArray(jobHistory) ? jobHistory : [];
+      const settledCount = list.filter((j) => j && j.status !== 'running').length;
+      const stamp = (j) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
+      return h(
+        'div',
+        { className: 'vg-job-history' },
+        h(
+          'div',
+          { className: 'vg-job-history-head' },
+          h('div', { className: 'vg-job-history-title' }, t('jobs.historyTitle')),
+          h(
+            'div',
+            { className: 'vg-job-history-actions' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadJobHistory && loadJobHistory(), disabled: jobHistoryBusy }, t('jobs.refresh')),
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => clearJobHistory && clearJobHistory(), disabled: jobHistoryBusy || !settledCount }, t('jobs.clear'))
+          )
+        ),
+        jobHistoryMsg ? h('div', { className: 'vg-banner', role: 'status' }, jobHistoryMsg) : null,
+        jobHistoryErr ? h('div', { className: 'vg-banner err', role: 'alert' }, jobHistoryErr) : null,
+        list.length
+          ? h(
+              'ul',
+              { className: 'vg-job-list' },
+              list.map((j) => {
+                const jlogs = Array.isArray(j.logs) ? j.logs : [];
+                const target = jobHistoryTarget(j);
+                const status = String((j && j.status) || '');
+                const errMsg = j && j.error && (j.error.message || j.error.code) ? String(j.error.message || j.error.code) : '';
+                return h(
+                  'li',
+                  { key: j.id || j.startedAt || Math.random(), className: 'vg-job-item vg-job-item-' + status },
+                  h(
+                    'div',
+                    { className: 'vg-job-item-main' },
+                    h('span', { className: 'vg-job-action' }, jobActionLabel(j.action)),
+                    h('span', { className: 'vg-job-state vg-job-state-' + status }, t('jobs.status.' + status)),
+                    h('span', { className: 'vg-job-when' }, t('jobs.startedAt', { time: stamp(j) })),
+                    status === 'running' && openProgress ? h('button', { type: 'button', className: 'vg-link-btn vg-job-open', onClick: openProgress }, t('jobs.viewProgress')) : null
+                  ),
+                  target ? h('div', { className: 'vg-job-target' }, target) : null,
+                  errMsg ? h('div', { className: 'vg-job-error' }, errMsg) : null,
+                  jlogs.length
+                    ? h('details', { className: 'vg-job-details' }, h('summary', null, t('jobs.logs', { n: jlogs.length })), h('pre', { className: 'vg-log' }, jlogs.join('\n')))
+                    : null
+                );
+              })
+            )
+          : h('div', { className: 'vg-muted' }, jobHistoryBusy ? t('jobs.loading') : t('jobs.empty'))
+      );
+    }
+
     function viewProgress(props) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
@@ -162,6 +228,7 @@
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
         h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
+        h(jobHistoryList, { ...props, openProgress: null }),
         // Always offer a way back when idle, even if no video is loaded (e.g. a
         // learn job failed before the first ingest produced a current video).
         !running

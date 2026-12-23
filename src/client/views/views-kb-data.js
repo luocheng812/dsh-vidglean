@@ -1,6 +1,7 @@
 /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
 function kbDataPane(props) {
-  const { status, loadStatus, reindexing, reindexLog, reindexErr, draft, setDraft, saving, msg, saveEmbedding } = props;
+  const { status, loadStatus, reindexing, reindexLog, reindexErr, error, progress, logs, cancelReindex, draft, setDraft, saving, msg, saveEmbedding } = props;
+  const lastLog = reindexLog || (Array.isArray(logs) && logs.length ? logs[logs.length - 1] : '');
   const paths = (status && status.paths) || {};
   const videos = (status && status.videos) || [];
   const totals = (status && status.totals) || {};
@@ -15,8 +16,13 @@ function kbDataPane(props) {
   return h(
     'div',
     { className: 'vg-kb-pane' },
-    reindexErr ? h('div', { className: 'vg-banner err', role: 'alert' }, reindexErr) : null,
-    reindexLog ? h('div', { className: 'vg-banner', role: 'status' }, reindexLog) : null,
+    reindexErr ? h('div', { className: 'vg-banner err', role: 'alert' }, reindexErr) : error ? h('div', { className: 'vg-banner err', role: 'alert' }, error) : null,
+    reindexing && progress ? progressBlock(progress, t('kb.reindexing')) : null,
+    reindexing && cancelReindex
+      ? h('div', { className: 'vg-row', style: { marginBottom: 8 } }, h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-reindex-cancel', onClick: cancelReindex }, t('progress.cancel')))
+      : null,
+    lastLog ? h('div', { className: 'vg-banner', role: 'status' }, lastLog) : null,
+    reindexing && Array.isArray(logs) && logs.length ? h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, logs.join('\n')) : null,
     h(
       'section',
       { className: 'vg-kb-card' },

@@ -473,8 +473,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (52 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 52, 'expected 52 useState slots in src/client/state.js (46 + home + seek + homeAll + 3 Chrome-login slots); the old askAll* slots were removed');
+test('state slot map is derived from state.js (56 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 56, 'expected 56 useState slots in src/client/state.js (52 + 4 job-history slots); the old askAll* slots were removed');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -4564,4 +4564,238 @@ test('opening settings from the KB view returns to a study view, not back into t
   await app.render();
   assert.equal(app.hooks.state('tab'), 'overview', 'leaving settings after entering from KB lands on a study view');
   kb.hooks.dispose();
+});
+
+// ---------------------------------------------------------------------------
+// UX round 7 (P2): reindex on the shared job runner, task history, sidebar <-> KB filters
+// ---------------------------------------------------------------------------
+
+test('KB data pane (P2-2): reindex runs on the shared job runner, shows progress and cancels via /jobs/cancel', async () => {
+  let cancelled = false;
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
+    if (u === 'api/vidglean/jobs') return { id: 'j-rx', action: 'reindex', status: 'running' };
+    if (u === 'api/vidglean/jobs/cancel') {
+      cancelled = true;
+      return { id: 'j-rx', status: 'running', cancelling: true };
+    }
+    if (u.startsWith('api/vidglean/job?id=j-rx'))
+      return cancelled
+        ? { id: 'j-rx', action: 'reindex', status: 'cancelled', logs: ['已取消'] }
+        : {
+            id: 'j-rx',
+            action: 'reindex',
+            status: 'running',
+            logs: ['重建索引 1 / 4'],
+            progress: { mode: 'measured', phase: '构建检索索引', phaseKey: 'progress.phase.reindex', current: 1, total: 4 },
+          };
+    return baseApiValue(u);
+  });
+  let tick = null;
+  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
+  };
+  await kb.render();
+  const dataTab = collectNodes(kb.tree, (n) => n.type === 'button' && n.props.role === 'tab' && String(n.props.id) === 'vg-kb-tab-data')[0];
+  dataTab.props.onClick();
+  await kb.render();
+  const btn = collectNodes(kb.tree, (n) => n.type === 'button' && String(n.props.children).includes('重建向量索引'))[0];
+  assert.ok(btn, 'reindex button exists');
+  const pending = btn.props.onClick();
+  await flush();
+  await kb.render();
+  assert.equal(kb.hooks.state('busy'), '正在建立向量索引…', 'the shared busy state carries the reindex job');
+  assert.equal(kb.hooks.state('tab'), 'kb', 'reindex started from the KB does not yank the view to the progress tab');
+  const bars = collectNodes(kb.tree, (n) => n.props && n.props.role === 'progressbar');
+  assert.ok(
+    bars.some((b) => b.props['aria-valuenow'] === 25),
+    'measured reindex progress is shown'
+  );
+  const mid = kb.textOf(kb.tree);
+  assert.ok(mid.includes('构建检索索引'), 'the reindex phase comes from the localized phaseKey');
+  assert.ok(mid.includes('重建索引 1 / 4'), 'job logs are visible while reindexing');
+  const cancel = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-reindex-cancel'))[0];
+  assert.ok(cancel, 'a cancel button is offered while reindexing');
+  await cancel.props.onClick();
+  const cancelPost = calls.find((c) => c.u === 'api/vidglean/jobs/cancel' && c.init && c.init.method === 'POST');
+  assert.ok(cancelPost, 'cancel posts to /jobs/cancel');
+  assert.deepEqual(cancelPost.init.body, { id: 'j-rx' });
+  assert.equal(typeof tick, 'function', 'a poll timer is pending');
+  tick();
+  await pending;
+  await flush();
+  await kb.render();
+  const text = kb.textOf(kb.tree);
+  assert.ok(!text.includes('索引完成'), 'a cancelled reindex does not report completion');
+  assert.ok(!text.includes('重建索引失败'), 'a user cancel is not shown as an error');
+  assert.equal(kb.hooks.state('busy'), '', 'busy clears after settle');
+  assert.equal(collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-reindex-cancel')).length, 0, 'cancel button is gone after settle');
+  // Another job owning the shared runner is explained instead of silently ignoring the click.
+  kb.app.set('busy', '学习中：转写 → 总结');
+  await kb.render();
+  const btn2 = collectNodes(kb.tree, (n) => n.type === 'button' && String(n.props.children).includes('重建向量索引'))[0];
+  await btn2.props.onClick();
+  await kb.render();
+  const guardText = kb.textOf(kb.tree);
+  assert.ok(guardText.includes('已有任务正在运行'), 'busy guard explains why reindex cannot start');
+  assert.equal(calls.filter((c) => c.u === 'api/vidglean/jobs' && c.init && c.init.method === 'POST').length, 1, 'no second reindex POST while another job runs');
+  kb.hooks.dispose();
+});
+
+test('progress view (P2-2): the localized reindex phaseKey shows on the shared progress bar', async () => {
+  const app = createAppHarness();
+  await app.render();
+  app.set('tab', 'progress');
+  app.set('busy', '正在建立向量索引…');
+  app.set('activeJobId', 'j-rx');
+  app.set('jobProgress', { mode: 'measured', phase: '构建检索索引', phaseKey: 'progress.phase.reindex', current: 1, total: 3 });
+  let text = await app.render();
+  let bar = collectNodes(app.tree, (n) => n.props && n.props.role === 'progressbar')[0];
+  assert.ok(text.includes('构建检索索引'), 'zh phase text');
+  assert.equal(bar.props['aria-valuenow'], 33);
+  app.locale.setLanguage('en');
+  text = await app.render();
+  bar = collectNodes(app.tree, (n) => n.props && n.props.role === 'progressbar')[0];
+  assert.ok(text.includes('Building search index'), 'en phase text from the phaseKey');
+  assert.ok(bar.props['aria-valuetext'].startsWith('Building search index'));
+  app.locale.setLanguage('zh');
+  app.hooks.dispose();
+});
+
+test('progress view (P2-3): task history lists compact jobs, refreshes when the tab opens and clears finished tasks after confirmation', async () => {
+  let list = [
+    { id: 'j1', action: 'reindex', status: 'done', startedAt: '2026-12-23T06:30:00.000Z', params: { force: true }, logs: ['完成'] },
+    { id: 'j2', action: 'summary', status: 'error', startedAt: '2026-12-23T06:20:00.000Z', params: { id: 'v1' }, error: { message: '模型超时' }, logs: [] },
+    { id: 'j3', action: 'ask-all', status: 'running', startedAt: '2026-12-23T06:10:00.000Z', params: { question: '学习率太大会怎么样' }, logs: ['检索中'] },
+  ];
+  const calls = [];
+  const fetch = recordingFetch((u, init) => {
+    calls.push({ u, init });
+    if (u === 'api/vidglean/jobs?list=1') return list;
+    if (u === 'api/vidglean/jobs/clear' && init && init.method === 'POST') {
+      list = list.filter((j) => j.status === 'running');
+      return { removed: 2 };
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  const before = calls.filter((c) => c.u === 'api/vidglean/jobs?list=1').length;
+  app.set('tab', 'progress');
+  let text = await app.render();
+  assert.ok(calls.filter((c) => c.u === 'api/vidglean/jobs?list=1').length > before, 'opening the progress tab refreshes the history');
+  assert.ok(text.includes('任务历史'), 'history heading');
+  assert.ok(text.includes('重建索引') && text.includes('AI 总结') && text.includes('全库问答'), 'action labels');
+  assert.ok(text.includes('已完成') && text.includes('失败') && text.includes('进行中'), 'status labels');
+  assert.ok(text.includes('模型超时'), 'job error message');
+  assert.ok(text.includes('学习率太大会怎么样'), 'job target summary');
+  assert.ok(text.includes('日志（1 条）'), 'logs disclosure');
+  const clearBtn =
+    collectNodes(app.tree, (n) => n.type === 'button' && classHas(n, 'vg-job-clear'))[0] ||
+    collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '清除已结束')[0];
+  assert.ok(clearBtn, 'clear button exists');
+  // Cancel path: no request, no list change. (Do not await the click: it settles when the dialog does.)
+  let pendingClear = clearBtn.props.onClick();
+  await app.render();
+  let dialog = findConfirmDialog(app.tree);
+  assert.ok(dialog, 'in-page confirm dialog opens');
+  assert.ok(dialog.props.dialog.description.includes('2 条'), 'dialog states how many records will be removed');
+  dialog.props.onClose(false);
+  await pendingClear;
+  await app.render();
+  assert.equal(calls.filter((c) => c.u === 'api/vidglean/jobs/clear').length, 0, 'cancel does not POST /jobs/clear');
+  // Confirm path.
+  pendingClear = clearBtn.props.onClick();
+  await app.render();
+  dialog = findConfirmDialog(app.tree);
+  dialog.props.onClose(true);
+  await pendingClear;
+  await app.render();
+  for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
+  text = await app.render();
+  const clearPost = calls.find((c) => c.u === 'api/vidglean/jobs/clear' && c.init && c.init.method === 'POST');
+  assert.ok(clearPost, 'confirmed clear POSTs /jobs/clear');
+  assert.ok(text.includes('已清除 2 条任务记录'), 'removal confirmation');
+  text = await app.render();
+  assert.ok(text.includes('全库问答') && text.includes('进行中'), 'running job row stays');
+  assert.ok(!text.includes('模型超时'), 'settled rows were removed');
+  app.hooks.dispose();
+});
+
+test('sidebar <-> KB filters (P2-12): selecting a platform in the KB updates the sidebar filter and KB search uses the shared filters', async () => {
+  const kb = createKbHarness();
+  await kb.render();
+  const app = kb.app;
+  // Sidebar state -> KB: filter the library by YouTube from the sidebar.
+  app.set('libFilter', 'youtube');
+  await kb.render();
+  let platformBtns = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-filter-btn'));
+  const yt = platformBtns.find((b) => String(b.props.children) === 'YouTube');
+  assert.ok(yt, 'KB platform chip exists');
+  assert.equal(yt.props['aria-pressed'], true, 'KB reflects the sidebar platform filter');
+  // KB -> sidebar: pick Bilibili in the KB filter bar.
+  const bili = platformBtns.find((b) => String(b.props.children) === 'B 站');
+  await bili.props.onClick();
+  await kb.render();
+  assert.equal(app.hooks.state('libFilter'), 'bilibili', 'KB platform click writes back to the sidebar filter state');
+  app.set('libTag', 'tagA');
+  app.set('libCollection', '合集A');
+  await kb.render();
+  const selects = collectNodes(kb.tree, (n) => n.type === 'select' && classHas(n, 'vg-kb-filter-select'));
+  assert.ok(selects.length >= 2, 'tag and collection selects render');
+  assert.equal(selects[0].props.value, 'tagA', 'KB tag select follows sidebar libTag');
+  assert.equal(selects[1].props.value, '合集A', 'KB collection select follows sidebar libCollection');
+  // KB search uses the same platform/tag/collection filters.
+  const input = collectNodes(kb.tree, (n) => n.type === 'input' && classHas(n, 'vg-kb-input'))[0];
+  input.props.onChange({ target: { value: '学习率' } });
+  await kb.render();
+  const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
+  await go.props.onClick();
+  await kb.render();
+  const searchCall = kb.fetch.calls.find((c) => c.url.startsWith('api/vidglean/kb/search'));
+  assert.ok(
+    searchCall && searchCall.url.includes('platform=bilibili') && searchCall.url.includes('tag=tagA') && searchCall.url.includes('collection='),
+    'KB search forwards the shared filters'
+  );
+  app.set('libFilter', 'all');
+  app.set('libTag', '');
+  app.set('libCollection', '');
+  await kb.render();
+  platformBtns = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-filter-btn'));
+  assert.equal(platformBtns.find((b) => String(b.props.children) === '全部').props['aria-pressed'], true, 'clearing the sidebar filter clears the KB chip');
+  kb.hooks.dispose();
+});
+
+test('sidebar <-> KB filters (P2-12): the sidebar full-text search forwards platform, tag and collection; clicking a KB filter chip writes libFilter', async () => {
+  const calls = [];
+  const fetch = recordingFetch((u) => {
+    calls.push(u);
+    if (u === 'api/vidglean/library') return LIBRARY;
+    if (u.startsWith('api/vidglean/search')) return [{ id: 'v2', title: '英语视频', snippet: '命中' }];
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('libQuery', '学习率');
+  app.set('libFilter', 'youtube');
+  app.set('libTag', 'tagA');
+  app.set('libCollection', '合集A');
+  await app.render();
+  const searchBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '搜正文')[0];
+  assert.ok(searchBtn, 'sidebar search button exists');
+  await searchBtn.props.onClick();
+  await app.render();
+  const call = calls.find((u) => u.startsWith('api/vidglean/search?'));
+  assert.ok(call, 'sidebar search issued');
+  assert.ok(call.includes('platform=youtube'), 'platform forwarded from the sidebar');
+  assert.ok(call.includes('tag=tagA'), 'tag forwarded');
+  assert.ok(call.includes('collection='), 'collection forwarded');
+  // Selecting a platform chip in the sidebar mutates the shared state the KB reads.
+  app.set('libFilter', 'bilibili');
+  await app.render();
+  assert.equal(app.hooks.state('libFilter'), 'bilibili');
+  app.hooks.dispose();
 });

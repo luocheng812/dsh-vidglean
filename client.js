@@ -439,6 +439,22 @@ window.__ModuleLoader__.load({
       .vg-content-kb{padding:0;display:flex;flex-direction:column}
       .vg-content-kb>.vg-kb{flex:1;height:auto;min-height:0}
       .vg-kb-enter{margin-top:14px;align-self:flex-start}
+      .vg-job-history{margin-top:16px;border-top:1px solid color-mix(in srgb,var(--dsw-alias-label-secondary) 18%, transparent);padding-top:12px}
+      .vg-job-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+      .vg-job-history-title{font-size:13px;font-weight:600}
+      .vg-job-history-actions{display:flex;gap:6px}
+      .vg-job-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+      .vg-job-item{padding:8px 10px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-secondary) 18%, transparent);border-radius:8px;font-size:12px}
+      .vg-job-item-main{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+      .vg-job-action{font-weight:600}
+      .vg-job-state{padding:1px 7px;border-radius:999px;font-size:11px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-secondary) 30%, transparent)}
+      .vg-job-state-done{color:var(--dsw-alias-state-business-primary)}
+      .vg-job-state-error,.vg-job-state-interrupted{color:var(--dsw-alias-state-error-primary)}
+      .vg-job-when{margin-left:auto;opacity:.65}
+      .vg-job-target{margin-top:3px;opacity:.8;word-break:break-all}
+      .vg-job-error{margin-top:3px;color:var(--dsw-alias-state-error-primary);word-break:break-all}
+      .vg-job-details{margin-top:4px}
+      .vg-job-details summary{cursor:pointer;opacity:.7}
       @media (max-width: 1120px){.vg-kb-stats{grid-template-columns:1fr}.vg-kb-stat-grid{grid-template-columns:repeat(5,minmax(80px,1fr))}.vg-kb-cover{flex-direction:row;align-items:center;flex-wrap:wrap}.vg-kb-meter{flex:1;min-width:120px}}
       @media (max-width: 980px){.vg-kb{padding:16px 14px 32px}.vg-kb-stat-grid{grid-template-columns:repeat(2,minmax(90px,1fr))}.vg-kb-path-row{grid-template-columns:1fr}.vg-kb-hero{padding:18px 16px}}
     `;
@@ -1045,6 +1061,34 @@ window.__ModuleLoader__.load({
       'kb.filter.tagAria': '按标签筛选知识库',
       'kb.filter.allTags': '全部标签',
       'kb.filter.clear': '清除筛选',
+      'progress.phase.reindex': '构建检索索引',
+      'jobs.historyTitle': '任务历史',
+      'jobs.empty': '还没有任务记录',
+      'jobs.loading': '读取任务记录…',
+      'jobs.refresh': '刷新',
+      'jobs.clear': '清除已结束',
+      'jobs.clearConfirmTitle': '清除已结束的任务？',
+      'jobs.clearConfirmDesc': '将删除 {n} 条已结束的任务记录；正在运行的任务不受影响。',
+      'jobs.clearConfirm': '清除',
+      'jobs.cleared': '已清除 {n} 条任务记录',
+      'jobs.startedAt': '开始于 {time}',
+      'jobs.logs': '日志（{n} 条）',
+      'jobs.status.running': '进行中',
+      'jobs.status.done': '已完成',
+      'jobs.status.error': '失败',
+      'jobs.status.cancelled': '已取消',
+      'jobs.status.interrupted': '已中断',
+      'jobs.action.summary': 'AI 总结',
+      'jobs.action.notes': '知识点',
+      'jobs.action.cards': '闪卡',
+      'jobs.action.quiz': '自测',
+      'jobs.action.export': '导出',
+      'jobs.action.delete': '删除',
+      'jobs.action.ingest': '转写',
+      'jobs.action.learn': '一键学习',
+      'jobs.action.ask': '追问',
+      'jobs.action.askAll': '全库问答',
+      'jobs.action.reindex': '重建索引',
     };
 
     /* ---------------- i18n en dictionary (same key set as ZH) ---------------- */
@@ -1666,6 +1710,34 @@ window.__ModuleLoader__.load({
       'kb.filter.tagAria': 'Filter the knowledge base by tag',
       'kb.filter.allTags': 'All tags',
       'kb.filter.clear': 'Clear filters',
+      'progress.phase.reindex': 'Building search index',
+      'jobs.historyTitle': 'Task history',
+      'jobs.empty': 'No tasks yet',
+      'jobs.loading': 'Loading tasks…',
+      'jobs.refresh': 'Refresh',
+      'jobs.clear': 'Clear finished',
+      'jobs.clearConfirmTitle': 'Clear finished tasks?',
+      'jobs.clearConfirmDesc': 'This removes {n} finished task records. Running tasks are not affected.',
+      'jobs.clearConfirm': 'Clear',
+      'jobs.cleared': 'Removed {n} task records',
+      'jobs.startedAt': 'Started {time}',
+      'jobs.logs': 'Logs ({n})',
+      'jobs.status.running': 'Running',
+      'jobs.status.done': 'Done',
+      'jobs.status.error': 'Failed',
+      'jobs.status.cancelled': 'Cancelled',
+      'jobs.status.interrupted': 'Interrupted',
+      'jobs.action.summary': 'AI summary',
+      'jobs.action.notes': 'Notes',
+      'jobs.action.cards': 'Flashcards',
+      'jobs.action.quiz': 'Quiz',
+      'jobs.action.export': 'Export',
+      'jobs.action.delete': 'Delete',
+      'jobs.action.ingest': 'Transcribe',
+      'jobs.action.learn': 'Learn',
+      'jobs.action.ask': 'Q&A',
+      'jobs.action.askAll': 'Library Q&A',
+      'jobs.action.reindex': 'Rebuild index',
     };
 
     /* ---------------- client i18n ----------------
@@ -2037,6 +2109,11 @@ window.__ModuleLoader__.load({
       const [ytLogin, setYtLogin] = useState(null);
       const [ytLoginMsg, setYtLoginMsg] = useState('');
       const [ytLoginBusy, setYtLoginBusy] = useState(false);
+      // Task history shown on the progress tab (GET /jobs?list=1, cleared via POST /jobs/clear).
+      const [jobHistory, setJobHistory] = useState([]);
+      const [jobHistoryBusy, setJobHistoryBusy] = useState(false);
+      const [jobHistoryMsg, setJobHistoryMsg] = useState('');
+      const [jobHistoryErr, setJobHistoryErr] = useState('');
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
@@ -2201,6 +2278,11 @@ window.__ModuleLoader__.load({
         } catch (e) {}
       }, [seek]);
 
+      // Refresh the task history whenever the progress tab is opened (and only then).
+      useEffect(() => {
+        if (tab === 'progress') loadJobHistory();
+      }, [tab]);
+
       const videoActions = createVideoActions({
         url,
         current,
@@ -2211,8 +2293,11 @@ window.__ModuleLoader__.load({
         question,
         tab,
         libQuery,
+        libFilter,
+        libTag,
         libCollection,
         reviewBusy,
+        loadJobHistory,
         prevTabRef,
         pollRef,
         aliveRef,
@@ -2307,6 +2392,7 @@ window.__ModuleLoader__.load({
         learn: 'job.learnBusy',
         ask: 'ask.thinking',
         'ask-all': 'kb.ask.busy',
+        reindex: 'progress.phase.reindex',
       };
       const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
 
@@ -2317,10 +2403,52 @@ window.__ModuleLoader__.load({
        * restart gets a one-time notice. Failures are silent: older hosts and test stubs may not
        * implement the list endpoint and that must never break the app.
        */
+      /** Refresh the progress-tab task history. A non-array stub response is ignored (never wipes the list). */
+      async function loadJobHistory() {
+        if (!aliveRef.current) return;
+        setJobHistoryBusy(true);
+        setJobHistoryErr('');
+        try {
+          const listed = await apiGet('jobs?list=1');
+          if (aliveRef.current && Array.isArray(listed)) setJobHistory(listed);
+        } catch (e) {
+          if (aliveRef.current) setJobHistoryErr(errorText(e));
+        } finally {
+          if (aliveRef.current) setJobHistoryBusy(false);
+        }
+      }
+
+      /** Clear settled job records after an in-page confirmation; running jobs stay untouched. */
+      async function clearJobHistory() {
+        const settled = (Array.isArray(jobHistory) ? jobHistory : []).filter((j) => j && j.status !== 'running');
+        if (!settled.length || jobHistoryBusy) return;
+        const ok = await confirmDialog({
+          title: t('jobs.clearConfirmTitle'),
+          description: t('jobs.clearConfirmDesc', { n: settled.length }),
+          confirmLabel: t('jobs.clearConfirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
+        setJobHistoryBusy(true);
+        setJobHistoryMsg('');
+        setJobHistoryErr('');
+        try {
+          const r = await apiPost('jobs/clear', {});
+          if (aliveRef.current) setJobHistoryMsg(t('jobs.cleared', { n: (r && r.removed) || 0 }));
+          await loadJobHistory();
+        } catch (e) {
+          if (aliveRef.current) setJobHistoryErr(errorText(e));
+        } finally {
+          if (aliveRef.current) setJobHistoryBusy(false);
+        }
+      }
+
       async function resumeOrphanJobs() {
         try {
           const listed = await apiGet('jobs?list=1');
           if (!aliveRef.current || !Array.isArray(listed)) return;
+          setJobHistory(listed);
           if (busyRef.current || jobRef.current) return;
           const running = listed.find((j) => j && j.id && j.status === 'running');
           const interrupted = listed.find((j) => j && j.status === 'interrupted');
@@ -2355,6 +2483,7 @@ window.__ModuleLoader__.load({
               setBusy('');
               setJobProgress(null);
             }
+            loadJobHistory();
           }
         } catch (e) {}
       }
@@ -2419,6 +2548,10 @@ window.__ModuleLoader__.load({
         ytLogin,
         ytLoginMsg,
         ytLoginBusy,
+        jobHistory,
+        jobHistoryBusy,
+        jobHistoryMsg,
+        jobHistoryErr,
         setYtLogin,
         setYtLoginMsg,
         setYtLoginBusy,
@@ -2468,6 +2601,8 @@ window.__ModuleLoader__.load({
         ...settingsActions,
         goKb,
         resumeOrphanJobs,
+        loadJobHistory,
+        clearJobHistory,
       };
     }
     /* ---------------- video, library and job actions ----------------
@@ -2486,6 +2621,8 @@ window.__ModuleLoader__.load({
         question,
         tab,
         libQuery,
+        libFilter,
+        libTag,
         libCollection,
         reviewBusy,
         prevTabRef,
@@ -2528,6 +2665,7 @@ window.__ModuleLoader__.load({
         setLibQuery,
         setJobProgress,
         confirmDialog,
+        loadJobHistory,
       } = ctx;
 
       const openSettings = () => {
@@ -2551,7 +2689,14 @@ window.__ModuleLoader__.load({
         const seq = ++searchSeqRef.current;
         setKbSearchBusy(true);
         try {
-          const hits = await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : ''));
+          const hits = await apiGet(
+            'search?q=' +
+              encodeURIComponent(q) +
+              '&limit=20' +
+              (libFilter && libFilter !== 'all' ? '&platform=' + encodeURIComponent(libFilter) : '') +
+              (libTag ? '&tag=' + encodeURIComponent(libTag) : '') +
+              (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')
+          );
           if (seq !== searchSeqRef.current) return;
           setKbSearchHits(hits);
           setKbSearchQ(q);
@@ -2779,6 +2924,8 @@ window.__ModuleLoader__.load({
             setBusy('');
             setJobProgress(null);
           }
+          // A finished job becomes a history row; refresh without blocking the caller.
+          if (typeof loadJobHistory === 'function') loadJobHistory();
         }
       }
 
@@ -4357,6 +4504,81 @@ window.__ModuleLoader__.load({
       );
     }
 
+    /** Human label for a job-history action; unknown actions fall back to the raw id. */
+    function jobActionLabel(action) {
+      const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      const s = t(key);
+      return s === key ? String(action || '') : s;
+    }
+    /** A short one-line summary of what a history row worked on (question / video / url). */
+    function jobHistoryTarget(j) {
+      const p = (j && j.params) || {};
+      const raw = p.question || p.url || p.id || p.title || '';
+      const s = String(raw || '');
+      return s.length > 90 ? s.slice(0, 89) + '…' : s;
+    }
+    function jobHistoryList(props) {
+      const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory, openProgress } = props;
+      const list = Array.isArray(jobHistory) ? jobHistory : [];
+      const settledCount = list.filter((j) => j && j.status !== 'running').length;
+      const stamp = (j) =>
+        String((j && (j.startedAt || j.finishedAt)) || '')
+          .slice(0, 16)
+          .replace('T', ' ');
+      return h(
+        'div',
+        { className: 'vg-job-history' },
+        h(
+          'div',
+          { className: 'vg-job-history-head' },
+          h('div', { className: 'vg-job-history-title' }, t('jobs.historyTitle')),
+          h(
+            'div',
+            { className: 'vg-job-history-actions' },
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => loadJobHistory && loadJobHistory(), disabled: jobHistoryBusy }, t('jobs.refresh')),
+            h(
+              'button',
+              { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => clearJobHistory && clearJobHistory(), disabled: jobHistoryBusy || !settledCount },
+              t('jobs.clear')
+            )
+          )
+        ),
+        jobHistoryMsg ? h('div', { className: 'vg-banner', role: 'status' }, jobHistoryMsg) : null,
+        jobHistoryErr ? h('div', { className: 'vg-banner err', role: 'alert' }, jobHistoryErr) : null,
+        list.length
+          ? h(
+              'ul',
+              { className: 'vg-job-list' },
+              list.map((j) => {
+                const jlogs = Array.isArray(j.logs) ? j.logs : [];
+                const target = jobHistoryTarget(j);
+                const status = String((j && j.status) || '');
+                const errMsg = j && j.error && (j.error.message || j.error.code) ? String(j.error.message || j.error.code) : '';
+                return h(
+                  'li',
+                  { key: j.id || j.startedAt || Math.random(), className: 'vg-job-item vg-job-item-' + status },
+                  h(
+                    'div',
+                    { className: 'vg-job-item-main' },
+                    h('span', { className: 'vg-job-action' }, jobActionLabel(j.action)),
+                    h('span', { className: 'vg-job-state vg-job-state-' + status }, t('jobs.status.' + status)),
+                    h('span', { className: 'vg-job-when' }, t('jobs.startedAt', { time: stamp(j) })),
+                    status === 'running' && openProgress
+                      ? h('button', { type: 'button', className: 'vg-link-btn vg-job-open', onClick: openProgress }, t('jobs.viewProgress'))
+                      : null
+                  ),
+                  target ? h('div', { className: 'vg-job-target' }, target) : null,
+                  errMsg ? h('div', { className: 'vg-job-error' }, errMsg) : null,
+                  jlogs.length
+                    ? h('details', { className: 'vg-job-details' }, h('summary', null, t('jobs.logs', { n: jlogs.length })), h('pre', { className: 'vg-log' }, jlogs.join('\n')))
+                    : null
+                );
+              })
+            )
+          : h('div', { className: 'vg-muted' }, jobHistoryBusy ? t('jobs.loading') : t('jobs.empty'))
+      );
+    }
+
     function viewProgress(props) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
@@ -4372,6 +4594,7 @@ window.__ModuleLoader__.load({
           : null,
         h('div', { className: 'vg-muted' }, t('progress.whisperHint')),
         h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, (logs.length ? logs : [t('progress.waitingLogs')]).join('\n')),
+        h(jobHistoryList, { ...props, openProgress: null }),
         // Always offer a way back when idle, even if no video is loaded (e.g. a
         // learn job failed before the first ingest produced a current video).
         !running
@@ -4560,7 +4783,10 @@ window.__ModuleLoader__.load({
       const [askLogs, setAskLogs] = useState([]);
       const [askJobId, setAskJobId] = useState('');
       const [askCancelling, setAskCancelling] = useState(false);
-      const [filters, setFilters] = useState({ platform: 'all', tag: '', collection: '' });
+      const [filtersLocal, setFiltersLocal] = useState({ platform: 'all', tag: '', collection: '' });
+      // Sidebar library filters are the single source of truth when StudyApp passes them
+      // (P2-12): a change on either side is reflected on the other. Standalone use keeps local state.
+      const filters = kbProps.filters || filtersLocal;
       const [reindexing, setReindexing] = useState(false);
       const [reindexLog, setReindexLog] = useState('');
       const [reindexErr, setReindexErr] = useState('');
@@ -4690,26 +4916,27 @@ window.__ModuleLoader__.load({
 
       async function runReindex() {
         if (reindexing || reindexRef.current) return;
+        // Another job already owns the shared runner (and the host write lock, if it is a writer):
+        // runJob would silently refuse, so explain it here instead of doing nothing on click.
+        if (kbProps.busy) {
+          setReindexErr(t('error.code.jobConflict'));
+          return;
+        }
+        // P2-2: reindex runs through the shared job runner so it shows on the progress tab
+        // (measured progress + logs), can be cancelled, and obeys the host's global write lock.
+        // A conflict/failure sets the shared error banner (rendered in the KB data pane too);
+        // a user cancel is not an error and leaves no "completed" message.
         reindexRef.current = true;
         setReindexing(true);
         setReindexErr('');
         setReindexLog('');
         try {
-          const job = await apiPost('jobs', { action: 'reindex', force: true });
-          let done = null;
-          for (let i = 0; i < 2000; i++) {
-            if (!aliveRef.current) return;
-            const cur = await apiGet('job?id=' + encodeURIComponent(job.id));
-            setReindexLog((cur.logs || []).slice(-1)[0] || '');
-            if (cur.status === 'done') {
-              done = cur;
-              break;
-            }
-            if (cur.status === 'cancelled') throw new Error(t('job.cancelled'));
-            if (cur.status === 'error' || cur.status === 'interrupted') throw new Error((cur.error && cur.error.message) || t('job.failed'));
-            await new Promise((resolve) => setTimeout(resolve, 500));
-          }
-          if (!done) throw new Error(t('job.failed'));
+          const runner = kbProps.runJob;
+          const done = typeof runner === 'function' ? await runner('reindex', { force: true }, t('kb.reindexing')) : null;
+          // null = cancelled, failed, or refused by a running job: runJob already set the shared
+          // error banner for a failure (rendered above the view and in the data pane); a user
+          // cancel stays silent and never shows a completion message.
+          if (!done) return;
           const r = done.result || {};
           await loadStatus();
           if (aliveRef.current) setReindexLog(t('kb.reindexDone', { chunks: r.chunks || 0, embedded: r.embedded || 0, reused: r.reused || 0, dim: r.dim || 0 }));
@@ -4749,7 +4976,8 @@ window.__ModuleLoader__.load({
         openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
       }
       function setFilter(key, value) {
-        setFilters((prev) => ({ ...prev, [key]: value }));
+        if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
+        else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
       }
 
       const tabs = [
@@ -4844,6 +5072,10 @@ window.__ModuleLoader__.load({
                   reindexLog,
                   reindexErr,
                   runReindex,
+                  error: kbProps.error || '',
+                  progress: kbProps.jobProgress || null,
+                  logs: kbProps.logs || [],
+                  cancelReindex: () => kbProps.cancelJob && kbProps.cancelJob(),
                   draft: embDraft || { embeddingProvider: 'ollama', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'qwen3-embedding:0.6b' },
                   setDraft: setEmbDraft,
                   saving: embSaving,
@@ -5232,7 +5464,8 @@ window.__ModuleLoader__.load({
 
     /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
     function kbDataPane(props) {
-      const { status, loadStatus, reindexing, reindexLog, reindexErr, draft, setDraft, saving, msg, saveEmbedding } = props;
+      const { status, loadStatus, reindexing, reindexLog, reindexErr, error, progress, logs, cancelReindex, draft, setDraft, saving, msg, saveEmbedding } = props;
+      const lastLog = reindexLog || (Array.isArray(logs) && logs.length ? logs[logs.length - 1] : '');
       const paths = (status && status.paths) || {};
       const videos = (status && status.videos) || [];
       const totals = (status && status.totals) || {};
@@ -5247,8 +5480,19 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { className: 'vg-kb-pane' },
-        reindexErr ? h('div', { className: 'vg-banner err', role: 'alert' }, reindexErr) : null,
-        reindexLog ? h('div', { className: 'vg-banner', role: 'status' }, reindexLog) : null,
+        reindexErr ? h('div', { className: 'vg-banner err', role: 'alert' }, reindexErr) : error ? h('div', { className: 'vg-banner err', role: 'alert' }, error) : null,
+        reindexing && progress ? progressBlock(progress, t('kb.reindexing')) : null,
+        reindexing && cancelReindex
+          ? h(
+              'div',
+              { className: 'vg-row', style: { marginBottom: 8 } },
+              h('button', { type: 'button', className: 'vg-btn vg-btn-sm vg-kb-reindex-cancel', onClick: cancelReindex }, t('progress.cancel'))
+            )
+          : null,
+        lastLog ? h('div', { className: 'vg-banner', role: 'status' }, lastLog) : null,
+        reindexing && Array.isArray(logs) && logs.length
+          ? h('div', { className: 'vg-log', role: 'log', 'aria-live': 'polite', 'aria-label': t('progress.logAria') }, logs.join('\n'))
+          : null,
         h(
           'section',
           { className: 'vg-kb-card' },
@@ -6572,6 +6816,12 @@ window.__ModuleLoader__.load({
         importDir,
         importOverwrite,
         importBusy,
+        jobHistory,
+        jobHistoryBusy,
+        jobHistoryMsg,
+        jobHistoryErr,
+        loadJobHistory,
+        clearJobHistory,
         home,
         seek,
         homeAll,
@@ -6628,6 +6878,7 @@ window.__ModuleLoader__.load({
         doExport,
         doDelete,
         ask,
+        runJob,
         goKb,
         kbReturnRef,
         kbAskSeedRef,
@@ -6697,6 +6948,14 @@ window.__ModuleLoader__.load({
       // After deleting the last one, fall back to All instead of an empty, unlabelled view.
       const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
       const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
+      // The knowledge-base view and the sidebar library share one filter set (P2-12):
+      // platform/tag/collection chosen in either place is reflected in the other.
+      const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
+      const setKbFilter = (key, value) => {
+        if (key === 'platform') setLibFilter(value);
+        else if (key === 'tag') setLibTag(value);
+        else if (key === 'collection') setLibCollection(value);
+      };
       const statusOf = (v) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
@@ -6868,9 +7127,38 @@ window.__ModuleLoader__.load({
               tab === 'settings'
                 ? h(viewSettings, settingsProps)
                 : tab === 'kb'
-                  ? h(KbApp, { canGoStudy: true, openStudy: () => setTab(kbReturnRef.current || 'overview'), onOpenHit: openKbHit, library, askSeedRef: kbAskSeedRef })
+                  ? h(KbApp, {
+                      canGoStudy: true,
+                      openStudy: () => setTab(kbReturnRef.current || 'overview'),
+                      onOpenHit: openKbHit,
+                      library,
+                      askSeedRef: kbAskSeedRef,
+                      filters: kbFilters,
+                      onFilterChange: setKbFilter,
+                      runJob,
+                      cancelJob,
+                      busy,
+                      jobProgress,
+                      logs,
+                      error,
+                    })
                   : tab === 'progress'
-                    ? h(viewProgress, { busy, error, activeJobId, cancelJob, logs, current, setTab, jobProgress })
+                    ? h(viewProgress, {
+                        busy,
+                        error,
+                        activeJobId,
+                        cancelJob,
+                        logs,
+                        current,
+                        setTab,
+                        jobProgress,
+                        jobHistory,
+                        jobHistoryBusy,
+                        jobHistoryMsg,
+                        jobHistoryErr,
+                        loadJobHistory,
+                        clearJobHistory,
+                      })
                     : h(
                         React.Fragment,
                         null,

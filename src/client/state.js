@@ -69,6 +69,11 @@
       const [ytLogin, setYtLogin] = useState(null);
       const [ytLoginMsg, setYtLoginMsg] = useState('');
       const [ytLoginBusy, setYtLoginBusy] = useState(false);
+      // Task history shown on the progress tab (GET /jobs?list=1, cleared via POST /jobs/clear).
+      const [jobHistory, setJobHistory] = useState([]);
+      const [jobHistoryBusy, setJobHistoryBusy] = useState(false);
+      const [jobHistoryMsg, setJobHistoryMsg] = useState('');
+      const [jobHistoryErr, setJobHistoryErr] = useState('');
       const qrTimer = useRef(null);
       const qrTick = useRef(null);
       const pollRef = useRef(null);
@@ -233,8 +238,14 @@
         } catch (e) {}
       }, [seek]);
 
+      // Refresh the task history whenever the progress tab is opened (and only then).
+      useEffect(() => {
+        if (tab === 'progress') loadJobHistory();
+      }, [tab]);
+
       const videoActions = createVideoActions({
-        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
+        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libFilter, libTag, libCollection, reviewBusy,
+        loadJobHistory,
         prevTabRef, pollRef, aliveRef,
         currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
         refreshLibrary, loadHome, loadStatus, loadAccount, loadStorage,
@@ -260,7 +271,7 @@
       const ASK_ALL_BUSY_KEYS = {
         summary: 'job.label.summary', notes: 'job.label.notes', cards: 'job.label.cards', quiz: 'job.label.quiz',
         export: 'job.label.export', delete: 'job.label.delete', ingest: 'job.ingestBusy', learn: 'job.learnBusy',
-        ask: 'ask.thinking', 'ask-all': 'kb.ask.busy',
+        ask: 'ask.thinking', 'ask-all': 'kb.ask.busy', reindex: 'progress.phase.reindex',
       };
       const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
 
@@ -271,10 +282,52 @@
        * restart gets a one-time notice. Failures are silent: older hosts and test stubs may not
        * implement the list endpoint and that must never break the app.
        */
+      /** Refresh the progress-tab task history. A non-array stub response is ignored (never wipes the list). */
+      async function loadJobHistory() {
+        if (!aliveRef.current) return;
+        setJobHistoryBusy(true);
+        setJobHistoryErr('');
+        try {
+          const listed = await apiGet('jobs?list=1');
+          if (aliveRef.current && Array.isArray(listed)) setJobHistory(listed);
+        } catch (e) {
+          if (aliveRef.current) setJobHistoryErr(errorText(e));
+        } finally {
+          if (aliveRef.current) setJobHistoryBusy(false);
+        }
+      }
+
+      /** Clear settled job records after an in-page confirmation; running jobs stay untouched. */
+      async function clearJobHistory() {
+        const settled = (Array.isArray(jobHistory) ? jobHistory : []).filter((j) => j && j.status !== 'running');
+        if (!settled.length || jobHistoryBusy) return;
+        const ok = await confirmDialog({
+          title: t('jobs.clearConfirmTitle'),
+          description: t('jobs.clearConfirmDesc', { n: settled.length }),
+          confirmLabel: t('jobs.clearConfirm'),
+          cancelLabel: t('common.cancel'),
+          tone: 'danger',
+        });
+        if (!ok) return;
+        setJobHistoryBusy(true);
+        setJobHistoryMsg('');
+        setJobHistoryErr('');
+        try {
+          const r = await apiPost('jobs/clear', {});
+          if (aliveRef.current) setJobHistoryMsg(t('jobs.cleared', { n: (r && r.removed) || 0 }));
+          await loadJobHistory();
+        } catch (e) {
+          if (aliveRef.current) setJobHistoryErr(errorText(e));
+        } finally {
+          if (aliveRef.current) setJobHistoryBusy(false);
+        }
+      }
+
       async function resumeOrphanJobs() {
         try {
           const listed = await apiGet('jobs?list=1');
           if (!aliveRef.current || !Array.isArray(listed)) return;
+          setJobHistory(listed);
           if (busyRef.current || jobRef.current) return;
           const running = listed.find((j) => j && j.id && j.status === 'running');
           const interrupted = listed.find((j) => j && j.status === 'interrupted');
@@ -309,6 +362,7 @@
               setBusy('');
               setJobProgress(null);
             }
+            loadJobHistory();
           }
         } catch (e) {}
       }
@@ -327,6 +381,7 @@
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
         partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
         jobProgress, dialog, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
+        jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr,
         setYtLogin, setYtLoginMsg, setYtLoginBusy,
         // setters used by the shell and the extracted views
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
@@ -342,6 +397,6 @@
         // action closures (video-actions.js / settings-actions.js)
         ...videoActions,
         ...settingsActions,
-        goKb, resumeOrphanJobs,
+        goKb, resumeOrphanJobs, loadJobHistory, clearJobHistory,
       };
     }

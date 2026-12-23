@@ -127,7 +127,7 @@
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | job                       | 一次异步动作（`POST /jobs` 创建；`GET /jobs` / `GET /job?id=` 查询）。有 id、action、params、status、logs、progress、result、resultRef、error、时间戳。文件在 `<DATA_ROOT>/jobs/<id>.json`。 |
 | job status                | `running` → `done` / `error` / `cancelled`；进程重启后曾经的 running 记 `interrupted`。                                                                                                      |
-| `JOB_CONFLICT`            | 同一视频 / URL 的写 action 互斥（HTTP 409）；删除遇到该视频有运行中 job 也拒。`jobConflict()` 是判断函数。                                                                                   |
+| `JOB_CONFLICT`            | 同一视频 / URL 的写 action 互斥（HTTP 409）；删除遇到该视频有运行中 job 也拒。`jobConflict()` 是判断函数。**`reindex` 是全局独占写**：它与任何写任务互斥，只读 `ask-all` 不受影响。          |
 | `JOB_INTERRUPTED`         | 重启时任务被中断（0.6.0 起 `summary/notes/cards/quiz/export` 白名单自动续跑；其余重新提交）。                                                                                                |
 | `flushJobWrites()`        | 测试 / 调用方用来等 job 写盘链排空，避免 sleep 猜时间。                                                                                                                                      |
 | job 保留                  | 自动保留最近 50 条终态、30 天内；总数上限 100；`POST /jobs/clear`（`clearFinishedJobs`）清已完成历史；running 不删。                                                                         |

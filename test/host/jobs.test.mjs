@@ -147,7 +147,7 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
   await waitSettled(blocker.id);
 });
 
-test('jobConflict still serializes per-video writes', () => {
+test('jobConflict still serializes per-video writes', async () => {
   const j = jm.startJob('summary', { id: 'v-conflict' }, async (log, signal) => {
     await new Promise((resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
@@ -155,7 +155,9 @@ test('jobConflict still serializes per-video writes', () => {
   });
   assert.match(jm.jobConflict('summary', { id: 'v-conflict' }) || '', /正在运行|已有任务/);
   assert.equal(jm.jobConflict('summary', { id: 'v-other' }), null);
+  await tick(5); // let the executor register its abort listener
   j.controller.abort();
+  await waitSettled(j.id);
 });
 
 /* ---------- ask-all as a job (P1): read-only, no target key, cancel settles cancelled ---------- */
@@ -188,6 +190,50 @@ test('ask-all job is read-only: it never conflicts with per-video writes and a r
     await waitSettled(write.id);
   }
   assert.equal(jm.jobs.get(askAll.id).status, 'cancelled');
+});
+
+/* ---------- reindex as a global write lock (P2-2): exclusive with writers, read-only ask-all still runs ---------- */
+
+test('reindex job holds a global write lock: conflicts with writers and other reindex, not with ask-all', async () => {
+  const reindex = jm.startJob(
+    'reindex',
+    { force: true },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    assert.equal(reindex.status, 'running');
+    assert.match(jm.jobConflict('reindex', { force: true }) || '', /正在重建|重建需要独占/, 'a second reindex is refused while one runs');
+    assert.match(jm.jobConflict('summary', { id: 'v-any' }) || '', /正在重建|独占/, 'any per-video write is refused while reindex runs');
+    assert.match(jm.jobConflict('delete', { id: 'v-any' }) || '', /正在重建|独占/, 'delete is refused while reindex runs');
+    assert.equal(jm.jobConflict('ask-all', { question: '学习率' }), null, 'read-only ask-all is not blocked by reindex');
+    assert.match(jm.jobConflict('ask', { id: 'v-any', question: 'q' }) || '', /正在重建|独占/, 'ask still writes chat.json so it is a writer');
+    assert.equal(jm.findRunningJobFor('v-any'), null, 'a global reindex does not masquerade as a per-video job');
+  } finally {
+    await tick(5);
+    reindex.controller.abort();
+    await waitSettled(reindex.id);
+  }
+  assert.equal(jm.jobs.get(reindex.id).status, 'cancelled');
+  // Once settled the lock is released.
+  assert.equal(jm.jobConflict('reindex', { force: true }), null);
+  assert.equal(jm.jobConflict('summary', { id: 'v-any' }), null);
+});
+
+test('a running writer blocks starting a reindex (reindex needs exclusive writes)', async () => {
+  const write = jm.startJob(
+    'summary',
+    { id: 'v-reindex-lock' },
+    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+  );
+  try {
+    assert.match(jm.jobConflict('reindex', { force: true }) || '', /独占写入|正在运行/, 'a running writer blocks reindex');
+    assert.equal(jm.jobConflict('reindex', { force: true, ids: ['v-other'] }), jm.jobConflict('reindex', { force: true }), 'ids does not narrow the global lock');
+  } finally {
+    await tick(5);
+    write.controller.abort();
+    await waitSettled(write.id);
+  }
+  assert.equal(jm.jobConflict('reindex', { force: true }), null, 'lock released after the writer settles');
 });
 
 test('ask-all job can be cancelled cooperatively and does not auto-resume after a restart', async () => {

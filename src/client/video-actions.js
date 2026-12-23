@@ -5,13 +5,13 @@
      */
     function createVideoActions(ctx) {
       const {
-        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libCollection, reviewBusy,
+        url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libFilter, libTag, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
         refreshLibrary, loadHome, loadStatus, loadAccount, loadStorage,
         setTab, setError, setLogs, setBusy, setActiveJobId, setCurrent, setLibrary,
         setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setReviewBusy, setPackMsg, setPackBusy, setPartial, setUrl,
         setAskBusy, setQuestion, setKbSearchBusy, setKbSearchHits, setKbSearchQ, setFavBusy, setLibQuery,
-        setJobProgress, confirmDialog,
+        setJobProgress, confirmDialog, loadJobHistory,
       } = ctx;
 
       const openSettings = () => {
@@ -35,7 +35,9 @@
         const seq = ++searchSeqRef.current;
         setKbSearchBusy(true);
         try {
-          const hits = await apiGet('search?q=' + encodeURIComponent(q) + '&limit=20' + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : ''));
+          const hits = await apiGet(
+            'search?q=' + encodeURIComponent(q) + '&limit=20' + (libFilter && libFilter !== 'all' ? '&platform=' + encodeURIComponent(libFilter) : '') + (libTag ? '&tag=' + encodeURIComponent(libTag) : '') + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')
+          );
           if (seq !== searchSeqRef.current) return;
           setKbSearchHits(hits);
           setKbSearchQ(q);
@@ -263,6 +265,8 @@
             setBusy('');
             setJobProgress(null);
           }
+          // A finished job becomes a history row; refresh without blocking the caller.
+          if (typeof loadJobHistory === 'function') loadJobHistory();
         }
       }
 

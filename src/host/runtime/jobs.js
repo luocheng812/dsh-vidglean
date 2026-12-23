@@ -12,7 +12,10 @@ const MAX_SETTLED = 50;
 const MAX_JOBS = 100;
 /** Settled jobs older than this are dropped (file included) — keeps the panel/disk bounded over months. */
 export const MAX_SETTLED_AGE_MS = 30 * 24 * 3600 * 1000;
-const WRITE_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'ask', 'learn', 'export', 'delete']);
+// Mutating actions that take the per-video write mutex. `reindex` is a GLOBAL writer: it rebuilds
+// every video's derived embedding cache, so it excludes all other writers (and another reindex)
+// regardless of target, while read-only jobs (ask-all) may still run alongside it.
+const WRITE_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'ask', 'learn', 'export', 'delete', 'reindex']);
 export const JOBS_DIR = join(store.DATA_ROOT, 'jobs');
 
 function nowIso() {
@@ -399,6 +402,14 @@ export function jobConflict(action, params = {}) {
   const running = [...jobs.values()].filter((j) => j.status === 'running');
   const targetId = typeof params.id === 'string' && params.id ? params.id : null;
   const key = jobTargetKey(params);
+  // Global write lock for reindex: a running rebuild owns every video's embedding cache, so no
+  // other writer (including another reindex) may start; read-only ask-all is not in WRITE_ACTIONS.
+  const reindexing = running.find((j) => j.action === 'reindex');
+  if (reindexing && WRITE_ACTIONS.has(action)) return '检索索引正在重建，请等待其完成或先取消后再执行其它写入任务';
+  if (action === 'reindex') {
+    const busy = running.find((j) => WRITE_ACTIONS.has(j.action));
+    if (busy) return `检索索引重建需要独占写入：${busy.action} 任务正在运行，请等待其完成或先取消`;
+  }
   if (action === 'delete' && targetId) {
     const busy = running.find((j) => {
       if (j.params?.id === targetId) return true;

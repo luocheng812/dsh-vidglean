@@ -115,7 +115,10 @@ function KbApp(props) {
   const [askLogs, setAskLogs] = useState([]);
   const [askJobId, setAskJobId] = useState('');
   const [askCancelling, setAskCancelling] = useState(false);
-  const [filters, setFilters] = useState({ platform: 'all', tag: '', collection: '' });
+  const [filtersLocal, setFiltersLocal] = useState({ platform: 'all', tag: '', collection: '' });
+  // Sidebar library filters are the single source of truth when StudyApp passes them
+  // (P2-12): a change on either side is reflected on the other. Standalone use keeps local state.
+  const filters = kbProps.filters || filtersLocal;
   const [reindexing, setReindexing] = useState(false);
   const [reindexLog, setReindexLog] = useState('');
   const [reindexErr, setReindexErr] = useState('');
@@ -244,26 +247,27 @@ function KbApp(props) {
 
   async function runReindex() {
     if (reindexing || reindexRef.current) return;
+    // Another job already owns the shared runner (and the host write lock, if it is a writer):
+    // runJob would silently refuse, so explain it here instead of doing nothing on click.
+    if (kbProps.busy) {
+      setReindexErr(t('error.code.jobConflict'));
+      return;
+    }
+    // P2-2: reindex runs through the shared job runner so it shows on the progress tab
+    // (measured progress + logs), can be cancelled, and obeys the host's global write lock.
+    // A conflict/failure sets the shared error banner (rendered in the KB data pane too);
+    // a user cancel is not an error and leaves no "completed" message.
     reindexRef.current = true;
     setReindexing(true);
     setReindexErr('');
     setReindexLog('');
     try {
-      const job = await apiPost('jobs', { action: 'reindex', force: true });
-      let done = null;
-      for (let i = 0; i < 2000; i++) {
-        if (!aliveRef.current) return;
-        const cur = await apiGet('job?id=' + encodeURIComponent(job.id));
-        setReindexLog((cur.logs || []).slice(-1)[0] || '');
-        if (cur.status === 'done') {
-          done = cur;
-          break;
-        }
-        if (cur.status === 'cancelled') throw new Error(t('job.cancelled'));
-        if (cur.status === 'error' || cur.status === 'interrupted') throw new Error((cur.error && cur.error.message) || t('job.failed'));
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
-      if (!done) throw new Error(t('job.failed'));
+      const runner = kbProps.runJob;
+      const done = typeof runner === 'function' ? await runner('reindex', { force: true }, t('kb.reindexing')) : null;
+      // null = cancelled, failed, or refused by a running job: runJob already set the shared
+      // error banner for a failure (rendered above the view and in the data pane); a user
+      // cancel stays silent and never shows a completion message.
+      if (!done) return;
       const r = done.result || {};
       await loadStatus();
       if (aliveRef.current) setReindexLog(t('kb.reindexDone', { chunks: r.chunks || 0, embedded: r.embedded || 0, reused: r.reused || 0, dim: r.dim || 0 }));
@@ -299,7 +303,8 @@ function KbApp(props) {
     openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
   }
   function setFilter(key, value) {
-    setFilters((prev) => ({ ...prev, [key]: value }));
+    if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
+    else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
   }
 
   const tabs = [['search', 'kb.tab.search', 'search'], ['ask', 'kb.tab.ask', 'spark'], ['data', 'kb.tab.data', 'bytes']];
@@ -364,6 +369,10 @@ function KbApp(props) {
               reindexLog,
               reindexErr,
               runReindex,
+              error: kbProps.error || '',
+              progress: kbProps.jobProgress || null,
+              logs: kbProps.logs || [],
+              cancelReindex: () => kbProps.cancelJob && kbProps.cancelJob(),
               draft: embDraft || { embeddingProvider: 'ollama', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'qwen3-embedding:0.6b' },
               setDraft: setEmbDraft,
               saving: embSaving,
