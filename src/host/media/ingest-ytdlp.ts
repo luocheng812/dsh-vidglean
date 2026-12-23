@@ -19,7 +19,7 @@ function ytCaptionCandidates(meta: any, lang: any) {
     .startsWith('en');
   const manualOrder = wantEn ? ['en', 'en-US', 'en-GB'] : ['zh-Hans', 'zh-Hant', 'zh', 'zh-CN', 'zh-TW', 'en'];
   const autoOrder = wantEn ? ['en', 'en-US', 'en-GB'] : ['zh-Hans', 'zh-Hant', 'zh', 'en'];
-  const out = [];
+  const out: string[] = [];
   for (const l of [...manualOrder, ...manual, ...autoOrder, ...auto]) {
     if (l && !out.includes(l)) out.push(l);
   }
@@ -259,7 +259,7 @@ export async function prepareYtdlp(
 async function ensureYouTubeMedia(url: any, id: any, ytOpts: any, { mode, maxHeight, log, siteLabel = 'YouTube', signal }: any, deps: any = {}) {
   throwIfAborted(signal);
   const dir = store.videoDir(id);
-  const out = { audioPath: null, videoPath: null, mp4Path: null };
+  const out: { audioPath: string | null; videoPath: string | null; mp4Path: string | null } = { audioPath: null, videoPath: null, mp4Path: null };
   const downloadFn = deps.download || yt.download;
   const ffmpegLoc = () => (deps.ffmpegLocation || ffmpegLocation)();
   for (const name of ['audio.m4a', 'audio.webm', 'audio.mp3', 'audio.opus']) {

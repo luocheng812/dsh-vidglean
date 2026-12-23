@@ -133,7 +133,7 @@ function httpGet(url: any, headers: any = {}, agent: any, signal: any): Promise<
         httpGet(new URL(loc, url).toString(), headers, agent, signal).then(resolve, reject);
         return;
       }
-      const chunks = [];
+      const chunks: any[] = [];
       res.on('data', (c: any) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks) }));
       res.on('error', reject);
@@ -316,7 +316,7 @@ export function readWav16k(file: any) {
   if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') throw new Error('不是 WAV 文件');
   let off = 12;
   /** @type {{ format: number, channels: number, rate: number, bits: number } | null} */
-  let fmt = null;
+  let fmt: { format: number; channels: number; rate: number; bits: number } | null = null;
   let dataStart = -1;
   let dataLen = 0;
   while (off + 8 <= buf.length) {
@@ -389,7 +389,7 @@ export function transcribeWav(wavPath: any, { model = 'small', language = 'zh', 
   );
   const { samples } = readWav16k(wavPath);
   const duration = samples.length / SAMPLE_RATE;
-  const segments = [];
+  const segments: any[] = [];
   let detected = '';
   vad.reset();
   const decodeSpeech = (speechSamples: any, startSec: any, endSec: any) => {

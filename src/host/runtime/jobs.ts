@@ -29,7 +29,7 @@ export function beginActiveOp(action: any, params: any = {}) {
 }
 /** Running jobs + tool-side active ops, in the {action, params} shape conflict checks consume. */
 function runningOperations() {
-  const out = [];
+  const out: any[] = [];
   for (const j of jobs.values()) if (j.status === 'running') out.push({ action: j.action, params: j.params || {} });
   for (const o of activeOps.values()) out.push(o);
   return out;
@@ -308,7 +308,7 @@ function liveForeignOwner(pid: any) {
  * @returns {Promise<number>} how many persisted running records were handled (interrupted or resumed)
  */
 export async function recoverJobs({ resume = true, dispatch = null }: any = {}) {
-  let names = [];
+  let names: string[] = [];
   try {
     names = await fs.readdir(JOBS_DIR);
   } catch {

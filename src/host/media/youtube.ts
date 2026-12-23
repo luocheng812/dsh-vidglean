@@ -164,7 +164,7 @@ export async function resolveProxy(settings: any = {}) {
 export const YTDLP_VERSION = '2026.12.12';
 const RELEASE_BASE = `https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/`;
 const BIN_DIR = join(store.DATA_ROOT, 'bin');
-let downloadPromise = null;
+let downloadPromise: Promise<string> | null = null;
 
 /** Asset name for this OS/arch (override with VIDGLEAN_YTDLP_BIN to point at any yt-dlp build). */
 export function ytdlpAssetName(platform: any = process.platform, arch: any = process.arch) {
@@ -419,7 +419,7 @@ export function friendlyError(raw: any, maxHeight?: any) {
 /** Common yt-dlp network flags: proxy, cookies / cookies-from-browser, cert toggle. */
 /** @param {NetOpts} [opts] */
 export function netArgs({ proxy, cookies, browser }: any = {}) {
-  const a = [];
+  const a: string[] = [];
   if (proxy) a.push('--proxy', proxy);
   // An explicitly imported cookies file is the most deterministic login source, so it wins.
   // Only when no cookies file is given do we ask yt-dlp to read cookies from a local browser.
@@ -483,7 +483,7 @@ export async function getMeta(url: any, { proxy, cookies, browser, outDir, signa
 
 export function parseJson3(json: any) {
   const events = Array.isArray(json?.events) ? json.events : [];
-  const segs = [];
+  const segs: any[] = [];
   for (const ev of events) {
     if (!ev.segs) continue;
     const text = ev.segs
@@ -500,7 +500,7 @@ export function parseJson3(json: any) {
   }
   // YouTube auto captions can send append-only newline events and a duplicated
   // trailing window; drop empty/duplicate neighbours and collapse overlap noise.
-  const out = [];
+  const out: any[] = [];
   for (const s of segs) {
     const prev = out[out.length - 1];
     if (prev && prev.text === s.text && Math.abs(prev.start - s.start) < 0.5) continue;
@@ -528,12 +528,9 @@ export function parseVtt(text: any) {
     .replace(/^\uFEFF/, '')
     .replace(/\r/g, '');
   const lines = src.split('\n');
-  /** @type {Array<{ start: number, end: number, text: string }>} */
-  const segs = [];
-  /** @type {{ start: number, end: number } | null} */
-  let cue = null;
-  /** @type {string[]} */
-  let body = [];
+  const segs: Array<{ start: number; end: number; text: string }> = [];
+  let cue: { start: number; end: number } | null = null;
+  let body: string[] = [];
   /** Flush the cue body collected so far (cue ends at blank line, next cue timestamp or EOF). */
   const flush = () => {
     if (!cue || !body.length) {
@@ -586,7 +583,7 @@ export function parseVtt(text: any) {
   }
   flush();
   // Drop exact adjacent duplicates and cues that repeat the previous wording with roll-up timing.
-  const out = [];
+  const out: any[] = [];
   for (const s of segs) {
     const prev = out[out.length - 1];
     if (prev && prev.text === s.text && Math.abs(prev.start - s.start) < 0.5) continue;
@@ -632,7 +629,7 @@ const CAPTION_FILE_RE = /^cap\..*\.(json3|vtt|srt)$/i;
  * @returns {Promise<number>} number of files removed
  */
 export async function cleanupCaptionFiles(outDir: any) {
-  let files = [];
+  let files: string[] = [];
   try {
     files = await fs.readdir(outDir);
   } catch {
@@ -687,8 +684,8 @@ export async function getCaptions(url: any, { proxy, cookies, browser, outDir, l
         return pref.indexOf(ea) - pref.indexOf(eb);
       });
       const exact = files.find((f: any) => f === `cap.${lang}.json3`) || files.find((f: any) => f === `cap.${lang}.vtt`) || null;
-      const file = exact ? join(outDir, exact) : join(outDir, files[0]);
-      let segments = [];
+      const file = exact ? join(outDir, exact) : join(outDir, files[0] ?? '');
+      let segments: any[] = [];
       try {
         segments = parseCaptionFile(file, await fs.readFile(file, 'utf8'));
       } catch {

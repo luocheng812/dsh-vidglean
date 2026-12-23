@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks covers ALL host TypeScript — 2026-12-24)
+
+- **`tsconfig.shared.json` 的 strict 域从逐文件白名单收敛成全 host**：`include: ["index.ts", "src/host/**/*.ts"]`，`strictNullChecks: true`，0 error。此前分 5 批加的白名单（shared/settings、AI、library、http、runtime、media 等）全部合并；host 剩余 strictNullChecks 从 194 → 0。
+- 本轮清域中补的类型（均为「空数组/缓存变量被推断成 never/null」的初始化标注，不改运行时行为）：`runtime/jobs` 的 `runningOperations out: any[]` / `recoverJobs names: string[]`；`media/youtube` 的 `downloadPromise: Promise<string> | null`、`netArgs a: string[]`、json3/vtt 的 `segs`/`out`/`cue`/`body` 类型、`files: string[]`、`files[0] ?? ''`；`media/bili` 的 `wbiCache`/`attempts`/`parts`/`parts[0]!`/`pair` 判空；`media/ingest-ytdlp` 的 `out: string[]` 与 `{audioPath,videoPath,mp4Path}` 可空类型；`media/whisper` 的 `chunks`/`fmt`/`segments` 类型；`runtime/account` 与 `runtime/environment` 的缓存类型；`media/ingest-bili` 的 `subs`/`partPaths`/`out`/`dash`；`media/chrome-login` 的 candidates/session/probing/finishing/ws/m/cookies 类型；`tools` 的 `logs: any[]`。
+- 文档 README / ARCHITECTURE / CONTRIBUTING 同步为「全 host 开 strictNullChecks」；ARCHITECTURE 行数再次由 `docs:counts` 校准。
+- **下一步**：`noImplicitAny` 在 host 中剩 26 条（bili 8、whisper 5、jobs 5、status 4、chunks 2、router/library/settings 各 1），是收紧主配置的下一个最小目标；tests 与 client 仍是 strict:false（tests 291 条 strictNullChecks 债在未开启的配置里）。
+
 ### Fixed (post-migration audit: conflicts, learn force, lock ENOENT, build guards — 2026-12-24)
 
 - **B 站 URL 冲突保护对称**：`jobConflict` 现在从 `url`/`id` 都能取 B 站身份，运行中的短链 `{url}` 会挡住新的 BV URL 作业与删除（反向也一样）；此前只有带 `params.id` 的目标才触发保护，`tools learn/ingest` 与 `POST /jobs` 只传 `url` 时可绕过并发。补 2 向回归测试。

@@ -90,8 +90,7 @@ export async function prepareBili(
   if (!hasTranscript) {
     log('获取 B 站 AI/CC 字幕...');
     let subtitleOk = false;
-    /** @type {Awaited<ReturnType<typeof bili.getSubtitleList>>} */
-    let subs = [];
+    let subs: any[] = [];
     try {
       subs = await api.getSubtitleList(view, cid, { cookie, signal });
       if (subs.length) {
@@ -268,8 +267,7 @@ async function downloadDurl(durl: any, dest: any, { signal, log }: any, { api, c
   await fs.rm(partsDir, { recursive: true, force: true });
   await fs.mkdir(partsDir, { recursive: true });
   try {
-    /** @type {string[]} */
-    const partPaths = [];
+    const partPaths: string[] = [];
     for (let i = 0; i < parts.length; i++) {
       throwIfAborted(signal);
       const segPath = join(partsDir, `part${i}.m4s`);
@@ -307,7 +305,7 @@ export async function ensureMedia(view: any, cid: any, id: any, { cookie, keepMe
   const muxFn = deps.mux || muxAudioVideo;
   const concatFn = deps.concatDurlParts || concatDurlParts;
   const dir = store.videoDir(id);
-  const out = { audioPath: null, videoPath: null, mp4Path: null };
+  const out: { audioPath: string | null; videoPath: string | null; mp4Path: string | null } = { audioPath: null, videoPath: null, mp4Path: null };
   const audioPath = join(dir, 'audio.m4a');
   const videoPath = join(dir, 'video.m4s');
   const mp4Path = join(dir, 'video.mp4');
@@ -338,10 +336,8 @@ export async function ensureMedia(view: any, cid: any, id: any, { cookie, keepMe
   }
 
   log('获取播放流地址（DASH）...');
-  /** @type {any} */
-  let dash = null;
-  /** @type {any} */
-  let dashErr = null;
+  let dash: any = null;
+  let dashErr: any = null;
   try {
     dash = await api.getDash(view, cid, { cookie, signal });
   } catch (e) {

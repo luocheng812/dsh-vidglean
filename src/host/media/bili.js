@@ -312,6 +312,7 @@ export async function qrPoll(key) {
   }
   for (const sc of setCookies) {
     const pair = String(sc).split(';')[0];
+    if (pair === undefined) continue;
     const i = pair.indexOf('=');
     if (i < 0) continue;
     const name = pair.slice(0, i).trim();

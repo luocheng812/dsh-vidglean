@@ -12,8 +12,8 @@ import { ENV_TTL_MS } from '../shared/constants.ts';
  * for a fresh one (`?fresh=1`, used by the explicit "刷新" button); concurrent requests share
  * the in-flight probe instead of stacking processes.
  */
-let envCache = null; // { at, value }
-let envInflight = null;
+let envCache: { at: number; value: any } | null = null; // { at, value }
+let envInflight: Promise<any> | null = null;
 let envGeneration = 0; // bumped on invalidation so a stale in-flight probe cannot repopulate the cache
 export function invalidateEnvironmentCache() {
   envGeneration++;

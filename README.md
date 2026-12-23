@@ -161,7 +161,7 @@ pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-pnpm run typecheck      # tsc --noEmit：host/test/scripts + strictNullChecks 子域（shared/settings/ai/library/http/runtime）+ client.js
+pnpm run typecheck      # tsc --noEmit：host/test/scripts + strictNullChecks 全 host 域 + client.js
 pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
 pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
@@ -172,7 +172,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 - **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.mjs`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
-- **TS 子项**：`strict:false` 保留，但已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals` 与 `alwaysStrict`（host + client 两个 tsconfig；`strictNullChecks` 仅在 `tsconfig.shared.json` 的子域开启（其余仍按主配置 strict:false 检查，剩余条数见 ARCHITECTURE §12）；`noImplicitAny` / `useUnknownInCatchVariables` 仍未开）。
+- **TS 子项**：`strict:false` 保留，但已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals` 与 `alwaysStrict`（host + client 两个 tsconfig；`strictNullChecks` 已覆盖全部 `index.ts` + `src/host/**/*.ts`（`tsconfig.shared.json`，0 error）；仍保留主配置 strict:false 用于 scripts/tests/client，`noImplicitAny` / `useUnknownInCatchVariables` 仍未开）。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.mjs` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
@@ -206,7 +206,7 @@ src/
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试）
 tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
-tsconfig.shared.json strictNullChecks 子域门禁（shared + settings + store + 全部 ai + http/http.ts + home + runtime state/storage + knowledge/vector/ask）
+tsconfig.shared.json strictNullChecks 全 host 门禁（index.ts + src/host/**/*.ts）
 tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js

@@ -4,7 +4,7 @@ import * as yt from '../media/youtube.ts';
 import { readSecrets } from './state.ts';
 import { ENV_TTL_MS } from '../shared/constants.ts';
 
-let biliLoginCache = null; // { cookie, at, value }
+let biliLoginCache: { cookie: string; at: number; value: any } | null = null; // { cookie, at, value }
 export function invalidateBiliLoginCache() {
   biliLoginCache = null;
 }

@@ -122,7 +122,7 @@ export function pickPage(view: any, page: any = 1) {
 }
 
 /* ---------- WBI + subtitle ---------- */
-let wbiCache = null;
+let wbiCache: { mixin: string; at: number } | null = null;
 export async function wbiMixin(cookie: any = '') {
   if (wbiCache && Date.now() - wbiCache.at < 30 * 60_000) return wbiCache.mixin;
   const j = await api(`${API}/x/web-interface/nav`, { cookie });
@@ -156,7 +156,7 @@ export function signWbi(params: any, mixin: any) {
 /** @param {any} view @param {number} cid @param {{ cookie?: string, signal?: AbortSignal }} [opts] */
 export async function getSubtitleList(view: any, cid: any, { cookie = '', signal }: any = {}) {
   throwIfAborted(signal);
-  const attempts = [];
+  const attempts: any[][] = [];
   try {
     const mixin = await wbiMixin(cookie);
     const q = signWbi({ bvid: view.bvid, aid: view.aid, cid }, mixin);
@@ -263,7 +263,7 @@ export function pickDurl(data: any, view: any = {}) {
   const list = Array.isArray(data?.durl) ? data.durl : [];
   const hasUrl = (u: any) => typeof u === 'string' && u.length > 0;
   /** @type {{ url: string, backupUrls: string[], size: number, length: number }[]} */
-  const parts = [];
+  const parts: Array<{ url: string; backupUrls: string[]; size: number; length: number }> = [];
   for (let i = 0; i < list.length; i++) {
     const d = list[i];
     const backups = Array.isArray(d?.backup_url) ? d.backup_url.filter(hasUrl) : [];
@@ -274,7 +274,7 @@ export function pickDurl(data: any, view: any = {}) {
     parts.push({ url, backupUrls: backups.filter((u: any) => u !== url), size: Number(d.size) || 0, length: Number(d.length) || 0 });
   }
   if (!parts.length) throw new BiliError('NO_DURL', '这个视频没有可用的单文件播放流（durl）');
-  const first = parts[0];
+  const first = parts[0]!;
   return {
     url: first.url,
     backupUrls: first.backupUrls,
@@ -330,6 +330,7 @@ export async function qrPoll(key: any) {
   }
   for (const sc of setCookies) {
     const pair = String(sc).split(';')[0];
+    if (pair === undefined) continue;
     const i = pair.indexOf('=');
     if (i < 0) continue;
     const name = pair.slice(0, i).trim();

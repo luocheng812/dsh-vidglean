@@ -28,7 +28,7 @@ export function findChrome({ env = process.env, platform = process.platform, exi
   const local = env.LOCALAPPDATA || '';
   const pf = env.ProgramFiles || env.PROGRAMFILES || '';
   const pf86 = env['ProgramFiles(x86)'] || env.PROGRAMFILES || '';
-  const candidates = [];
+  const candidates: { bin: string; browser: string }[] = [];
   if (env.VIDGLEAN_CHROME_BIN) candidates.push({ bin: env.VIDGLEAN_CHROME_BIN, browser: 'chrome' });
   if (win) {
     candidates.push({ bin: join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'), browser: 'chrome' });
@@ -80,8 +80,7 @@ export function summarizeCookies(cookies: any) {
 
 function defaultRequest(url: any, method: any, params: any = {}) {
   return new Promise((resolve: any, reject: any) => {
-    /** @type {any} */
-    let ws = null;
+    let ws: any = null;
     try {
       ws = new WebSocket(url);
     } catch (e) {
@@ -107,7 +106,7 @@ function defaultRequest(url: any, method: any, params: any = {}) {
       }
     });
     ws.addEventListener('message', (ev: any) => {
-      let m = null;
+      let m: any = null;
       try {
         m = JSON.parse(String(ev.data));
       } catch {
@@ -147,19 +146,27 @@ export function createChromeLogin(overrides: any = {}) {
       const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
       return res.json();
     },
-    saveCookies: null,
+    saveCookies: null as any,
     now: () => Date.now(),
     sleep: (ms: any) => new Promise((r: any) => setTimeout(r, ms)),
     platform: process.platform,
     env: process.env,
     ...overrides,
   };
-  /** @type {{child:any, port:number, dir:string, browser:string, phase:string, startedAt:number, cookieSummary:{total:number,yt:number,loggedIn:boolean}, lastError:string} | null} */
-  let session = null;
+  let session: {
+    child: any;
+    port: number;
+    dir: string;
+    browser: string;
+    phase: string;
+    startedAt: number;
+    cookieSummary: { total: number; yt: number; loggedIn: boolean };
+    lastError: string;
+  } | null = null;
   let lastPhase = 'idle';
-  let probing = null;
+  let probing: Promise<any> | null = null;
   /** In-flight finish() promise: a second concurrent finish reuses it instead of double-saving/disposing. */
-  let finishing = null;
+  let finishing: Promise<any> | null = null;
 
   const snapshot = () => {
     if (!session) return { active: false, phase: lastPhase };
@@ -353,7 +360,7 @@ export function createChromeLogin(overrides: any = {}) {
       if (!s.cookieSummary || !s.cookieSummary.loggedIn) {
         return { ok: false, phase: s.phase, code: 'YT_LOGIN_NOT_READY', error: '还没有检测到 Google 登录完成：请先在 Chrome 窗口里登录 YouTube，完成后再点保存。' };
       }
-      let cookies = [];
+      let cookies: any[] = [];
       try {
         const v = await d.fetchJson(`http://127.0.0.1:${s.port}/json/version`);
         const r = await d.request(v.webSocketDebuggerUrl, 'Storage.getCookies', {});

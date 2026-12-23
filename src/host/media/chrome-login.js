@@ -74,7 +74,6 @@ export function summarizeCookies(cookies) {
 }
 function defaultRequest(url, method, params = {}) {
   return new Promise((resolve, reject) => {
-    /** @type {any} */
     let ws = null;
     try {
       ws = new WebSocket(url);
@@ -146,7 +145,6 @@ export function createChromeLogin(overrides = {}) {
     env: process.env,
     ...overrides,
   };
-  /** @type {{child:any, port:number, dir:string, browser:string, phase:string, startedAt:number, cookieSummary:{total:number,yt:number,loggedIn:boolean}, lastError:string} | null} */
   let session = null;
   let lastPhase = 'idle';
   let probing = null;

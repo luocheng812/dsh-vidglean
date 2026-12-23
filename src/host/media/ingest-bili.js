@@ -87,7 +87,6 @@ export async function prepareBili(
   if (!hasTranscript) {
     log('获取 B 站 AI/CC 字幕...');
     let subtitleOk = false;
-    /** @type {Awaited<ReturnType<typeof bili.getSubtitleList>>} */
     let subs = [];
     try {
       subs = await api.getSubtitleList(view, cid, { cookie, signal });
@@ -257,7 +256,6 @@ async function downloadDurl(durl, dest, { signal, log }, { api, concat }) {
   await fs.rm(partsDir, { recursive: true, force: true });
   await fs.mkdir(partsDir, { recursive: true });
   try {
-    /** @type {string[]} */
     const partPaths = [];
     for (let i = 0; i < parts.length; i++) {
       throwIfAborted(signal);
@@ -325,9 +323,7 @@ export async function ensureMedia(view, cid, id, { cookie, keepMedia, log, signa
     return out;
   }
   log('获取播放流地址（DASH）...');
-  /** @type {any} */
   let dash = null;
-  /** @type {any} */
   let dashErr = null;
   try {
     dash = await api.getDash(view, cid, { cookie, signal });

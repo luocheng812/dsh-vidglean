@@ -3,27 +3,6 @@
   "compilerOptions": {
     "strictNullChecks": true
   },
-  "include": [
-    "src/host/shared/**/*.ts",
-    "src/host/settings/**/*.ts",
-    "src/host/ai/markdown.ts",
-    "src/host/ai/timestamps.ts",
-    "src/host/ai/llm.ts",
-    "src/host/ai/embeddings.ts",
-    "src/host/library/store.ts",
-    "src/host/ai/chunks.ts",
-    "src/host/ai/notes.ts",
-    "src/host/ai/cards.ts",
-    "src/host/ai/quiz.ts",
-    "src/host/ai/summarize.ts",
-    "src/host/http/http.ts",
-    "src/host/library/home.ts",
-    "src/host/http/routes/home.ts",
-    "src/host/runtime/state.ts",
-    "src/host/runtime/storage.ts",
-    "src/host/library/knowledge.ts",
-    "src/host/library/vector.ts",
-    "src/host/ai/ask.ts"
-  ],
+  "include": ["index.ts", "src/host/**/*.ts"],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

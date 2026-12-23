@@ -502,11 +502,8 @@ export function parseVtt(text) {
     .replace(/^\uFEFF/, '')
     .replace(/\r/g, '');
   const lines = src.split('\n');
-  /** @type {Array<{ start: number, end: number, text: string }>} */
   const segs = [];
-  /** @type {{ start: number, end: number } | null} */
   let cue = null;
-  /** @type {string[]} */
   let body = [];
   /** Flush the cue body collected so far (cue ends at blank line, next cue timestamp or EOF). */
   const flush = () => {
@@ -656,7 +653,7 @@ export async function getCaptions(url, { proxy, cookies, browser, outDir, langs 
         return pref.indexOf(ea) - pref.indexOf(eb);
       });
       const exact = files.find((f) => f === `cap.${lang}.json3`) || files.find((f) => f === `cap.${lang}.vtt`) || null;
-      const file = exact ? join(outDir, exact) : join(outDir, files[0]);
+      const file = exact ? join(outDir, exact) : join(outDir, files[0] ?? '');
       let segments = [];
       try {
         segments = parseCaptionFile(file, await fs.readFile(file, 'utf8'));

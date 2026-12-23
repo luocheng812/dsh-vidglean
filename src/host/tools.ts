@@ -123,7 +123,7 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
     async execute(args: any, exec: any) {
       const a = String(args?.action ?? '').trim();
       const settings = await loadSettings();
-      const logs = [];
+      const logs: any[] = [];
       const log = (m: any) => logs.push(m);
       const ctxRef = getCtx();
       const signal = exec?.signal; // caller-owned cancellation from DSH
