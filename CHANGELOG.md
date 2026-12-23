@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (parallel video reads — 2026-12-23)
+
+- **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。
+
 ### Changed (embedding index memory cache — 2026-12-23)
 
 - **语义检索不再每次查询都重新读盘 + JSON.parse 全部向量索引**：`library/vector.js` 新增进程内 `embedCache`（文件名 → `{sig, doc}`），`sig = size:mtimeMs:ctimeMs:ino`；`listEmbeddingIndexes()`（hybrid 搜索 / 语义来源 / kbStatus / 索引统计共用）与 `loadEmbeddingIndex(id)` 都走同一缓存；`saveEmbeddingIndex` / `removeEmbeddingIndex` / `pruneOrphanEmbeddingIndexes` 成功后主动删除对应缓存项，外部文件改写由 stat 签名自动失效，上限 500 个文件防内存无界增长。新增 `clearEmbeddingIndexCache()` / `embeddingCacheStats()` 诊断导出。实测本机 3 个真实向量索引（235 chunks，约 1.3 MB）：重复读取 3.4 ms/轮 → 0.73 ms/轮；`kbStatus(probe:false)` 与 `GET /kb/search` 的磁盘读取成本随之下降。回归测试 +1（`test/host/kb-embeddings.test.mjs`：重复读取命中同对象、force 重建后读取新对象、外部改写内容被检测）。`docs:counts` 同步 host 11,790 行、11,873（含 index）、测试 630。

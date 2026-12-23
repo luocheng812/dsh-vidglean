@@ -480,12 +480,16 @@ export function summaryOf(meta) {
 
 export async function getVideo(id) {
   const dir = videoDir(id);
-  const meta = await readJson(join(dir, 'meta.json'), null);
+  // All five artifacts live side by side: read them in parallel (a cold GET /video / job entry
+  // would otherwise pay five serial round trips before any AI work starts).
+  const [meta, transcript, summary, notes, cards] = await Promise.all([
+    readJson(join(dir, 'meta.json'), null),
+    readJson(join(dir, 'transcript.json'), null),
+    readJson(join(dir, 'summary.json'), null),
+    readJson(join(dir, 'notes.json'), null),
+    readJson(join(dir, 'cards.json'), []),
+  ]);
   if (!meta) return null;
-  const transcript = await readJson(join(dir, 'transcript.json'), null);
-  const summary = await readJson(join(dir, 'summary.json'), null);
-  const notes = await readJson(join(dir, 'notes.json'), null);
-  const cards = await readJson(join(dir, 'cards.json'), []);
   return { meta, transcript, summary, notes, cards };
 }
 
@@ -538,16 +542,12 @@ export async function loadVideo(id) {
   const data = await getVideo(id);
   if (!data) return null;
   const dir = videoDir(id);
-  try {
-    data.quiz = JSON.parse(await fs.readFile(join(dir, 'quiz.json'), 'utf8'));
-  } catch {
-    data.quiz = [];
-  }
-  try {
-    data.chat = JSON.parse(await fs.readFile(join(dir, 'chat.json'), 'utf8'));
-  } catch {
-    data.chat = [];
-  }
+  const [quiz, chat] = await Promise.all([
+    fs.readFile(join(dir, 'quiz.json'), 'utf8').then(JSON.parse, () => []),
+    fs.readFile(join(dir, 'chat.json'), 'utf8').then(JSON.parse, () => []),
+  ]);
+  data.quiz = quiz;
+  data.chat = chat;
   return data;
 }
 
