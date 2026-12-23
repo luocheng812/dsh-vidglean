@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderQr } from '../../src/host/media/qr.js';
+import { renderQr } from '../../src/host/media/qr.ts';
 
 const URL_ = 'https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=abc';
 

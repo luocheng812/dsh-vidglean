@@ -7,7 +7,6 @@ import { environmentCached } from '../../runtime/environment.js';
 import { accountInfo } from '../../runtime/account.js';
 import { readSecrets } from '../../runtime/state.js';
 import { json } from '../http.js';
-
 export async function status({ req, res, url, settings, ctx }) {
   const fresh = url.searchParams.get('fresh') === '1';
   let envNow;
@@ -68,11 +67,9 @@ export async function status({ req, res, url, settings, ctx }) {
     },
   });
 }
-
 export async function library({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await store.listVideos() });
 }
-
 export async function search({ req, res, url, settings, ctx }) {
   const q = url.searchParams.get('q') || '';
   const platform = url.searchParams.get('platform') || '';

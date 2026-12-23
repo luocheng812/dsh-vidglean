@@ -3,14 +3,11 @@ import { createChromeLogin } from '../../media/chrome-login.js';
 import { settingsStore } from '../../runtime/state.js';
 import { invalidateEnvironmentCache } from '../../runtime/environment.js';
 import { json } from '../http.js';
-
 let instance = null;
-
 /** @param {any} [overrides] test hook: swap the Chrome login implementation and reset lazily. */
 export function setChromeLogin(overrides) {
   instance = overrides === undefined ? null : overrides;
 }
-
 function login() {
   if (!instance) {
     instance = createChromeLogin({
@@ -19,15 +16,12 @@ function login() {
   }
   return instance;
 }
-
 export async function ytLoginStart({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await login().start() });
 }
-
 export async function ytLoginStatus({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await login().status() });
 }
-
 export async function ytLoginFinish({ req, res, url, settings, ctx }) {
   const r = await login().finish();
   if (!r || !r.ok) {
@@ -37,7 +31,6 @@ export async function ytLoginFinish({ req, res, url, settings, ctx }) {
   invalidateEnvironmentCache();
   json(res, 200, { ok: true, value: r.value });
 }
-
 export async function ytLoginCancel({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await login().cancel() });
 }

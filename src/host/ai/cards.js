@@ -19,15 +19,12 @@ import {
   dedupeKey,
   capEvenly,
 } from './chunks.js';
-
 /** Hard cap on stored flashcards (unchanged from the single-shot path). */
 export const MAX_CARDS = 40;
-
 /** File holding one video's cached per-chunk flashcards: <DATA_ROOT>/cache/<id>/cards-chunks.json. */
 export function cardsChunksPath(id) {
   return chunkCachePath(id, 'cards');
 }
-
 /** Normalise one chunk's flashcards array; returns null when the model did not return a JSON array. */
 function parseCardList(text) {
   const parsed = parseJsonLoose(text);
@@ -37,12 +34,10 @@ function parseCardList(text) {
     .map((c) => ({ q: String(c?.q ?? '').trim(), a: String(c?.a ?? '').trim(), t: Number(c?.t ?? c?.time ?? 0) || 0, tag: String(c?.tag ?? '').trim() }))
     .filter((c) => c.q && c.a);
 }
-
 /** Parse callback for the chunk cache: invalid JSON/shape is a cache miss (returns null). */
 function parseChunkCards(raw) {
   return parseCardList(raw);
 }
-
 /** Merge per-chunk flashcards: de-duplicate (question-keyed), order chronologically, cap evenly at MAX_CARDS. */
 export function mergeChunkCards(parts) {
   const merged = dedupeBy(
@@ -56,7 +51,6 @@ export function mergeChunkCards(parts) {
     MAX_CARDS
   );
 }
-
 /** Prompt for one chunk: metadata + this chunk's timestamped transcript and time range. */
 function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
@@ -70,8 +64,7 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
     '请只针对本块输出 flashcards JSON 数组。',
   ].join('\n');
 }
-
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};

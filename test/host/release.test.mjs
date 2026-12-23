@@ -20,7 +20,7 @@ function walkFiles(dir, out = []) {
 test('no legacy name in shipped runtime files', () => {
   const files = [];
   for (const dir of ['src/host', 'src/client', 'test', 'locale', 'docs']) walkFiles(join(ROOT, dir), files);
-  files.push(join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
+  files.push(join(ROOT, 'index.ts'), join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
   const hits = [];
   for (const f of files) {
     if (f === fileURLToPath(import.meta.url)) continue; // the test itself must name the forbidden pattern
@@ -38,20 +38,20 @@ test('host is organized by domain and obeys the dependency direction', () => {
   // The pure AI layer must not depend on the media layer or the pipeline dispatcher.
   for (const f of statSync(join(ROOT, 'src/host', 'ai')).isDirectory() ? readdirSync(join(ROOT, 'src/host', 'ai')) : []) {
     const src = readFileSync(join(ROOT, 'src/host', 'ai', f), 'utf8');
-    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, `ai/${f} must not import pipeline.js`);
+    assert.equal(/from ['"][^'"]*pipeline\.ts['"]/.test(src), false, `ai/${f} must not import pipeline.ts`);
     assert.equal(/from ['"][^'"]*\/media\//.test(src), false, `ai/${f} must not import media/`);
   }
   // Library/knowledge must not pull in the whole AI surface: only the pure markdown renderer is allowed.
-  const kb = readFileSync(join(ROOT, 'src/host', 'library', 'knowledge.js'), 'utf8');
-  assert.equal(/from ['"][^'"]*ai\/(llm|summarize|notes|cards|quiz|ask)\.js['"]/.test(kb), false);
+  const kb = readFileSync(join(ROOT, 'src/host', 'library', 'knowledge.ts'), 'utf8');
+  assert.equal(/from ['"][^'"]*ai\/(llm|summarize|notes|cards|quiz|ask)\.ts['"]/.test(kb), false);
   // Runtime diagnostics use media/exec.js directly instead of the pipeline dispatcher.
-  for (const rel of ['runtime/environment.js', 'http/routes/settings.js', 'http/routes/account.js']) {
+  for (const rel of ['runtime/environment.ts', 'http/routes/settings.ts', 'http/routes/account.ts']) {
     const src = readFileSync(join(ROOT, 'src/host', rel), 'utf8');
-    assert.equal(/from ['"][^'"]*pipeline\.js['"]/.test(src), false, `${rel} should import media/exec.js, not pipeline.js`);
+    assert.equal(/from ['"][^'"]*pipeline\.ts['"]/.test(src), false, `${rel} should import media/exec.ts, not pipeline.ts`);
   }
 });
 test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh/vidglean', () => {
-  const script = "import('./src/host/library/store.js').then(s=>console.log(s.DATA_ROOT))";
+  const script = "import('./src/host/library/store.ts').then(s=>console.log(s.DATA_ROOT))";
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: ROOT,
     env: { ...process.env, VIDGLEAN_HOME: '', DSH_HOME: '', BILI_STUDY_HOME: '' },
@@ -61,7 +61,7 @@ test('store DATA_ROOT is controlled only by VIDGLEAN_HOME and defaults to ~/.dsh
 });
 
 test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async () => {
-  const store = await import('../../src/host/library/store.js');
+  const store = await import('../../src/host/library/store.ts');
   assert.throws(() => store.safeId(''));
   assert.throws(() => store.safeId(undefined));
   assert.throws(() => store.videoDir(''));
@@ -69,7 +69,7 @@ test('safeId rejects empty ids and videoDir never resolves to LIB_DIR', async ()
 });
 
 test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () => {
-  const yt = await import('../../src/host/media/youtube.js');
+  const yt = await import('../../src/host/media/youtube.ts');
   assert.equal(yt.extractId('https://notyoutube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://example.com/?u=youtube.com/watch?v=dQw4w9WgXcQ'), null);
   assert.equal(yt.extractId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
@@ -77,14 +77,14 @@ test('extractId is host-anchored (spoofed YouTube URLs stay generic)', async () 
 });
 
 test('transcriptForPrompt respects the maxChars budget', async () => {
-  const { transcriptForPrompt } = await import('../../src/host/ai/prompts.js');
+  const { transcriptForPrompt } = await import('../../src/host/ai/prompts.ts');
   const segs = Array.from({ length: 100 }, (_, i) => ({ start: i * 10, end: i * 10 + 9, text: '长'.repeat(500) }));
   const out = transcriptForPrompt({ segments: segs }, 1000);
   assert.ok(out.length <= 1000, `length=${out.length}`);
 });
 
 test('normalizeNotes rejects arrays and empty objects', async () => {
-  const { normalizeNotes } = await import('../../src/host/ai/json.js');
+  const { normalizeNotes } = await import('../../src/host/ai/json.ts');
   assert.equal(normalizeNotes([]), null);
   assert.equal(normalizeNotes({}), null);
   assert.equal(normalizeNotes(null), null);
@@ -92,7 +92,7 @@ test('normalizeNotes rejects arrays and empty objects', async () => {
 });
 
 test('normalizeNotes tolerates null elements in chapters/concepts/points (0.4.1)', async () => {
-  const { normalizeNotes } = await import('../../src/host/ai/json.js');
+  const { normalizeNotes } = await import('../../src/host/ai/json.ts');
   const n = normalizeNotes({
     title: 'T',
     chapters: [null, { start: 1, title: 'c1', points: [null, { title: 'p', detail: 'd', evidence: [null, { t: 2, quote: 'q' }] }] }],
@@ -222,6 +222,6 @@ test('release files: CI, license text, peer dependency pin', () => {
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
   assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '^0.3.0-rc.4');
   assert.equal(existsSyncCompat(join(ROOT, 'src/host/define-tool.js')), false, 'vendored define-tool copy is gone');
-  const toolsSource = readFileSync(join(ROOT, 'src/host/tools.js'), 'utf8');
+  const toolsSource = readFileSync(join(ROOT, 'src/host/tools.ts'), 'utf8');
   assert.match(toolsSource, /import \{ defineTool \} from '@deepseek-ai\/dsh-tools'/);
 });

@@ -1,7 +1,6 @@
 /** Knowledge-base endpoints: embedding index status and hybrid (semantic + keyword) chunk search. */
 import * as vector from '../../library/vector.js';
 import { json } from '../http.js';
-
 /** GET /kb/status — index counts, per-video coverage, embedding probe and data paths. */
 export async function kbStatus({ req, res, url, settings, ctx }) {
   const probe = url.searchParams.get('probe') !== '0';
@@ -10,7 +9,6 @@ export async function kbStatus({ req, res, url, settings, ctx }) {
   // through this local same-origin API; nothing here is echoed to third parties.
   json(res, 200, { ok: true, value });
 }
-
 /** GET /kb/search?q=&mode=auto|semantic|keyword&limit=&platform=&tag=&collection= */
 export async function kbSearch({ req, res, url, settings, ctx }) {
   const q = String(url.searchParams.get('q') || '').trim();

@@ -9,7 +9,6 @@ import * as ops from './ops.js';
 import { jobConflict, findRunningJobFor, beginActiveOp } from './runtime/jobs.js';
 import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
-
 /** Render a cross-video answer: text, source-attributed citations, then the source video list. */
 function formatAskAll(question, res) {
   const lines = [`问题：${question}`, '', res.text];
@@ -31,7 +30,6 @@ function formatAskAll(question, res) {
   }
   return lines.join('\n');
 }
-
 export function toolsFor(ctxRefArg, deps = {}) {
   const resolveId = deps.resolveIdFromUrl || resolveIdFromUrl;
   // toolsFor receives ctxRefRef from index.js; tolerate either the ref or a plain ctx in tests.
@@ -165,9 +163,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           return hits
             .map(
               (h) =>
-                `- ${h.id} [${labelOf(h.platform)}] ${h.title}（${h.author || ''}，${store.clock(h.duration)}）${
-                  h.tags?.length ? ` 标签:${h.tags.join('/')}` : ''
-                }${h.snippet ? `\n   …${h.snippet}` : ''}`
+                `- ${h.id} [${labelOf(h.platform)}] ${h.title}（${h.author || ''}，${store.clock(h.duration)}）${h.tags?.length ? ` 标签:${h.tags.join('/')}` : ''}${h.snippet ? `\n   …${h.snippet}` : ''}`
             )
             .join('\n');
         }

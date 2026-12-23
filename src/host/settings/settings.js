@@ -16,7 +16,6 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { TEMP_COOKIE_PREFIX } from './cookie-files.js';
 import { YOUTUBE_BROWSER_CHOICES } from './validate.js';
-
 export const SETTINGS_SCHEMA = 3;
 export const CREDENTIAL_KEYS = Object.freeze({
   bilibili: 'dsh-vidglean/bilibili',
@@ -58,15 +57,14 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
   'embeddingBaseUrl',
   'embeddingModel',
 ]);
-
 export class CredentialsUnavailableError extends Error {
+  code;
   constructor() {
     super('DSH 凭据服务（credentials）不可用：无法读取或保存登录 Cookie。请确认 DSH 的凭据服务已加载后重试。');
     this.name = 'CredentialsUnavailableError';
     this.code = 'CREDENTIALS_UNAVAILABLE';
   }
 }
-
 function asString(v, fallback = '') {
   return typeof v === 'string' ? v : fallback;
 }
@@ -77,7 +75,6 @@ function asNumber(v, fallback) {
 function asYoutubeBrowser(v) {
   return typeof v === 'string' && YOUTUBE_BROWSER_CHOICES.includes(v) ? v : '';
 }
-
 /**
  * Decide how YouTube requests authenticate: an explicitly imported cookies file is the most
  * deterministic source and always wins; otherwise use the configured browser cookie source;
@@ -92,7 +89,6 @@ export function youtubeCookieSource(settings, secrets) {
   const mode = cookiesContent ? 'cookies' : browser ? 'browser' : 'none';
   return { mode, browser, cookiesContent };
 }
-
 /** Normalize either the current schema 3 or legacy schema 2 document. */
 export function normalizeSettings(raw) {
   const d = DEFAULT_SETTINGS;
@@ -134,7 +130,6 @@ export function normalizeSettings(raw) {
   }
   return { ...d };
 }
-
 /** The only secret fields a legacy schema 2 document could contain. */
 export function legacySecrets(raw) {
   if (!raw || raw.schema !== 2) return { biliCookie: '', youtubeCookiesPath: '' };
@@ -143,7 +138,6 @@ export function legacySecrets(raw) {
     youtubeCookiesPath: asString(raw.youtube?.cookiesPath).trim(),
   };
 }
-
 function toV3(s, raw) {
   return {
     schema: SETTINGS_SCHEMA,
@@ -160,7 +154,6 @@ function toV3(s, raw) {
     model: s.model || '',
   };
 }
-
 /** Preserve legacy plaintext fields until they can be migrated into credentials. */
 function toLegacyV2(s, raw) {
   const legacy = legacySecrets(raw);
@@ -184,7 +177,6 @@ function toLegacyV2(s, raw) {
     model: s.model || '',
   };
 }
-
 export function createSettingsStore({ dataRoot, getCredentials, now = () => new Date().toISOString() }) {
   const file = join(dataRoot, 'settings.json');
   const legacyYoutubeFile = join(dataRoot, 'youtube-cookies.txt');
@@ -232,7 +224,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   async function loadSettings() {
     return normalizeSettings(await readRaw());
   }
-
   /** Move legacy plaintext secrets into credentials and rewrite settings as schema 3. */
   function ensureMigrated() {
     return queue(async () => {
@@ -278,7 +269,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       }
     });
   }
-
   function saveSettings(patch) {
     return ensureMigrated().then((migration) =>
       queue(async () => {
@@ -294,7 +284,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       })
     );
   }
-
   /** Read credentials (never mutate); falls back to legacy plaintext only when migration is blocked. */
   async function readSecrets() {
     let migration = { status: 'clean' };
@@ -337,7 +326,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     }
     return { bilibili: bili, youtube: { content: youtubeContent }, credentialsAvailable: Boolean(creds), migration: migration.status === 'migrated' ? 'clean' : migration.status };
   }
-
   async function requireCredentials() {
     const creds = getCredentials();
     if (!creds) throw new CredentialsUnavailableError();
@@ -404,7 +392,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       return false;
     }
   }
-
   /** Remove temporary cookie files left behind by crashed runs (older than maxAgeMs). */
   async function cleanupStaleTempCookies(maxAgeMs = 24 * 60 * 60 * 1000) {
     let removed = 0;
@@ -427,7 +414,6 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     }
     return removed;
   }
-
   return {
     file,
     legacyYoutubeFile,

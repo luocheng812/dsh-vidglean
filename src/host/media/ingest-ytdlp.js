@@ -8,9 +8,7 @@ import { throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav } from './transcode.js';
 import { ffmpegLocation } from './exec.js';
-
 /* ------------------------------ YouTube ------------------------------ */
-
 function ytCaptionCandidates(meta, lang) {
   const manual = meta.subtitles || [];
   const auto = meta.automatic_captions || [];
@@ -26,7 +24,6 @@ function ytCaptionCandidates(meta, lang) {
   // Only attempt languages that actually exist in one of the tracks.
   return out.filter((l) => manual.includes(l) || auto.includes(l));
 }
-
 /**
  * @param {string} input
  * @param {{ platform?: string, proxy?: string, cookies?: string, browser?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
@@ -76,7 +73,6 @@ export async function prepareYtdlp(
   const tmpDir = join(store.DATA_ROOT, `.yt-tmp-${vid}`);
   await fs.mkdir(tmpDir, { recursive: true });
   const ytOpts = { proxy, cookies, browser: browserArg, outDir: tmpDir, signal };
-
   log(`获取 ${siteLabel} 视频信息（yt-dlp）...`);
   let info;
   try {
@@ -100,12 +96,10 @@ export async function prepareYtdlp(
     coverFile = await ytDeps.getThumbnail(url, libOpts);
   } catch {}
   const cover = coverFile || info.thumbnail || '';
-
   const uploadMs =
     info.upload_date && /^\d{8}$/.test(info.upload_date)
       ? Date.UTC(Number(info.upload_date.slice(0, 4)), Number(info.upload_date.slice(4, 6)) - 1, Number(info.upload_date.slice(6, 8))) / 1000
       : 0;
-
   // Merge description fields onto the latest on-disk meta, preserving user state
   // (review/tags/collections) and AI artifacts written while metadata was fetched.
   const meta = await store.mergeIngestMeta(id, {
@@ -146,7 +140,6 @@ export async function prepareYtdlp(
     favorite: Boolean(prior?.meta?.favorite),
     studiedAt: prior?.meta?.studiedAt || null,
   });
-
   const hasTranscript = prior?.transcript?.segments?.length && !force;
   if (hasTranscript) {
     // A cached transcript skips getCaptions(), so remove any cap.* subtitles left by an older
@@ -176,7 +169,6 @@ export async function prepareYtdlp(
         log(`字幕获取失败：${e.message}`);
       }
     }
-
     if (!captionOk) {
       log('没有可用字幕，下载音频并在本机转写...');
       const media = await ensureYouTubeMedia(
@@ -224,7 +216,6 @@ export async function prepareYtdlp(
       m.files = { ...(m.files || {}), ...(meta.files || {}) };
     });
   }
-
   if (keepMedia) {
     try {
       const media = await ensureYouTubeMedia(
@@ -243,7 +234,6 @@ export async function prepareYtdlp(
   }
   return (await store.getVideo(id))?.meta || meta;
 }
-
 async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteLabel = 'YouTube', signal }, deps = {}) {
   throwIfAborted(signal);
   const dir = store.videoDir(id);
@@ -271,7 +261,6 @@ async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteL
     if (!out.audioPath) out.audioPath = mp4;
     return out;
   }
-
   if (!out.audioPath) {
     log(`下载 ${siteLabel} 音频（yt-dlp）...`);
     const p = await downloadFn(url, { ...ytOpts, mode: 'audio', maxHeight, ffmpeg: ffmpegLoc() });

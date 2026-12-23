@@ -18,20 +18,17 @@ import * as yt from './youtube.js';
 import { prepareBili } from './ingest-bili.js';
 import { prepareYtdlp } from './ingest-ytdlp.js';
 import { StudyError } from '../shared/errors.js';
-
 /**
  * @typedef {object} AdapterCapabilities
  * @property {boolean} usesCookies Whether the adapter uses any stored login credential (YouTube cookies or Bilibili SESSDATA).
  * @property {boolean} acceptsYoutubeCookies Whether the YouTube cookies.txt may be handed to this adapter's ingest path.
  * @property {string} cookieKind Which credential kind this adapter consumes: 'youtube' | 'bilibili' | 'none'.
  */
-
 /**
  * @typedef {object} ResolveIdOptions
  * @property {string} [cookie] Bilibili SESSDATA cookie (ignored by the YouTube/generic adapters).
  * @property {AbortSignal} [signal]
  */
-
 /**
  * @typedef {object} PlatformAdapter
  * @property {string} id Stable platform key stored in meta.platform and used by search filters.
@@ -41,15 +38,12 @@ import { StudyError } from '../shared/errors.js';
  * @property {(input: string, opts?: Record<string, any>) => Promise<any>} prepare Run the ingest pipeline for this platform.
  * @property {Readonly<AdapterCapabilities>} capabilities
  */
-
 /** Message used by `prepare` / `resolveIdFromUrl` when no adapter recognizes the input. */
 export const UNRECOGNIZED_INPUT_MESSAGE = '不是可识别的视频链接：支持 B 站链接 / BV 号 / b23.tv 短链、YouTube 链接，或任意 yt-dlp 支持的站点 URL（Vimeo、TED、archive.org 等）';
-
 /** @returns {StudyError} */
 export function unrecognizedInputError() {
   return new StudyError('BAD_INPUT', UNRECOGNIZED_INPUT_MESSAGE);
 }
-
 /**
  * Drop the `cookies` option for adapters that must never use the YouTube cookies file.
  * @param {Record<string, any>} opts
@@ -60,7 +54,6 @@ function withoutCookies(opts) {
   const { cookies: _cookies, ...rest } = opts;
   return rest;
 }
-
 /**
  * Build the three built-in adapters. Handler injection exists so tests can verify dispatch without
  * network or child processes; production uses the real ingest functions.
@@ -118,17 +111,14 @@ export function createBuiltinAdapters({ prepareBili: runPrepareBili = prepareBil
   ];
   return adapters.map((adapter) => Object.freeze(adapter));
 }
-
 /** Immutable built-ins in detection order (youtube → bilibili → generic); used to derive PLATFORM_LABELS. */
 export const BUILTIN_ADAPTERS = Object.freeze(createBuiltinAdapters());
-
 /**
  * Live, ordered adapter list used by getAdapter()/getAdapterById(). `registerAdapter()` mutates it
  * (inserts before `generic` by default) and `unregisterAdapter()` restores it.
  * @type {PlatformAdapter[]}
  */
 export const PLATFORM_ADAPTERS = [...BUILTIN_ADAPTERS];
-
 /**
  * Find the first adapter whose `matches(input)` is true; null when nothing recognizes the input.
  * @param {unknown} input
@@ -138,7 +128,6 @@ export function getAdapter(input) {
   for (const adapter of PLATFORM_ADAPTERS) if (adapter.matches(input)) return adapter;
   return null;
 }
-
 /**
  * @param {string} id
  * @returns {PlatformAdapter | null}
@@ -146,7 +135,6 @@ export function getAdapter(input) {
 export function getAdapterById(id) {
   return PLATFORM_ADAPTERS.find((adapter) => adapter.id === id) || null;
 }
-
 /**
  * Register an additional platform adapter in the live registry. By default it is inserted right
  * before the `generic` catch-all so it can match its own URLs; pass `before: 'youtube'` to take
@@ -167,7 +155,6 @@ export function registerAdapter(adapter, { before = 'generic' } = {}) {
   else PLATFORM_ADAPTERS.push(adapter);
   return adapter;
 }
-
 /**
  * Remove a dynamically registered adapter by id (mainly for tests / optional platform packs).
  * Built-in adapters cannot be removed (returns false); returns true when removed.
@@ -181,7 +168,6 @@ export function unregisterAdapter(id) {
   PLATFORM_ADAPTERS.splice(idx, 1);
   return true;
 }
-
 /**
  * Whether `input` resolves to an adapter that accepts the stored YouTube cookies file. True today
  * only for YouTube links/ids; false for Bilibili, generic sites and unrecognized input. Callers can

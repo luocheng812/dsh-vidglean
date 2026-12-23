@@ -2,9 +2,7 @@
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
-
 export const TEMP_COOKIE_PREFIX = '.yt-cookies-';
-
 /** Write a temporary Netscape cookie file for yt-dlp, then always remove it. */
 export async function withTempYoutubeCookies(dataRoot, content, fn) {
   if (!content) return fn('');

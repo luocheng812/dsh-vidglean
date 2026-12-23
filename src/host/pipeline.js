@@ -1,6 +1,5 @@
 /** Ingest entry point: dispatch to the platform adapter registered for the input, and re-export the media helpers. */
 import { getAdapter, getAdapterById, unrecognizedInputError } from './media/adapters.js';
-
 /**
  * Prepare a video: metadata, subtitles or ASR transcript, and optionally media files.
  * Works for Bilibili (web API), YouTube (yt-dlp) and any other yt-dlp-supported site (generic adapter).

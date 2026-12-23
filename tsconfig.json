@@ -20,8 +20,9 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["index.js", "src/host/**/*.js", "scripts/**/*.mjs", "test/host/**/*.mjs", "test/client/**/*.mjs"],
+  "include": ["index.ts", "src/host/**/*.ts", "scripts/**/*.mjs", "test/host/**/*.mjs", "test/client/**/*.mjs"],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

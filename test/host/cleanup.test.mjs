@@ -12,11 +12,11 @@ process.env.VIDGLEAN_HOME = dir;
 after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
-const store = await import('../../src/host/library/store.js');
-const { opDelete } = await import('../../src/host/ops.js');
-const { extractUrlId, genericIdCandidates, normalizeGenericUrl, extractUrlIdLegacy } = await import('../../src/host/media/youtube.js');
-const { getAdapter, BUILTIN_ADAPTERS } = await import('../../src/host/media/adapters.js');
-const mod = await import('../../index.js');
+const store = await import('../../src/host/library/store.ts');
+const { opDelete } = await import('../../src/host/ops.ts');
+const { extractUrlId, genericIdCandidates, normalizeGenericUrl, extractUrlIdLegacy } = await import('../../src/host/media/youtube.ts');
+const { getAdapter, BUILTIN_ADAPTERS } = await import('../../src/host/media/adapters.ts');
+const mod = await import('../../index.ts');
 
 test('generic ids drop utm_* tracking params but keep meaningful query params', () => {
   const clean = 'https://vimeo.com/76979871';

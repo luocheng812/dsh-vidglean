@@ -1,6 +1,5 @@
 /** Markdown export of notes + summary + cards + quiz + transcript. Pure (only depends on shared/clock). */
 import { clock } from '../shared/clock.js';
-
 /* ------------------------------ markdown export ------------------------------ */
 export function renderNotesMarkdown(meta, transcript, summaryText, notes, quiz, cards) {
   const lines = [];

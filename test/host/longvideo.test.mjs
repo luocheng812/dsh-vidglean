@@ -10,12 +10,12 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 
-const chunks = await import('../../src/host/ai/chunks.js');
-const prompts = await import('../../src/host/ai/prompts.js');
-const notesMod = await import('../../src/host/ai/notes.js');
-const cardsMod = await import('../../src/host/ai/cards.js');
-const quizMod = await import('../../src/host/ai/quiz.js');
-const sum = await import('../../src/host/ai/summarize.js');
+const chunks = await import('../../src/host/ai/chunks.ts');
+const prompts = await import('../../src/host/ai/prompts.ts');
+const notesMod = await import('../../src/host/ai/notes.ts');
+const cardsMod = await import('../../src/host/ai/cards.ts');
+const quizMod = await import('../../src/host/ai/quiz.ts');
+const sum = await import('../../src/host/ai/summarize.ts');
 
 const ROUTE = { provider: 'p', model: 'm' };
 
@@ -842,7 +842,7 @@ test('notes/cards/quiz chunk prompts are bounded and public system prompts are u
 /* --------------------------- timestamp repair (regression) --------------------------- */
 
 test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empty text stays 0', async () => {
-  const { snapToTranscript, repairNotesTimestamps, repairListTimestamps } = await import('../../src/host/ai/timestamps.js');
+  const { snapToTranscript, repairNotesTimestamps, repairListTimestamps } = await import('../../src/host/ai/timestamps.ts');
   const segments = [seg(0, 10, '开场：这节课讲梯度下降'), seg(10, 20, '学习率太大就会震荡'), seg(20, 30, '学习率太小收敛很慢')];
   const hit = snapToTranscript('学习率太大就会震荡', segments);
   assert.ok(hit && hit.t === 10 && hit.score > 0.9, JSON.stringify(hit));

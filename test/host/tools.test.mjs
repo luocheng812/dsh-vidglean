@@ -9,9 +9,9 @@ process.env.VIDGLEAN_HOME = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
-const { toolsFor } = await import('../../src/host/tools.js');
-const kb = await import('../../src/host/library/knowledge.js');
-const jm = await import('../../src/host/runtime/jobs.js');
+const { toolsFor } = await import('../../src/host/tools.ts');
+const kb = await import('../../src/host/library/knowledge.ts');
+const jm = await import('../../src/host/runtime/jobs.ts');
 
 function harness(overrides = {}) {
   const calls = [];

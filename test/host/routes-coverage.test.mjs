@@ -24,17 +24,17 @@ await writeFile(YTDLP_BIN, '');
 process.env.VIDGLEAN_FFMPEG = FFMPEG_BIN;
 process.env.VIDGLEAN_YTDLP_BIN = YTDLP_BIN;
 
-const { createApiHandler } = await import('../../src/host/http/router.js');
-const { ctxRefRef, loadSettings, saveSettings } = await import('../../src/host/runtime/state.js');
-const { invalidateBiliLoginCache } = await import('../../src/host/runtime/account.js');
-const { invalidateEnvironmentCache } = await import('../../src/host/runtime/environment.js');
-const { jobs } = await import('../../src/host/runtime/jobs.js');
-const store = await import('../../src/host/library/store.js');
-const kb = await import('../../src/host/library/knowledge.js');
-const { VERSION } = await import('../../src/host/shared/version.js');
-const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.js');
-const { status: statusRoute } = await import('../../src/host/http/routes/status.js');
-const { youtubeCookies: youtubeCookiesRoute, biliLogout: biliLogoutRoute, biliSessdata: biliSessdataRoute } = await import('../../src/host/http/routes/account.js');
+const { createApiHandler } = await import('../../src/host/http/router.ts');
+const { ctxRefRef, loadSettings, saveSettings } = await import('../../src/host/runtime/state.ts');
+const { invalidateBiliLoginCache } = await import('../../src/host/runtime/account.ts');
+const { invalidateEnvironmentCache } = await import('../../src/host/runtime/environment.ts');
+const { jobs } = await import('../../src/host/runtime/jobs.ts');
+const store = await import('../../src/host/library/store.ts');
+const kb = await import('../../src/host/library/knowledge.ts');
+const { VERSION } = await import('../../src/host/shared/version.ts');
+const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.ts');
+const { status: statusRoute } = await import('../../src/host/http/routes/status.ts');
+const { youtubeCookies: youtubeCookiesRoute, biliLogout: biliLogoutRoute, biliSessdata: biliSessdataRoute } = await import('../../src/host/http/routes/account.ts');
 
 const realFetch = globalThis.fetch;
 
@@ -1014,7 +1014,7 @@ test('GET /cover serves local webp first, fetches remote only for bilibili and m
 });
 
 test('GET /cover remote fetch enforces timeout, size cap and image/* content-type', async () => {
-  const { fetchRemoteCover, COVER_MAX_BYTES, COVER_FETCH_TIMEOUT_MS } = await import('../../src/host/http/routes/library.js');
+  const { fetchRemoteCover, COVER_MAX_BYTES, COVER_FETCH_TIMEOUT_MS } = await import('../../src/host/http/routes/library.ts');
   assert.equal(COVER_MAX_BYTES, 5 * 1024 * 1024);
   assert.equal(COVER_FETCH_TIMEOUT_MS, 8000);
   // Content-Length over the cap is rejected before reading the body.

@@ -7,11 +7,9 @@ import { API_PREFIX } from './src/host/shared/constants.js';
 import { VERSION } from './src/host/shared/version.js';
 import { resumeJobs } from './src/host/runtime/jobs.js';
 import { createResumeDispatch } from './src/host/http/routes/jobs.js';
-
 export const name = 'dsh-vidglean';
 export const inject = ['tools'];
 export { VERSION };
-
 /**
  * Register the vidglean tool, the /api/vidglean HTTP API and the initial data-root setup
  * against a DSH plugin context. Every registration is effect-scoped and unwinds on unload.
@@ -37,7 +35,6 @@ export function apply(ctx) {
     },
   });
   ctxRefRef.current = ctxProxy;
-
   ctx.inject(['tools'], (toolCtx) => {
     toolCtx.effect(() => {
       const disposers = toolsFor(ctxRefRef).map((tool) => toolCtx.tools.register(tool));
@@ -49,7 +46,6 @@ export function apply(ctx) {
       };
     }, 'dsh-vidglean: tools');
   });
-
   ctx.inject(['webServer'], (sctx) => {
     sctx.effect(() => {
       const handler = createApiHandler(() => ctxRefRef.current);
@@ -61,7 +57,6 @@ export function apply(ctx) {
       };
     }, 'dsh-vidglean: http api');
   });
-
   ctx.effect(() => {
     store.ensureRoot().catch(() => {});
     // Restart recovery. ensureMigrated must finish before resumed ops load settings; safe

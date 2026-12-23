@@ -7,7 +7,6 @@ import * as kb from '../../library/knowledge.js';
 import { hasRunningJobs } from '../../runtime/jobs.js';
 import { dirStats, storageInfo } from '../../runtime/storage.js';
 import { json, readBody } from '../http.js';
-
 export async function openFolder({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const which = String(body.which || 'dataRoot');
@@ -31,7 +30,6 @@ export async function openFolder({ req, res, url, settings, ctx }) {
     json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });
   }
 }
-
 export async function storageClean({ req, res, url, settings, ctx }) {
   // Remove only known temp artifacts. Never touch library, models, venv, settings or cookies.
   // Re-checked after each async gap (TOCTOU): a job may start while we are scanning, and
@@ -127,7 +125,6 @@ export async function storageClean({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved, durlPartsRemoved, asrLeftoversRemoved } });
 }
-
 export async function storage({ req, res, url, settings, ctx }) {
   // `search` exposes the persistent search cache diagnostics ({size,builds,loads,saves}) beside
   // the disk usage; it is read-only and does not load or rebuild the index.

@@ -16,7 +16,7 @@
   "files": [
     "index.js",
     "client.js",
-    "src/host",
+    "src/host/**/*.js",
     "docs/PUBLISHING.md",
     "docs/ARCHITECTURE.md",
     "docs/PROVENANCE.md",
@@ -60,7 +60,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "build": "node scripts/build-client.mjs",
+    "build": "node scripts/build-host.mjs && node scripts/build-client.mjs",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage",
     "lint": "eslint . --max-warnings=0",
@@ -70,7 +70,7 @@
     "check": "pnpm run verify:pnpm && pnpm run build:check && pnpm run format:check && pnpm run typecheck && pnpm run lint && pnpm test && pnpm run verify:pack",
     "release": "bumpp",
     "release:check": "pnpm run check",
-    "build:check": "node scripts/build-client.mjs --check",
+    "build:check": "node scripts/build-host.mjs --check && node scripts/build-client.mjs --check",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json",
     "prepublishOnly": "pnpm run check",
     "release:notes": "node scripts/release-notes.mjs",

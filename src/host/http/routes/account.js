@@ -4,11 +4,9 @@ import { renderQr } from '../../media/qr.js';
 import { accountInfo, invalidateBiliLoginCache } from '../../runtime/account.js';
 import { settingsStore, saveSettings } from '../../runtime/state.js';
 import { json, readBody } from '../http.js';
-
 export async function account({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value: await accountInfo(settings) });
 }
-
 export async function youtubeCookies({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const content = String(body.content ?? '');
@@ -44,14 +42,12 @@ export async function youtubeCookies({ req, res, url, settings, ctx }) {
   await settingsStore.setYoutubeCookies(content);
   json(res, 200, { ok: true, value: { configured: true, storage: 'dsh-credentials', bytes: Buffer.byteLength(content, 'utf8') } });
 }
-
 export async function biliLogout({ req, res, url, settings, ctx }) {
   await settingsStore.clearBilibiliCookie();
   await saveSettings({ biliUid: '', biliUname: '' });
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: false } });
 }
-
 export async function biliSessdata({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const raw = String(body.cookie ?? '').trim();
@@ -77,7 +73,6 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: true, verified: Boolean(info && info.loggedIn), uname: info?.uname || '' } });
 }
-
 export async function biliQr({ req, res, url, settings, ctx }) {
   try {
     const q = await bili.qrGenerate();
@@ -88,7 +83,6 @@ export async function biliQr({ req, res, url, settings, ctx }) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
 }
-
 export async function biliQrPoll({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   try {

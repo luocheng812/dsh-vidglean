@@ -6,10 +6,8 @@
  * from `./adapters.js`; `platformOf(input)` then returns that adapter's id automatically.
  */
 import { BUILTIN_ADAPTERS, getAdapter, getAdapterById } from './adapters.js';
-
 /** Built-in platform keys → UI labels (derived from the adapter table so they cannot drift). */
 export const PLATFORM_LABELS = Object.freeze(Object.fromEntries(BUILTIN_ADAPTERS.map((adapter) => [adapter.id, adapter.label])));
-
 /** @param {string} platform @returns {string} */
 export function labelOf(platform) {
   if (!platform) return '其他站点';
@@ -18,7 +16,6 @@ export function labelOf(platform) {
   const adapter = getAdapterById(key);
   return adapter ? adapter.label : key;
 }
-
 /** Detect source platform from a link or raw ID. Returns the adapter id ('bilibili' | 'youtube' | 'generic' | a registered id) or null. */
 export function platformOf(input) {
   const adapter = getAdapter(input);

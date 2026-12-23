@@ -9,10 +9,10 @@ process.env.VIDGLEAN_HOME = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
-const ask = await import('../../src/host/ai/ask.js');
-const sum = await import('../../src/host/ai/summarize.js');
-const chunks = await import('../../src/host/ai/chunks.js');
-const prompts = await import('../../src/host/ai/prompts.js');
+const ask = await import('../../src/host/ai/ask.ts');
+const sum = await import('../../src/host/ai/summarize.ts');
+const chunks = await import('../../src/host/ai/chunks.ts');
+const prompts = await import('../../src/host/ai/prompts.ts');
 
 const ROUTE = { provider: 'p', model: 'm' };
 

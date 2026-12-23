@@ -14,7 +14,7 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
   for (const d of wavDirs) await rm(d, { recursive: true, force: true });
 });
-const w = await import('../../src/host/media/whisper.js');
+const w = await import('../../src/host/media/whisper.ts');
 
 test('whisper model manifest pins every model size with sizes and sha256', () => {
   assert.deepEqual(Object.keys(w.WHISPER_MODELS).sort(), ['base', 'large-v3', 'medium', 'small', 'tiny']);

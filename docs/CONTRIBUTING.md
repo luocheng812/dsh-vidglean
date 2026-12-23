@@ -81,7 +81,7 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 ## 4. 代码结构约定
 
 ```
-index.js                装配入口：apply(ctx) 只做注册（工具、HTTP API、启动初始化）
+index.ts                装配入口（源码）：apply(ctx) 只做注册（工具、HTTP API、启动初始化）；index.js 为编译产物
 src/host/               宿主 Node 实现，按域分层
   shared/               node:* 专用的小件（errors / abort / clock / constants / version / types / text / map-limit）
   library/              store.js（磁盘布局唯一所有者）· knowledge.js（搜索 / 知识包）
@@ -166,37 +166,22 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - `eslint-disable` 只允许在确有必要时带原因注释的**单行**禁用；不要整文件 / 整段禁用，不要为了过 lint 关规则或改安全逻辑。
 - 改硬规则（加严 / 放宽）请单独提 PR 并说明理由；不要顺手改 `eslint.config.mjs` 来让本次 CI 变绿。
 
-## 6. TypeScript 策略：JavaScript + JSDoc，不迁 TS
+## 6. TypeScript 策略：TS 源码 + tsc 编译产物
 
-运行时仍然是普通 ESM JavaScript；类型靠 JSDoc + `tsc --noEmit`（`allowJs` + `checkJs`）检查。**不引入构建步骤、不迁 `.ts` 源码**。
-
-- `tsconfig.json` 覆盖 `index.js`、`src/host/**/*.js`、`scripts/**/*.mjs`、`test/host/**/*.mjs`、`test/client/**/*.mjs`（排除 `client.js`、`src/client`）。
-- `tsconfig.client.json` 单独检查构建产物 `client.js` + `types/client-globals.d.ts`（DOM lib）；`src/client/**` 是同一闭包的分片，不单独进 tsc——先构建成 `client.js` 再整体检查。
-- `pnpm run typecheck` = `tsc -p tsconfig.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-
-| 选项                         | `tsconfig.json`（host / scripts / tests） | `tsconfig.client.json`（client.js） | 说明                                                                                                       |
-| ---------------------------- | ----------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `strict`                     | `false`                                   | `false`                             | 仍保留 `strict:false`——**不是 strict**，别对外宣称已开 strict。                                            |
-| `strictFunctionTypes`        | ✅                                        | ✅                                  | 函数参数类型按逆变检查。                                                                                   |
-| `strictBindCallApply`        | ✅                                        | ✅                                  | `call` / `apply` / `bind` 要有正确参数类型。                                                               |
-| `noImplicitReturns`          | ✅                                        | ✅                                  | 有返回值路径就要覆盖所有路径。                                                                             |
-| `noUncheckedIndexedAccess`   | ✅                                        | ✅                                  | `arr[i]` / `obj[k]` 的结果可能是 `undefined`：先判空或收窄。                                               |
-| `noUnusedLocals`             | ✅                                        | ✅                                  | 未使用的局部变量 / 导入会报错。                                                                            |
-| `noImplicitAny`              | ❌ false                                  | ❌ false                            | 0.4.0 仍未开（约 1255 条错误）；新增代码尽量写全 JSDoc。                                                   |
-| `alwaysStrict`               | 已开启                                    | 已开启                              | 两个 tsconfig 均为 0 error（与 `strict:false` 并存的独立严格性开关）。                                     |
-| `strictNullChecks`           | 随 `strict:false` 关闭                    | 同左                                | 仍未开（约 300 条错误）；但受 `noUncheckedIndexedAccess` 约束，下标 / `Map.get` 结果仍可能为 `undefined`。 |
-| `noImplicitThis`             | ✅ true                                   | ❌ false                            | host 侧更严。                                                                                              |
-| `useUnknownInCatchVariables` | `false`                                   | —                                   | catch 变量仍按 any 处理，取值前先判空。                                                                    |
-| `noFallthroughCasesInSwitch` | ✅ true                                   | —                                   | switch 分支不要意外穿透。                                                                                  |
-
-**strict 错误基线**：启用上述 5 个子项后，0.4.0 的两个 tsconfig 都是 **0 error**；这就是基线——不能让 `pnpm run typecheck` 变红。`strict:false` 下未开的 `noImplicitAny` / `strictNullChecks` 是已知技术债，按域分批清（见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.3），不要在一个 PR 里盲目全局打开。仓库 0.4.0 时没有 `@ts-ignore` / `@ts-expect-error` / `@ts-nocheck`；不要用它们掩盖新错误。
+- **唯一手写真源是 TypeScript**：`index.ts`、`src/host/**/*.ts`、`src/client/**/*.ts`。同目录的 `.js` 与根 `client.js` 是构建产物，随 git 提交（DSH 加载器与 npm 消费者运行 `.js`，Node 规定 `node_modules` 内不能做类型剥离）。
+- **构建**：`pnpm run build` = `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` 编译到临时目录 → Prettier → 写回同目录 `.js`，`rewriteRelativeImportExtensions` 把 `.ts` 相对导入改写成 `.js`）+ `scripts/build-client.mjs`（把 `src/client/**/*.ts` 28 个闭包分片拼接后 `stripTypeScriptTypes` 去类型 → Prettier → `client.js`）。`pnpm run build:check` 只读比对，CI/`check` 会挡住过期产物。
+- **改了任何 `.ts`（或 `tsconfig`）必须 `pnpm run build` 并提交对应 `.js`/`client.js`**；不要手改编译产物。
+- `tsconfig.json`：noEmit，覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`；`strict:false`，已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`alwaysStrict` 等（0 error）。
+- `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` 开启 `strictNullChecks:true`（0 error）。
+- `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strict:false`）。
+- `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
+- **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 仅覆盖 shared+settings。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。
 
 写法约定：
 
-- 公开函数写 JSDoc：`@param {type} name`、`@returns {type}`；结构用 `@typedef` / `@property`，跨模块用 `import('../shared/types.js').TaskOpts` 内联导入。已有 JSDoc 的地方跟着写。
+- 新代码用 TS 类型标注（`function f(x: string): Promise<Foo>`）；已有 JSDoc `@param`/`@returns` 在 TS 文件里 **不会被当成类型**（tsc 对 `.ts` 忽略 JSDoc 类型），要迁成显式标注。
 - 因为 `noUncheckedIndexedAccess`：`arr[i]` 要 `if (!el) …` / `?.` 收窄；对象字典取值同理。因为 `noUnusedLocals`：删掉无用变量 / 导入。
-- 真遇到 tsc 报错：优先修 JSDoc 或加空值收窄；确实改不了的，在 PR 说明里写清楚，用局部且带原因的放宽而不是全局关规则。
-- 不要新增 `.ts` 文件、不要加 tsc 输出目录；`noEmit: true` 意味类型检查不产生构建产物。
+- 真遇到 tsc 报错：优先修类型或加空值收窄；不要加 `@ts-ignore`，不要为了过检关规则。
 
 ## 7. 测试：分层、怎么写、覆盖率
 

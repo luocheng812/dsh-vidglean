@@ -3,14 +3,12 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.js';
 import * as store from './store.js';
-
 /** Today's queue is capped; the newest videos shown on the home page are capped too. */
 export const QUEUE_LIMIT = 8;
 export const RECENT_LIMIT = 5;
 export const CONCEPT_LIMIT = 60;
 /** A reviewed video whose last review is older than this is shown as "stale" in the queue. */
 export const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
-
 /** Read one small artifact JSON; any read/parse failure is a zero/empty fallback (never fails the endpoint). */
 async function readJsonSafe(file, fallback) {
   try {
@@ -19,16 +17,13 @@ async function readJsonSafe(file, fallback) {
     return fallback;
   }
 }
-
 function countOf(v) {
   return Array.isArray(v) ? v.length : 0;
 }
-
 function toCount(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
 }
-
 /**
  * Read the three per-video artifact counts the home page needs. Only quiz/chat/notes are touched;
  * listVideos() stays a meta-only scan (see the perf budget). Malformed JSON or an unexpected shape
@@ -48,12 +43,10 @@ async function readCounts(summary) {
   const concepts = notesObj && Array.isArray(notesObj.concepts) ? notesObj.concepts : [];
   return { quiz: countOf(quiz), chat: countOf(chat), chapters, concepts };
 }
-
 function timeMs(iso) {
   const t = Date.parse(iso);
   return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY;
 }
-
 /**
  * "Today's review queue" is a simple deterministic to-study list, NOT an SM-2 spaced-repetition
  * scheduler: it ranks items by review state, recency of the last review and card count only.
@@ -91,11 +84,9 @@ function queueItem(summary, quizCount, nowMs) {
     reason,
   };
 }
-
 function queueRank(item) {
   return item.state === 'learning' || item.state === 'new' ? 0 : 1;
 }
-
 function compareQueue(a, b) {
   const group = queueRank(a) - queueRank(b);
   if (group) return group;
@@ -111,11 +102,9 @@ function compareQueue(a, b) {
   if (a.id === b.id) return 0;
   return String(a.id) < String(b.id) ? -1 : 1;
 }
-
 function normalizeCollection(v) {
   return typeof v === 'string' ? v.trim() : '';
 }
-
 /**
  * Build the knowledge-home payload from the current library.
  * @param {{ now?: Date | string | number }} [opts] now is injectable for deterministic tests
@@ -125,7 +114,6 @@ export async function knowledgeHome({ now = new Date() } = {}) {
   const nowValue = Number.isFinite(nowMs) ? nowMs : Date.now();
   const videos = await store.listVideos();
   const rows = await mapLimit(videos, 16, async (summary) => ({ summary, counts: await readCounts(summary) }));
-
   const stats = {
     videos: videos.length,
     reviewed: 0,
@@ -145,7 +133,6 @@ export async function knowledgeHome({ now = new Date() } = {}) {
   const collectionSet = new Set();
   /** @type {Map<string, any>} */
   const conceptMap = new Map();
-
   for (const { summary, counts } of rows) {
     const s = summary;
     if (s.state === 'reviewed') stats.reviewed += 1;
@@ -165,7 +152,6 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     if (typeof s.studiedAt === 'string' && s.studiedAt && (stats.lastStudiedAt === null || s.studiedAt > stats.lastStudiedAt)) stats.lastStudiedAt = s.studiedAt;
     if (typeof s.lastReviewedAt === 'string' && s.lastReviewedAt && (stats.lastReviewedAt === null || s.lastReviewedAt > stats.lastReviewedAt))
       stats.lastReviewedAt = s.lastReviewedAt;
-
     // Cross-video concept index: one entry per normalized term; credits = number of distinct
     // videos it appears in; title/meaning/t come from the first occurrence (in library order).
     const seenInVideo = new Set();
@@ -193,7 +179,6 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     }
   }
   stats.collections = collectionSet.size;
-
   const concepts = [...conceptMap.values()]
     .sort((a, b) => {
       if (a.credits !== b.credits) return b.credits - a.credits;
@@ -202,14 +187,12 @@ export async function knowledgeHome({ now = new Date() } = {}) {
       return 0;
     })
     .slice(0, CONCEPT_LIMIT);
-
   const queue = [];
   for (const { summary, counts } of rows) {
     const item = queueItem(summary, counts.quiz, nowValue);
     if (item) queue.push(item);
   }
   queue.sort(compareQueue);
-
   const recent = rows.slice(0, RECENT_LIMIT).map(({ summary: s, counts }) => ({
     id: s.id,
     title: s.title ?? '',
@@ -223,9 +206,7 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     hasSummary: Boolean(s.hasSummary),
     hasNotes: Boolean(s.hasNotes),
   }));
-
   return { stats, queue: queue.slice(0, QUEUE_LIMIT), concepts, recent };
 }
-
 /** Alias kept for the route/handler naming in the original contract. */
 export const buildKnowledgeHome = knowledgeHome;

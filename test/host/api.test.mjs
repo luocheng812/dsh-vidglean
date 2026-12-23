@@ -7,13 +7,13 @@ import http from 'node:http';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
 process.env.VIDGLEAN_HOME = dir;
-const mod = await import('../../index.js');
-const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.js');
-const { jobs, jobConflict, flushJobWrites } = await import('../../src/host/runtime/jobs.js');
-const { environmentCached } = await import('../../src/host/runtime/environment.js');
-const { settingsStore } = await import('../../src/host/runtime/state.js');
-const { opDelete } = await import('../../src/host/ops.js');
-const { validateSettingsPatch } = await import('../../src/host/settings/validate.js');
+const mod = await import('../../index.ts');
+const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.ts');
+const { jobs, jobConflict, flushJobWrites } = await import('../../src/host/runtime/jobs.ts');
+const { environmentCached } = await import('../../src/host/runtime/environment.ts');
+const { settingsStore } = await import('../../src/host/runtime/state.ts');
+const { opDelete } = await import('../../src/host/ops.ts');
+const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
 
 test.after(async () => {
   await flushJobWrites();
@@ -399,7 +399,7 @@ test('environmentCached reuses one probe unless fresh is requested', async () =>
 });
 
 test('GET /job exposes job progress and reads a persisted resultRef after restart', async () => {
-  const { startJob } = await import('../../src/host/runtime/jobs.js');
+  const { startJob } = await import('../../src/host/runtime/jobs.ts');
   const job = startJob('summary', { id: 'vid-ref' }, async (log, signal, setProgress) => {
     setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
     return { id: 'vid-ref', text: 'x' };

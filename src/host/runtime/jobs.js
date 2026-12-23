@@ -3,12 +3,9 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../library/store.js';
 import * as yt from '../media/youtube.js';
-
 /** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, ownerPid?: number|null, controller?: AbortController }} Job */
-
 /** @type {Map<string, Job>} */
 export const jobs = new Map();
-
 /**
  * In-process active operations started outside the persistent job queue — notably Agent tool calls
  * (vidglean action=learn / summary / ...), which await ops directly instead of startJob(). They
@@ -43,20 +40,16 @@ export const MAX_SETTLED_AGE_MS = 30 * 24 * 3600 * 1000;
 // regardless of target, while read-only jobs (ask-all) may still run alongside it.
 const WRITE_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'ask', 'learn', 'export', 'delete', 'reindex']);
 export const JOBS_DIR = join(store.DATA_ROOT, 'jobs');
-
 function nowIso() {
   return new Date().toISOString();
 }
-
 function safeFilePart(id) {
   return String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
 }
-
 /** Path of the persisted record for a job id. */
 export function jobFile(id) {
   return join(JOBS_DIR, `${safeFilePart(id)}.json`);
 }
-
 /** Serialize a job for disk: omit the controller and the (possibly large) result. */
 export function jobRecord(job) {
   const result = job.result == null ? null : JSON.stringify(job.result).length > 64 * 1024 ? null : job.result;
@@ -77,7 +70,6 @@ export function jobRecord(job) {
     finishedAt: job.finishedAt,
   };
 }
-
 let writeChain = Promise.resolve();
 /** Wait for all queued job-file writes and deletes to finish (tests and graceful shutdown). */
 export function flushJobWrites() {
@@ -96,7 +88,6 @@ export function persistJob(job) {
   } catch {}
   return writeChain;
 }
-
 function settleState(job) {
   // The job may already have been pruned while its status was being set (a busy runner can
   // finish many jobs at once). A dropped job must not persist itself back to disk.
@@ -105,7 +96,6 @@ function settleState(job) {
   persistJob(job);
   pruneJobs();
 }
-
 function dropJob(j) {
   jobs.delete(j.id);
   // Serialize the delete on the same write chain as persistJob: a settle-time write that
@@ -113,7 +103,6 @@ function dropJob(j) {
   // (CI flake: "pruned files=58" on ubuntu Node 24; 55 jobs + 1 blocker = 56 at most).
   writeChain = writeChain.then(() => fs.rm(jobFile(j.id), { force: true })).catch(() => {});
 }
-
 function pruneJobs() {
   // Age-based pruning first: settled jobs older than 30 days go (never running).
   const cutoff = Date.now() - MAX_SETTLED_AGE_MS;
@@ -137,7 +126,6 @@ function pruneJobs() {
   settled.sort((a, b) => String(a.finishedAt || a.startedAt).localeCompare(String(b.finishedAt || b.startedAt)));
   for (const j of settled.slice(0, settled.length - MAX_SETTLED)) dropJob(j);
 }
-
 /** Create a monotonically unique, sortable job id (date-time + random suffix). */
 function newJobId() {
   const d = new Date();
@@ -145,7 +133,6 @@ function newJobId() {
   const stamp = `${d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
   return `job-${stamp}-${Math.random().toString(16).slice(2, 8)}`;
 }
-
 /**
  * Run a job's executor and settle its state. Shared by startJob (new job) and resumeJob.
  * @param {Job} job
@@ -190,7 +177,6 @@ function runJob(job, fn) {
     });
   return job;
 }
-
 /**
  * @param {string} action
  * @param {any} params
@@ -218,7 +204,6 @@ export function startJob(action, params, fn) {
   persistJob(job);
   return runJob(job, fn);
 }
-
 /** Public (compact) job shape for HTTP responses: excludes params/log internals. */
 export function compactJob(job) {
   return {
@@ -233,7 +218,6 @@ export function compactJob(job) {
     logs: (job.logs || []).slice(-30),
   };
 }
-
 /**
  * Actions that are safe to auto-resume after a host restart: they only write derived
  * artifacts (summary / notes / cards / quiz / notes.md export) and can be overwritten
@@ -242,10 +226,8 @@ export function compactJob(job) {
  * and are left for the user to resubmit.
  */
 export const AUTO_RESUME_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'export']);
-
 /** Error code recorded when a persisted running job cannot be resumed. */
 export const JOB_INTERRUPTED = 'JOB_INTERRUPTED';
-
 /** Does a persisted job record carry the params its action needs to be resumed? */
 function resumableParams(action, params) {
   if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
@@ -254,7 +236,6 @@ function resumableParams(action, params) {
   }
   return false;
 }
-
 /** Append a resume line to a job record without exceeding the 200-line log budget. */
 function markResumed(rec) {
   rec.logs = Array.isArray(rec.logs) ? rec.logs : [];
@@ -270,7 +251,6 @@ function markResumed(rec) {
   rec.updatedAt = nowIso();
   return rec;
 }
-
 /**
  * True when a persisted job record is owned by a different, still-live process (EPERM means the pid
  * exists but belongs to another user). Our own pid is NOT a foreign owner: a crashed previous run may
@@ -288,7 +268,6 @@ function liveForeignOwner(pid) {
     return e?.code === 'EPERM';
   }
 }
-
 /**
  * Load persisted job history after a restart and optionally resume safe jobs.
  *
@@ -375,7 +354,6 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
   pruneJobs();
   return changed;
 }
-
 /**
  * Boot-time entry point: recover persisted history and auto-resume safe jobs using
  * `dispatch(action, params) => executor`. Never throws for individual job failures —
@@ -386,7 +364,6 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
 export async function resumeJobs(opts = {}) {
   return recoverJobs({ ...opts, resume: true });
 }
-
 /**
  * Stable conflict key for a running job's target: a normalized video id when it can be derived
  * synchronously from an explicit id or URL (YouTube watch/youtu.be/shorts/live, Bilibili BV / ?p=,
@@ -418,7 +395,6 @@ export function jobTargetKey(params = {}) {
   } catch {}
   return `url:${raw}`;
 }
-
 /**
  * A Bilibili URL that cannot be mapped to a local id synchronously (b23.tv short links, av####):
  * those are resolved to a BV id only after a network call in the adapter. Until then the running
@@ -432,7 +408,6 @@ function isUnresolvedBilibiliUrl(params) {
   if (!/b23\.tv|bili2233\.cn|bilibili\.com/i.test(raw)) return false;
   return !/BV[0-9A-Za-z]{10}/.test(raw);
 }
-
 /**
  * Central per-video job mutex. Returns a user-facing conflict message, or null when the
  * job may start. Mutating jobs are serialized per video id / input URL; deleting is refused
@@ -476,14 +451,12 @@ export function jobConflict(action, params = {}) {
   }
   return null;
 }
-
 /** Query helpers so callers do not poke the Map directly. */
 export function hasRunningJobs() {
   if (activeOps.size) return true;
   for (const j of jobs.values()) if (j.status === 'running') return true;
   return false;
 }
-
 /** Is any running job (optionally excluding some actions) targeting this video id? */
 export function findRunningJobFor(id, { excludeActions = [] } = {}) {
   for (const j of runningOperations()) {
@@ -497,7 +470,6 @@ export function findRunningJobFor(id, { excludeActions = [] } = {}) {
   }
   return null;
 }
-
 export function clearFinishedJobs() {
   let removed = 0;
   for (const [k, j] of jobs) {

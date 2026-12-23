@@ -7,7 +7,6 @@ import { throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import * as store from '../library/store.js';
 import { streamCompletion } from './llm.js';
-
 /** Character budget of the single-shot summary prompt (same as the historical 52000). */
 export const SUMMARY_INPUT_BUDGET = 52000;
 /** Max characters of formatted (timestamped) transcript lines per chunk. */
@@ -16,7 +15,6 @@ export const CHUNK_MAX_CHARS = 40000;
 export const PROMPT_VERSION = 'summary-chunk-v1';
 /** Lower-case alias kept for callers/tests that refer to the cache-key prompt version. */
 export const promptVersion = PROMPT_VERSION;
-
 /** Single-shot input budgets for notes/cards/quiz (unchanged from 0.2.0; above these we chunk). */
 export const NOTES_INPUT_BUDGET = 52000;
 export const CARDS_INPUT_BUDGET = 42000;
@@ -41,9 +39,7 @@ export const CHUNK_CACHE_SCHEMAS = {
   cards: 'dsh-vidglean/cards-chunks@1',
   quiz: 'dsh-vidglean/quiz-chunks@1',
 };
-
 /** @typedef {{ index: number, start: number, end: number, chars: number, text: string, segments: number }} TranscriptChunk */
-
 /**
  * True when transcriptForPrompt() would silently drop middle segments at this budget.
  * Mirrors its head-budget loop exactly (same budget split and formatted line) rather than sniffing
@@ -64,7 +60,6 @@ export function transcriptNeedsChunking(transcript, maxChars = SUMMARY_INPUT_BUD
   }
   return used < segs.length;
 }
-
 /**
  * Split transcript segments into chronological chunks whose formatted text is ≤ maxChars.
  * Each line keeps its [mm:ss] timestamp and each chunk records its start/end time range.
@@ -123,14 +118,12 @@ export function chunkTranscript(transcript, { maxChars = CHUNK_MAX_CHARS } = {})
   flush();
   return chunks;
 }
-
 /** Stable content signature of a transcript's segments (time + text). */
 export function transcriptSignature(transcript) {
   const segs = transcript?.segments || [];
   const payload = segs.map((s) => [Number(s?.start) || 0, Number.isFinite(Number(s?.end)) ? Number(s?.end) : Number(s?.start) || 0, String(s?.text ?? '')]);
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
-
 /** Short hash of one chunk's formatted text, stored next to its cached summary. */
 export function chunkHash(text) {
   return createHash('sha256')
@@ -138,7 +131,6 @@ export function chunkHash(text) {
     .digest('hex')
     .slice(0, 24);
 }
-
 /**
  * Stable per-chunk identity used for map/cache lookups: position + content hash.
  * Position is part of the key because an over-long single segment is split into several
@@ -149,14 +141,12 @@ export function chunkHash(text) {
 export function chunkKey(chunk) {
   return `${String(chunk?.index ?? 0)}:${chunkHash(chunk?.text)}`;
 }
-
 /** Normalise text for cross-chunk de-duplication (case/punctuation/whitespace-insensitive). */
 export function dedupeKey(text) {
   return String(text ?? '')
     .toLowerCase()
     .replace(/[\s\u3000，。,.!?！？、；;：:()（）[\]「」『』"'“”‘’—\-_/\\]/g, '');
 }
-
 /**
  * Keep the first item for each non-empty key (then drop key-less items). Pure, order-preserving.
  * @template T
@@ -176,7 +166,6 @@ export function dedupeBy(list, keyFn) {
   }
   return out;
 }
-
 /**
  * Down-sample to at most `max` items with evenly spaced indices (always keeps first and last),
  * so a capped merged list still covers the whole video instead of only its beginning.
@@ -201,9 +190,7 @@ export function capEvenly(list, max) {
   }
   return out;
 }
-
 /* --------------------------- chunk-result caches --------------------------- */
-
 /** Per-task cache file names under <DATA_ROOT>/cache/<id>/. */
 export const CHUNK_CACHE_FILES = {
   summary: 'chunk-summaries.json',
@@ -211,7 +198,6 @@ export const CHUNK_CACHE_FILES = {
   cards: 'cards-chunks.json',
   quiz: 'quiz-chunks.json',
 };
-
 /**
  * Path of a task's per-chunk cache file: <DATA_ROOT>/cache/<safeId(id)>/<file>.
  * @param {string} id
@@ -221,7 +207,6 @@ export function chunkCachePath(id, kind = 'summary') {
   const file = CHUNK_CACHE_FILES[kind] || CHUNK_CACHE_FILES.summary;
   return join(store.DATA_ROOT, 'cache', store.safeId(id), file);
 }
-
 /**
  * Read a per-chunk cache as raw strings keyed by chunk hash.
  * Anything unreadable, corrupt, wrong-schema or keyed to another transcript / prompt version / chunk size is a miss.
@@ -253,7 +238,6 @@ export async function readChunkCache(file, { schema, promptVersion: pv, signatur
     return new Map();
   }
 }
-
 /**
  * Best-effort atomic write of a per-chunk cache; failures never fail the task itself.
  * @param {string} file
@@ -288,7 +272,6 @@ export async function writeChunkCache(file, { schema, promptVersion: pv, signatu
     await store.atomicWrite(file, JSON.stringify(payload, null, 2));
   } catch {}
 }
-
 /**
  * Map phase shared by the long-video tasks: one LLM call per transcript chunk, parsed with
  * `parse(raw, chunk)`, cached atomically after every completed chunk (so an abort/failure keeps

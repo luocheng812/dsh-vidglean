@@ -43,3 +43,6 @@ coverage/
 
 # local release artifacts (built zip/tgz, checksums)
 dist/
+
+# scratch directory used by scripts/build-host.mjs
+.tmp-host-build/

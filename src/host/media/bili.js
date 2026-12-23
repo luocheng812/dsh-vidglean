@@ -3,15 +3,15 @@ import { createHash } from 'node:crypto';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { abortError, throwIfAborted } from '../shared/abort.js';
-
 const API = 'https://api.bilibili.com';
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 const MIXIN_TABLE = [
   46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49, 33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61, 26, 17, 0, 1, 60, 51,
   30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36, 20, 34, 44, 52,
 ];
-
 export const BiliError = class extends Error {
+  code;
+  retryable;
   constructor(code, message) {
     super(message);
     this.name = 'BiliError';
@@ -20,13 +20,11 @@ export const BiliError = class extends Error {
     this.retryable = false;
   }
 };
-
 function cookieHeader(cookie) {
   const c = String(cookie ?? '').trim();
   if (!c) return '';
   return c.includes('=') ? c : `SESSDATA=${c}`;
 }
-
 /** @param {string} url @param {{ cookie?: string, method?: string, timeoutMs?: number, signal?: AbortSignal }} [opts] */
 async function api(url, { cookie = '', method = 'GET', timeoutMs = 20000, signal } = {}) {
   throwIfAborted(signal);
@@ -63,7 +61,6 @@ async function api(url, { cookie = '', method = 'GET', timeoutMs = 20000, signal
     if (signal) signal.removeEventListener('abort', onAbort);
   }
 }
-
 /* ---------- input parsing ---------- */
 export function extractBvid(text) {
   const s = String(text ?? '');
@@ -77,7 +74,6 @@ export function extractPage(text) {
   const m = String(text ?? '').match(/[?&]p=(\d+)/);
   return m ? Number(m[1]) : 1;
 }
-
 /** @param {string} input @param {{ cookie?: string, timeoutMs?: number, signal?: AbortSignal }} [opts] */
 export async function resolveInput(input, { cookie = '', timeoutMs = 20000, signal } = {}) {
   throwIfAborted(signal);
@@ -96,7 +92,6 @@ export async function resolveInput(input, { cookie = '', timeoutMs = 20000, sign
   }
   throw new BiliError('BAD_INPUT', '不是可识别的 B 站视频链接或 BV 号');
 }
-
 /* ---------- metadata ---------- */
 /** @param {any} ref @param {{ cookie?: string, signal?: AbortSignal }} [opts] */
 export async function getView(ref, { cookie = '', signal } = {}) {
@@ -110,7 +105,6 @@ export async function getView(ref, { cookie = '', signal } = {}) {
   }
   return j.data;
 }
-
 export function pickPage(view, page = 1) {
   const pages = Array.isArray(view.pages) && view.pages.length ? view.pages : [{ page: 1, cid: view.cid, part: view.title, duration: view.duration }];
   const n = Number(page) || 1;
@@ -118,7 +112,6 @@ export function pickPage(view, page = 1) {
   if (!hit) throw new BiliError('BAD_PAGE', `这个视频没有第 ${n} P（共 ${pages.length} P）`);
   return hit;
 }
-
 /* ---------- WBI + subtitle ---------- */
 let wbiCache = null;
 export async function wbiMixin(cookie = '') {
@@ -150,7 +143,6 @@ export function signWbi(params, mixin) {
     .digest('hex');
   return `${query}&w_rid=${wRid}`;
 }
-
 /** @param {any} view @param {number} cid @param {{ cookie?: string, signal?: AbortSignal }} [opts] */
 export async function getSubtitleList(view, cid, { cookie = '', signal } = {}) {
   throwIfAborted(signal);
@@ -186,7 +178,6 @@ export async function getSubtitleList(view, cid, { cookie = '', signal } = {}) {
   usable.sort((a, b) => rank(b) - rank(a));
   return usable.map((s) => ({ lan: s.lan, lanDoc: s.lan_doc || s.lan, url: s.subtitle_url.startsWith('//') ? `https:${s.subtitle_url}` : s.subtitle_url }));
 }
-
 /** @param {{ url: string, lan?: string, lanDoc?: string }} item @param {{ signal?: AbortSignal }} [opts] */
 export async function fetchSubtitleSegments(item, { signal } = {}) {
   const j = await api(item.url, { signal });
@@ -202,7 +193,6 @@ export async function fetchSubtitleSegments(item, { signal } = {}) {
     .filter((s) => s.text);
   return { segments, meta: { lan: item.lan, lanDoc: item.lanDoc } };
 }
-
 /* ---------- playurl ---------- */
 /** @param {any} view @param {number} cid @param {{ cookie?: string, qn?: number, signal?: AbortSignal }} [opts] */
 export async function getDash(view, cid, { cookie = '', qn = 80, signal } = {}) {
@@ -233,7 +223,6 @@ export async function getDash(view, cid, { cookie = '', qn = 80, signal } = {}) 
     duration: j.data.dash.duration || view.duration,
   };
 }
-
 /**
  * durl 回退：部分视频/画质拿不到 DASH（data.dash 缺失或没有音轨），改用 fnval=1 的单文件 FLV/MP4（含音视频）。
  * durl.length > 1 时（旧版/超长分 P 等）返回完整的有序分段列表（parts），由 ingest-bili 逐段下载后拼接。
@@ -248,7 +237,6 @@ export async function getDurl(view, cid, { cookie = '', qn = 80, signal } = {}) 
   if (j.code !== 0) throw new BiliError('PLAYURL', `拿不到播放流（${j.code} ${j.message || ''}）`);
   return pickDurl(j.data, view);
 }
-
 /**
  * 纯函数：从 playurl fnval=1 的 data 中取出全部 durl 分段（保持接口返回顺序；优先 url，其次 backup_url）。
  * parts 是完整的有序分段列表（每段带自己的 url / backupUrls / size / length）；顶层 url / backupUrls
@@ -284,11 +272,9 @@ export function pickDurl(data, view = {}) {
     parts,
   };
 }
-
 /* ---------- QR login (web passport, unofficial) ---------- */
 const PASSPORT = 'https://passport.bilibili.com/x/passport-login/web/qrcode';
 const LOGIN_COOKIE_KEEP = ['SESSDATA', 'bili_jct', 'DedeUserID', 'DedeUserID__ckMd5', 'sid'];
-
 export async function getLoginInfo(cookie = '') {
   if (!String(cookie || '').trim()) return { loggedIn: false };
   try {
@@ -299,7 +285,6 @@ export async function getLoginInfo(cookie = '') {
     return { loggedIn: false, error: String(e?.message || e) };
   }
 }
-
 export async function qrGenerate() {
   const headers = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
   const r = await fetch(`${PASSPORT}/generate`, { headers });
@@ -308,7 +293,6 @@ export async function qrGenerate() {
   if (j.code !== 0 || !j.data?.url || !j.data?.qrcode_key) throw new BiliError('QR_GENERATE', `生成二维码失败：${j.message || j.code}`);
   return { url: j.data.url, key: j.data.qrcode_key };
 }
-
 export async function qrPoll(key) {
   const headers = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
   const r = await fetch(`${PASSPORT}/poll?qrcode_key=${encodeURIComponent(key)}`, { headers });
@@ -345,24 +329,20 @@ export async function qrPoll(key) {
     .join('; ');
   return { state: 'ok', cookie, userId: cookies.DedeUserID || '', cookies };
 }
-
 /* ---------- media download ---------- */
 export const MEDIA_HEADERS = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
 const DOWNLOAD_PART_SUFFIX = '.part';
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
-
 /** 可续传的临时文件路径（与目标同目录，下载完成后原子 rename）。 */
 export function partPath(dest) {
   return dest + DOWNLOAD_PART_SUFFIX;
 }
-
 /** @param {string} code @param {string} message @param {boolean} [retryable] */
 function downloadError(code, message, retryable = false) {
   const e = new BiliError(code, message);
   e.retryable = retryable;
   return e;
 }
-
 /**
  * 纯函数：按已有 .part 字节数与响应头决定写入方式。
  * - 仅当带 Range 请求、服务端回 206、且 Content-Range 起点与本地 .part 对齐时才续传（append）；
@@ -397,7 +377,6 @@ export function planDownload({ partBytes = 0, status = 0, contentRange = '', con
   if (status === 200) return { mode: 'restart', total: contentLength > 0 && !encoded ? contentLength : 0 };
   return { mode: 'reject', retryable: RETRYABLE_STATUS.has(status), reason: `http-${status}` };
 }
-
 /** 纯函数：判断下载错误是否值得重试（abort 永不重试；磁盘错误/4xx 不重试）。 */
 export function isRetryableDownloadError(e) {
   if (!e) return false;
@@ -424,7 +403,6 @@ export function isRetryableDownloadError(e) {
     return true;
   return /terminated|socket|other side closed|premature close|network|fetch failed|ECONNRESET|EPIPE/i.test(String(e.message || ''));
 }
-
 /** 可被 abort 打断的退避等待。 */
 /** @param {number} ms @param {AbortSignal} [signal] @returns {Promise<void>} */
 function sleep(ms, signal) {
@@ -449,7 +427,6 @@ function sleep(ms, signal) {
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
-
 /**
  * 单次下载尝试：读取当前 .part 大小 →（必要时）带 Range 续传 → 校验总字节数 → rename 到 dest。
  * 失败时保留 .part，且绝不触碰已有 dest。
@@ -521,7 +498,6 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
   try {
     partBytes = (await stat(part)).size;
   } catch {}
-  /** @type {Record<string, string>} */
   const headers = { ...MEDIA_HEADERS };
   if (partBytes > 0) headers.range = `bytes=${partBytes}-`;
   // Use node:http(s) rather than fetch() here: on Node 20 a truncated chunked
@@ -609,7 +585,6 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
   const out = await stat(dest);
   return { path: dest, bytes: out.size, resumed: append };
 }
-
 /**
  * 下载到 dest：先写 `<dest>.part`，完成后校验长度再 rename；已有完整文件在失败时不会被覆盖。
  * 有 `.part` 时带 Range 续传（仅服务端回 206 才续，200 则重下）；中断/长度不符会自动退避重试（默认 2 次）。
@@ -640,5 +615,4 @@ export async function downloadTo(url, dest, { onProgress, signal, retries = 2, r
   }
   throw lastErr;
 }
-
 export const PLAYER_URL = (view, page) => `https://www.bilibili.com/video/${view.bvid}${page && page > 1 ? `?p=${page}` : ''}`;

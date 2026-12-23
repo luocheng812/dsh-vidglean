@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，11,991 行（`src/host` 11,908 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 640 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,003 行（`src/host` 11,920 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 640 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -104,13 +104,12 @@ shared/   →  node:* only
 Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选依赖，Windows x64 约 22 MB）、`https-proxy-agent`（模型 Range 下载走系统代理）。其余是运行时自动下载的外部二进制/模型（`bin/yt-dlp.exe` ~23 MB、`models/` ~360 MiB）。
 **已知取舍**：sherpa-onnx Whisper 的识别结果与旧 faster-whisper 不完全一致（同段 296 s 音频：段数 98 vs 84，归一化 bigram Dice 0.69，OpenCC 简繁归一后 0.79；`@huggingface/transformers` q8 可到 0.87/0.94，但 node_modules 463 MB + 模型 240 MB）。选 sherpa 是因为它与 DSH 官方同栈、依赖小、无编译；模型可从设置里换 `medium` 提升质量。
 
-### 2.3 类型检查（不迁 TS，用 JSDoc + `tsc --noEmit`）
+### 2.3 TypeScript 源码与类型门禁
 
-- **官方不要求插件用 TypeScript**：dsh-doc 的 Host 插件模板是普通 ESM JS（`index.js`/`client.js`），交付校验口径是「JavaScript 语法 + manifest」。官方自家包用 TS 源码 + `lib/*.js` + `lib/types/*.d.ts` 是 monorepo 内部选择。
-- 本项目保留 JS 运行时 + JSDoc 类型：`tsconfig.json`（`allowJs` + `checkJs` + `noEmit`，`strict:false`）覆盖 `index.js`、`src/host/**`、`scripts/**`、`test/**`；`tsconfig.client.json` 另外把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查；`pnpm run typecheck` 依次跑两个 tsconfig（`tsc -p tsconfig.json && tsc -p tsconfig.client.json`），已进入 `pnpm run check`。
-- **0.4.0 起启用 5 个 strict 子项**（host + client 两个 tsconfig，均为 0 error）：`strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`；**现另开 `alwaysStrict`**（两个 tsconfig 均为 0 error）与 **`tsconfig.shared.json`：对 `src/host/shared/**` 与 `src/host/settings/**` 单独开启 `strictNullChecks: true`**（`pnpm run typecheck` 依次跑 `tsconfig.json` → `tsconfig.shared.json` → `tsconfig.client.json`）。这是 strict 化的第一步；`strictNullChecks` 全局未开（实测 host incl. tests 734 / client 90 / src-only 约 180 条，最大单文件 `library/knowledge.js` 31、`media/youtube.js` 22、`library/store.js` 18），`--noImplicitAny` 2487 / 298、`--useUnknownInCatchVariables` 108 / 5——见 §12 技术债清单，后续按域清零。`noImplicitAny`（约 1255 条）与 `strictNullChecks`（约 300 条）仍未开，`strict:false` 保留；这是已知技术债，按域分批清，不假装已 strict。
-- `src/client/**` 是同一闭包的分片（独立解析会失败），不直接纳入 tsc；由构建脚本产出 `client.js` 后再整体检查（strict:false，已纳入 `pnpm run typecheck`）。
-- 首轮清掉 154 → 0 条错误（含修掉真问题：`tools.js` 里 schema 没有的 `args.q`、`transcode.js` 传了不存在的 `run({log})` 选项）。
+- **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
+- **构建**：`pnpm run build` → `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.mjs`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
+- **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`）+ `tsc -p tsconfig.shared.json`（shared+settings 开 `strictNullChecks`）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
+- **已知债**：`strict:false`、`noImplicitAny:false`；迁移时为通过 tsc 给函数参数补了显式 `any`（不是完整类型化）。按域继续收紧（当前 shared/settings 有 strictNullChecks）。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 
@@ -351,10 +350,10 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 数据根：`~/.dsh/vidglean`（唯一）；`jobs/`（任务记录）与 `cache/<id>/`（summary / notes / cards / quiz 分块缓存）。
 - 复习状态：`meta.review={state,count,lastReviewedAt}`；HTTP `POST /video-review`；知识包导入 `POST /knowledge-pack-import`（tool `import-pack`）。
 - 字幕：`getCaptions` 支持 json3 / vtt / srt；`parseVtt`/`parseSrt`/`parseCueTime`。
-- 类型检查：`tsc -p tsconfig.json`（host/test） + `tsc -p tsconfig.client.json`（client.js，strict:false）。
+- 类型检查：`tsc -p tsconfig.json`（host/test，TS 源码）+ `tsc -p tsconfig.shared.json` + `tsc -p tsconfig.client.json`（client.js）。
 - 任务：`progress: {mode, phase, phaseKey?, phaseParams?, current?, total?}`（0.5.0 起带 `phaseKey` 供 client 本地化；`phase` 中文保留向后兼容）；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
 - 版本：package.json 0.6.0；`/status.version` 读 package.json。
 - 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs --out notes.md`，UTF-8）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
-- 构建：`pnpm run build`（src/client → client.js）；`pnpm run check` 先 `verify:pnpm`，再只读的 `build:check`，然后 format/typecheck/lint/test/verify:pack（**不会**替你重写 `client.js`）；`pnpm run typecheck` 同时查 host 与 client。
+- 构建：`pnpm run build`（host .ts → .js；src/client .ts → client.js）；`pnpm run check` 先 `verify:pnpm`，再只读的 `build:check`，然后 format/typecheck/lint/test/verify:pack（**不会**替你重写产物）；`pnpm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

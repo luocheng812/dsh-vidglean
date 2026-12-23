@@ -6,7 +6,6 @@ import * as kb from '../../library/knowledge.js';
 import { loadVideo, opAskAll } from '../../ops.js';
 import { findRunningJobFor } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
-
 export async function videoTags({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const id = String(body.id || '');
@@ -27,7 +26,6 @@ export async function videoTags({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value: { id, tags: meta.tags || [], collections: meta.collections || [], favorite: Boolean(meta.favorite) } });
 }
-
 /**
  * POST /video-review { id, state } — record one review interaction.
  * state must be one of new | learning | reviewed | mastered. Every accepted call increments
@@ -57,7 +55,6 @@ export async function videoReview({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value });
 }
-
 /** POST /knowledge-pack-import { dir, overwrite? } — import a portable knowledge pack directory. */
 export async function knowledgePackImport({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
@@ -75,7 +72,6 @@ export async function knowledgePackImport({ req, res, url, settings, ctx }) {
     json(res, 400, { ok: false, error: String(e?.message || e) });
   }
 }
-
 export async function knowledgePack({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   try {
@@ -88,7 +84,6 @@ export async function knowledgePack({ req, res, url, settings, ctx }) {
     json(res, 500, { ok: false, error: String(e?.message || e) });
   }
 }
-
 export async function video({ req, res, url, settings, ctx }) {
   const id = url.searchParams.get('id') || '';
   if (!id) {
@@ -102,11 +97,9 @@ export async function video({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value: data });
 }
-
 /** Hard limits for the remote cover proxy: a slow or huge upstream must not tie up a request. */
 export const COVER_FETCH_TIMEOUT_MS = 8000;
 export const COVER_MAX_BYTES = 5 * 1024 * 1024;
-
 /**
  * Hosts Bilibili serves video covers from. An imported pack can claim platform='bilibili', so the
  * platform check alone is not an SSRF boundary: the remote URL must also be on a Bilibili CDN.
@@ -116,7 +109,6 @@ export function isBilibiliCoverHost(hostname) {
   const h = String(hostname || '').toLowerCase();
   return h === 'hdslb.com' || h.endsWith('.hdslb.com') || h === 'biliimg.com' || h.endsWith('.biliimg.com') || h === 'bilibili.com' || h.endsWith('.bilibili.com');
 }
-
 /**
  * Read the local cover.webp; returns null when the file is absent or unreadable.
  * @param {string} id
@@ -129,7 +121,6 @@ async function readLocalCover(id) {
     return null;
   }
 }
-
 /**
  * Fetch one remote cover image with SSRF-conscious limits: a timeout covering headers + body, a
  * Content-Length pre-check and a streaming byte cap, redirects disabled (a redirect could point at
@@ -186,7 +177,6 @@ export async function fetchRemoteCover(url, { timeoutMs = COVER_FETCH_TIMEOUT_MS
     clearTimeout(timer);
   }
 }
-
 /**
  * GET /cover?id= — SSRF-hardened cover endpoint.
  * Policy: the local library/<id>/cover.webp is always preferred (any platform). Remote URLs are
@@ -230,7 +220,6 @@ export async function cover({ req, res, url, settings, ctx }) {
     json(res, 502, { ok: false, error: String(e?.message || e) });
   }
 }
-
 /** Media content types by file extension for the local stream endpoint. */
 export function mediaContentType(file) {
   const ext = extname(String(file || '')).toLowerCase();
@@ -240,7 +229,6 @@ export function mediaContentType(file) {
   if (ext === '.mp3') return 'audio/mpeg';
   return 'application/octet-stream';
 }
-
 /** A media id must already be in store.safeId normal form: no slashes, no '..', no NUL. */
 export function isSafeMediaId(id) {
   if (typeof id !== 'string' || !id) return false;
@@ -251,7 +239,6 @@ export function isSafeMediaId(id) {
     return false;
   }
 }
-
 /**
  * Parse a single-range `Range: bytes=...` header against a file of `size` bytes.
  * Returns null when the header is absent; { start, end } (inclusive) for a satisfiable range;
@@ -280,13 +267,11 @@ export function parseByteRange(header, size) {
   if (end >= size) end = size - 1;
   return { start, end };
 }
-
 /** Lexical containment check: is `candidate` inside `dir` (before touching the filesystem)? */
 function isInsideDir(dir, candidate) {
   const rel = relative(resolve(dir), resolve(candidate));
   return Boolean(rel) && !rel.startsWith('..') && !isAbsolute(rel);
 }
-
 /**
  * Resolve one media candidate. Returns { file, size } when it is an existing file inside the
  * realpath of library/<id>/, { outside: true } when a meta.files path points outside that
@@ -316,7 +301,6 @@ async function resolveCandidate(dir, candidate, { fromMeta }) {
     return null;
   }
 }
-
 /**
  * GET /media?id=&kind=video|audio — stream one local media file with HTTP Range support.
  * Only paths recorded in meta.files (plus the library/<id>/video.mp4 / audio.m4a conventions)
@@ -428,7 +412,6 @@ export async function media({ req, res, url }) {
   res.on('finish', cleanup);
   stream.pipe(res);
 }
-
 /**
  * POST /ask-all { question, topK?, perVideo?, platform?, tag?, collection? } — synchronous cross-video
  * Q&A over the whole library (retrieval + one LLM call, source-attributed verified citations).

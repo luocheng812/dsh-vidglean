@@ -12,15 +12,15 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 
-const store = await import('../../src/host/library/store.js');
-const kb = await import('../../src/host/library/knowledge.js');
-const vector = await import('../../src/host/library/vector.js');
-const emb = await import('../../src/host/ai/embeddings.js');
-const ask = await import('../../src/host/ai/ask.js');
-const ops = await import('../../src/host/ops.js');
-const routes = await import('../../src/host/http/routes/kb.js');
+const store = await import('../../src/host/library/store.ts');
+const kb = await import('../../src/host/library/knowledge.ts');
+const vector = await import('../../src/host/library/vector.ts');
+const emb = await import('../../src/host/ai/embeddings.ts');
+const ask = await import('../../src/host/ai/ask.ts');
+const ops = await import('../../src/host/ops.ts');
+const routes = await import('../../src/host/http/routes/kb.ts');
 const { embeddingConfig, normalizeVector } = emb;
-const { validateSettingsPatch } = await import('../../src/host/settings/validate.js');
+const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
 
 const SETTINGS = { provider: 'p', model: 'm', embeddingProvider: 'ollama', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'fake-embed' };
 
@@ -627,7 +627,7 @@ test('embedding settings: validation accepts ollama/off + http(s) URL and reject
 });
 
 test('embedding settings: normalizeSettings round-trips embedding fields for schema 2 and 3', async () => {
-  const st = await import('../../src/host/settings/settings.js');
+  const st = await import('../../src/host/settings/settings.ts');
   const v3 = st.normalizeSettings({ schema: 3, embedding: { provider: 'off', baseUrl: 'http://h:11434', model: 'm1' } });
   assert.equal(v3.embeddingProvider, 'off');
   assert.equal(v3.embeddingBaseUrl, 'http://h:11434');

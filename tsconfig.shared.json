@@ -3,6 +3,6 @@
   "compilerOptions": {
     "strictNullChecks": true
   },
-  "include": ["src/host/shared/**/*.js", "src/host/settings/**/*.js"],
+  "include": ["src/host/shared/**/*.ts", "src/host/settings/**/*.ts"],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

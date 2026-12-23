@@ -54,6 +54,15 @@ const unpackedBytes = paths.reduce((n, f) => {
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const problems = [];
+function walkTs(dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = join(dir, e.name);
+    if (e.isDirectory()) out.push(...walkTs(p));
+    else if (e.name.endsWith('.ts')) out.push(p);
+  }
+  return out;
+}
 function walkJs(dir) {
   const out = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -66,6 +75,13 @@ function walkJs(dir) {
 const hostFiles = walkJs(join(ROOT, 'src', 'host'))
   .map((p) => relative(ROOT, p).replace(/\\/g, '/'))
   .sort();
+// TypeScript sources live in git but the published tarball ships the compiled JavaScript only.
+const hostTsFiles = walkTs(join(ROOT, 'src', 'host'));
+for (const f of hostTsFiles) {
+  const rel = relative(ROOT, f).replace(/\\/g, '/');
+  if (paths.includes(rel)) problems.push(`TypeScript source should not be packed: ${rel}`);
+}
+if (!hostFiles.length) problems.push('no compiled host JS found — run pnpm run build');
 const required = [
   'index.js',
   'client.js',
@@ -87,6 +103,7 @@ for (const f of required) if (!paths.includes(f)) problems.push(`missing from ta
 // No extra files inside directory entries that are shipped wholesale.
 for (const f of paths) {
   if (f.startsWith('src/host/') && !hostFiles.includes(f)) problems.push(`unexpected extra file under src/host: ${f}`);
+  if (f.startsWith('src/host/') && f.endsWith('.ts')) problems.push(`TypeScript source should not be packed: ${f}`);
 }
 const forbidden = /^(test|scripts|node_modules|coverage|\.github|screenshots|docs\/design)\//;
 for (const f of paths) if (forbidden.test(f)) problems.push(`dev file in tarball: ${f}`);

@@ -11,8 +11,8 @@ import http from 'node:http';
 // Hermetic: set VIDGLEAN_HOME before importing any host module (store.js reads it at load).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-kb-'));
 process.env.VIDGLEAN_HOME = HOME;
-const kb = await import('../../src/host/library/knowledge.js');
-const store = await import('../../src/host/library/store.js');
+const kb = await import('../../src/host/library/knowledge.ts');
+const store = await import('../../src/host/library/store.ts');
 
 /** Every pack dir handed out by mkPack(); removed with HOME in the file-level after hook. */
 const packDirs = [];
@@ -485,7 +485,7 @@ function fakeCreds(initial = {}) {
 }
 
 async function startServer() {
-  const mod = await import('../../index.js');
+  const mod = await import('../../index.ts');
   const state = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
@@ -626,7 +626,7 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
 });
 
 test('tool action import-pack imports and reports, and search accepts the collection param', async () => {
-  const { toolsFor } = await import('../../src/host/tools.js');
+  const { toolsFor } = await import('../../src/host/tools.ts');
   const tool = /** @type {any} */ (toolsFor({ current: null }, {})[0]);
   assert.ok(tool.parameters.properties.dir && tool.parameters.properties.overwrite && tool.parameters.properties.collection, 'new tool params are declared');
   await cleanLibrary();

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { abortError, throwIfAborted } from '../../src/host/shared/abort.js';
+import { abortError, throwIfAborted } from '../../src/host/shared/abort.ts';
 
 test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () => {
   const e = abortError();
@@ -15,7 +15,7 @@ test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () =
 });
 
 test('pipeline.run kills the child and resolves with aborted=true when the signal fires', async () => {
-  const { run } = await import('../../src/host/media/exec.js');
+  const { run } = await import('../../src/host/media/exec.ts');
   const ac = new AbortController();
   const started = Date.now();
   const p = run(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { signal: ac.signal, timeoutMs: 120000 });
@@ -27,7 +27,7 @@ test('pipeline.run kills the child and resolves with aborted=true when the signa
 });
 
 test('exec.run: spawn error resolves with code -1 and message in stderr (no throw)', async () => {
-  const { run } = await import('../../src/host/media/exec.js');
+  const { run } = await import('../../src/host/media/exec.ts');
   const r = await run('vg-definitely-not-a-real-command-xyz', ['--version'], { timeoutMs: 5000 });
   assert.equal(r.code, -1);
   assert.equal(r.aborted, false);
@@ -35,7 +35,7 @@ test('exec.run: spawn error resolves with code -1 and message in stderr (no thro
 });
 
 test('exec.run: streams stdout/stderr via onLine, collects stdout, and kills the child on timeout', async () => {
-  const { run } = await import('../../src/host/media/exec.js');
+  const { run } = await import('../../src/host/media/exec.ts');
   const seen = [];
   const r = await run(process.execPath, ['-e', 'console.log("hello-out"); console.error("hello-err")'], { onLine: (s) => seen.push(s), timeoutMs: 10000 });
   assert.equal(r.code, 0);
@@ -48,19 +48,19 @@ test('exec.run: streams stdout/stderr via onLine, collects stdout, and kills the
   assert.notEqual(killed.code, 0);
 });
 test('pipeline.run with a pre-aborted signal never spawns and reports aborted', async () => {
-  const { run } = await import('../../src/host/media/exec.js');
+  const { run } = await import('../../src/host/media/exec.ts');
   const r = await run(process.execPath, ['-e', 'process.exit(0)'], { signal: AbortSignal.abort() });
   assert.equal(r.aborted, true);
 });
 
 test('asrTranscribe and extractAudioWav reject with AbortError for a pre-aborted signal', async () => {
-  const { asrTranscribe, extractAudioWav } = await import('../../src/host/media/transcode.js');
+  const { asrTranscribe, extractAudioWav } = await import('../../src/host/media/transcode.ts');
   await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => /** @type {any} */ (e).name === 'AbortError');
   await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => /** @type {any} */ (e).name === 'AbortError');
 });
 
 test('streamCompletion classifies an aborted signal as AbortError rather than LLM_FAILED', async () => {
-  const { streamCompletion } = await import('../../src/host/ai/llm.js');
+  const { streamCompletion } = await import('../../src/host/ai/llm.ts');
   const ac = new AbortController();
   ac.abort();
   const ctx = {

@@ -1,6 +1,5 @@
 /** Resolve a user-supplied URL / id into the local library video id (shared by the tool and pipeline). */
 import { getAdapter, unrecognizedInputError } from './adapters.js';
-
 /**
  * Resolve the local video id for a URL via the platform adapter registry.
  * YouTube (`yt-<11位>`) and generic (`web-<host>-<hash>`) are synchronous/pure; Bilibili

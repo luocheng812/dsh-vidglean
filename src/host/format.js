@@ -1,6 +1,5 @@
 /** Human-readable text formatters for the vidglean tool results (shared by tools.js). */
 import * as store from './library/store.js';
-
 export function formatNotes(id, notes, meta) {
   const lines = [`# ${notes.title || meta.title}`, '', notes.overview || '', ''];
   for (const c of notes.chapters || []) {
@@ -24,7 +23,6 @@ export function formatNotes(id, notes, meta) {
   lines.push(`（视频 ID：${id}；原文与后续操作见资料库）`);
   return lines.join('\n');
 }
-
 export function formatIngestResult(m, logs) {
   const lines = [
     `✅ 已转写：${m.title}`,
@@ -36,7 +34,6 @@ export function formatIngestResult(m, logs) {
   if (logs.length) lines.push('— 过程 —', ...logs.slice(-10));
   return lines.join('\n');
 }
-
 export function formatLearnResult(r, logs) {
   const m = r.meta;
   const lines = [`✅ 已处理：${m.title}`, `UP 主：${m.author} · 时长 ${store.clock(m.duration)} · 原片 ${m.url}`, `转写来源：${m.transcriptSource}（${m.transcriptChars} 字）`];

@@ -34,7 +34,7 @@ test('client.js parses as a classic browser script', () => {
 
 test('src/client holds focused non-trivial fragments and StudyApp stays a small container', () => {
   assert.ok(FRAGMENTS.length >= 12, `expected many fragments, got ${FRAGMENTS.length}`);
-  for (const name of ['bundle-header.js', 'styles.js', 'lib/api.js', 'lib/markdown.js']) {
+  for (const name of ['bundle-header.ts', 'styles.ts', 'lib/api.ts', 'lib/markdown.ts']) {
     assert.ok(FRAGMENTS.includes(name), `missing fragment ${name}`);
   }
   for (const name of FRAGMENTS) {
@@ -52,17 +52,17 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
       `no fragment under src/client/${sub}/`
     );
   // The CSS, API helpers and markdown helpers live in their own fragments.
-  const css = fragmentSource('styles.js');
+  const css = fragmentSource('styles.ts');
   assert.ok(css.includes('const CSS = `'));
   assert.ok(css.includes('.vg-root{'));
-  const api = fragmentSource('lib/api.js');
+  const api = fragmentSource('lib/api.ts');
   assert.ok(api.includes('async function apiGet') && api.includes('async function apiPost'));
-  const md = fragmentSource('lib/markdown.js');
+  const md = fragmentSource('lib/markdown.ts');
   assert.ok(md.includes('function renderInline') && md.includes('function Markdown'));
   // The old client/ folder is gone; the generated bundle is the root client.js.
   assert.equal(existsSync(path.join(ROOT, 'client', 'client.js')), false, 'legacy client/client.js must be removed');
   // StudyApp is a stateful container, not the place where views are declared.
-  const appFragment = fragmentSource('study-app.js');
+  const appFragment = fragmentSource('study-app.ts');
   assert.ok(lineCount(appFragment) <= 500, `StudyApp fragment too large: ${lineCount(appFragment)}`);
   const start = clientSource.indexOf('function StudyApp()');
   const end = clientSource.indexOf('function PanelIcon', start);
@@ -467,7 +467,7 @@ function createHooksHarness() {
 // Hook slot indices are derived from the useState declarations in src/client/state.js,
 // so inserting or reordering a state slot in the source cannot silently desync this map.
 function deriveStateSlots() {
-  const stateSrc = fragmentSource('state.js');
+  const stateSrc = fragmentSource('state.ts');
   return Object.fromEntries([...stateSrc.matchAll(/const \[(\w+), (\w+)\] = useState\(/g)].map((m, i) => [m[1], i]));
 }
 const ST = deriveStateSlots();
@@ -944,7 +944,7 @@ test('progress view: renders an indeterminate busy bar when no progress is repor
   assert.ok(text.includes('学习中：转写 → 总结'), 'busy text still shown');
   assert.ok(text.includes('取消任务'));
   assert.ok(text.includes('进行中'));
-  const css = fragmentSource('styles.js');
+  const css = fragmentSource('styles.ts');
   assert.ok(css.includes('@keyframes vg-indeterminate'), 'indeterminate CSS animation keyframes exist');
   app.hooks.dispose();
 });
@@ -1040,18 +1040,18 @@ test('runJob clears jobProgress after the job settles and reports no numeric bar
 test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mounted at the root', () => {
   assert.equal(/window\.confirm\s*\(/.test(clientSource), false, 'window.confirm must be gone');
   assert.equal(/(?<![\w.])alert\s*\(/.test(clientSource), false, 'alert() must be gone');
-  for (const name of ['state.js', 'video-actions.js', 'settings-actions.js', 'settings/bili.js', 'views/views-session.js', 'study-app.js']) {
+  for (const name of ['state.ts', 'video-actions.ts', 'settings-actions.ts', 'settings/bili.ts', 'views/views-session.ts', 'study-app.ts']) {
     const s = fragmentSource(name);
     assert.equal(/window\.confirm\s*\(/.test(s), false, `${name} still calls window.confirm`);
     assert.equal(/(?<![\w.])alert\s*\(/.test(s), false, `${name} still calls alert()`);
   }
-  const dialogSrc = fragmentSource('components/confirm-dialog.js');
+  const dialogSrc = fragmentSource('components/confirm-dialog.ts');
   for (const marker of ["role: 'dialog'", "'aria-modal': 'true'", "'aria-labelledby'", 'vg-dialog-backdrop', 'vg-dialog-actions', 'vg-btn-danger', 'Escape', 'trapDialogTab']) {
     assert.ok(dialogSrc.includes(marker), `ConfirmDialog is missing ${marker}`);
   }
-  const appSrc = fragmentSource('study-app.js');
+  const appSrc = fragmentSource('study-app.ts');
   assert.ok(appSrc.includes('h(ConfirmDialog, { dialog, onClose: closeDialog })'), 'StudyApp renders ConfirmDialog at the root');
-  const stateSrc = fragmentSource('state.js');
+  const stateSrc = fragmentSource('state.ts');
   for (const marker of [
     'const [jobProgress, setJobProgress] = useState(null)',
     'const [dialog, setDialog] = useState(null)',
@@ -1060,14 +1060,14 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
   ]) {
     assert.ok(stateSrc.includes(marker), `state.js is missing ${marker}`);
   }
-  for (const name of ['video-actions.js', 'settings-actions.js']) {
+  for (const name of ['video-actions.ts', 'settings-actions.ts']) {
     const s = fragmentSource(name);
     assert.ok(s.includes('await confirmDialog({'), `${name} should await confirmDialog before mutating`);
     assert.ok(s.includes('if (!ok) return;'), `${name} must stop when the user cancels`);
   }
-  assert.equal((fragmentSource('settings-actions.js').match(/await confirmDialog\(\{/g) || []).length, 3, 'three settings confirmations (logout, cookies, storage)');
-  assert.equal((fragmentSource('video-actions.js').match(/await confirmDialog\(\{/g) || []).length, 1, 'delete confirmation');
-  assert.ok(fragmentSource('video-actions.js').includes("setPackMsg(t('pack.exported', { path: done.result.path }))"), 'export success uses the in-page status banner');
+  assert.equal((fragmentSource('settings-actions.ts').match(/await confirmDialog\(\{/g) || []).length, 3, 'three settings confirmations (logout, cookies, storage)');
+  assert.equal((fragmentSource('video-actions.ts').match(/await confirmDialog\(\{/g) || []).length, 1, 'delete confirmation');
+  assert.ok(fragmentSource('video-actions.ts').includes("setPackMsg(t('pack.exported', { path: done.result.path }))"), 'export success uses the in-page status banner');
 });
 
 function findConfirmDialog(tree) {
@@ -1394,7 +1394,7 @@ test('QR dialog: focus moves into the dialog on open, stays trapped, and Esc clo
 });
 
 test('static contract: styles.js removes dsw-alias fallbacks and confines brand literals to the 3 badges (+ QR white)', () => {
-  const css = fragmentSource('styles.js');
+  const css = fragmentSource('styles.ts');
   assert.equal(/var\(--dsw-alias-[^)]*,#/.test(css), false, 'no var(--dsw-alias-*, #literal) fallbacks remain');
   assert.equal(/var\(--dsw-alias-[^)]*,\s*(?:#|rgba?\()/.test(css), false, 'no color literal fallbacks remain');
   const allHex = css.match(/#[0-9a-fA-F]{3,8}\b/g) || [];
@@ -1424,7 +1424,7 @@ test('static contract: styles.js removes dsw-alias fallbacks and confines brand 
     assert.ok(css.includes(token), `styles.js should consume design token ${token}`);
   }
   assert.equal(/#e08a8a|#e08aa8|#b81d5a|#d02668/i.test(css), false, 'old hard-coded brand colors are gone');
-  assert.equal(/rgba?\(/.test(fragmentSource('lib/markdown.js') + fragmentSource('views/views-study.js')), false, 'inline view/markdown colors use tokens');
+  assert.equal(/rgba?\(/.test(fragmentSource('lib/markdown.ts') + fragmentSource('views/views-study.ts')), false, 'inline view/markdown colors use tokens');
 });
 
 test('i18n: ConfirmDialog fallback labels come from the translator, not hard-coded Chinese', () => {
@@ -1444,8 +1444,8 @@ test('i18n: ConfirmDialog fallback labels come from the translator, not hard-cod
 // Client i18n: dictionaries, live locale switching and hard-coded copy guard
 // ---------------------------------------------------------------------------
 
-const I18N_ZH_FILE = path.join(SRC_DIR, 'lib', 'i18n-zh.js');
-const I18N_EN_FILE = path.join(SRC_DIR, 'lib', 'i18n-en.js');
+const I18N_ZH_FILE = path.join(SRC_DIR, 'lib', 'i18n-zh.ts');
+const I18N_EN_FILE = path.join(SRC_DIR, 'lib', 'i18n-en.ts');
 
 /** Evaluate the built ZH/EN dictionary constants from the client bundle. */
 function loadDictionaries() {
@@ -1548,7 +1548,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
   // Walk every src/client fragment except the two dictionary files and bundle-header
   // (its doc comment is not rendered). Comments and regex literals are ignored; any
   // remaining Chinese string literal or template quasi is a visible-copy leak.
-  const allowed = new Set(['lib/i18n-zh.js', 'lib/i18n-en.js', 'bundle-header.js']);
+  const allowed = new Set(['lib/i18n-zh.ts', 'lib/i18n-en.ts', 'bundle-header.ts']);
   const offenders = [];
   for (const name of FRAGMENTS) {
     if (allowed.has(name)) continue;
@@ -2826,11 +2826,11 @@ test('A11 a11y: citation timestamps in the ask view are keyboard operable', asyn
 });
 
 test('A10: vg-h1 wraps long titles, dead CSS removed, and en aboutLine carries the brand prefix', () => {
-  const css = fragmentSource('styles.js');
+  const css = fragmentSource('styles.ts');
   assert.ok(/\.vg-h1\{[^}]*overflow-wrap:anywhere/.test(css), '.vg-h1 has overflow-wrap:anywhere');
   assert.equal(css.includes('.vg-sr-only'), false, 'dead .vg-sr-only rule removed');
   assert.equal(css.includes('.vg-opt.bad'), false, 'dead .vg-opt.bad rule removed');
-  const enSrc = fragmentSource('lib/i18n-en.js');
+  const enSrc = fragmentSource('lib/i18n-en.ts');
   const aboutLine = /"st\.aboutLine":\s*"([^"]+)"/.exec(enSrc);
   assert.ok(aboutLine, 'en st.aboutLine exists');
   assert.ok(/^Guanjian · VidGlean v\{version\}/.test(aboutLine[1]), `en aboutLine carries brand prefix: ${aboutLine[1]}`);
@@ -3081,7 +3081,7 @@ test('a11y flashcards: native toggle button carries aria-expanded/aria-controls,
 });
 
 test('a11y no-nested-controls: the new toggle/open buttons get focus rings and a button reset', () => {
-  const css = fragmentSource('styles.js');
+  const css = fragmentSource('styles.ts');
   for (const sel of ['.vg-flash-toggle:focus-visible', '.vg-lib-open:focus-visible']) {
     assert.ok(css.includes(sel), `${css} must style ${sel}`);
   }
@@ -3174,7 +3174,7 @@ test('a11y: URL, ask, library search and import inputs have accessible names; pr
 });
 
 test('v0.6.0 generic settings: source defaults exist for genericProxy/genericMaxHeight', () => {
-  const src = fragmentSource('state.js');
+  const src = fragmentSource('state.ts');
   assert.ok(src.includes("genericProxy: ''"), 'default genericProxy is empty string');
   assert.ok(src.includes('genericMaxHeight: 720'), 'default genericMaxHeight is 720');
   assert.ok(src.includes("'genericProxy'") && src.includes("'genericMaxHeight'"), 'both generic fields are in DRAFT_FIELDS');

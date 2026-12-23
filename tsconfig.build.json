@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "allowJs": false,
+    "checkJs": false,
+    "rewriteRelativeImportExtensions": true,
+    "outDir": ".",
+    "rootDir": ".",
+    "declaration": false,
+    "removeComments": false
+  },
+  "include": ["index.ts", "src/host/**/*.ts"],
+  "exclude": ["node_modules", "client.js", "src/client", "scripts", "test"]
+}

@@ -5,7 +5,6 @@ import * as yt from '../media/youtube.js';
 import { sherpaAvailable, whisperModelReady } from '../media/whisper.js';
 import { readSecrets } from './state.js';
 import { ENV_TTL_MS } from '../shared/constants.js';
-
 /**
  * Environment probing spawns FFmpeg and checks model files, so /status must not run it
  * on every poll. Cache one successful/complete probe for a short TTL and let callers ask
@@ -20,7 +19,6 @@ export function invalidateEnvironmentCache() {
   envCache = null;
   envInflight = null;
 }
-
 export async function environmentCached(settings, { fresh = false } = {}) {
   if (!fresh && envCache && Date.now() - envCache.at < ENV_TTL_MS) return envCache.value;
   if (!envInflight) {
@@ -36,7 +34,6 @@ export async function environmentCached(settings, { fresh = false } = {}) {
   }
   return envInflight;
 }
-
 export async function environment(settings) {
   const ff = findFfmpeg();
   let ffOk = false;

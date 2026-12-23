@@ -36,7 +36,7 @@ function walk(dir, filter, out = []) {
  * @returns {string[]}
  */
 function readI18nKeys(root, locale) {
-  const src = readFileSync(join(root, 'src/client/lib', `i18n-${locale}.js`), 'utf8');
+  const src = readFileSync(join(root, 'src/client/lib', `i18n-${locale}.ts`), 'utf8');
   return [...src.matchAll(/"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"\s*:/g)].map((m) => m[1]);
 }
 
@@ -45,16 +45,16 @@ function readI18nKeys(root, locale) {
  * @param {string} [root]
  */
 export function collectDocsCounts(root = ROOT) {
-  const host = walk(join(root, 'src/host'), (p) => p.endsWith('.js')).sort();
-  const client = walk(join(root, 'src/client'), (p) => p.endsWith('.js')).sort();
+  const host = walk(join(root, 'src/host'), (p) => p.endsWith('.ts')).sort();
+  const client = walk(join(root, 'src/client'), (p) => p.endsWith('.ts')).sort();
   const tests = walk(join(root, 'test'), (p) => p.endsWith('.mjs')).sort();
   const hostLines = host.reduce((n, f) => n + count(f), 0);
-  const indexLines = count(join(root, 'index.js'));
+  const indexLines = count(join(root, 'index.ts'));
   const clientLines = client.reduce((n, f) => n + count(f), 0);
   const testLines = tests.reduce((n, f) => n + count(f), 0);
   // Top-level test() calls (suites/subtests are not counted; node --test prints the same number).
   const testCount = tests.reduce((n, f) => n + (readFileSync(f, 'utf8').match(/^test\(/gm) || []).length, 0);
-  const router = readFileSync(join(root, 'src/host/http/router.js'), 'utf8');
+  const router = readFileSync(join(root, 'src/host/http/router.ts'), 'utf8');
   const routes = (router.match(/^\s*'(?:GET|POST|PUT|DELETE) [^']+':/gm) || []).length;
   const clientFiles = client.map((f) => ({ path: relative(root, f).replace(/\\/g, '/'), lines: count(f) }));
   const hostFiles = host.map((f) => ({ path: relative(root, f).replace(/\\/g, '/'), lines: count(f) }));

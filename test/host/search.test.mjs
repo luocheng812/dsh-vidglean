@@ -10,8 +10,8 @@ process.env.VIDGLEAN_HOME = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
-const kb = await import('../../src/host/library/knowledge.js');
-const { tokenize, tokenizeIndex } = await import('../../src/host/shared/text.js');
+const kb = await import('../../src/host/library/knowledge.ts');
+const { tokenize, tokenizeIndex } = await import('../../src/host/shared/text.ts');
 
 const LIB = join(HOME, 'library');
 let seq = 0;

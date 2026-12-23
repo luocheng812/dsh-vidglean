@@ -13,8 +13,8 @@ process.env.VIDGLEAN_HOME = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
-const kb = await import('../../src/host/library/knowledge.js');
-const ops = await import('../../src/host/ops.js');
+const kb = await import('../../src/host/library/knowledge.ts');
+const ops = await import('../../src/host/ops.ts');
 
 const LIB = join(HOME, 'library');
 const CACHE = join(HOME, 'cache');

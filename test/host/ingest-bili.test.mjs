@@ -10,9 +10,9 @@ import { join } from 'node:path';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ingest-bili-'));
 process.env.VIDGLEAN_HOME = HOME;
 
-const { prepareBili, ensureMedia, concatDurlParts, buildConcatList } = await import('../../src/host/media/ingest-bili.js');
-const bili = await import('../../src/host/media/bili.js');
-const store = await import('../../src/host/library/store.js');
+const { prepareBili, ensureMedia, concatDurlParts, buildConcatList } = await import('../../src/host/media/ingest-bili.ts');
+const bili = await import('../../src/host/media/bili.ts');
+const store = await import('../../src/host/library/store.ts');
 
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 

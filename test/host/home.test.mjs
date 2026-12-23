@@ -8,7 +8,7 @@ import { join } from 'node:path';
 // Hermetic: point VIDGLEAN_HOME at a temp dir before importing any host module.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-home-'));
 process.env.VIDGLEAN_HOME = HOME;
-const { knowledgeHome, QUEUE_LIMIT, RECENT_LIMIT, CONCEPT_LIMIT } = await import('../../src/host/library/home.js');
+const { knowledgeHome, QUEUE_LIMIT, RECENT_LIMIT, CONCEPT_LIMIT } = await import('../../src/host/library/home.ts');
 
 const LIB = join(HOME, 'library');
 const NOW = new Date('2026-06-01T00:00:00.000Z');

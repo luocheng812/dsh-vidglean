@@ -10,10 +10,10 @@ import { join } from 'node:path';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ingest-ytdlp-'));
 process.env.VIDGLEAN_HOME = HOME;
 
-const { prepareYtdlp } = await import('../../src/host/media/ingest-ytdlp.js');
-const store = await import('../../src/host/library/store.js');
-const yt = await import('../../src/host/media/youtube.js');
-const { StudyError } = await import('../../src/host/shared/errors.js');
+const { prepareYtdlp } = await import('../../src/host/media/ingest-ytdlp.ts');
+const store = await import('../../src/host/library/store.ts');
+const yt = await import('../../src/host/media/youtube.ts');
+const { StudyError } = await import('../../src/host/shared/errors.ts');
 
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 

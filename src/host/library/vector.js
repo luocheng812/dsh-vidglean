@@ -6,7 +6,7 @@
  * The embedding index is derived data: deleting it never loses a user artefact and the next
  * reindex rebuilds only chunks whose content hash changed.
  */
-/** @typedef {import('../ai/embeddings.js').FetchLike} FetchLike */
+/** @typedef {import('../ai/embeddings.ts').FetchLike} FetchLike */
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -17,7 +17,6 @@ import { throwIfAborted } from '../shared/abort.js';
 import { mapLimit } from '../shared/map-limit.js';
 import { StudyError } from '../shared/errors.js';
 import { EMBEDDING_SCHEMA, embeddingConfig, embedTexts, encodeVector, decodeVector, normalizeVector, cosine, probeEmbedding } from '../ai/embeddings.js';
-
 export const EMBED_DIR = join(store.DATA_ROOT, 'cache', 'embeddings');
 export const EMBEDDING_INDEX_SCHEMA = EMBEDDING_SCHEMA;
 /** Character budget of one transcript window (roughly 2-4 spoken sentences). */
@@ -26,7 +25,6 @@ export const TRANSCRIPT_CHUNK_CHARS = 420;
 export const CHUNK_TEXT_MAX = 800;
 /** Chunk kinds, used as UI labels and for the cross-video transcript filter. */
 export const CHUNK_KINDS = ['transcript', 'notes', 'concept', 'card', 'quiz', 'summary', 'meta'];
-
 function cleanText(s) {
   return String(s ?? '')
     .replace(/\s+/g, ' ')
@@ -43,7 +41,6 @@ function secOf(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
 }
-
 /**
  * Build the retrieval chunks of one loaded video. Deterministic ids (kind-index) make a
  * persisted index reusable: only chunks whose content hash changed are re-embedded.
@@ -139,17 +136,14 @@ export function buildChunks(video) {
   for (const c of out) c.hash = shortHash(embeddingInput(meta, c));
   return out;
 }
-
 /** Text actually sent to the embedding model: title/kind context + chunk body. */
 export function embeddingInput(meta, chunk) {
   return `${cleanText(meta?.title || meta?.id || '')} · ${chunk.kind}\n${chunk.text}`;
 }
-
 /** Per-video embedding index path. */
 export function embeddingFile(id) {
   return join(EMBED_DIR, `${store.safeId(id)}.json`);
 }
-
 /** Read one persisted embedding index (null when absent/corrupt/wrong schema). Uses the same stat-validated cache as the KB listings. */
 export async function loadEmbeddingIndex(id) {
   const name = `${store.safeId(id)}.json`;
@@ -172,7 +166,6 @@ export async function loadEmbeddingIndex(id) {
     return null;
   }
 }
-
 /**
  * In-process cache of parsed embedding indexes (file name -> { sig, doc }). Embedding payloads are
  * large (base64 Float32 per chunk); re-reading + JSON.parse on every KB search/ask adds up as the
@@ -184,7 +177,6 @@ const embedCache = new Map();
 const EMBED_CACHE_MAX = 500;
 let embedCacheLoads = 0;
 let embedCacheHits = 0;
-
 function bumpEmbedCache(name, entry) {
   embedCache.delete(name);
   if (entry) embedCache.set(name, entry);
@@ -194,16 +186,13 @@ function bumpEmbedCache(name, entry) {
     embedCache.delete(oldest);
   }
 }
-
 /** Drop parsed embedding indexes from memory (normal invalidation is stat-signature based). */
 export function clearEmbeddingIndexCache() {
   embedCache.clear();
 }
-
 export function embeddingCacheStats() {
   return { size: embedCache.size, loads: embedCacheLoads, hits: embedCacheHits };
 }
-
 async function listEmbeddingIndexes() {
   let names = [];
   try {
@@ -239,7 +228,6 @@ async function listEmbeddingIndexes() {
   });
   return docs.filter(Boolean);
 }
-
 /** Remove the derived embedding index of one video (called when the video itself is deleted). */
 export async function removeEmbeddingIndex(id) {
   try {
@@ -257,7 +245,6 @@ async function saveEmbeddingIndex(id, doc) {
   await store.atomicWrite(embeddingFile(id), JSON.stringify(doc));
   embedCache.delete(`${store.safeId(id)}.json`);
 }
-
 /**
  * Remove derived embedding indexes whose video no longer exists in the library (orphans left by
  * pre-fix deletes, crashes or manual folder removal). Only touches cache/embeddings/*.json.
@@ -308,7 +295,6 @@ export async function loadVideoForIndex(id) {
   if (!data || !data.meta) return null;
   return { ...data, quiz: Array.isArray(data.quiz) ? data.quiz : [] };
 }
-
 /**
  * Embed any missing/changed chunks for the selected videos and persist per-video indexes.
  * `force` re-embeds every chunk (e.g. after switching embedding models). A model mismatch
@@ -397,9 +383,7 @@ export async function ensureEmbeddings(opts = {}) {
   }
   return { provider: 'ollama', model: cfg.model, dim, videos, chunks: totalChunks, embedded: totalEmbedded, reused: totalReused, orphansRemoved };
 }
-
 /* ------------------------------ lexical chunk ranking ------------------------------ */
-
 /** BM25-lite score of every chunk against a query; returns ranked entries with a positive score. */
 export function rankChunksLexical(chunks, query) {
   const terms = [...new Set(tokenize(String(query ?? '')))];
@@ -428,7 +412,6 @@ export function rankChunksLexical(chunks, query) {
   scored.sort((a, b2) => b2.score - a.score);
   return scored;
 }
-
 /** Semantic scores for every chunk of every index (filtered by the library metadata filters). */
 /** @param {string} query @param {any} cfg @param {{ signal?: AbortSignal, fetchImpl?: FetchLike, platform?: string, tag?: string, collection?: string }} [opts] */
 async function semanticChunkScores(query, cfg, { signal, fetchImpl, platform = '', tag = '', collection = '' } = {}) {
@@ -457,7 +440,6 @@ async function semanticChunkScores(query, cfg, { signal, fetchImpl, platform = '
   hits.sort((a, b) => b.semantic - a.semantic);
   return { hits, metas, dim: qn.length, indexes: indexes.length };
 }
-
 /**
  * Hybrid knowledge-base search over chunks.
  *   mode 'auto'     semantic + lexical fusion (falls back to keyword if Ollama is unavailable)
@@ -573,9 +555,7 @@ async function indexStats(cfg) {
   const indexes = await listEmbeddingIndexes();
   return { indexes: indexes.length, model: cfg.model, provider: cfg.provider };
 }
-
 /* ------------------------------ cross-video semantic retrieval ------------------------------ */
-
 /**
  * Semantic counterpart of retrieveCrossSources(): rank transcript chunks by cosine similarity,
  * aggregate per video and return the same source shape ({label,id,title,author,duration,platform,
@@ -655,9 +635,7 @@ export async function retrieveSemanticSources(question, opts = {}) {
   }
   return { sources, candidates };
 }
-
 /* ------------------------------ status for the knowledge-base UI ------------------------------ */
-
 /**
  * Human-readable index state: how many chunks/videos are embedded, where files live, whether
  * the configured Ollama endpoint is reachable and the model installed. Never throws on a
@@ -725,7 +703,6 @@ export async function kbStatus({ settings, probe = true, fetchImpl, signal } = {
     updatedAt: new Date().toISOString(),
   };
 }
-
 /** Resolve one hit's video metadata for a client that only has the chunk id (not used by routes yet). */
 export async function hitMeta(videoId) {
   const v = (await store.listVideos()).find((x) => x.id === videoId);

@@ -1,5 +1,4 @@
 /** Tolerant JSON parsing and normalization for model output. */
-
 export function parseJsonLoose(text) {
   let s = String(text ?? '').trim();
   s = s
@@ -35,7 +34,6 @@ export function parseJsonLoose(text) {
   }
   return null;
 }
-
 export function normalizeNotes(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const arr = (x) => (Array.isArray(x) ? x : []);

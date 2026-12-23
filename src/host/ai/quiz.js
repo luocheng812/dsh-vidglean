@@ -19,15 +19,12 @@ import {
   dedupeKey,
   capEvenly,
 } from './chunks.js';
-
 /** Hard cap after merging chunk quiz items (evenly sampled so head/middle/tail stay covered). */
 export const MAX_QUIZ_ITEMS = 20;
-
 /** File holding one video's cached per-chunk quiz items: <DATA_ROOT>/cache/<id>/quiz-chunks.json. */
 export function quizChunksPath(id) {
   return chunkCachePath(id, 'quiz');
 }
-
 /** Normalise one quiz array, keeping the existing field/type constraints. */
 function normalizeQuizList(list) {
   return list
@@ -41,7 +38,6 @@ function normalizeQuizList(list) {
     }))
     .filter((q) => q.q && q.answer);
 }
-
 /** Parse a model answer into a quiz array; returns null when it is not a JSON array/shape. */
 function parseQuizList(text) {
   const parsed = parseJsonLoose(text);
@@ -49,7 +45,6 @@ function parseQuizList(text) {
   if (!list) return null;
   return normalizeQuizList(list);
 }
-
 /** Merge per-chunk quiz items: de-duplicate, order chronologically, cap evenly at MAX_QUIZ_ITEMS. */
 export function mergeChunkQuiz(parts) {
   const merged = dedupeBy(
@@ -62,7 +57,6 @@ export function mergeChunkQuiz(parts) {
     MAX_QUIZ_ITEMS
   );
 }
-
 /** Compact global notes digest for the map prompt (budgeted so a chunk prompt stays bounded). */
 function notesDigest(notes, budget = 6000) {
   if (!notes) return '';
@@ -74,7 +68,6 @@ function notesDigest(notes, budget = 6000) {
   }
   return text.length > budget ? text.slice(0, budget) : text;
 }
-
 /** Prompt for one chunk: metadata + optional notes digest + this chunk's transcript and time range. */
 function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
   return [
@@ -88,8 +81,7 @@ function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
     '请只针对本块输出 quiz JSON 数组。',
   ].join('\n');
 }
-
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};

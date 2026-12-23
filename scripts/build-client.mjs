@@ -1,9 +1,13 @@
-// Assemble the browser bundle from plain-JS source fragments in src/client/.
+// Assemble the browser bundle from TypeScript source fragments in src/client/.
+// Each fragment is a slice of the module factory closure (not a standalone module): the
+// whole concatenation is stripped of TS type syntax with Node's stripTypeScriptTypes,
+// then formatted with Prettier and written to client.js.
 // Usage: node scripts/build-client.mjs   (run from the package root or anywhere)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import prettier from 'prettier';
+import { stripTypeScriptTypes } from 'node:module';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(scriptDir, '..');
@@ -12,34 +16,34 @@ const TARGET = path.join(ROOT, 'client.js');
 
 /** Explicit concat order (reading/maintenance order; only bundle-header first and panel-apply last are mandatory). */
 export const CLIENT_ORDER = [
-  'bundle-header.js',
-  'styles.js',
-  'lib/i18n-zh.js',
-  'lib/i18n-en.js',
-  'lib/i18n.js',
-  'lib/api.js',
-  'lib/format.js',
-  'lib/markdown.js',
-  'state.js',
-  'video-actions.js',
-  'settings-actions.js',
-  'components/confirm-dialog.js',
-  'views/views-study.js',
-  'views/views-home.js',
-  'views/views-player.js',
-  'views/views-session.js',
-  'views/views-kb.js',
-  'views/views-kb-parts.js',
-  'views/views-kb-data.js',
-  'settings/common.js',
-  'settings/bili.js',
-  'settings/youtube.js',
-  'settings/transcribe.js',
-  'settings/storage.js',
-  'settings/router.js',
-  'app-shell.js',
-  'study-app.js',
-  'panel-apply.js',
+  'bundle-header.ts',
+  'styles.ts',
+  'lib/i18n-zh.ts',
+  'lib/i18n-en.ts',
+  'lib/i18n.ts',
+  'lib/api.ts',
+  'lib/format.ts',
+  'lib/markdown.ts',
+  'state.ts',
+  'video-actions.ts',
+  'settings-actions.ts',
+  'components/confirm-dialog.ts',
+  'views/views-study.ts',
+  'views/views-home.ts',
+  'views/views-player.ts',
+  'views/views-session.ts',
+  'views/views-kb.ts',
+  'views/views-kb-parts.ts',
+  'views/views-kb-data.ts',
+  'settings/common.ts',
+  'settings/bili.ts',
+  'settings/youtube.ts',
+  'settings/transcribe.ts',
+  'settings/storage.ts',
+  'settings/router.ts',
+  'app-shell.ts',
+  'study-app.ts',
+  'panel-apply.ts',
 ];
 
 function walkFragments(dir, base = dir) {
@@ -47,7 +51,7 @@ function walkFragments(dir, base = dir) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walkFragments(p, base));
-    else if (e.name.endsWith('.js')) out.push(path.relative(base, p).replace(/\\/g, '/'));
+    else if (e.name.endsWith('.ts')) out.push(path.relative(base, p).replace(/\\/g, '/'));
   }
   return out.sort();
 }
@@ -66,8 +70,10 @@ export async function buildClientSource() {
   for (const f of all) if (!files.includes(f)) throw new Error(`client fragment not listed in CLIENT_ORDER: ${f}`);
   for (const f of files) if (!all.includes(f)) throw new Error(`listed client fragment missing on disk: ${f}`);
   const raw = files.map((name) => fs.readFileSync(path.join(SRC_DIR, name), 'utf8')).join('\n');
+  // The concatenated factory body is valid TypeScript (fragments are closure slices, not modules).
+  const stripped = stripTypeScriptTypes(raw, { mode: 'strip' });
   const prettierConfig = await prettier.resolveConfig(TARGET);
-  const formatted = await prettier.format(raw, { ...prettierConfig, parser: 'babel' });
+  const formatted = await prettier.format(stripped, { ...prettierConfig, parser: 'babel' });
   return formatted.endsWith('\n') ? formatted : `${formatted}\n`;
 }
 

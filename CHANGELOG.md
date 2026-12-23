@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (TypeScript migration: TS sources → committed JS build outputs — 2026-12-24)
+
+- **项目源码改为 TypeScript**：`index.js` → `index.ts`、`src/host/**/*.js` → `.ts`（60 模块）、`src/client/**/*.js` → `.ts`（28 分片）；测试与脚本仍 `.mjs`，相对导入改为 `.ts`（运行时 Node 22.18+ 原生剥离类型执行测试；npm 包仍只发 `.js`）。
+- **新增构建链**：`scripts/build-host.mjs` 用 `tsc -p tsconfig.build.json` 编译到临时目录 → Prettier → 写回同目录 `.js`（`rewriteRelativeImportExtensions` 把相对 `.ts` 导入改写为 `.js`）；`scripts/build-client.mjs` 拼接 TS 分片后 `stripTypeScriptTypes` 去类型 → Prettier → `client.js`。`pnpm run build` 现在同时构建 host 与 client；`build:check` 两者都只读校验。编译产物 `.js` / `client.js` 随仓库提交。
+- **类型门禁**：`tsconfig.json` 覆盖 TS 源码 + scripts + tests（noEmit）；`tsconfig.shared.json` 对 shared+settings 开 `strictNullChecks`（从 `.js` 改为 `.ts` 后仍是 0 error）；`tsconfig.client.json` 仍检查 `client.js` 产物。三个均 0 error。
+- **迁移中必要的类型修复**：`.ts` 文件不读取 JSDoc 类型（tsc 仅对 JS 生效），因此补了显式参数 `any` / 返回类型；修 `exec.run` Promise 泛型、`httpGet` / `runYtDlp` / `fetchText` / `formatArgs` / `friendlyError` / `setChromeLogin` / `ensureMigrated` / `saveSettings` 等签名、`summaryOf` / `getVideo` / `loadEmbeddingIndex` 返回类型、错误子类字段（`StudyError.code`、`BodyTooLargeError.status`、`BiliError.retryable`、`YouTubeError.code`、`CredentialsUnavailableError.code`）；修复 strictNullChecks 下 text.ts/settings.ts 的数组初始化类型。
+- **打包**：`package.json files` 改为 `src/host/**/*.js`（不再把 `.ts` 打包进 npm tarball）；`scripts/verify-pack.mjs` 改为收集 `.js` 并拒绝 `.ts` 进入包；`scripts/docs-counts.mjs` 统计 `.ts` 源码行数。README/CONTRIBUTING/ARCHITECTURE 的 TS 策略章节重写；`test/client` 的分片引用改为 `.ts`；`release.test.mjs` 的依赖方向断言改用 `.ts` 导入。
+- **兼容性**：包入口 `main` / `exports` 仍指向 `index.js`、`client.js`；`engines.node >=22.18` 本已满足原生 TS 剥离要求（测试/开发期直接运行 `.ts`）。运行时代码逻辑未改。
+
 ### Fixed (Windows meta-lock acquire transient errno — 2026-12-24)
 
 - **消除真实出现的 `EPERM` 偶发失败**：本轮全量测试中 `meta-lock.test.mjs` 的 `ml-file-wait` 用例曾在 Windows 上报 `EPERM: operation not permitted, open …\.meta.lock`（随后重跑全绿）。根因：`store.js` 的 `acquireMetaFileLock()` 用 `fs.open(file, 'wx')` 抢锁，只把 `EEXIST` 当作「被占用」重试；Windows 在另一进程创建/删除锁文件的瞬间还会偶发 `EPERM`/`EACCES`/`EBUSY`（与同文件里的 `atomicWrite`/`releaseMetaFileLock` 已有重试同一类）。现在遇到这三种码也按 busy 处理，在等待预算内重试（预算耗尽仍抛标准 `META_LOCK_TIMEOUT`），不再把瞬态操作系统错误直接抛给上层。`docs:counts` 同步 host 11,812 行、11,895（含 index）。

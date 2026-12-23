@@ -11,18 +11,14 @@ import { join } from 'node:path';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import * as store from '../library/store.js';
 import { abortError } from '../shared/abort.js';
-
 const nodeRequire = createRequire(import.meta.url);
-
 export const SAMPLE_RATE = 16000;
 const WINDOW = 512; // Silero VAD window at 16 kHz
 const MAX_SEGMENT = 28; // Whisper hard limit is 30 s per decode; stay under it
-
 /** Hugging Face base for model files (override with HF_ENDPOINT, e.g. a local mirror). */
 function hfBase() {
   return (process.env.HF_ENDPOINT || 'https://huggingface.co').replace(/\/$/, '');
 }
-
 /** Pinned model files: exact size + SHA-256 (from the HF repositories LFS metadata). */
 const SHARED_TOKENS_SHA = 'b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126';
 const TOKENS_SIZE = 816730;
@@ -54,28 +50,23 @@ const MODELS = {
   },
 };
 export const WHISPER_MODELS = Object.freeze(MODELS);
-
 const VAD = {
   name: 'silero_vad.onnx',
   size: 1807522,
   sha256: 'a35ebf52fd3ce5f1469b2a36158dba761bc47b973ea3382b3186ca15b1f5af28',
 };
-
 /** Directory holding the ONNX Whisper model files for one model size. */
 export function whisperModelDir(model = 'small') {
   return join(store.DATA_ROOT, 'models', `sherpa-onnx-whisper-${model}`);
 }
-
 /** Directory holding the Silero VAD model. */
 export function whisperVadDir() {
   return join(store.DATA_ROOT, 'models', 'silero-vad');
 }
-
 /** Path to silero_vad.onnx. */
 export function whisperVadPath() {
   return join(whisperVadDir(), 'silero_vad.onnx');
 }
-
 /** True when every model file for `model` plus the VAD model is present. */
 export function whisperModelReady(model = 'small') {
   const m = MODELS[model];
@@ -84,7 +75,6 @@ export function whisperModelReady(model = 'small') {
   for (const f of [m.encoder, m.decoder, m.tokens]) if (!existsSync(join(dir, f.name))) return false;
   return existsSync(whisperVadPath());
 }
-
 /** Whether the sherpa-onnx native addon can be loaded (installed for this platform). */
 export function sherpaAvailable() {
   try {
@@ -94,17 +84,14 @@ export function sherpaAvailable() {
     return false;
   }
 }
-
 /** Download URL for one file of a Whisper model repo; honours HF_ENDPOINT. */
 export function modelUrl(model, file) {
   return `${hfBase()}/csukuangfj/sherpa-onnx-whisper-${model}/resolve/main/${file}`;
 }
-
 /** Download URL for the pinned Silero VAD model; honours HF_ENDPOINT just like modelUrl. */
 export function vadUrl() {
   return `${hfBase()}/csukuangfj/vad/resolve/main/silero_vad.onnx`;
 }
-
 function sleep(ms, signal) {
   return new Promise((resolve, reject) => {
     const t = setTimeout(resolve, ms);
@@ -118,7 +105,6 @@ function sleep(ms, signal) {
     );
   });
 }
-
 /** Minimal HTTP(S) GET returning the full body; follows redirects. */
 function httpGet(url, headers = {}, agent, signal) {
   const https = nodeRequire('node:https');
@@ -141,7 +127,6 @@ function httpGet(url, headers = {}, agent, signal) {
     req.on('error', reject);
   });
 }
-
 /** Fetch one byte range with retries; returns the exact bytes or throws. */
 async function fetchRange(url, start, end, agent, signal) {
   let lastError;
@@ -164,7 +149,6 @@ async function fetchRange(url, start, end, agent, signal) {
   }
   throw lastError;
 }
-
 async function sha256File(file) {
   return new Promise((resolve, reject) => {
     const h = createHash('sha256');
@@ -174,9 +158,7 @@ async function sha256File(file) {
     s.on('error', reject);
   });
 }
-
 const inflight = new Map();
-
 /**
  * Download one file with 4 MiB parallel Range requests, then verify size + SHA-256
  * before rename. A partial file left by an interrupted run is discarded and re-fetched.
@@ -256,7 +238,6 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
   inflight.set(key, p);
   return p;
 }
-
 /**
  * Await a shared download promise while observing THIS caller's AbortSignal (the download
  * itself keeps running for other subscribers).
@@ -283,7 +264,6 @@ function waitShared(shared, signal) {
     );
   });
 }
-
 /**
  * Ensure the Whisper ONNX model for `model` and the Silero VAD model are present,
  * downloading/verifying any missing files.
@@ -305,7 +285,6 @@ export async function ensureWhisperModel(model = 'small', { log = () => {}, prox
   await download(vadUrl(), vadPath, { size: VAD.size, sha256: VAD.sha256, label: VAD.name }, { log, proxy, signal });
   return { modelDir: dir, vadPath };
 }
-
 /**
  * Parse 16-bit mono 16 kHz PCM WAV (skipping extra chunks) into Float32Array samples.
  * @param {string} file
@@ -340,7 +319,6 @@ export function readWav16k(file) {
   for (let i = 0; i < n; i++) samples[i] = buf.readInt16LE(dataStart + i * 2) / 32768;
   return { samples, sampleRate: SAMPLE_RATE, duration: n / SAMPLE_RATE };
 }
-
 /**
  * Transcribe a 16 kHz mono WAV with sherpa-onnx Whisper + Silero VAD.
  * The native decode is synchronous: call this from the dedicated worker process, not the host.

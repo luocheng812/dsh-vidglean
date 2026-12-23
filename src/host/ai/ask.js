@@ -7,21 +7,18 @@ import { tokenize, tokenizeIndex } from '../shared/text.js';
 import * as store from '../library/store.js';
 import { searchLibraryScored } from '../library/knowledge.js';
 import { embeddingConfig } from './embeddings.js';
-/** @typedef {import('./embeddings.js').FetchLike} FetchLike */
+/** @typedef {import('./embeddings.ts').FetchLike} FetchLike */
 import { retrieveSemanticSources } from '../library/vector.js';
-
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 /** Fallback answer when no transcript segment matches the question (no LLM call is made). */
 export const NO_MATCH_ANSWER = '视频里没有明显提到相关内容。可以换个问法，或查看完整转写稿后再试。';
-
 /** Split a question into normalised numeric values (timecodes removed so 03:15 is not read as 3 and 15). */
 function numericQuery(question) {
   const stripped = String(question ?? '').replace(/\d{1,3}:\d{2}(?::\d{2})?/g, ' ');
   const nums = stripped.match(/\d+(?:\.\d+)?/g) || [];
   return [...new Set(nums)];
 }
-
 /** Parse explicit mm:ss / h:mm:ss mentions in the question into seconds. */
 function timeRefs(question) {
   const out = [];
@@ -33,7 +30,6 @@ function timeRefs(question) {
   }
   return [...new Set(out)];
 }
-
 /** Does `num` occur as a standalone number in `text` (e.g. 2024 does not match 12024 or 2024.5)? */
 function numericHit(text, num) {
   const esc = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -99,7 +95,6 @@ export function rankSegments(segments, question, limit = 8) {
   top.sort((a, b) => a.i - b.i);
   return top.map(({ i, score }) => ({ ...segs[i], score: Math.round(score * 10000) / 10000 }));
 }
-
 /**
  * Extract [mm:ss] / [h:mm:ss] timestamps actually present in the model's answer and map each to
  * the transcript segment it points at. Deduplicated, chronological; keeps the legacy { t, end, text }
@@ -146,8 +141,7 @@ export function citationsFromAnswer(answer, segments) {
   out.sort((a, b) => a.t - b.t);
   return out;
 }
-
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { question?: string, plan?: string }} [opts] */
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { question?: string, plan?: string }} [opts] */
 export async function answerQuestion(ctx, route, { meta, transcript, notes, question, signal, sessionId } = {}) {
   throwIfAborted(signal);
   const segments = transcript?.segments || [];
@@ -174,19 +168,15 @@ export async function answerQuestion(ctx, route, { meta, transcript, notes, ques
   const citations = citationsFromAnswer(text, segments);
   return { text, citations, retrieved: ranked };
 }
-
 /* ------------------------------ cross-video Q&A ------------------------------ */
-
 /** Default number of videos and per-video segments fed to the cross-video answer. */
 export const CROSS_TOP_K = 4;
 export const CROSS_SEGMENTS_PER_VIDEO = 4;
 /** Char budget for all cross-video context lines together (keeps the prompt bounded). */
 export const CROSS_CONTEXT_CHARS = 12000;
 const CROSS_SEGMENT_CHARS = 320;
-
 /** Fallback answer when no video transcript contains anything relevant (no LLM call is made). */
 export const NO_CROSS_MATCH_ANSWER = '资料库里没有明显提到相关内容的视频。可以换个问法，或换更具体的关键词/主题再试。';
-
 export const CROSS_ASK_SYSTEM =
   '你是视频学习助理。用户会针对整个视频资料库提问；下面给出从多个视频的转写稿里按相关度检索到的带 [mm:ss] 时间戳的片段，每个来源有编号 #1、#2…以及标题、视频 ID。\n' +
   '要求：\n' +
@@ -195,7 +185,6 @@ export const CROSS_ASK_SYSTEM =
   '3. 引用视频内容时，必须在句末标出来源编号和时间戳，格式为 [#编号 mm:ss]（例如 [#1 01:30]，可连写多个如 [#1 01:30][#2 02:05]）。时间戳必须逐字来自该编号来源的片段；不要引用没有给出编号的视频，也不要只写视频里的裸 [mm:ss]。\n' +
   '4. 回答要具体、有结构；如果解释概念需要补充一般性知识，标注「补充（非视频内容）」。\n' +
   '5. 用用户提问的语言回答（默认中文）。';
-
 /** Format seconds as [mm:ss] / [h:mm:ss] for prompt lines. */
 function stamp(sec) {
   const total = Math.max(0, Math.round(Number(sec) || 0));
@@ -205,14 +194,12 @@ function stamp(sec) {
   const pad = (n) => String(n).padStart(2, '0');
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
-
 /** Parse a [mm:ss] / [h:mm:ss] literal into seconds (NaN when malformed). */
 function parseStamp(text) {
   const m = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/.exec(String(text || ''));
   if (!m) return NaN;
   return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
-
 /**
  * Retrieve the context for a cross-video question: rank library videos by IDF-weighted query-token
  * coverage (searchLibraryScored — partial matches allowed, unlike the AND search), then for each
@@ -310,7 +297,6 @@ export async function retrieveCrossSources(
   }
   return { sources, candidates: candidates.length };
 }
-
 /**
  * Build the cross-video prompt: per-source header (#n, title, video id, author, duration) and its
  * chronological [mm:ss] lines, then the question and the [#n mm:ss] citation instruction.
@@ -335,7 +321,6 @@ export function buildCrossPrompt(sources, question) {
     '请回答。引用某个视频的内容时，必须用 [#编号 mm:ss] 的形式在句末标出来源编号和该视频片段里真实出现过的时间戳（例如 [#1 01:30]），不要写片段里没有的时间戳。',
   ].join('\n');
 }
-
 /**
  * Verify the model's cross-video citations against the RETRIEVED sources only: `[#n mm:ss]` maps to
  * a segment of source #n (timestamp inside that segment, or a small gap tolerance as single-video
@@ -392,7 +377,6 @@ export function parseCrossCitations(answer, sources) {
   out.sort((a, b) => a.label - b.label || (a.t ?? -1) - (b.t ?? -1));
   return out;
 }
-
 /**
  * Answer a question across the retrieved sources with a timestamp + source-verified citation list.
  * @param {any} ctx @param {{ provider: string, model: string } | null} route

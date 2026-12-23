@@ -1,5 +1,4 @@
 /** Validation for POST /settings patches (kept out of the router for direct unit testing). */
-
 export const ASR_MODELS = new Set(['tiny', 'base', 'small', 'medium', 'large-v3']);
 export const SETTING_LANGS = new Set(['zh', 'en', 'auto', 'ja', 'ko']);
 export const MAX_HEIGHT_CHOICES = new Set([360, 480, 720, 1080]);

@@ -19,19 +19,16 @@ import {
   dedupeBy,
   dedupeKey,
 } from './chunks.js';
-
 /** File holding one video's cached per-chunk notes: <DATA_ROOT>/cache/<id>/notes-chunks.json. */
 export function notesChunksPath(id) {
   return chunkCachePath(id, 'notes');
 }
-
 /** Parse one chunk's note JSON and keep only the chunk-scoped fields (title/overview are re-synthesised in reduce). */
 function parseChunkNotes(raw) {
   const n = normalizeNotes(parseJsonLoose(raw));
   if (!n) return null;
   return { title: n.title, overview: n.overview, chapters: n.chapters, concepts: n.concepts, formulas: n.formulas, tips: n.tips, takeaways: n.takeaways };
 }
-
 /** Prompt for one chunk: video metadata + this chunk's timestamped transcript + time range. */
 function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
@@ -45,7 +42,6 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
     '请只针对本块输出学习笔记 JSON。',
   ].join('\n');
 }
-
 /**
  * Deterministic merge of per-chunk notes (also the fallback when the reduce LLM fails):
  * chapters in time order, concepts/formulas/tips/takeaways de-duplicated.
@@ -93,7 +89,6 @@ export function mergeChunkNotes(parts, transcript) {
   repairNotesTimestamps(normalized, transcript);
   return normalized;
 }
-
 /**
  * Reduce prompt: video metadata + all chunk note digests (compacted to a char budget).
  * The model is asked to return the same full-notes JSON structure (NOTES_SYSTEM is the same system prompt).
@@ -144,8 +139,7 @@ function reducePrompt(meta, chunks, parts, transcript) {
   }
   return `${header}\n${body}${footer}`;
 }
-
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
+/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildNotes(ctx, route, { meta, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};

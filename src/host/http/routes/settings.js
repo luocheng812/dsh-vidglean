@@ -10,7 +10,6 @@ import { invalidateEnvironmentCache } from '../../runtime/environment.js';
 import { invalidateBiliLoginCache } from '../../runtime/account.js';
 import { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } from '../../settings/validate.js';
 import { json, readBody } from '../http.js';
-
 export async function ytTest({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
   // Explicit body.browser wins for this probe; otherwise use the saved choice. Invalid → 400.
@@ -56,7 +55,6 @@ export async function ytTest({ req, res, url, settings: currentSettings, ctx }) 
     json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
   }
 }
-
 export async function settings({ req, res, url, settings: currentSettings, ctx }) {
   const body = await readBody(req);
   const rejected = Object.keys(body).filter((k) => !HTTP_WRITABLE_SETTINGS.includes(k));

@@ -9,12 +9,12 @@ import { join } from 'node:path';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ops-'));
 process.env.VIDGLEAN_HOME = HOME;
 
-const store = await import('../../src/host/library/store.js');
-const ops = await import('../../src/host/ops.js');
-const prompts = await import('../../src/host/ai/prompts.js');
-const { renderNotesMarkdown } = await import('../../src/host/ai/markdown.js');
-const { NO_MATCH_ANSWER } = await import('../../src/host/ai/ask.js');
-const { registerAdapter, unregisterAdapter } = await import('../../src/host/media/adapters.js');
+const store = await import('../../src/host/library/store.ts');
+const ops = await import('../../src/host/ops.ts');
+const prompts = await import('../../src/host/ai/prompts.ts');
+const { renderNotesMarkdown } = await import('../../src/host/ai/markdown.ts');
+const { NO_MATCH_ANSWER } = await import('../../src/host/ai/ask.ts');
+const { registerAdapter, unregisterAdapter } = await import('../../src/host/media/adapters.ts');
 
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
@@ -508,7 +508,7 @@ async function withLearnAdapter(id, run) {
 }
 
 test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight and fall back to YouTube/auto', async () => {
-  const { ingestSiteSettings } = await import('../../src/host/ops.js');
+  const { ingestSiteSettings } = await import('../../src/host/ops.ts');
   const s = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
   assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').proxy, 'http://generic:2');
   assert.equal(ingestSiteSettings(s, 'generic', 'https://vimeo.com/1').maxHeight, 480);
@@ -526,7 +526,7 @@ test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight 
 });
 
 test('0.6.0 platform consistency: the detected adapter wins over a stale platform hint (no wrong proxy/quality)', async () => {
-  const { ingestSiteSettings } = await import('../../src/host/ops.js');
+  const { ingestSiteSettings } = await import('../../src/host/ops.ts');
   const s = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
   // A Vimeo URL with platform:'youtube' must still use the generic site settings and never YouTube cookies.
   for (const hint of ['youtube', 'bilibili', 'generic']) {

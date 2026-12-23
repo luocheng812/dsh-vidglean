@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
 process.env.VIDGLEAN_HOME = HOME;
-const jm = await import('../../src/host/runtime/jobs.js');
+const jm = await import('../../src/host/runtime/jobs.ts');
 
 after(async () => {
   // Let queued job-file writes/deletes drain before removing the data root.
@@ -685,7 +685,7 @@ test('recoverJobs skips running records owned by another live process: no resume
 });
 
 test('two-process: a job started by a live sibling process is left alone, then resumed once that process is killed', async () => {
-  const jobsUrl = new URL('../../src/host/runtime/jobs.js', import.meta.url).href;
+  const jobsUrl = new URL('../../src/host/runtime/jobs.ts', import.meta.url).href;
   const script = [
     `import { startJob, flushJobWrites } from ${JSON.stringify(jobsUrl)};`,
     "const job = startJob('summary', { id: 'v-two-proc' }, () => new Promise(() => {}));",
@@ -791,7 +791,7 @@ test('jobRecord carries ownerPid (null when unknown); startJob records this proc
   await cleanupJobs([job.id]);
 });
 test('index.js boot wiring: apply() resumes a persisted export job end-to-end and writes notes.md', async () => {
-  const storeMod = await import('../../src/host/library/store.js');
+  const storeMod = await import('../../src/host/library/store.ts');
   const vid = 'v-boot-export';
   await mkdir(join(storeMod.LIB_DIR, vid), { recursive: true });
   await writeFile(
@@ -801,7 +801,7 @@ test('index.js boot wiring: apply() resumes a persisted export job end-to-end an
   await writeFile(join(storeMod.LIB_DIR, vid, 'transcript.json'), JSON.stringify({ language: 'zh', duration: 30, segments: [{ start: 0, end: 1, text: 'hi' }] }));
   const id = 'job-boot-export';
   await runningFixture(id, 'export', { id: vid });
-  const mod = await import('../../index.js');
+  const mod = await import('../../index.ts');
   const ctx = {
     get: () => undefined,
     inject(names, cb) {

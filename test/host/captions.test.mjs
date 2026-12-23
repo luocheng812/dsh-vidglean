@@ -8,7 +8,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { mkdtemp, mkdir, writeFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseVtt, parseSrt, parseCueTime, getCaptions, cleanupCaptionFiles } from '../../src/host/media/youtube.js';
+import { parseVtt, parseSrt, parseCueTime, getCaptions, cleanupCaptionFiles } from '../../src/host/media/youtube.ts';
 
 // Hermetic: getCaptions writes into an explicit temp outDir; set a fake yt-dlp binary path so
 // ensureYtdlp() never downloads a real one. No network or real captions are involved (spawn is faked).

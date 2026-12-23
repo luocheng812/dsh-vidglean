@@ -11,12 +11,12 @@ import {
   needsYoutubeCookies,
   registerAdapter,
   unregisterAdapter,
-} from '../../src/host/media/adapters.js';
-import { PLATFORM_LABELS, labelOf, platformOf } from '../../src/host/media/platforms.js';
-import { resolveIdFromUrl } from '../../src/host/media/ids.js';
-import { prepare } from '../../src/host/pipeline.js';
-import { StudyError } from '../../src/host/shared/errors.js';
-import { extractUrlId } from '../../src/host/media/youtube.js';
+} from '../../src/host/media/adapters.ts';
+import { PLATFORM_LABELS, labelOf, platformOf } from '../../src/host/media/platforms.ts';
+import { resolveIdFromUrl } from '../../src/host/media/ids.ts';
+import { prepare } from '../../src/host/pipeline.ts';
+import { StudyError } from '../../src/host/shared/errors.ts';
+import { extractUrlId } from '../../src/host/media/youtube.ts';
 
 const YT_URL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 const BILI_URL = 'https://www.bilibili.com/video/BV1JHJD6fEU8';

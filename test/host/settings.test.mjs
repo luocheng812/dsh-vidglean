@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, readFile, stat, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSettingsStore, CREDENTIAL_KEYS } from '../../src/host/settings/settings.js';
-import { withTempYoutubeCookies, TEMP_COOKIE_PREFIX } from '../../src/host/settings/cookie-files.js';
+import { createSettingsStore, CREDENTIAL_KEYS } from '../../src/host/settings/settings.ts';
+import { withTempYoutubeCookies, TEMP_COOKIE_PREFIX } from '../../src/host/settings/cookie-files.ts';
 
 /** Every temp settings dir created below; removed once after the file finishes. */
 const tempDirs = [];
@@ -202,7 +202,7 @@ test('0.6.0 per-site settings: genericProxy/genericMaxHeight round-trip and lega
 });
 
 test('0.6.0 validateSettingsPatch accepts generic fields and rejects bad values', async () => {
-  const { validateSettingsPatch } = await import('../../src/host/settings/validate.js');
+  const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
   assert.equal(validateSettingsPatch({ genericProxy: 'http://127.0.0.1:7890', genericMaxHeight: 480 }), null);
   assert.equal(validateSettingsPatch({ genericProxy: '' }), null);
   assert.match(validateSettingsPatch({ genericProxy: 'not a proxy' }), /genericProxy/);
@@ -211,8 +211,8 @@ test('0.6.0 validateSettingsPatch accepts generic fields and rejects bad values'
 });
 
 test('youtubeBrowser: choices validation, schema 3 round-trip and legacy-schema fallback', async () => {
-  const { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } = await import('../../src/host/settings/validate.js');
-  const { HTTP_WRITABLE_SETTINGS, DEFAULT_SETTINGS, SETTINGS_KEYS, youtubeCookieSource } = await import('../../src/host/settings/settings.js');
+  const { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } = await import('../../src/host/settings/validate.ts');
+  const { HTTP_WRITABLE_SETTINGS, DEFAULT_SETTINGS, SETTINGS_KEYS, youtubeCookieSource } = await import('../../src/host/settings/settings.ts');
   assert.deepEqual([...YOUTUBE_BROWSER_CHOICES], ['chrome', 'edge', 'firefox', 'brave', 'chromium', 'opera', 'vivaldi']);
   assert.equal(DEFAULT_SETTINGS.youtubeBrowser, '');
   assert.ok(SETTINGS_KEYS.includes('youtubeBrowser'));

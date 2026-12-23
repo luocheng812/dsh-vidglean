@@ -131,7 +131,7 @@ winget install Gyan.FFmpeg
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots` / `locale`，不依赖其他 DSH 插件。
 - **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^9.1.0`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
-- **TypeScript 类型门禁**：`pnpm run typecheck` 跑 `tsc -p tsconfig.json`（`allowJs + checkJs + noEmit`，覆盖 `index.js`、`src/host/**`、`scripts/**` 与 `test/**`）与 `tsc -p tsconfig.client.json`（把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查，strict:false）；JS 仍是运行时代码，类型用 JSDoc 标注。`src/client/**` 是同一闭包的分片，不直接纳入 tsc，由构建脚本产出 `client.js` 后整体检查。
+- **TypeScript 源码**：`index.ts` 与 `src/host/**/*.ts` 是唯一手写真源，`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译并 Prettier 成同目录 `.js`（随包提交，DSH 加载器与 npm 包运行 `.js`；Node 不允许从 `node_modules` 做类型剥离）。`src/client/**/*.ts` 是客户端分片，`scripts/build-client.mjs` 用 Node `stripTypeScriptTypes` 去掉类型后按 `CLIENT_ORDER` 拼接为根 `client.js`。**改任何 `.ts` 后必须 `pnpm run build`，`build:check` 会拒绝过期产物。** `pnpm run typecheck` 用三套 tsconfig（`tsconfig.json` 覆盖 host/test/scripts；`tsconfig.shared.json` 对 shared+settings 开 `strictNullChecks`；`tsconfig.client.json` 检查构建后的 `client.js`）。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 22.18（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -153,15 +153,15 @@ npm publish --access public
 
 ```bash
 pnpm install            # 安装依赖（lockfile：pnpm-lock.yaml；含 @deepseek-ai/dsh-tools，仅 peer + dev）
-pnpm run lint           # ESLint：index.js、src/host、test、scripts 与生成的 client.js（src/client 分片经 client.js 检查）
+pnpm run lint           # ESLint：index.js、src/host/**/*.js、test、scripts 与生成的 client.js（.ts 源码不直接 lint，经编译产物检查）
 pnpm run format:check   # Prettier
-pnpm run build          # src/client/**/*.js → client.js（按 CLIENT_ORDER 拼接 + Prettier，提交产物）
-                        # 改 src/client/* 后先 build；pnpm run check 先是 verify:pnpm，再做只读的 build:check（不会重写 client.js）
+pnpm run build          # src/host/**/*.ts → 同目录 .js（tsc）+ src/client/**/*.ts → client.js（strip + 拼接 + Prettier），提交产物
+                        # 改任何 .ts 后先 build；pnpm run check 先是 verify:pnpm，再做只读的 build:check（不会重写产物）
 pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-pnpm run typecheck      # tsc --noEmit（allowJs + checkJs，JSDoc 类型检查，覆盖 host / scripts / test）
+pnpm run typecheck      # tsc --noEmit：host/test/scripts + strictNullChecks shared 域 + client.js
 pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
 pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
@@ -180,7 +180,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 ## 目录结构
 
 ```
-index.js             宿主装配入口：export name/inject/VERSION/apply(ctx)，只做注册
+index.ts             宿主装配入口（源码）：export name/inject/VERSION/apply(ctx)，只做注册；index.js 为编译产物
 client.js            客户端构建产物（提交，勿手改）
 src/
   host/              宿主（Node）实现，按域分层（依赖只能向下）
@@ -204,7 +204,9 @@ src/
     lib/                api.js / format.js / markdown.js / i18n.js / i18n-zh.js / i18n-en.js   # 纯工具（HTTP、时间/字节格式化、Markdown 渲染、i18n 字典）
     views/              views-study.js / views-session.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅）
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
-tsconfig.json        TypeScript 类型门禁（allowJs + checkJs + noEmit；JS 运行时代码 + JSDoc 标注）
+tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试）
+tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
+tsconfig.shared.json strictNullChecks 子域门禁（shared + settings）
 tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js

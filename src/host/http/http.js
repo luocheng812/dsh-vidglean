@@ -1,13 +1,12 @@
 /** Tiny HTTP helpers shared by the VidGlean API routes. */
-
 export function json(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(body);
 }
-
 export const MAX_BODY_BYTES = 2 * 1024 * 1024;
 export class BodyTooLargeError extends Error {
+  status;
   constructor() {
     super('请求体过大');
     this.name = 'BodyTooLargeError';

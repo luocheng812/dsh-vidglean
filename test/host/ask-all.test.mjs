@@ -13,14 +13,14 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 
-const store = await import('../../src/host/library/store.js');
-const kb = await import('../../src/host/library/knowledge.js');
-const ask = await import('../../src/host/ai/ask.js');
-const ops = await import('../../src/host/ops.js');
-const { toolsFor } = await import('../../src/host/tools.js');
-const { askAll: askAllRoute } = await import('../../src/host/http/routes/library.js');
-const jm = await import('../../src/host/runtime/jobs.js');
-const { start: startJobRoute, get: getJobRoute, cancel: cancelJobRoute } = await import('../../src/host/http/routes/jobs.js');
+const store = await import('../../src/host/library/store.ts');
+const kb = await import('../../src/host/library/knowledge.ts');
+const ask = await import('../../src/host/ai/ask.ts');
+const ops = await import('../../src/host/ops.ts');
+const { toolsFor } = await import('../../src/host/tools.ts');
+const { askAll: askAllRoute } = await import('../../src/host/http/routes/library.ts');
+const jm = await import('../../src/host/runtime/jobs.ts');
+const { start: startJobRoute, get: getJobRoute, cancel: cancelJobRoute } = await import('../../src/host/http/routes/jobs.ts');
 
 const SETTINGS = { provider: 'p', model: 'm' };
 const tick = (ms = 5) => new Promise((r) => setTimeout(r, ms));
@@ -714,7 +714,7 @@ test('POST /jobs {action:ask-all}: POST /jobs/cancel aborts a running ask-all jo
 });
 
 test('jobExecutor(ask-all) resolves the registered handler; unknown/prototype actions still return null', async () => {
-  const { jobExecutor } = await import('../../src/host/http/routes/jobs.js');
+  const { jobExecutor } = await import('../../src/host/http/routes/jobs.ts');
   const deps = { getSettings: async () => SETTINGS, getCtx: () => fakeCtx('x') };
   assert.equal(typeof jobExecutor('ask-all', { question: '学习率' }, deps), 'function', 'ask-all is a registered job handler');
   assert.equal(jobExecutor('toString', {}, deps), null);

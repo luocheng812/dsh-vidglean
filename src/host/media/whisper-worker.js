@@ -5,7 +5,6 @@
  */
 import { promises as fs } from 'node:fs';
 import { transcribeWav, whisperModelDir, whisperVadPath } from './whisper.js';
-
 const [wavPath, outJson, model = 'small', language = 'zh', threads = '4'] = process.argv.slice(2);
 try {
   if (!wavPath || !outJson) throw new Error('usage: whisper-worker <wav> <outJson> <model> <language> [threads]');

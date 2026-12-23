@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as yt from '../../src/host/media/youtube.js';
+import * as yt from '../../src/host/media/youtube.ts';
 
 test('ytdlpAssetName picks the official standalone release per platform', () => {
   assert.equal(yt.ytdlpAssetName('win32', 'x64'), 'yt-dlp.exe');

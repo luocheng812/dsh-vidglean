@@ -1,5 +1,4 @@
 /** Shared text helpers for search and RAG: CJK bigram tokenizer, stopwords, token sets. */
-
 /** Chinese stopwords (multi-character question words/function words plus common particles). */
 export const STOPWORDS_ZH = new Set([
   // 多字疑问/指代/虚词
@@ -133,7 +132,6 @@ export const STOPWORDS_ZH = new Set([
   '它',
   '请',
 ]);
-
 /** English stopwords (lowercase, whole-word match). */
 export const STOPWORDS_EN = new Set([
   'a',
@@ -254,17 +252,13 @@ export const STOPWORDS_EN = new Set([
   'own',
   'same',
 ]);
-
 /** Union of the Chinese and English stopword lists. */
 export const STOPWORDS = new Set([...STOPWORDS_ZH, ...STOPWORDS_EN]);
-
 /** Runs of Latin letters/digits/underscore, or runs of CJK characters. */
 const TOKEN_RUN = /[a-z0-9_]+|[\u3400-\u4dbf\u4e00-\u9fff]+/g;
-
 function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
-
 /**
  * Multi-character stopwords (为什么/如何/这个/什么…) are removed as whole words, longest first.
  */
@@ -276,18 +270,14 @@ const ZH_MULTI_STOP_RE = new RegExp(
     .join('|'),
   'g'
 );
-
 /** Single characters that are stopwords when they stand alone as a one-character query. */
 const ZH_SINGLE_STANDALONE = new Set([...STOPWORDS_ZH].filter((w) => w.length === 1));
-
 /** Pure particles: a bigram that merely straddles one (「效的」「的方」) carries no content. */
 const ZH_PARTICLES = new Set(['的', '了', '吗', '呢', '啊', '吧', '呀', '嘛', '哦', '着', '过', '地', '得', '之', '乎', '啦', '哇', '嗯']);
-
 /** Push all adjacent character bigrams of a content piece. */
 function pushBigrams(s, out) {
   for (let i = 0; i + 1 < s.length; i++) out.push(s.slice(i, i + 2));
 }
-
 /**
  * Push query bigrams for one content piece. Prefer bigrams made only of content characters, so
  * 「什么是矩阵」 → 「矩阵」 and 「有效的方法」 → 「方法」; particle-straddling bigrams are dropped
@@ -296,16 +286,13 @@ function pushBigrams(s, out) {
  * @param {string[]} out
  */
 function pushQueryBigrams(piece, out) {
-  /** @type {string[]} */
   const raw = [];
   pushBigrams(piece, raw);
-  /** @type {string[]} */
   const pure = [];
   for (const g of raw) {
     if (ZH_PARTICLES.has(g.charAt(0)) || ZH_PARTICLES.has(g.charAt(1))) continue;
     pure.push(g);
   }
-  /** @type {string[]} */
   const strong = [];
   for (const g of pure) {
     if (ZH_SINGLE_STANDALONE.has(g.charAt(0)) || ZH_SINGLE_STANDALONE.has(g.charAt(1))) continue;
@@ -313,7 +300,6 @@ function pushQueryBigrams(piece, out) {
   }
   for (const g of strong.length ? strong : pure.length ? pure : raw) out.push(g);
 }
-
 /**
  * Query tokenizer: lowercase English by word (single letters kept unless stopwords); Chinese by
  * content bigram (single char for a one-character piece); stopwords dropped. 「如何学习」 → 「学习」,
@@ -342,7 +328,6 @@ export function tokenize(text) {
   }
   return out;
 }
-
 /**
  * Index-side tokenizer: all CJK bigrams of the document (after removing multi-char stopwords),
  * the same bigrams with particles stripped (so 「有效的方法」 is found by query 「有效方法」), and

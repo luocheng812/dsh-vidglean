@@ -10,7 +10,7 @@ import { join } from 'node:path';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-transcode-'));
 process.env.VIDGLEAN_HOME = HOME;
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
-const { asrTranscribe, muxAudioVideo, extractAudioWav } = await import('../../src/host/media/transcode.js');
+const { asrTranscribe, muxAudioVideo, extractAudioWav } = await import('../../src/host/media/transcode.ts');
 
 /** @param {unknown} e */
 const isAbort = (e) => /** @type {any} */ (e)?.name === 'AbortError';

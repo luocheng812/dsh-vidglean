@@ -16,8 +16,8 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 
-const store = await import('../../src/host/library/store.js');
-const ops = await import('../../src/host/ops.js');
+const store = await import('../../src/host/library/store.ts');
+const ops = await import('../../src/host/ops.ts');
 
 const readMeta = async (id) => JSON.parse(await readFile(join(store.LIB_DIR, id, 'meta.json'), 'utf8'));
 
@@ -183,7 +183,7 @@ const post = async (base, path, body) => {
 test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost update)', async () => {
   const id = 'ml-http';
   await seed(id);
-  const mod = await import('../../index.js');
+  const mod = await import('../../index.ts');
   const fake = fakeCtx();
   mod.apply(fake.ctx);
   const server = http.createServer((req, res) => fake.state.handler(req, res));
@@ -391,7 +391,7 @@ test('a lock that stays held until the wait budget throws META_LOCK_TIMEOUT with
 test('two OS processes patching the same meta do not lose updates (real child process + parent)', async () => {
   const id = 'ml-two-proc';
   await seed(id);
-  const storeUrl = new URL('../../src/host/library/store.js', import.meta.url).href;
+  const storeUrl = new URL('../../src/host/library/store.ts', import.meta.url).href;
   const script = [
     `const store = await import(${JSON.stringify(storeUrl)});`,
     `for (let i = 0; i < 15; i++) await store.updateMeta(${JSON.stringify(id)}, (m) => { m.n = (m.n || 0) + 1; });`,

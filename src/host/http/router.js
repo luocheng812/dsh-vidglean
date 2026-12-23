@@ -11,7 +11,6 @@ import * as jobRoutes from './routes/jobs.js';
 import * as homeRoutes from './routes/home.js';
 import * as ytLoginRoutes from './routes/yt-login.js';
 import * as kbRoutes from './routes/kb.js';
-
 const ROUTES = {
   'GET /': statusRoutes.status,
   'GET /status': statusRoutes.status,
@@ -49,7 +48,6 @@ const ROUTES = {
   'POST /jobs/cancel': jobRoutes.cancel,
   'POST /jobs/clear': jobRoutes.clear,
 };
-
 /** Build the Node http request handler. `getCtx` returns the live (proxied) DSH context. */
 export function createApiHandler(getCtx) {
   return async (req, res) => {

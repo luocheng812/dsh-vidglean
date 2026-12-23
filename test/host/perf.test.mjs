@@ -6,9 +6,9 @@ import { join } from 'node:path';
 
 // This file must set VIDGLEAN_HOME before importing any host module.
 process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-perf-'));
-const store = await import('../../src/host/library/store.js');
-const kb = await import('../../src/host/library/knowledge.js');
-const { mapLimit } = await import('../../src/host/shared/map-limit.js');
+const store = await import('../../src/host/library/store.ts');
+const kb = await import('../../src/host/library/knowledge.ts');
+const { mapLimit } = await import('../../src/host/shared/map-limit.ts');
 
 const N = 120;
 const makeMeta = (i) => ({

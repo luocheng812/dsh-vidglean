@@ -1,9 +1,7 @@
 /** LLM routing and streaming: pick the model and turn ctx.llm.stream into text. */
 import { abortError, throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
-
 const PANEL_SESSION = 'dsh-vidglean';
-
 export function currentRoute(ctx, config) {
   const provider = String(config?.provider ?? '').trim();
   const model = String(config?.model ?? '').trim();
@@ -14,7 +12,6 @@ export function currentRoute(ctx, config) {
   } catch {}
   return null;
 }
-
 /**
  * @param {any} ctx
  * @param {{ provider: string, model: string } | null} route

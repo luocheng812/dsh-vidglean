@@ -1,6 +1,5 @@
 /** Local embedding provider (Ollama) used by the knowledge-base semantic index. */
 import { StudyError } from '../shared/errors.js';
-
 /** Minimal fetch signature accepted by the embedding helpers (lets tests inject a fake).
  * @typedef {(url: string, init?: any) => Promise<any>} FetchLike
  */
@@ -16,7 +15,6 @@ export const EMBED_BATCH_SIZE = 16;
 export const EMBED_TIMEOUT_MS = 20000;
 /** Bounded wait for the reachability probe shown in the KB status card. */
 export const PROBE_TIMEOUT_MS = 1500;
-
 /**
  * Normalize the embedding-related settings fields. A settings object without an explicit
  * `embeddingProvider` is treated as disabled — callers such as tests or old hosts pass partial
@@ -33,7 +31,6 @@ export function embeddingConfig(settings) {
   const model = String(raw.embeddingModel || DEFAULT_EMBEDDING_MODEL).trim() || DEFAULT_EMBEDDING_MODEL;
   return { enabled: configured === 'ollama', provider: configured, baseUrl, model };
 }
-
 /** Build an AbortSignal that fires after `ms` and also follows the caller's signal. */
 function timeoutSignal(ms, signal) {
   const controller = new AbortController();
@@ -52,19 +49,16 @@ function timeoutSignal(ms, signal) {
     },
   };
 }
-
 /** True when the caller's own signal (not our timeout) was aborted. */
 function isCallerAbort(signal) {
   return Boolean(signal && signal.aborted);
 }
-
 /** Wrap a low-level failure in the stable EMBED_UNAVAILABLE code the UI can localize. */
 function embeddingError(message, cause) {
-  const e = /** @type {any} */ (new StudyError('EMBED_UNAVAILABLE', message));
+  const e = /** @type {any} */ new StudyError('EMBED_UNAVAILABLE', message);
   if (cause && cause.code) e.detailCode = cause.code;
   return e;
 }
-
 /**
  * Embed a batch of texts through Ollama's native POST /api/embed endpoint.
  * Returns plain number[][] in the same order as `texts`.
@@ -115,7 +109,6 @@ export async function embedTexts(texts, opts = {}) {
   }
   return out;
 }
-
 /** L2-normalize a numeric vector (returns a new array). Zero vectors stay zero. */
 export function normalizeVector(vec) {
   let sum = 0;
@@ -124,7 +117,6 @@ export function normalizeVector(vec) {
   if (!len) return vec.map(() => 0);
   return vec.map((v) => Number(v) / len);
 }
-
 /** Cosine similarity of two equal-length vectors (safe for un-normalized input). */
 export function cosine(a, b) {
   if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length || !a.length) return 0;
@@ -141,14 +133,12 @@ export function cosine(a, b) {
   const den = Math.sqrt(na) * Math.sqrt(nb);
   return den ? dot / den : 0;
 }
-
 /** Pack a numeric vector as a base64 little-endian Float32Array (half the size of a JSON float list). */
 export function encodeVector(vec) {
   const arr = new Float32Array(vec.length);
   for (let i = 0; i < vec.length; i++) arr[i] = Number(vec[i]) || 0;
   return Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength).toString('base64');
 }
-
 /** Unpack a base64 Float32Array vector produced by encodeVector(). Invalid input yields []. */
 export function decodeVector(text) {
   try {
@@ -160,7 +150,6 @@ export function decodeVector(text) {
     return [];
   }
 }
-
 /** Quick reachability probe: GET /api/tags reports whether Ollama is up and the model is installed. */
 /** @param {any} config @param {{ signal?: AbortSignal, timeoutMs?: number, fetchImpl?: FetchLike }} [opts] */
 export async function probeEmbedding(config, { signal, timeoutMs, fetchImpl } = {}) {
@@ -182,7 +171,6 @@ export async function probeEmbedding(config, { signal, timeoutMs, fetchImpl } = 
     timed.cleanup();
   }
 }
-
 /** Human-readable label of one embedding config (used by diagnostics/tests). */
 export function embeddingLabel(config) {
   if (!config || !config.enabled) return 'off';

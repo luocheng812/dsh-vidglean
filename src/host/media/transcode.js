@@ -6,7 +6,6 @@ import { abortError, throwIfAborted } from '../shared/abort.js';
 import { StudyError } from '../shared/errors.js';
 import { ensureWhisperModel, sherpaAvailable } from './whisper.js';
 import { findFfmpeg, run } from './exec.js';
-
 /**
  * Transcribe a 16 kHz mono WAV with local Whisper in a dedicated child process.
  * The worker is killed on abort/timeout because native sherpa decode is synchronous.
@@ -71,7 +70,6 @@ export async function asrTranscribe(audioPath, outJson, { model = 'small', langu
   const data = JSON.parse(await fs.readFile(outJson, 'utf8'));
   return data;
 }
-
 /**
  * @param {string} audioPath
  * @param {string} videoPath
@@ -91,7 +89,6 @@ export async function muxAudioVideo(audioPath, videoPath, outPath, { log = () =>
   if (r.code !== 0) return { ok: false, error: (r.stderr || '').slice(-400) };
   return { ok: true };
 }
-
 /**
  * @param {string} ffmpegIn
  * @param {string} outWav

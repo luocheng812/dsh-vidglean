@@ -5,7 +5,6 @@ import * as store from '../../library/store.js';
 import * as ops from '../../ops.js';
 import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
-
 const JOB_HANDLERS = {
   ingest: ops.opIngest,
   summary: ops.opSummary,
@@ -29,7 +28,6 @@ const SNAPSHOT_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz',
  * user-initiated only (never auto-resumed) and may answer from retrieval without any LLM call, so they are
  * not listed here (waitForLlm would needlessly delay a no-match ask-all). */
 const LLM_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'learn']);
-
 /**
  * Wait briefly for the async llm/agentDefaultModel injection at plugin boot before a
  * resumed AI job starts. Never throws: if it times out the operation reports its normal
@@ -44,7 +42,6 @@ async function waitForLlm(ctx, signal, ms = 8000) {
     await new Promise((r) => setTimeout(r, 100));
   }
 }
-
 /**
  * Build the executor for one job action. Shared by POST /jobs and boot-time resume so a
  * resumed job performs exactly what a fresh one would (including the exports snapshot).
@@ -72,7 +69,6 @@ export function jobExecutor(action, params, { getSettings, getCtx, getJob }) {
     return result;
   };
 }
-
 /**
  * Dispatch callback for recoverJobs/resumeJobs: maps an auto-resume whitelisted action to
  * an executor. getCtx is a live getter because the boot-time injected LLM proxy and the
@@ -82,7 +78,6 @@ export function jobExecutor(action, params, { getSettings, getCtx, getJob }) {
 export function createResumeDispatch({ getCtx, getSettings }) {
   return (action, params, rec = null) => jobExecutor(action, params, { getSettings, getCtx, getJob: () => rec });
 }
-
 export async function start({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   // Own-property lookup only: 'toString'/'constructor' must not resolve to Object.prototype members.
@@ -104,12 +99,10 @@ export async function start({ req, res, url, settings, ctx }) {
   jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });
 }
-
 export async function list({ req, res, url, settings, ctx }) {
   const sorted = [...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
   json(res, 200, { ok: true, value: sorted.slice(0, 30).map(compactJob) });
 }
-
 export async function get({ req, res, url, settings, ctx }) {
   const job = jobs.get(url.searchParams.get('id') || '');
   if (!job) {
@@ -130,7 +123,6 @@ export async function get({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result, resultRef: job.resultRef || null } });
 }
-
 export async function cancel({ req, res, url, settings, ctx }) {
   const body = await readBody(req);
   const job = jobs.get(String(body.id || ''));
@@ -148,7 +140,6 @@ export async function cancel({ req, res, url, settings, ctx }) {
   // Cooperative: the running operation observes the signal and settles shortly; poll /job.
   json(res, 200, { ok: true, value: { ...compactJob(job), cancelling: true } });
 }
-
 export async function clear({ req, res, url, settings, ctx }) {
   const removed = clearFinishedJobs();
   json(res, 200, { ok: true, value: { removed } });

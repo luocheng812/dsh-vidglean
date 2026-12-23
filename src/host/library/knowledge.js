@@ -7,7 +7,6 @@ import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
 import { mapLimit } from '../shared/map-limit.js';
-
 export function normTag(t) {
   return String(t ?? '')
     .trim()
@@ -58,13 +57,10 @@ async function readJson(file, fallback) {
     return fallback;
   }
 }
-
 /** Files whose content feeds the full-library search index; their stat signature invalidates the cache. */
 const SEARCH_FILES = ['meta.json', 'notes.json', 'cards.json', 'quiz.json', 'summary.json', 'transcript.json'];
-
 /** Upper bound for the in-process search cache; oldest-inserted entries are evicted first (Map order). */
 export const SEARCH_CACHE_MAX = 500;
-
 /** Persisted search-index schema/version. A mismatch (or an unreadable payload) is ignored and rebuilt. */
 export const SEARCH_INDEX_SCHEMA = 'dsh-vidglean/search-index@1';
 export const SEARCH_INDEX_VERSION = 1;
@@ -76,7 +72,6 @@ export const SEARCH_INDEX_LOCK_FILE = join(store.DATA_ROOT, 'cache', 'search-ind
 export const SEARCH_INDEX_LOCK_WAIT_MS = 2000;
 export const SEARCH_INDEX_LOCK_RETRY_MS = 25;
 export const SEARCH_INDEX_LOCK_STALE_MS = 30000;
-
 /** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
 const searchCache = new Map();
 let searchBuilds = 0;
@@ -91,9 +86,7 @@ let searchIndexBroken = false;
 let searchSaveTail = Promise.resolve();
 /** A snapshot was skipped because another live process held the write lock; retry on the next scan. */
 let searchSavePending = false;
-
 /* ---------- cross-process search-index write lock ---------- */
-
 /** Lock tunables. Read on every call so tests can use short waits/timeouts via env vars. */
 function searchIndexLockConfig() {
   const n = (name, fallback) => {
@@ -106,7 +99,6 @@ function searchIndexLockConfig() {
     staleMs: n('VIDGLEAN_SEARCH_LOCK_STALE_MS', SEARCH_INDEX_LOCK_STALE_MS),
   };
 }
-
 /** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
 function searchLockPidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -117,11 +109,9 @@ function searchLockPidAlive(pid) {
     return e?.code === 'EPERM';
   }
 }
-
 const searchLockSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Windows-only transient errors seen while another process removes/replaces the lock file. */
 const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
-
 /**
  * Take cache/search-index.lock with O_EXCL ("wx") for one persisted-index write. A lock left by
  * a dead pid, our own leftover pid, or older than staleMs is removed and retried. Waits at most
@@ -207,7 +197,6 @@ async function acquireSearchIndexLock() {
     await searchLockSleep(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
   }
 }
-
 /** Release our search-index lock. Only removes the file when the token still matches; failures swallowed. */
 async function releaseSearchIndexLock(held) {
   for (let i = 0; i < 5; i++) {
@@ -227,7 +216,6 @@ async function releaseSearchIndexLock(held) {
     }
   }
 }
-
 /**
  * Drop the in-process search cache (tests/diagnostics). The persisted index stays on disk and is
  * reloaded on the next search, which is also how a process restart warms up. Normal invalidation is
@@ -244,7 +232,6 @@ export function clearSearchCache() {
 export function searchCacheStats() {
   return { size: searchCache.size, builds: searchBuilds, loads: searchLoads, saves: searchSaves };
 }
-
 /**
  * Per-video signature over every file the index reads: name + size + mtimeMs + ctimeMs + ino, '-' when absent.
  * mtime+size alone can miss a same-length rewrite whose mtime was restored (utimes), so ctimeMs and the
@@ -263,7 +250,6 @@ async function searchSignature(dir) {
   );
   return stats.join('|');
 }
-
 /** Insert or refresh one cache entry in insertion order, evicting the oldest entries over SEARCH_CACHE_MAX. */
 function putSearchCache(name, entry) {
   searchCache.delete(name);
@@ -274,7 +260,6 @@ function putSearchCache(name, entry) {
     searchCache.delete(oldest);
   }
 }
-
 /** Build the in-memory document for one video from the raw JSON files (no char truncation). */
 async function buildSearchDoc(dir) {
   const meta = await readJson(join(dir, 'meta.json'), null);
@@ -323,9 +308,7 @@ async function buildSearchDoc(dir) {
   const tokens = new Set(tokenizeIndex(hay));
   return { meta, text, hay, tokens };
 }
-
 /* ------------------------------ persistent search index ------------------------------ */
-
 /**
  * Serialize the current in-memory cache into the on-disk wrapper. The entry payload is gzip +
  * base64 so long transcripts/token sets do not turn into a multi-megabyte pretty-printed file;
@@ -347,7 +330,6 @@ function encodeSearchIndex() {
     data: gz,
   });
 }
-
 /**
  * Restore entries from the persisted index once per cache generation. Any problem (missing,
  * invalid JSON, wrong schema/version, bad encoding or malformed entry) is treated as a cold cache:
@@ -413,7 +395,6 @@ async function loadSearchIndex() {
     searchIndexLoad = null;
   }
 }
-
 /** Snapshot the cache now and write it after earlier writes finish (best effort, never throws). */
 function saveSearchIndex() {
   const payload = encodeSearchIndex();
@@ -442,7 +423,6 @@ function saveSearchIndex() {
   );
   return searchSaveTail;
 }
-
 /**
  * Remove one video from the search cache immediately (call after deleting its library dir) and
  * rewrite the persisted index when it has already been loaded; otherwise the next search prunes it.
@@ -458,7 +438,6 @@ export async function forgetSearchVideo(id) {
   searchCache.delete(name);
   if (searchIndexLoaded && !searchIndexBroken) await saveSearchIndex();
 }
-
 /**
  * Full-library search over titles, authors, tags, summaries, notes, cards, quiz and the full transcript.
  * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
@@ -537,7 +516,6 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
   if (indexDirty) await saveSearchIndex();
   return hits;
 }
-
 /**
  * Rank library videos for a natural-language question: tokenise it, score each video by the summed
  * IDF of the query tokens it contains (plus a small title boost), and return the best `limit`
@@ -631,7 +609,6 @@ export async function searchLibraryScored(query, { platform = '', tag = '', coll
   if (indexDirty) await saveSearchIndex();
   return [];
 }
-
 /** Build a portable, read-only knowledge pack (no cookies, no media): manifest + markdown + json. */
 /** @param {string[] | null} ids @param {{ outDir?: string, includeTranscript?: boolean, includeChat?: boolean }} [opts] */
 export async function buildKnowledgePack(ids, { outDir, includeTranscript = false, includeChat = false } = {}) {
@@ -717,17 +694,13 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
   );
   return { dir, manifest };
 }
-
 /** Schema id written by buildKnowledgePack() and accepted by importKnowledgePack(). */
 export const PACK_SCHEMA = 'dsh-vidglean/knowledge-pack@1';
-
 // Keys that must never be copied from an untrusted pack meta (local paths / credentials).
 const PACK_META_BLOCKED = ['files', 'cookie', 'cookies', 'sessdata', 'SESSDATA', 'credentials', 'authorization', 'headers'];
-
 function isPackObject(v) {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
-
 /** A pack id is accepted only when it is already in store.safeId normal form (no slashes, no dots, <= 80 chars). */
 function isSafePackId(id) {
   if (typeof id !== 'string' || !id) return false;
@@ -737,7 +710,6 @@ function isSafePackId(id) {
     return false;
   }
 }
-
 /** Resolve videos/<id> and prove with path.relative that it stays under videos/ (Windows + POSIX safe). */
 function packItemDir(videosRoot, id) {
   const dir = resolve(videosRoot, id);
@@ -745,7 +717,6 @@ function packItemDir(videosRoot, id) {
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`非法的视频 ID（路径穿越已拒绝）：${id}`);
   return dir;
 }
-
 async function readPackText(file) {
   try {
     return await fs.readFile(file, 'utf8');
@@ -754,7 +725,6 @@ async function readPackText(file) {
     throw e;
   }
 }
-
 /** Exported summary.md is '# <title>\n\n<summary text>\n'; strip that wrapper heading so text round-trips. */
 function parsePackSummary(markdown, title) {
   const lines = String(markdown)
@@ -767,7 +737,6 @@ function parsePackSummary(markdown, title) {
   if (m && String(title || '').trim() && m[1].trim() === String(title).trim()) i++;
   return lines.slice(i).join('\n').trim();
 }
-
 /** Structural checks for imported notes.json. Returns '' when valid, otherwise a human-readable reason. */
 function validateNotesShape(n) {
   if (!isPackObject(n)) return 'notes.json 应为对象';
@@ -783,7 +752,6 @@ function validateNotesShape(n) {
   }
   return '';
 }
-
 /** Structural checks for imported cards.json. */
 function validateCardsShape(cards) {
   if (!Array.isArray(cards)) return 'cards.json 应为数组';
@@ -793,7 +761,6 @@ function validateCardsShape(cards) {
   }
   return '';
 }
-
 /** Structural checks for imported quiz.json. */
 function validateQuizShape(quiz) {
   if (!Array.isArray(quiz)) return 'quiz.json 应为数组';
@@ -804,7 +771,6 @@ function validateQuizShape(quiz) {
   }
   return '';
 }
-
 /** Structural checks for imported chat.json (chat is optional). */
 function validateChatShape(chat) {
   if (!Array.isArray(chat)) return 'chat.json 应为数组';
@@ -814,7 +780,6 @@ function validateChatShape(chat) {
   }
   return '';
 }
-
 /** Parse one optional JSON pack file; missing files are fine, malformed ones are item errors. */
 async function readPackJsonOptional(file, label) {
   const text = await readPackText(file);
@@ -825,7 +790,6 @@ async function readPackJsonOptional(file, label) {
     throw new Error(`${label} 不是合法 JSON`);
   }
 }
-
 /**
  * Import a portable knowledge pack produced by buildKnowledgePack() into the local library.
  *

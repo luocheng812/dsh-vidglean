@@ -20,10 +20,8 @@ import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
 import * as vector from './library/vector.js';
 import { embeddingConfig } from './ai/embeddings.js';
-
 import { loadVideo } from './library/store.js';
 export { loadVideo };
-
 /**
  * Map human log lines to a coarse progress phase for the UI job progress bar.
  * Each row is [log pattern, host phase label, i18n key]. `phase` stays the Chinese
@@ -65,7 +63,6 @@ async function syncNotesMarkdown(id) {
     await store.writeVideoNotes(id, md);
   } catch {}
 }
-
 /**
  * Per-site network options for ingest (0.6.0): generic yt-dlp sites (everything that is not
  * YouTube/Bilibili) use their own genericProxy / genericMaxHeight when set, falling back to the
@@ -90,7 +87,6 @@ export function ingestSiteSettings(settings, platform, input) {
     maxHeight: isGeneric ? Number(settings?.genericMaxHeight) || 720 : Number(settings?.youtubeMaxHeight) || 720,
   };
 }
-
 export async function opIngest(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const tap = stageTap(setProgress);
@@ -133,7 +129,6 @@ export async function opIngest(params, { settings, log, ctx, signal, setProgress
     // The temp cookie file is always removed by withTempYoutubeCookies.
   }
 }
-
 export async function opSummary(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
@@ -166,7 +161,6 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
   await syncNotesMarkdown(params.id);
   return { id: params.id, text, summary };
 }
-
 export async function opNotes(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
@@ -197,7 +191,6 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
   await syncNotesMarkdown(params.id);
   return { id: params.id, notes };
 }
-
 export async function opCards(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
@@ -228,7 +221,6 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
   await syncNotesMarkdown(params.id);
   return { id: params.id, cards };
 }
-
 export async function opQuiz(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
@@ -258,7 +250,6 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
   await syncNotesMarkdown(params.id);
   return { id: params.id, quiz };
 }
-
 export async function opAsk(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
   const data = await loadVideo(params.id);
@@ -276,7 +267,6 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
   await store.appendChat(params.id, { q: params.question, a: res.text, citations: res.citations, at: new Date().toISOString() }, 100);
   return { id: params.id, ...res };
 }
-
 /**
  * Cross-video Q&A: retrieve evidence from several videos in the library, answer with citations that
  * carry their source video (id/title/t) and never call the LLM when nothing relevant was found.
@@ -306,7 +296,7 @@ export async function opAskAll(params, { settings, log, ctx, signal, setProgress
   });
   throwIfAborted(signal);
   const { sources } = found;
-  const retrieval = /** @type {any} */ (found).retrieval;
+  const retrieval = found.retrieval;
   const ret = retrieval && typeof retrieval === 'object' ? retrieval : { mode: 'keyword' };
   if (semOn && ret.mode === 'keyword') log('语义检索不可用（未建索引或 Ollama 不可达），已回退关键词检索。');
   if (!sources.length) return { text: NO_CROSS_MATCH_ANSWER, citations: [], sources: [], retrieved: 0, retrieval: ret };
@@ -334,7 +324,6 @@ export async function opAskAll(params, { settings, log, ctx, signal, setProgress
     retrieval: ret,
   };
 }
-
 /**
  * Rebuild the embedding index for the library as a cancellable job. Embeds only chunks whose
  * content hash (or model) changed unless `force` is set. Returns counts + model/dim for the UI.
@@ -396,7 +385,6 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
   }
   return out;
 }
-
 export async function opExport(params, { settings, log }) {
   const data = await loadVideo(params.id);
   if (!data) throw new Error(`找不到视频：${params.id}`);
@@ -404,7 +392,6 @@ export async function opExport(params, { settings, log }) {
   const file = await store.writeVideoNotes(params.id, md);
   return { id: params.id, path: file, chars: md.length };
 }
-
 export async function opDelete(params) {
   if (!params?.id) throw new Error('缺少 id');
   // Never pull a video out from under a running job (ingest / summary / ask / export).

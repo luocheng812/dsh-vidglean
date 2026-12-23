@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import * as store from '../library/store.js';
 import { settingsStore, readSecrets } from './state.js';
 import { VERSION } from '../shared/version.js';
-
 export async function dirStats(root) {
   let files = 0;
   let bytes = 0;
@@ -30,7 +29,6 @@ export async function dirStats(root) {
   await walk(root);
   return { files, bytes };
 }
-
 export async function storageInfo(settings) {
   const parts = {};
   for (const [name, dir] of [

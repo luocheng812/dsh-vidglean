@@ -18,8 +18,8 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
   for (const d of packDirs) await rm(d, { recursive: true, force: true });
 });
-const kb = await import('../../src/host/library/knowledge.js');
-const store = await import('../../src/host/library/store.js');
+const kb = await import('../../src/host/library/knowledge.ts');
+const store = await import('../../src/host/library/store.ts');
 
 const VIDEO_ID = 'yt-hermetic01';
 async function seed() {

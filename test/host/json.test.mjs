@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseJsonLoose, normalizeNotes } from '../../src/host/ai/json.js';
+import { parseJsonLoose, normalizeNotes } from '../../src/host/ai/json.ts';
 
 test('parseJsonLoose: parses plain JSON objects, arrays and scalars', () => {
   assert.deepEqual(parseJsonLoose('{"a":1}'), { a: 1 });

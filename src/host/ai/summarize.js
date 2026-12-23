@@ -4,14 +4,11 @@ import { metaBlock, transcriptForPrompt, SUMMARY_SYSTEM, SUMMARY_CHUNK_SYSTEM, S
 import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkKey, chunkTranscript, promptVersion, transcriptNeedsChunking, chunkCachePath, runChunkMap } from './chunks.js';
 import { clock } from '../shared/clock.js';
 import { throwIfAborted } from '../shared/abort.js';
-
 export { PROMPT_VERSION, promptVersion } from './chunks.js';
-
 /** File holding one video's cached chunk summaries: <DATA_ROOT>/cache/<id>/chunk-summaries.json. */
 export function chunkSummariesPath(id) {
   return chunkCachePath(id, 'summary');
 }
-
 /** Prompt for one chunk: same video metadata + this chunk's timestamped transcript. */
 function chunkPrompt(meta, chunk, total, segmentCount) {
   return [
@@ -25,7 +22,6 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
     '请输出本块的压缩摘要（要点列表，每条带 [mm:ss]）。',
   ].join('\n');
 }
-
 /** Reduce prompt: video header/footer metadata + all chunk digests, asking for the same 7 sections. */
 function reducePrompt(meta, chunks, summaries, transcript) {
   const segs = transcript?.segments || [];
@@ -44,11 +40,10 @@ function reducePrompt(meta, chunks, summaries, transcript) {
     '请基于以上分块摘要，输出整期视频的结构化总结（仍按七个小节，引用时间戳只能来自上述分块摘要）。',
   ].join('\n');
 }
-
 /**
  * @param {any} ctx
  * @param {{ provider: string, model: string } | null} route
- * @param {import('../shared/types.js').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts]
+ * @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts]
  */
 export async function summarize(ctx, route, { meta, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);

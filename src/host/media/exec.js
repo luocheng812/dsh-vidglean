@@ -4,20 +4,17 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import * as store from '../library/store.js';
-
 export function findFfmpeg() {
   if (process.env.VIDGLEAN_FFMPEG && existsSync(process.env.VIDGLEAN_FFMPEG)) return process.env.VIDGLEAN_FFMPEG;
   const cands = [join(homedir(), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe'), join(store.DATA_ROOT, 'bin', 'ffmpeg.exe')];
   for (const c of cands) if (existsSync(c)) return c;
   return 'ffmpeg';
 }
-
 /** yt-dlp rejects a bare command name for ffmpeg_location (it checks os.path.exists). */
 function ffmpegLocation() {
   const ff = findFfmpeg();
   return existsSync(ff) ? ff : '';
 }
-
 /**
  * @param {string} cmd
  * @param {string[]} args

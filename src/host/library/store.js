@@ -5,15 +5,12 @@ import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.js';
 import { homedir } from 'node:os';
 import { clock } from '../shared/clock.js';
-
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh');
 export const DATA_ROOT = process.env.VIDGLEAN_HOME || join(DSH_HOME, 'vidglean');
 export const LIB_DIR = join(DATA_ROOT, 'library');
-
 export async function ensureRoot() {
   await fs.mkdir(LIB_DIR, { recursive: true });
 }
-
 export function safeId(id) {
   const s = String(id ?? '')
     .replace(/[^a-zA-Z0-9_-]/g, '_')
@@ -21,14 +18,12 @@ export function safeId(id) {
   if (!s) throw new Error('无效的视频 ID');
   return s;
 }
-
 /** Directory for one video. Rejects empty ids so a bad call can never resolve to LIB_DIR itself. */
 export function videoDir(id) {
   const dir = join(LIB_DIR, safeId(id));
   if (dir === LIB_DIR) throw new Error('无效的视频 ID');
   return dir;
 }
-
 async function readJson(file, fallback) {
   try {
     return JSON.parse(await fs.readFile(file, 'utf8'));
@@ -36,7 +31,6 @@ async function readJson(file, fallback) {
     return fallback;
   }
 }
-
 /**
  * Windows can transiently fail rename() with EPERM/EBUSY when another request/AV has the
  * destination open for a moment (observed as rare HTTP 500s under concurrent review/tag
@@ -57,7 +51,6 @@ export async function renameWithRetry(from, to, attempts = 6) {
   await fs.rm(from, { force: true }).catch(() => {});
   throw lastErr;
 }
-
 export async function atomicWrite(file, text) {
   const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await fs.mkdir(join(file, '..'), { recursive: true });
@@ -69,17 +62,13 @@ export async function atomicWrite(file, text) {
   }
   await renameWithRetry(tmp, file);
 }
-
 export async function writeJson(file, value) {
   await fs.mkdir(join(file, '..'), { recursive: true });
   await atomicWrite(file, JSON.stringify(value, null, 2));
 }
-
 /* ---------- per-video meta write serialization ---------- */
-
 /** Name of the cross-process lock file inside a video directory (never part of meta.json or packs). */
 export const META_LOCK_FILE = '.meta.lock';
-
 /**
  * Lock tunables. Read on every call so tests can use short waits/timeouts via env vars;
  * defaults keep a real write waiting up to 10s and treat a lock older than 30s as stale.
@@ -95,7 +84,6 @@ function metaLockConfig() {
     staleMs: n('VIDGLEAN_META_LOCK_STALE_MS', 30000),
   };
 }
-
 /** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
 function pidAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
@@ -106,15 +94,12 @@ function pidAlive(pid) {
     return e?.code === 'EPERM';
   }
 }
-
 const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
-
 function lockTimeoutError() {
   const err = new Error('meta.json 写入锁等待超时，请稍后重试');
-  /** @type {any} */ (err).code = 'META_LOCK_TIMEOUT';
+  err.code = 'META_LOCK_TIMEOUT';
   return err;
 }
-
 /**
  * Acquire <videoDir>/.meta.lock with O_EXCL ("wx"). A lock left by a dead pid or older than
  * staleMs is removed and retried, so a crashed process never blocks the library forever.
@@ -199,7 +184,6 @@ async function acquireMetaFileLock(dir) {
     await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
   }
 }
-
 /**
  * Release our lock file. Only removes it when the token still matches; retries on transient
  * Windows EPERM/EBUSY. Release failures are swallowed: a leftover lock with our live pid is
@@ -224,7 +208,6 @@ async function releaseMetaFileLock(held) {
     }
   }
 }
-
 /**
  * In-process write queue per video id. AI jobs run for minutes (LLM / network), and
  * HTTP routes (tags, review) can write meta.json while one is in flight; without a
@@ -232,7 +215,6 @@ async function releaseMetaFileLock(held) {
  * The queue is a promise chain: a failing task never poisons later tasks.
  */
 const metaQueues = new Map();
-
 /**
  * Run `fn` while holding the per-video meta lock: serialized per video id in this process,
  * and guarded across processes (CLI + plugin, or two plugin hosts) by <videoDir>/.meta.lock.
@@ -260,7 +242,6 @@ export function withMetaLock(id, fn) {
   });
   return run;
 }
-
 /**
  * @template T
  * @param {string} key
@@ -283,14 +264,12 @@ async function runWithMetaFileLock(key, fn) {
     await releaseMetaFileLock(held);
   }
 }
-
 /** Write meta.json without taking the lock (callers must already hold it). */
 async function writeMetaUnlocked(id, meta) {
   meta.updatedAt = new Date().toISOString();
   await writeJson(join(videoDir(id), 'meta.json'), meta);
   return meta;
 }
-
 /**
  * Serialized read-modify-write of meta.json. `mutate` receives the fresh meta object and
  * may edit it in place or return a replacement; returning null/undefined keeps the edit.
@@ -309,7 +288,6 @@ export async function updateMeta(id, mutate) {
     return writeMetaUnlocked(id, next);
   });
 }
-
 /**
  * Field-level merge into meta.json under the per-video lock: only the given top-level
  * fields are touched, so concurrent edits to other fields (review, tags, summary…)
@@ -323,7 +301,6 @@ export async function patchMeta(id, patch) {
     for (const [k, v] of Object.entries(patch || {})) if (v !== undefined) meta[k] = v;
   });
 }
-
 /**
  * Ingest-owned keys are refreshed from the new snapshot on (re-)ingest, while these
  * state keys always come from the CURRENT meta.json — so a slow ingest never reverts
@@ -346,7 +323,6 @@ const META_STATE_KEYS = [
   'error',
   'createdAt',
 ];
-
 /**
  * Initial (re-)ingest write: upsert description fields from the snapshot, preserving all
  * user state and derived-artifact fields that exist in the current meta.json.
@@ -363,10 +339,8 @@ export async function mergeIngestMeta(id, snapshot) {
     return writeMetaUnlocked(id, next);
   });
 }
-
 /** Names whose broken meta.json has already been warned about (one console.warn per entry until it parses). */
 const invalidMetaWarned = new Set();
-
 /**
  * listVideos-only meta reader. Unlike readJson() it tells 'no meta.json' (skip the dir) apart from
  * 'meta.json exists but is unparseable' (return an invalid marker summary so the entry stays visible
@@ -400,7 +374,6 @@ async function readListMeta(name) {
     return summary;
   }
 }
-
 export async function listVideos() {
   await ensureRoot();
   let names = [];
@@ -418,10 +391,8 @@ export async function listVideos() {
   out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return out;
 }
-
 /** Allowed spaced-repetition / study states for a video (见 POST /video-review). */
 export const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
-
 /**
  * Normalize the persisted review state. Legacy metas without `review` fall back to
  * new / 0 / null, so listVideos() and summaryOf() never leak `undefined`.
@@ -434,7 +405,6 @@ export function normalizeReview(raw) {
   const lastReviewedAt = typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null;
   return { state, count, lastReviewedAt };
 }
-
 /**
  * Record one review interaction: set the state, increment the cumulative review count,
  * and stamp lastReviewedAt. The count is a tally of explicit review actions (each accepted
@@ -454,7 +424,6 @@ export async function setReview(id, state) {
   if (!meta || !next) return null;
   return { id: String(meta.id ?? id), state: next.state, count: next.count, lastReviewedAt: next.lastReviewedAt };
 }
-
 export function summaryOf(meta) {
   const review = normalizeReview(meta.review);
   return {
@@ -485,7 +454,6 @@ export function summaryOf(meta) {
     error: meta.error || null,
   };
 }
-
 export async function getVideo(id) {
   const dir = videoDir(id);
   // All five artifacts live side by side: read them in parallel (a cold GET /video / job entry
@@ -500,7 +468,6 @@ export async function getVideo(id) {
   if (!meta) return null;
   return { meta, transcript, summary, notes, cards };
 }
-
 /**
  * Whole-object meta write, kept for compatibility. Serialized with the per-video lock, but
  * still replaces the entire document: prefer patchMeta/updateMeta for anything that runs
@@ -511,25 +478,19 @@ export async function getVideo(id) {
 export async function writeMeta(id, meta) {
   return withMetaLock(id, () => writeMetaUnlocked(id, meta));
 }
-
 export async function saveTranscript(id, transcript) {
   await writeJson(join(videoDir(id), 'transcript.json'), transcript);
 }
-
 export async function saveSummary(id, summary) {
   await writeJson(join(videoDir(id), 'summary.json'), summary);
 }
-
 export async function saveNotes(id, notes) {
   await writeJson(join(videoDir(id), 'notes.json'), notes);
 }
-
 export async function saveCards(id, cards) {
   await writeJson(join(videoDir(id), 'cards.json'), cards);
 }
-
 export { clock } from '../shared/clock.js';
-
 export function timestampedText(segments, maxChars = 60000) {
   let out = '';
   for (const seg of segments || []) {
@@ -542,9 +503,7 @@ export function timestampedText(segments, maxChars = 60000) {
   }
   return out.trim();
 }
-
 /* ---------------- photo of one video directory: quiz/chat/notes.md/exports ---------------- */
-
 /** Full video detail used by tools and HTTP: meta + transcript/summary/notes/cards + quiz + chat. */
 export async function loadVideo(id) {
   const data = await getVideo(id);
@@ -558,7 +517,6 @@ export async function loadVideo(id) {
   data.chat = chat;
   return data;
 }
-
 export async function readQuiz(id) {
   try {
     return JSON.parse(await fs.readFile(join(videoDir(id), 'quiz.json'), 'utf8'));
@@ -566,11 +524,9 @@ export async function readQuiz(id) {
     return [];
   }
 }
-
 export async function writeQuiz(id, quiz) {
   await writeJson(join(videoDir(id), 'quiz.json'), quiz);
 }
-
 export async function readChat(id) {
   try {
     return JSON.parse(await fs.readFile(join(videoDir(id), 'chat.json'), 'utf8'));
@@ -578,7 +534,6 @@ export async function readChat(id) {
     return [];
   }
 }
-
 export async function appendChat(id, entry, max = 100) {
   // Read-modify-write under the per-video lock: two concurrent ask jobs (or a CLI run
   // plus a panel ask) must not overwrite each other's chat entry. Uses the same cross-
@@ -591,13 +546,11 @@ export async function appendChat(id, entry, max = 100) {
     return out;
   });
 }
-
 export async function writeVideoNotes(id, markdown) {
   const file = join(videoDir(id), 'notes.md');
   await atomicWrite(file, markdown);
   return file;
 }
-
 /** Read notes.md if present (empty string when absent). */
 export async function readVideoNotes(id) {
   try {
@@ -606,14 +559,12 @@ export async function readVideoNotes(id) {
     return '';
   }
 }
-
 /** Task result snapshot under exports/<safeId>-<action>.json (best effort; callers ignore failures). */
 export async function writeExportSnapshot(id, action, result) {
   const dir = join(DATA_ROOT, 'exports');
   await fs.mkdir(dir, { recursive: true });
   await writeJson(join(dir, `${safeId(id || 'latest')}-${action}.json`), result);
 }
-
 /** Remove only the export snapshots owned by one video id (exact safeId + known action names). */
 export async function cleanExportSnapshots(id) {
   try {

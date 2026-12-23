@@ -3,12 +3,10 @@ import * as bili from '../media/bili.js';
 import * as yt from '../media/youtube.js';
 import { readSecrets } from './state.js';
 import { ENV_TTL_MS } from '../shared/constants.js';
-
 let biliLoginCache = null; // { cookie, at, value }
 export function invalidateBiliLoginCache() {
   biliLoginCache = null;
 }
-
 export async function accountInfo(settings, { fresh = false } = {}) {
   const secrets = await readSecrets();
   let biliInfo = { loggedIn: false };
