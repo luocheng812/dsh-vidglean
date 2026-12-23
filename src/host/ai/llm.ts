@@ -33,7 +33,7 @@ export async function streamCompletion(ctx: any, route: any, { system, prompt, m
     ...(signal ? { signal } : {}),
   };
   let text = '';
-  let finish = null;
+  let finish: any = null;
   try {
     for await (const chunk of ctx.llm.stream(options)) {
       if (signal?.aborted) throw abortError();

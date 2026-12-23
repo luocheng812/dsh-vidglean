@@ -3,7 +3,7 @@ import { clock } from '../shared/clock.ts';
 
 /* ------------------------------ markdown export ------------------------------ */
 export function renderNotesMarkdown(meta: any, transcript: any, summaryText: any, notes: any, quiz: any, cards: any) {
-  const lines = [];
+  const lines: string[] = [];
   lines.push(`# ${meta.title}`, '');
   lines.push(
     `- 作者：${meta.author || '未知'}`,

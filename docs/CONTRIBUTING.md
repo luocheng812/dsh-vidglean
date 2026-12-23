@@ -172,7 +172,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - **构建**：`pnpm run build` = `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` 编译到临时目录 → Prettier → 写回同目录 `.js`，`rewriteRelativeImportExtensions` 把 `.ts` 相对导入改写成 `.js`）+ `scripts/build-client.mjs`（把 `src/client/**/*.ts` 28 个闭包分片拼接后 `stripTypeScriptTypes` 去类型 → Prettier → `client.js`）。`pnpm run build:check` 只读比对，CI/`check` 会挡住过期产物。
 - **改了任何 `.ts`（或 `tsconfig`）必须 `pnpm run build` 并提交对应 `.js`/`client.js`**；不要手改编译产物。
 - `tsconfig.json`：noEmit，覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`；`strict:false`，已启用 `strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`alwaysStrict` 等（0 error）。
-- `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` 开启 `strictNullChecks:true`（0 error）。
+- `tsconfig.shared.json`：继承主配置，对 `src/host/shared/**/*.ts` + `src/host/settings/**/*.ts` + 4 个 AI 叶模块（`ai/markdown.ts`、`ai/timestamps.ts`、`ai/llm.ts`、`ai/embeddings.ts`）开启 `strictNullChecks:true`（0 error）。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strict:false`）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
 - **已知债**：迁移时以最小改动为准，函数参数补了显式 `any`（`noImplicitAny:false`）；`strictNullChecks` 仅覆盖 shared+settings。后续按域收紧，避免把「TS 源码」当成「已严格类型化」对外宣称。

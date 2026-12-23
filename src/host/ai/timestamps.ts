@@ -28,7 +28,7 @@ export function snapToTranscript(text: any, segments: any) {
   const target = _norm(text);
   if (!target || !segments?.length) return null;
   const grams = _bigrams(target);
-  let best = null;
+  let best: { t: number; score: number } | null = null;
   for (const s of segments) {
     const score = _contain(grams, _bigrams(_norm(s.text)));
     if (!best || score > best.score) best = { t: Number(s.start) || 0, score };

@@ -206,7 +206,7 @@ src/
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试）
 tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
-tsconfig.shared.json strictNullChecks 子域门禁（shared + settings）
+tsconfig.shared.json strictNullChecks 子域门禁（shared + settings + ai 叶模块）
 tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
   build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js

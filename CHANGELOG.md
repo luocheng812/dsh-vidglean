@@ -4,6 +4,11 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks: 4 AI leaf modules — 2026-12-24)
+
+- **strict 域从 shared+settings 扩到 4 个 AI 叶模块**：`tsconfig.shared.json` 的 include 增加 `src/host/ai/markdown.ts`、`src/host/ai/timestamps.ts`、`src/host/ai/llm.ts`、`src/host/ai/embeddings.ts`，全部 0 error。顺带修了 4 处真实类型推断问题：`markdown.ts` 的 `lines`、`embeddings.ts` 的 `out: number[][]`、`llm.ts` 的 `finish: any`、`timestamps.ts` 的 `best: { t: number; score: number } | null`（此前 `strictNullChecks` 下被推断成 `never`）。
+- 剩余 strictNullChecks 债：`src/host` 全量约 400 条（media 168 / library 119 / ai 41 / http 40 / runtime 26 / ops 5）；按域继续收紧。
+
 ### Changed (TypeScript migration: TS sources → committed JS build outputs — 2026-12-24)
 
 - **项目源码改为 TypeScript**：`index.js` → `index.ts`、`src/host/**/*.js` → `.ts`（60 模块）、`src/client/**/*.js` → `.ts`（28 分片）；测试与脚本仍 `.mjs`，相对导入改为 `.ts`（运行时 Node 22.18+ 原生剥离类型执行测试；npm 包仍只发 `.js`）。

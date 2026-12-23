@@ -3,6 +3,6 @@
   "compilerOptions": {
     "strictNullChecks": true
   },
-  "include": ["src/host/shared/**/*.ts", "src/host/settings/**/*.ts"],
+  "include": ["src/host/shared/**/*.ts", "src/host/settings/**/*.ts", "src/host/ai/markdown.ts", "src/host/ai/timestamps.ts", "src/host/ai/llm.ts", "src/host/ai/embeddings.ts"],
   "exclude": ["node_modules", "client.js", "src/client"]
 }

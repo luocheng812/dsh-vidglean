@@ -80,7 +80,7 @@ export async function embedTexts(texts: any, opts: any = {}) {
   const timeoutMs = Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : EMBED_TIMEOUT_MS;
   const batchSize = Number(opts.batchSize) > 0 ? Math.trunc(Number(opts.batchSize)) : EMBED_BATCH_SIZE;
   const doFetch = opts.fetchImpl || globalThis.fetch;
-  const out = [];
+  const out: number[][] = [];
   for (let start = 0; start < list.length; start += batchSize) {
     const input = list.slice(start, start + batchSize);
     const timed = timeoutSignal(timeoutMs, opts.signal);
