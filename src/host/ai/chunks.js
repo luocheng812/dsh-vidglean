@@ -39,7 +39,6 @@ export const CHUNK_CACHE_SCHEMAS = {
   cards: 'dsh-vidglean/cards-chunks@1',
   quiz: 'dsh-vidglean/quiz-chunks@1',
 };
-/** @typedef {{ index: number, start: number, end: number, chars: number, text: string, segments: number }} TranscriptChunk */
 /**
  * True when transcriptForPrompt() would silently drop middle segments at this budget.
  * Mirrors its head-budget loop exactly (same budget split and formatted line) rather than sniffing
@@ -70,9 +69,7 @@ export function transcriptNeedsChunking(transcript, maxChars = SUMMARY_INPUT_BUD
  */
 export function chunkTranscript(transcript, { maxChars = CHUNK_MAX_CHARS } = {}) {
   const limit = Math.max(16, Math.trunc(Number(maxChars)) || CHUNK_MAX_CHARS);
-  /** @type {TranscriptChunk[]} */
   const chunks = [];
-  /** @type {string[]} */
   let lines = [];
   let chars = 0;
   let start = 0;
@@ -179,7 +176,6 @@ export function capEvenly(list, max) {
   if (!Number.isFinite(max) || max <= 0) return [];
   if (items.length <= max) return items.slice();
   if (max === 1) return [items[0]];
-  /** @type {T[]} */
   const out = [];
   let last = -1;
   for (let i = 0; i < max; i++) {

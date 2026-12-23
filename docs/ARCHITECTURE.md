@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,003 行（`src/host` 11,920 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 640 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,000 行（`src/host` 11,917 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 640 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -109,7 +109,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.mjs`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
 - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`）+ `tsc -p tsconfig.shared.json`（shared+settings 开 `strictNullChecks`）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
-- **已知债**：`strict:false`、`noImplicitAny:false`；迁移时为通过 tsc 给函数参数补了显式 `any`（不是完整类型化）。按域继续收紧（当前 shared+settings+ai 4 个叶模块有 strictNullChecks）。
+- **已知债**：`strict:false`、`noImplicitAny:false`；迁移时为通过 tsc 给函数参数补了显式 `any`（不是完整类型化）。按域继续收紧（当前 shared+settings+library/store+全部 ai 模块有 strictNullChecks）。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 

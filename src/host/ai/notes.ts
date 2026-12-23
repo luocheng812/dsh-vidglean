@@ -54,7 +54,7 @@ function chunkPrompt(meta: any, chunk: any, total: any, segmentCount: any) {
  */
 export function mergeChunkNotes(parts: any, transcript: any) {
   const list = Array.isArray(parts) ? parts.filter(Boolean) : [];
-  const chapters = [];
+  const chapters: any[] = [];
   for (const p of list)
     for (const c of p.chapters || []) chapters.push({ ...c, points: (c.points || []).map((pt: any) => ({ ...pt, evidence: (pt.evidence || []).map((e: any) => ({ ...e })) })) });
   chapters.sort((a: any, b: any) => (Number(a.start) || 0) - (Number(b.start) || 0));
@@ -199,7 +199,7 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
   const parts = chunks.map((c: any) => values.get(chunkKey(c)) || null);
   const fallback = mergeChunkNotes(parts, transcript);
   emitLog(`合并 ${total} 块笔记生成最终笔记...`);
-  let reduced = null;
+  let reduced: any = null;
   try {
     const text = await streamCompletion(ctx, route, {
       system: NOTES_SYSTEM,

@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strictNullChecks: library/store + all AI modules — 2026-12-24)
+
+- `tsconfig.shared.json` 继续扩域：加入 `src/host/library/store.ts` 与全部 `src/host/ai/*.ts`（chunks/notes/cards/quiz/summarize + 之前的 markdown/timestamps/llm/embeddings），全部 0 error。
+- 顺带修了这一批在新 strict 域下暴露的初始化类型推断：store 的 `fh/raw/rec/againRaw/names/out/next/invalidMetaWarned`；chunks 的 `chunks/lines/out` 和 `TranscriptChunk` 改为 TS type；notes 的 `chapters/reduced`。
+- 剩余 strictNullChecks 债：media（168）与 library/knowledge+vector+home（119 减 store 后余约 97）、http 40、runtime 26。
+
 ### Changed (strictNullChecks: 4 AI leaf modules — 2026-12-24)
 
 - **strict 域从 shared+settings 扩到 4 个 AI 叶模块**：`tsconfig.shared.json` 的 include 增加 `src/host/ai/markdown.ts`、`src/host/ai/timestamps.ts`、`src/host/ai/llm.ts`、`src/host/ai/embeddings.ts`，全部 0 error。顺带修了 4 处真实类型推断问题：`markdown.ts` 的 `lines`、`embeddings.ts` 的 `out: number[][]`、`llm.ts` 的 `finish: any`、`timestamps.ts` 的 `best: { t: number; score: number } | null`（此前 `strictNullChecks` 下被推断成 `never`）。

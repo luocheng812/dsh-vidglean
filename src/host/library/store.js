@@ -414,15 +414,15 @@ export function normalizeReview(raw) {
  */
 export async function setReview(id, state) {
   if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${String(state)}`);
-  /** @type {{ state: string, count: number, lastReviewedAt: string } | null} */
   let next = null;
   const meta = await updateMeta(id, (m) => {
     const prev = normalizeReview(m.review);
     next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
     m.review = next;
   });
-  if (!meta || !next) return null;
-  return { id: String(meta.id ?? id), state: next.state, count: next.count, lastReviewedAt: next.lastReviewedAt };
+  const result = next;
+  if (!meta || !result) return null;
+  return { id: String(meta.id ?? id), state: result.state, count: result.count, lastReviewedAt: result.lastReviewedAt };
 }
 export function summaryOf(meta) {
   const review = normalizeReview(meta.review);

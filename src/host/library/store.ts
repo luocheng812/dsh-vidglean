@@ -127,7 +127,7 @@ async function acquireMetaFileLock(dir: any) {
   const token = randomUUID();
   const deadline = Date.now() + cfg.waitMs;
   for (;;) {
-    let fh = null;
+    let fh: any = null;
     try {
       fh = await fs.open(file, 'wx');
     } catch (e) {
@@ -155,7 +155,7 @@ async function acquireMetaFileLock(dir: any) {
       }
     }
     // Someone holds the lock (or is in the tiny window between open and write).
-    let raw = null;
+    let raw: string | null = null;
     let mtimeMs = Date.now();
     try {
       raw = await fs.readFile(file, 'utf8');
@@ -164,7 +164,7 @@ async function acquireMetaFileLock(dir: any) {
       if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
       throw e;
     }
-    let rec = null;
+    let rec: any = null;
     try {
       rec = JSON.parse(raw);
     } catch {}
@@ -180,7 +180,7 @@ async function acquireMetaFileLock(dir: any) {
     if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter
       // acquired after the stale holder released (content/token/mtime must still match).
-      let againRaw = null;
+      let againRaw: string | null = null;
       try {
         againRaw = await fs.readFile(file, 'utf8');
       } catch {}
@@ -365,7 +365,7 @@ export async function mergeIngestMeta(id: any, snapshot: any) {
 }
 
 /** Names whose broken meta.json has already been warned about (one console.warn per entry until it parses). */
-const invalidMetaWarned = new Set();
+const invalidMetaWarned = new Set<string>();
 
 /**
  * listVideos-only meta reader. Unlike readJson() it tells 'no meta.json' (skip the dir) apart from
@@ -403,7 +403,7 @@ async function readListMeta(name: any) {
 
 export async function listVideos() {
   await ensureRoot();
-  let names = [];
+  let names: string[] = [];
   try {
     names = await fs.readdir(LIB_DIR);
   } catch {
@@ -413,7 +413,7 @@ export async function listVideos() {
   // (200 videos ~55 ms on Windows; at 500+ this is visible in every panel open).
   for (const warned of invalidMetaWarned) if (!names.includes(warned)) invalidMetaWarned.delete(warned);
   const metas = await mapLimit(names, 16, readListMeta);
-  const out = [];
+  const out: any[] = [];
   for (const meta of metas) if (meta) out.push(meta);
   out.sort((a: any, b: any) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return out;
@@ -444,15 +444,15 @@ export function normalizeReview(raw: any) {
  */
 export async function setReview(id: any, state: any) {
   if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${String(state)}`);
-  /** @type {{ state: string, count: number, lastReviewedAt: string } | null} */
-  let next = null;
+  let next: { state: string; count: number; lastReviewedAt: string } | null = null;
   const meta = await updateMeta(id, (m: any) => {
     const prev = normalizeReview(m.review);
     next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
     m.review = next;
   });
-  if (!meta || !next) return null;
-  return { id: String(meta.id ?? id), state: next.state, count: next.count, lastReviewedAt: next.lastReviewedAt };
+  const result = next as { state: string; count: number; lastReviewedAt: string } | null;
+  if (!meta || !result) return null;
+  return { id: String(meta.id ?? id), state: result.state, count: result.count, lastReviewedAt: result.lastReviewedAt };
 }
 
 export function summaryOf(meta: any): any {

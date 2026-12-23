@@ -42,7 +42,7 @@ export const CHUNK_CACHE_SCHEMAS = {
   quiz: 'dsh-vidglean/quiz-chunks@1',
 };
 
-/** @typedef {{ index: number, start: number, end: number, chars: number, text: string, segments: number }} TranscriptChunk */
+export type TranscriptChunk = { index: number; start: number; end: number; chars: number; text: string; segments: number };
 
 /**
  * True when transcriptForPrompt() would silently drop middle segments at this budget.
@@ -75,10 +75,8 @@ export function transcriptNeedsChunking(transcript: any, maxChars: any = SUMMARY
  */
 export function chunkTranscript(transcript: any, { maxChars = CHUNK_MAX_CHARS }: any = {}) {
   const limit = Math.max(16, Math.trunc(Number(maxChars)) || CHUNK_MAX_CHARS);
-  /** @type {TranscriptChunk[]} */
-  const chunks = [];
-  /** @type {string[]} */
-  let lines = [];
+  const chunks: TranscriptChunk[] = [];
+  let lines: string[] = [];
   let chars = 0;
   let start = 0;
   let end = 0;
@@ -167,7 +165,7 @@ export function dedupeKey(text: any) {
 export function dedupeBy(list: any, keyFn: any) {
   const seen = new Set();
   /** @type {T[]} */
-  const out = [];
+  const out: any[] = [];
   for (const item of list || []) {
     const key = keyFn(item);
     if (!key || seen.has(key)) continue;
@@ -190,8 +188,7 @@ export function capEvenly(list: any, max: any) {
   if (!Number.isFinite(max) || max <= 0) return [];
   if (items.length <= max) return items.slice();
   if (max === 1) return [items[0]];
-  /** @type {T[]} */
-  const out = [];
+  const out: any[] = [];
   let last = -1;
   for (let i = 0; i < max; i++) {
     const idx = Math.round((i * (items.length - 1)) / (max - 1));
