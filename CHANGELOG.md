@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (docs integrity — 2026-12-23)
+
+- **修复被拼接损坏的文档**：`311e32b` 误把整份文档粘进自身——`docs/ARCHITECTURE.md` 曾出现两份 §1–§11（第二份缺 §9.1 且正文不出现 embeddings；第 339 行在句子中间拼进旧 H1），`docs/SECURITY.md` 的 §1–§4 重复一次（第 116 行同样在句中拼进标题），`docs/GLOSSARY.md` 的 exports 行在表格里被拼进 `| ask）。 |`、`strict` 行标题被换成 `strict⟩`。本批从损坏点前恢复：ARCHITECTURE 只保留带 §9.1 / round 1–7 条目的那份 §1–§11（699 → 约 373 行），SECURITY 只保留一份 §1–§4（330 → 约 230 行），GLOSSARY 两行改回合法表格行与 `strict` 行名；同时刷新 ARCHITECTURE §2 模块树 / 行数表（补 embeddings / vector / home / chrome-login / yt-login 等已存在模块，逐文件行数对齐 `docs:counts`）并把 GLOSSARY 的客户端分片数 25 → 28。
+- **文档结构守卫**：`test/host/docs.test.mjs` 新增两条用例（共 +2 → 625）：(1) README/docs 的 ATX 标题不得重复 § 编号、不得在正文行中拼进 `# 架构（VidGlean` / `# 安全（SECURITY）` 文件标题，ARCHITECTURE 的 `## N.` 序号唯一且递增；(2) 所有 Markdown 表格行按代码 span 剥离后列数一致。两条都会在本次修复前的树上先失败，修复后通过。
+- **README / SECURITY 同步「用 Chrome 登录 YouTube」**：README 顶部亮点、快速开始第 5 步与隐私段不再只写旧的 yt-dlp `--cookies-from-browser` 路径，补上临时 Chrome 窗口 + CDP 取 cookie + v20 App-Bound 说明，并明确两条路径的 cookie 处理差异；SECURITY 新增 §2.2c（临时 profile / 仅本机 CDP / finish 写 DSH 凭据库 / 15 分钟 TTL / 不回显值 / 已知边界与真实浏览器 E2E 未验证），并修正「插件从不落盘浏览器 Cookie」对登录窗口路径的旧表述。
+- **数字同步**：ARCHITECTURE 头部 / 测试表 / §12 的用例数 623 → 625，CONTRIBUTING §7.1 过时的「520 条 / 31 文件」→「625 条 / 35 文件」。无版本号变更（package.json 保持 0.6.0，仍在 `[Unreleased]`）。
+
 ### Changed (UX round 7 — P2 收尾：reindex 接入共享 job + 全局写锁，任务历史/清除，侧栏↔KB 筛选联动，2026-12-23)
 
 - **P2-2 reindex 可取消 + 全局写锁**：`host/runtime/jobs.js` 的 `jobConflict` 增加 reindex 全局独占判定——把 `reindex` 加入 `WRITE_ACTIONS`，运行中的 reindex 阻塞任何其它写任务（不论 id/url）与另一个 reindex，任何运行中的写任务也阻塞 reindex；只读 `ask-all` 不受影响。`views-kb.js` 的 `runReindex` 不再自轮询，改调 `StudyApp.runJob('reindex', {force:true}, t('kb.reindexing'))`：进度/日志走共享 `busy/activeJobId/jobProgress/logs`，KB data pane 显示 `progressBlock`（`progress.phase.reindex` 本地化）+ 日志 + 「取消任务」（`POST /jobs/cancel`）；取消不算错误、不显示完成；完成后 `loadStatus()` 并显示 `kb.reindexDone`。`ASK_ALL_BUSY_KEYS` 增加 `reindex: 'progress.phase.reindex'`，恢复中的 reindex 也正确本地化。

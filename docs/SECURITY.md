@@ -75,120 +75,13 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 - 已知边界：Chrome / Edge 运行时可能锁住 Cookie 数据库（`YOUTUBE_COOKIE_DB_LOCKED`），Windows 上可能 DPAPI 解密失败（`YOUTUBE_COOKIE_DECRYPT`），或找不到数据库（`YOUTUBE_COOKIE_DB_MISSING`）；提示完全退出该浏览器（含后台托盘）/ 换 Firefox / 仍不行就手动导入 cookies.txt。该方式不提供超出浏览器自身安全模型（本机用户可读）的保护；共享机器请用独立系统账户或改用 cookies.txt。
 - 若浏览器正被 yt-dlp 读取，插件不缓存也不记录 Cookie 内容；错误消息只带错误码与指引，不带 Cookie 值。
 
-### 2.3 凭据在代码里怎么流动
+### 2.2c 「用 Chrome 登录 YouTube」窗口（`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`）
 
-- 读取统一经 `runtime/state.js` 的 `readSecrets()`（`loadSettings()` 拿不到 Cookie；它只读 settings.json）。只有 ops / account 路由这些真正需要的地方才调。
-- `/status` / `/account` / `/storage` **只返回布尔 / 字节数 / uid / uname**（如 `hasCookie`、`youtube.cookiesConfigured`、`bytes`），**不返回 Cookie 内容**。`/storage` 里也有 `credentials.keys` 这两个 key 名。
-- `GET /video`、`GET /library`、知识包、`meta.json` 投影都不包含凭据；B 站扫码响应只在扫码会话期间给出 `qrcode URL` / 二维码（一次性），轮询成功后才把 cookie 写进凭据库。
-- 调试 / 排障时**不要把完整 Cookie、SESSDATA 值、cookies.txt 贴进 issue、聊天或日志**；只看「是否已配置」「长度 / 字节数」「登录校验是否成功」。本仓库的代码不在日志里打印 Cookie；你自己加日志时也遵守这一点（DSH 的工具输入 / 输出也可能被日志插件采集）。
-
-### 2.4 清除与轮换
-
-- B 站：设置 → B 站 → 退出登录（`POST /bili-logout`，删 `dsh-vidglean/bilibili` 并清 uid / uname）或重新扫码 / 重新导入 SESSDATA 覆盖。
-- YouTube：设置 → YouTube → 清除 cookies（`POST /youtube-cookies { clear: true }`）；或重新粘贴 / 选择文件覆盖。
-- 怀疑泄露：立即在 B 站 / Google 账号里登出该会话（B 站改密 / 退出所有设备；Google 改密 / 撤销会话），然后重新导入新的凭据。插件不保存历史凭据；轮换后旧值不会被继续使用。
-- 若曾开启迁移阻断：确认 `~/.dsh/vidglean/settings.json` 里不再有旧 `cookie` / `youtube.cookiesPath` 字段（旧字段残留属迁移未完成，按 §2.1 处理）。
-
-## 3. 网络与 TLS
-
-- **B 站**：直接 `fetch` / `node:https` 打 `api.bilibili.com`、`passport.bilibili.com` 等；只带用户配置的 B 站 Cookie + 固定 UA / referer。**不走**用户设置的 `youtubeProxy`（该代理只用于 YouTube / generic 的 yt-dlp 与模型 / yt-dlp 下载）。B 站该部分不受 `HTTPS_PROXY` 影响；需要代理访问 B 站时要在 OS / 进程环境层解决（当前实现无 B 站专用代理设置，见 §8 已知缺口）。
-- **YouTube / generic**：yt-dlp 子进程接受 `--proxy`；代理来源：generic 优先 `genericProxy` → 然后按 YouTube 的 `youtubeProxy` → 环境 `HTTPS_PROXY` / `https_proxy` / `ALL_PROXY` / `all_proxy` → 自动探测本机常见端口（7890 / 7897 / 10809 / 1080，仅 `127.0.0.1` TCP 探活）。代理 URL 在 `POST /settings` 校验格式。
-- **yt-dlp 二进制下载**：从 yt-dlp 官方 GitHub release 固定版本（`YTDLP_VERSION`）下载到 `bin/`，并拉 `SHA2-256SUMS` 做 SHA-256 比对；校验清单缺失或不匹配抛 `YTDLP_CHECKSUM` 并删除 `.part`。下载走同一代理（`HttpsProxyAgent`），重定向最多 5 次，超时可取消。可用 `VIDGLEAN_YTDLP_BIN` 指向你自己信任的 yt-dlp 二进制——插件会直接执行它，**如果你指到恶意二进制，那是你自己的选择**。
-- **Whisper 模型 / VAD 下载**：从 Hugging Face（或 `HF_ENDPOINT` 指定的镜像）下载到 `models/`；每个文件按 pinned 的**大小 + SHA-256** 校验，失败删掉临时文件并抛错（模型文件校验失败 / `ASR_FAILED`）。`HF_ENDPOINT` 是信任边界：镜像由你指定，插件只保证校验和一致。
-- **TLS**：Node 自带 `fetch` / https 默认校验证书；模型下载用 `https-proxy-agent`。yt-dlp 调用默认校验证书；环境变量 `VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1` 会给 yt-dlp 加 `--no-check-certificates`——**仅限你明确信任的网络 / 代理调试，不要长期开着**，也不要写进文档示例之外的配置。
-- **LLM**：请求由 DSH 的 `ctx.llm.stream` 发出，使用当前 profile 的 provider / 默认模型或设置里选的 provider + model；插件不接触 API key（key 在 DSH 侧）。发给模型的是视频元数据、转写稿、笔记摘要与你的问题。
-- **无遥测**：没有独立云端；除上述下载、B 站 API、yt-dlp 要到访的站点、LLM provider 外，插件不发网络请求。
-- SSRF 说明：B 站 / YouTube / generic 的 URL 是用户主动给的；generic 会交给 yt-dlp 访问任意 http(s) 站点。这是功能而非漏洞——**不要把这个 API 暴露给不可信调用方**，否则他们可以借它探测你本机可达的网络。
-
-## 4. 路径安全与文件写入
-
-### 4.1 视频 id：safeId 与 videoDir
-
-- `store.safeId(id)`：把任意字符串里的非 `[a-zA-Z0-9_-]` 字符换成 `_`，截断到 80 字符；空结果抛错。所有磁盘目录名 / 快照文件名的 id 都必须先过它。
-- `store.videoDir(id)` = `join(LIB_DIR, safeId(id))`；空 id / 归一后为空直接抛错，永不会解析到 `LIB_DIR` 本身。
-- 本地 id 的生成规则：B 站 `<BV…>-p<page>`；YouTube `yt-<11位id>`；generic `web-<host>-<hash>`（去掉 utm 等跟踪参数再哈希）。它们天然满足 safeId 形式；旧目录（旧 hash 别名）按已有目录优先返回。
-- 写入：`atomicWrite` 先写同目录下的 `<file>.<pid>.<ts>.<rand>.tmp` 再 `rename`；`meta.json` 在 0.6.0 起有**跨进程文件锁**（`library/<id>/.meta.lock`，见 §8），其它产物文件（summary/notes/cards/quiz/chat）仍由进程内队列串行、无跨进程锁。
-- **不要用字符串前缀校验路径**：Windows 用 `\` 而 POSIX 用 `/`。本仓库统一用 `path.relative` + `isAbsolute`，两侧都成立。
-
-### 4.2 删除（opDelete）与导出快照
-
-- 删除前：要求 `id` 非空；若有任何 job（读或写）还在跑这个视频则拒绝——按 `params.id` 或由 `url` 归一化出的目标键（`jobTargetKey`：`yt-<id>`、`<BV>-p<n>`、generic `web-…`）比对，所以 URL 启动的 ingest / learn 也会被拦。`videoDir(params.id)` 之后用 `path.relative(LIB_DIR, dir)` 证明 `rel` 非空、不是 `.`、不以 `..` 开头、不是绝对路径，否则抛 `bad path`。
-- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（严格正则 `^<id>-(ingest|summary|notes|cards|quiz|learn).json# 安全（SECURITY）
-
-> 适用于 dsh-vidglean（观笺）0.6.x。本文说明威胁模型、凭据怎么处理、路径与外部输入的安全边界，以及怎么报告漏洞。实现细节以源码与 [ARCHITECTURE.md](ARCHITECTURE.md) §8 / §11 为准。
-> 一句话：**这是一个本地单用户 DSH 插件，不是面向公网的多租户服务**。它的安全边界依赖 DSH Web 本身的访问控制与运行账户的隔离。
-
-## 1. 威胁模型
-
-### 1.1 部署假设
-
-- 插件只跑在**用户自己的机器**上，由 DSH 在本地 profile 里加载；数据根是用户主目录下的 `~/.dsh/vidglean`（`DSH_HOME` / `VIDGLEAN_HOME` 可改）。
-- HTTP API 挂在 DSH 自己的 `webServer` 上，前缀 `/api/vidglean`：**同源、不额外鉴权**。谁能在浏览器 / 本机访问 DSH Web，谁就能调用它（包括读资料库、改设置、导入知识包、看 Cookie 配置状态）。鉴权由 DSH Web 负责，插件不重做一套。
-- DSH Web 默认只应监听回环 / 受信网络；**不要把 DSH Web 或 `/api/vidglean` 暴露到公网、反向代理成无鉴权的公开服务，也不要多人共享同一个 DSH 实例并期望插件隔离用户**。真要远程访问，请用 SSH 隧道 / VPN + DSH 自己的访问控制。
-- 插件不提供服务端、不做统计、不上传遥测；LLM 调用走 DSH 注入的 `ctx.llm`（由用户的 provider 配置决定），下载走 B 站公开 web API 与 yt-dlp。
-- 运行权限 = 启动 DSH 的 OS 用户权限。插件不是沙箱，也不能防止同账户下的恶意进程。
-
-### 1.2 资产
-
-| 资产                                                                  | 位置                                                       | 敏感性                                          |
-| --------------------------------------------------------------------- | ---------------------------------------------------------- | ----------------------------------------------- |
-| B 站登录态（Cookie / SESSDATA、uid / uname）                          | DSH 凭据库 `dsh-vidglean/bilibili`                         | 高：可代表用户操作 B 站                         |
-| YouTube cookies.txt 全文                                              | DSH 凭据库 `dsh-vidglean/youtube-cookies`                  | 高：含 `youtube.com` / `google.com` 会话 cookie |
-| 非敏感设置                                                            | `~/.dsh/vidglean/settings.json`（schema 3，权限尽量 0600） | 低：模型 / 代理 / 语言 / 模型选择等             |
-| 学习数据（meta、transcript、summary、notes、cards、quiz、chat、媒体） | `~/.dsh/vidglean/library/<id>/`                            | 中：可能含个人学习记录与视频内容                |
-| 任务记录、导出快照、分块缓存                                          | `jobs/`、`exports/`、`cache/<id>/`                         | 低-中：内容副本                                 |
-| 运行期下载的二进制 / 模型                                             | `bin/yt-dlp`、`models/`                                    | 低：从官方 release / HF 下载并校验              |
-
-### 1.3 攻击面（我们关心的）
-
-1. **不可信输入**：恶意或畸形的 B 站 / YouTube / 任意 yt-dlp 站点 URL、yt-dlp 的 `-J` JSON、字幕文本（json3 / vtt / srt）、视频标题 / 作者 / 简介、LLM 返回的内容、导入的知识包。
-2. **同机其他进程 / 浏览器页面**：本机其它用户、恶意网页（CSRF / DNS rebinding 之类）能否借同源 API 或本机文件读走凭据。
-3. **凭据落盘**：Cookie 是否意外写进 `settings.json`、日志、知识包、导出、错误消息。
-4. **路径穿越 / 删除越界**：由 id、知识包里的 item id、导入目录、快照文件名等造成的越界读写。
-5. **供应链**：npm 依赖、首次使用时下载的 yt-dlp 与 Whisper 模型、yt-dlp 自身的行为。
-6. **外部服务**：B 站非官方 API、YouTube、yt-dlp 支持站点的可用性与内容；不是本插件的安全边界之内，但接口变化可能导致数据 / 错误消息不可控。
-
-### 1.4 不在范围内（明确不承诺）
-
-- 不做多用户 / 租户隔离、不加密本地学习数据（依赖 OS 账户与磁盘加密，例如 BitLocker / FileVault）。
-- 不防有权访问你 OS 账户的人、不防已攻破的 DSH 进程、不防恶意 DSH 插件。
-- 不对抗 DRM / 付费墙 / 会员专属内容；需要登录 / DRM 的站点不保证可用。
-- 不保证 LLM 输出的事实正确性（AI 内容可能出错，全部带时间戳可回查，但不等于事实核验）。
-- 不做前端 CSP 注入 / 独立页面；客户端运行在 DSH Web 里，CSP 由宿主管（见 §8）。
-- 不承诺对抗本机拥有权限的恶意软件或物理接触者。
-
-## 2. 凭据处理
-
-### 2.1 存在哪、长什么样
-
-- **只存 DSH 凭据库**（`ctx.get('credentials')` 的 owner-defined grant 记录），一共两条，key 固定：
-
-  | key                            | payload 形状                                  | 内容                                        |
-  | ------------------------------ | --------------------------------------------- | ------------------------------------------- |
-  | `dsh-vidglean/bilibili`        | `{ version: 1, cookie, uid, uname, savedAt }` | B 站 Cookie 串（当前只保留登录所需项）      |
-  | `dsh-vidglean/youtube-cookies` | `{ version: 1, content, savedAt }`            | 用户粘贴 / 选择的 Netscape cookies.txt 全文 |
-
-- 写入走 `credentials.modifyRecord(key, () => ({ kind: 'grant', payload }))`；清除走 `deleteRecord`。 `settings.json`（schema 3）**只存非敏感设置**：`asrModel`、`language`、`keepMedia`、`youtubeProxy`、`youtubeMaxHeight`、`genericProxy`、`genericMaxHeight`、`youtubeBrowser`（浏览器名，非凭据）、`provider` / `model`、`biliUid` / `biliUname`（显示用昵称 / uid，不含 Cookie）。
-- `POST /settings` 有**白名单**（`HTTP_WRITABLE_SETTINGS`），Cookie / 文件路径之类的键直接被 400 拒绝（`BAD_SETTING`）：「登录 Cookie 请用扫码或专用导入接口」。登录入口只有：B 站扫码 / SESSDATA（`POST /bili-qr` / `/bili-sessdata`）、YouTube cookies（`POST /youtube-cookies`）或设置面板里的对应表单。
-- 凭据服务不可用时：写入抛 `CREDENTIALS_UNAVAILABLE`，不假装保存成功；读取只返回空（不会回退到不安全存储）。旧的 schema 2 明文（`settings.json` 里的 `cookie` / `youtube.cookiesPath`）启动时一次性迁入凭据库并把 settings 重写为 schema 3；**凭据服务不可用时迁移记为 blocked，旧明文保留原样以免丢失**，并在 `/status` / `/storage` 的 `credentials.migration` 里如实显示；此时旧字段仍是唯一持有者，用户应修好 credentials 服务后重试迁移，或手工清除旧字段（见 §2.4）。
-- 旧版本用户主目录下的 `youtube-cookies.txt`：迁移时读入凭据库，若路径就是这份遗留文件则删除；不再有「填 cookies.txt 路径」的持久设置（旧字段仅作迁移输入）。
-
-### 2.2 临时 cookies 文件：0600、用后即删、只给 YouTube
-
-yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进命令行（会进进程表 / 日志）。所以：
-
-- `withTempYoutubeCookies(dataRoot, content, fn)`（`src/host/settings/cookie-files.js`）把内容写到数据根下的 `.yt-cookies-<pid>-<随机>.txt`：`fs.writeFile(..., { mode: 0o600 })` 并再 `chmod(0o600)`（Windows 上 chmod 基本无效，靠用户目录 ACL）；文件名带 pid + 8 字节随机数，防撞名。
-- 文件只在 `fn(cookiesFile)` 调用期间存在；`finally` 里 `fs.rm(force: true)`，成功、失败、取消都删。所有 yt-dlp 调用都在这个范围内（元数据 / 字幕 / 媒体 / 封面 / `/yt-test` 连通性测试），不会把路径泄露到别处。
-- **只对 YouTube 用**：`opIngest` 只有在平台是 `youtube`（或 URL 明确是 YouTube）时才把 `secrets.youtube.content` 交给适配层；B 站与 generic 站点拿不到 YouTube cookies（`capabilities.acceptsYoutubeCookies` 为 false；`needsYoutubeCookies(input)` 守门）。B 站 Cookie 只走 B 站 API 的 self-hosted 请求；不会传给 yt-dlp。
-- 崩溃 / 断电残留：启动时 `settingsStore.cleanupStaleTempCookies()` 删除 **mtime 超过 24 小时** 的 `.yt-cookies-` 文件；`POST /storage/clean` 在有运行中任务时拒绝，否则清掉这些临时文件与 `library/**/*.part`（不动 library 成品 / 模型 / 设置 / 凭据）。
-- **不进**：`settings.json`、`meta.json`、`summary.json`、知识包（导出 / 导入都不带 cookie）、`notes.md`、`exports/` 快照、job 记录（job 的 `params` 只有 action 参数，没有 Cookie）、日志 / 错误消息。发给 LLM 的 prompt 只是视频标题 / 简介 / 转写 / 笔记，不含 Cookie。
-
-### 2.2b 从本机浏览器读取 YouTube 登录态（`youtubeBrowser`）
-
-- 设置 → YouTube 可选择一个本机浏览器（`''|chrome|edge|firefox|brave|chromium|opera|vivaldi`），**只保存浏览器名** `settings.youtubeBrowser`（非敏感、无 Cookie 值）；也可一边选浏览器一边点「读取该浏览器并测试」（`POST /yt-test {proxy, browser}`）。
-- 真正读取由 yt-dlp 完成：`netArgs()` 在没有 cookies 文件时加 `--cookies-from-browser <browser>`，yt-dlp 子进程自己访问本机浏览器 Cookie 数据库；**插件不复制、不解析、不落盘、不上传** 浏览器 Cookie 值，也不经 `/status`、`/account` 返回它们。若同时配置了 cookies.txt，cookies 文件优先（`youtubeCookieSource`）。
-- 已知边界：Chrome / Edge 运行时可能锁住 Cookie 数据库（`YOUTUBE_COOKIE_DB_LOCKED`），Windows 上可能 DPAPI 解密失败（`YOUTUBE_COOKIE_DECRYPT`），或找不到数据库（`YOUTUBE_COOKIE_DB_MISSING`）；提示完全退出该浏览器（含后台托盘）/ 换 Firefox / 仍不行就手动导入 cookies.txt。该方式不提供超出浏览器自身安全模型（本机用户可读）的保护；共享机器请用独立系统账户或改用 cookies.txt。
-- 若浏览器正被 yt-dlp 读取，插件不缓存也不记录 Cookie 内容；错误消息只带错误码与指引，不带 Cookie 值。
+- 新版 Chrome/Edge 的 YouTube Cookie 是 v20 App-Bound 加密，yt-dlp `--cookies-from-browser` 会因 DPAPI 解密失败读不到；因此提供插件自己的独立登录窗口：spawn 本机 Chrome（找不到回退 Edge），参数只带 `--user-data-dir=<临时目录>`、本机 `--remote-debugging-port`、`--no-first-run` 等，**从不指向用户真实 profile**，也从不解密或读取真实浏览器 Cookie 数据库。
+- 仅插件自己 spawn 的临时 profile 开放的 CDP 端点（`127.0.0.1:<随机端口>`）会被访问：登录轮询 / finish 时用 `Storage.getCookies` 取 cookie，`Browser.close` 关闭窗口；finish 成功后经 `settingsStore.setYoutubeCookies` 把 Netscape 文本存入 `dsh-vidglean/youtube-cookies` 凭据记录（与 cookies.txt 同一个存储、同样后文所述临时文件机制），随后删除临时 profile。
+- 会话 15 分钟 TTL；finish / cancel / 过期都会关闭窗口并删临时目录（Windows 句柄未释放时重试最多 5 次）。HTTP 响应与日志只回 `configured/bytes/cookieCount/ytCookieCount` 等计数与阶段，**不回 cookie 值**。
+- 这改变了「插件从不写入浏览器 Cookie」的旧描述：旧路径（yt-dlp `--cookies-from-browser`）仍然不读不落盘，但「用 Chrome 登录 YouTube」路径是插件主动把临时窗口的 cookie 写入 DSH 凭据库。风险同 cookies.txt：凭据库中的 cookie 等价于 Google 登录态；共享机器请用独立系统账户或不要使用登录窗口。
+- 已知边界：登录窗口依赖本机 Chrome/Edge 与可用 CDP 端口；无头环境 / 找不到浏览器 / CDP 失败返回 `YT_LOGIN_*` 错误码并提示改用 cookies.txt。该功能的自动化测试只覆盖注入 fake spawn/CDP 的路径，**真实浏览器 E2E 未验证**。
 
 ### 2.3 凭据在代码里怎么流动
 
@@ -228,7 +121,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 ### 4.2 删除（opDelete）与导出快照
 
 - 删除前：要求 `id` 非空；若有任何 job（读或写）还在跑这个视频则拒绝——按 `params.id` 或由 `url` 归一化出的目标键（`jobTargetKey`：`yt-<id>`、`<BV>-p<n>`、generic `web-…`）比对，所以 URL 启动的 ingest / learn 也会被拦。`videoDir(params.id)` 之后用 `path.relative(LIB_DIR, dir)` 证明 `rel` 非空、不是 `.`、不以 `..` 开头、不是绝对路径，否则抛 `bad path`。
-- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照；只有这六类写快照，**ask / export 不写快照**——export 只写 `library/<id>/notes.md`）+ `cache/<safeId>/` 分块缓存。不会删别的视频。
+- 删除范围：该视频目录（递归）+ 由 id 派生的 `exports/<safeId>-<action>.json` 快照（`cleanExportSnapshots` 的精确正则 `^<id>-(ingest|summary|notes|cards|quiz|learn)\.json$`；只列写快照的这六类，**ask / export 不写快照**——export 只写 `library/<id>/notes.md`）+ `cache/<safeId>/` 分块缓存。不会删别的视频。
 - 导出快照名只用 `safeId(id || 'latest')` + 已知 action 白名单，不接任意文件名。`GET /job` 读 `resultRef` 时只从已知快照路径读；`resultRef` 本身由路由写死，不接受用户提供路径。
 - 打开文件夹（`POST /open-folder`）只接受 `which='library'` 或默认 `dataRoot`，目标是固定的两个常量目录，不接受任意路径。
 

@@ -160,6 +160,64 @@ test('README documents ask-all/topK and the meta-lock env knobs; CONTRIBUTING na
   assert.deepEqual(missing, [], `CONTRIBUTING host test map is missing: ${missing.join(', ')}`);
 });
 
+test('markdown docs have unique headings and no file-title spliced into a body line', () => {
+  const offenders = [];
+  for (const rel of docs) {
+    const lines = readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/);
+    const seen = new Map();
+    let inFence = false;
+    for (const [i, line] of lines.entries()) {
+      if (line.trim().startsWith('```')) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (/^#{1,3} /.test(line)) seen.set(line, [...(seen.get(line) || []), i + 1]);
+      // A markdown heading (or another file's H1 title) must never appear mid-line: that is
+      // how a botched doc rewrite once spliced the whole ARCHITECTURE/SECURITY file into itself.
+      if (/(?<!#{1,3} )#{1,3} (架构（VidGlean|安全（SECURITY）)/.test(line) && !/^#{1,3} /.test(line)) {
+        if (!line.includes('`#')) offenders.push(`${rel}:${i + 1} file title spliced into line`);
+      }
+    }
+    for (const [heading, at] of seen) {
+      if (/^## \d/.test(heading) && at.length > 1) offenders.push(`${rel} repeats ${heading} at lines ${at.join(', ')}`);
+    }
+  }
+  assert.deepEqual(offenders, [], `duplicated/spliced doc headings:\n${offenders.join('\n')}`);
+  const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
+  const numbers = [...arch.matchAll(/^## (\d+)\. /gm)].map((m) => Number(m[1]));
+  assert.deepEqual(
+    numbers,
+    [...numbers].sort((a, b) => a - b),
+    'ARCHITECTURE section numbers are in order'
+  );
+  assert.equal(new Set(numbers).size, numbers.length, 'ARCHITECTURE section numbers are unique');
+});
+
+test('markdown tables keep a consistent column count (GLOSSARY corruption guard)', () => {
+  const strip = (line) => line.replace(/`[^`]*`/g, '');
+  const offenders = [];
+  for (const rel of docs) {
+    const lines = readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/);
+    let inFence = false;
+    let expected = 0;
+    for (const [i, line] of lines.entries()) {
+      if (line.trim().startsWith('```')) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (line.startsWith('|')) {
+        const cols = (strip(line).match(/\|/g) || []).length;
+        if (!expected) expected = cols;
+        else if (cols !== expected) offenders.push(`${rel}:${i + 1} has ${cols - 1} columns, table expects ${expected - 1}`);
+      } else if (!line.startsWith(' ')) {
+        expected = 0;
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], `malformed markdown tables:\n${offenders.join('\n')}`);
+});
 test('the 0.4.0 security and contribution docs exist and are non-trivial', () => {
   for (const f of ['CONTRIBUTING.md', 'SECURITY.md', 'TROUBLESHOOTING.md', 'GLOSSARY.md', 'PERFORMANCE.md']) {
     const p = join(ROOT, 'docs', f);

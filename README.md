@@ -8,7 +8,7 @@
 
 - **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习是按学习状态与最近复习时间排序的**静态清单，不是 SM-2 间隔重复**。
 - **站内播放器**：选中视频后在 tabs 下方直接播放本机媒体（`<video>` / 仅音频时 `<audio>`，走支持 `Range` 的 `GET /media`）；点正文 / 笔记 / 闪卡 / 自测 / 引用里的**时间戳**就在原位跳进度（不再跳走到 B 站 / YouTube 开新标签）；没有本地媒体的知识包仍回退到 `window.open` 原片 `?t=`。资料库标题行有「知识库首页」可随时返回。
-- **YouTube 少登录一步**：多数公开视频**不用登录就能学**（直接粘贴链接 → 学习）。只有遇到「确认不是机器人」/ 私有 / 会员视频时，才在 设置 → YouTube 选一个本机浏览器（Chrome / Edge / Firefox / Brave / Chromium / Opera / Vivaldi）→「读取该浏览器并测试」/ 保存，由 yt-dlp `--cookies-from-browser` 直接读取登录态（插件不落盘、不上传）；失败可完全退出浏览器再试、换 Firefox，或继续用 cookies.txt（两者都有时以 cookies.txt 为准）。
+- **YouTube 少登录一步**：多数公开视频**不用登录就能学**（直接粘贴链接 → 学习）。只有遇到「确认不是机器人」/ 私有 / 会员视频时，才在 设置 → YouTube 点「**用 Chrome 登录 YouTube**」：插件开一个独立临时 Chrome 窗口（临时配置，不动你平时用的浏览器与登录），在里面登录 Google/YouTube 后自动把登录态存进 DSH 凭据库并关闭窗口（15 分钟未完成自动关闭；找不到 Chrome 时回退 Edge）。也可选「从本机浏览器读取 YouTube 登录态」：由 yt-dlp `--cookies-from-browser` 直接读（旧版 Chrome/Edge 或 Firefox 可用；新版 Chrome/Edge 的 v20 Cookie 读不了），或继续用 cookies.txt（三者都有时以 cookies.txt 为准）。
 
 ## 安装
 
@@ -56,7 +56,7 @@ winget install Gyan.FFmpeg
 2. 或对 Agent 说：「帮我总结这个视频 <链接>」，Agent 会调用 `vidglean(action=learn, url=...)`。
 3. 结果在 `~/.dsh/vidglean/library/<id>/`；面板可按平台筛选、搜索、查看、导出 `notes.md` / 知识包。
 4. 没选视频时就是**知识库首页**（统计 / 今日复习 / 概念索引 / 最近更新）；选中视频后可在 tabs 下方**站内播放**，点任何时间戳直接跳进度。
-5. YouTube 免登录先试；需要登录时才到 设置 → YouTube 选浏览器读取登录态（见上）。
+5. YouTube 免登录先试；需要登录时才到 设置 → YouTube，优先点「用 Chrome 登录 YouTube」（不读取你平时的浏览器 profile），或用 cookies.txt 导入。
 
 ## 支持的数据源
 
@@ -116,7 +116,8 @@ winget install Gyan.FFmpeg
 
 - 登录 Cookie（B 站 SESSDATA、YouTube cookies）通过 DSH 凭据库保存（`~/.dsh/.credentials.yaml` 中的 `dsh-vidglean/bilibili`、`dsh-vidglean/youtube-cookies` 两条 grant 记录），不再写入 `settings.json`。
 - YouTube cookies 只在调用 yt-dlp 时写入 `~/.dsh/vidglean/.yt-cookies-*.txt` 临时文件（0600），调用结束后立即删除；异常退出的残留会在下次启动 / 清理临时文件时处理。
-- 「从浏览器读取 YouTube 登录态」由 yt-dlp 以 `--cookies-from-browser <browser>` 直接读本机浏览器的 Cookie 数据库，插件自身不复制、不写入、不上传 Cookie 值（只在设置里保存浏览器名 `youtubeBrowser`）；该方式可能因浏览器正在运行锁住数据库（Chrome / Edge 常见）或 DPAPI 解密失败而报错，提示完全退出浏览器 / 换 Firefox / 仍不行就导入 cookies.txt。
+- 「用 Chrome 登录 YouTube」：插件只读它自己启动的临时 Chrome/Edge 窗口（独立临时 profile + 本机调试端口），通过 CDP `Storage.getCookies` 取 cookie，写成语义为 YouTube/Google 登录态的 Netscape 文件存入 `dsh-vidglean/youtube-cookies` 凭据记录；**不读取、不解密你平时浏览器 profile 的 cookie 数据库**。登录态只用于后续 YouTube yt-dlp 调用时生成临时 cookies 文件（同下一条）；日志与 HTTP 响应只给 cookie 数量与登录态，不回显 cookie 值。15 分钟未完成自动关闭并删除临时目录；`finish` / `cancel` 也会关闭窗口并清理。
+- 「从本机浏览器读取 YouTube 登录态（yt-dlp）」：yt-dlp 以 `--cookies-from-browser <browser>` 直接读本机浏览器 Cookie 数据库，插件自身不复制、不写入、不上传 Cookie 值（只在设置里保存浏览器名 `youtubeBrowser`）；该方式可能因浏览器正在运行锁住数据库（Chrome / Edge 常见）或 DPAPI 解密失败而报错。新版 Chrome/Edge（v20 App-Bound 加密）建议改用上面的「用 Chrome 登录 YouTube」窗口，或导入 cookies.txt。
 - 旧版 schema 2 的 `settings.json`（含 cookie / cookiesPath）会在首次启动或首次读取时自动迁移到凭据库并从设置文件移除；如果 DSH 凭据服务不可用，插件会保留旧值并提示，不会静默丢凭据。
 - Cookie 值不进入 `/status`、`/account` 响应与知识包导出；`/account` 与知识包不含本机路径（`/status.env` 会返回 ffmpeg/yt-dlp 路径与数据根的本机路径，供面板显示）。建议 B 站 / Google 都用小号。
 - **Embedding（本地 Ollama）**：语义检索默认用本机 Ollama `http://127.0.0.1:11434` 的 `qwen3-embedding:0.6b`，转写/笔记等 chunk 文本只发给本机 Ollama，不出网；可在「知识库 → 索引与数据 → Embedding 设置」改成别的本机地址/模型或关闭（关闭即纯 BM25 关键词检索；Ollama 不可达时自动回退）。
