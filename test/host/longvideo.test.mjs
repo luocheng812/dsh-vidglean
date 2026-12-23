@@ -307,12 +307,31 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.notes);
   assert.equal(cache.promptVersion, chunks.NOTES_CHUNK_PROMPT_VERSION);
   assert.equal(cache.chunkChars, chunks.NOTES_CHUNK_MAX_CHARS);
-  assert.equal(cache.signature, chunks.transcriptSignature(tr));
-  assert.equal(cache.transcriptSignature, chunks.transcriptSignature(tr));
+  assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
+  assert.equal(cache.transcriptSignature, cache.signature);
   assert.equal(cache.chunks.length, total);
   assert.ok(cache.chunks.every((c) => typeof c.value === 'string' && c.value.includes(`第${c.hash}块`) === false && c.value.includes('chapters')));
 });
 
+test('notes chunk cache is invalidated when metaBlock changes (title/author/desc)', async () => {
+  const tr = longTranscript();
+  const id = 'long-notes-meta-invalid';
+  const meta = { ...META, id, title: '旧标题' };
+  const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
+  const ctx1 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx1, ROUTE, { meta, transcript: tr });
+  assert.equal(ctx1.calls.length, total + 1);
+  const ctx2 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx2, ROUTE, { meta: { ...meta, title: '新标题' }, transcript: tr });
+  assert.equal(ctx2.calls.length, total + 1, 'changed title invalidates all cached map chunks + reduce');
+  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes('新标题'), 'map prompt uses the new title');
+  const ctx3 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx3, ROUTE, { meta: { ...meta, desc: '新简介' }, transcript: tr });
+  assert.equal(ctx3.calls.length, total + 1, 'changed desc invalidates');
+  const ctx4 = fakeCtx(notesResponder(tr));
+  await notesMod.buildNotes(ctx4, ROUTE, { meta: { ...meta, desc: '新简介' }, transcript: tr });
+  assert.equal(ctx4.calls.length, 1, 'same meta -> only reduce call');
+});
 test('notes: second run reuses the chunk cache and only calls the reduce LLM', async () => {
   const tr = longTranscript();
   const id = 'long-notes-cache';
@@ -747,7 +766,7 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
   const partial = JSON.parse(await readFile(cardsMod.cardsChunksPath(id), 'utf8'));
   assert.equal(partial.chunks.length, 1, 'mid-stream abort must not persist the aborted chunk');
   assert.equal(partial.promptVersion, chunks.CARDS_CHUNK_PROMPT_VERSION);
-  assert.equal(partial.signature, chunks.transcriptSignature(tr));
+  assert.equal(partial.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
   assert.equal(partial.chunks[0].hash, chunks.chunkHash(chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS })[0].text));
   assert.ok(total >= 3);
 });
@@ -880,7 +899,7 @@ test('quiz: changing the notes digest invalidates the quiz chunk cache (notes te
   await quizMod.buildQuiz(ctx3, ROUTE, { meta, transcript: tr, notes: { overview: '第二版笔记，内容变了' } });
   assert.equal(ctx3.calls.length, total, 'changed notes digest -> cache miss for map chunks');
   const cache = JSON.parse(await readFile(quizMod.quizChunksPath(id), 'utf8'));
-  assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(JSON.stringify({ overview: '第二版笔记，内容变了' }))}`);
+  assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(`${prompts.metaBlock(meta)}\n${JSON.stringify({ overview: '第二版笔记，内容变了' })}`)}`);
 });
 
 test('done-marker cache: re-running notes/cards/quiz with default options does not mutate previously saved artifacts', async () => {

@@ -81,6 +81,8 @@ export async function summarize(ctx, route, { meta, transcript, signal, sessionI
     system: SUMMARY_CHUNK_SYSTEM,
     maxTokens: 1600,
     cacheField: 'summary',
+    // chunkPrompt embeds metaBlock(meta): a title/author/desc change must invalidate cached chunks.
+    signatureExtra: metaBlock(meta),
     promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
     parse: (raw) => raw,
     label: '分块摘要',

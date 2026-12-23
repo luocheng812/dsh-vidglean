@@ -26,6 +26,33 @@ async function waitSettled(id, ms = 2000) {
   throw new Error(`job did not settle: ${id}`);
 }
 
+test('Bilibili short-link / av URL conflicts conservatively with BV id targets', () => {
+  return (async () => {
+    const release = jm.beginActiveOp('ingest', { url: 'https://b23.tv/abc123X' });
+    try {
+      assert.match(jm.jobConflict('delete', { id: 'BV1xx411c7mD-p1' }) || '', /B 站短链/);
+      assert.match(jm.jobConflict('summary', { id: 'BV1xx411c7mD-p1' }) || '', /B 站短链/);
+      assert.equal(jm.jobConflict('delete', { id: 'yt-dQw4w9WgXcQ' }), null, 'unrelated YouTube video is not blocked');
+      assert.ok(jm.findRunningJobFor('BV1xx411c7mD-p1'), 'findRunningJobFor sees the unresolved Bilibili target');
+    } finally {
+      release();
+    }
+    assert.equal(jm.jobConflict('delete', { id: 'BV1xx411c7mD-p1' }), null, 'release clears the active op');
+  })();
+});
+
+test('beginActiveOp: tool-side ops are visible to hasRunningJobs, jobConflict and findRunningJobFor; release is idempotent', () => {
+  assert.equal(jm.hasRunningJobs(), false);
+  const release = jm.beginActiveOp('summary', { id: 'v-tool-active' });
+  assert.equal(jm.hasRunningJobs(), true);
+  assert.match(jm.jobConflict('summary', { id: 'v-tool-active' }) || '', /v-tool-active|已有任务/);
+  assert.ok(jm.findRunningJobFor('v-tool-active'));
+  assert.equal(jm.findRunningJobFor('other-video'), null);
+  release();
+  release(); // idempotent
+  assert.equal(jm.hasRunningJobs(), false);
+  assert.equal(jm.jobConflict('summary', { id: 'v-tool-active' }), null);
+});
 test('startJob records progress and settles to done; job file is persisted', async () => {
   const job = jm.startJob('summary', { id: 'v-progress' }, async (log, signal, setProgress) => {
     log('生成 AI 总结...');

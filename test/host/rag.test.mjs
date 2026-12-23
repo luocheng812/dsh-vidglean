@@ -265,7 +265,7 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   assert.ok(cacheFile.includes(join('cache', id, 'chunk-summaries.json')));
   const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
   assert.equal(cache.promptVersion, sum.PROMPT_VERSION);
-  assert.equal(cache.signature, chunks.transcriptSignature(tr));
+  assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
   assert.equal(cache.chunks.length, total);
   assert.ok(cache.chunks.every((c) => c.summary.startsWith('- [00:00] 分块摘要')));
 

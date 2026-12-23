@@ -6,7 +6,7 @@ import { resolveIdFromUrl } from './media/ids.js';
 import * as kb from './library/knowledge.js';
 import { loadSettings, readSecrets } from './runtime/state.js';
 import * as ops from './ops.js';
-import { jobConflict } from './runtime/jobs.js';
+import { jobConflict, findRunningJobFor, beginActiveOp } from './runtime/jobs.js';
 import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
 
@@ -68,6 +68,15 @@ export function toolsFor(ctxRefArg, deps = {}) {
   const conflictOf = (action, params) => {
     const conflict = jobConflict(action, params);
     return conflict ? `无法执行 ${action}：${conflict}` : null;
+  };
+  /** Run a mutating/long op registered as an active tool-side operation (visible to jobConflict/storage clean). */
+  const tracked = async (action, params, fn) => {
+    const release = beginActiveOp(action, params || {});
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
   };
   const main = defineTool({
     name: 'vidglean',
@@ -167,7 +176,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const data = await store.getVideo(id);
           if (!data) return `找不到视频 ${id}`;
           const tags = kb.normTags(args.tags || '');
-          await store.patchMeta(id, { tags });
+          await tracked('tag', { id }, () => store.patchMeta(id, { tags }));
           return `已更新标签：${id} → ${tags.join(', ') || '（无）'}`;
         }
         if (a === 'pack') {
@@ -177,7 +186,12 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'import-pack') {
           if (!args.dir) return '缺少 dir：请提供知识包目录（含 manifest.json 与 videos/）';
-          const r = await (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), { overwrite: args.overwrite === true });
+          const r = await tracked('import-pack', {}, () =>
+            (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), {
+              overwrite: args.overwrite === true,
+              isBusy: (id) => Boolean(findRunningJobFor(id)),
+            })
+          );
           const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e) => `${e.id}「${e.message}」`).join('；')}` : '';
           return `已导入知识包：${r.dir}（共 ${r.total} 个，导入 ${r.imported.length} 个，跳过已存在 ${r.skipped.length} 个${errs ? errs : ''}）`;
         }
@@ -185,7 +199,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          await op.delete({ id });
+          await tracked('delete', { id }, () => op.delete({ id }));
           return `已删除 ${id}`;
         }
         if (a === 'ask') {
@@ -202,15 +216,17 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          const res = await op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal });
+          const res = await tracked('ask', { id }, () => op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal }));
           return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
         }
         if (a === 'ask-all') {
           const question = String(args.question ?? '').trim();
           if (!question) return '缺少 question：请提供要跨资料库提问的问题';
-          const res = await op.askAll(
-            { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
-            { settings, log, ctx: ctxRef, signal }
+          const res = await tracked('ask-all', { question }, () =>
+            op.askAll(
+              { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
+              { settings, log, ctx: ctxRef, signal }
+            )
           );
           return formatAskAll(args.question, res);
         }
@@ -218,21 +234,25 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          const r = await op.export({ id }, { settings, log });
+          const r = await tracked('export', { id }, () => op.export({ id }, { settings, log }));
           return `已导出 Markdown：${r.path}（${r.chars} 字）`;
         }
         if (a === 'learn') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
           const conflict = conflictOf(a, { url: args.url });
           if (conflict) return conflict;
-          const r = await op.learn({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal });
+          const r = await tracked('learn', { url: args.url }, () =>
+            op.learn({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal })
+          );
           return formatLearnResult(r, logs);
         }
         if (a === 'ingest') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
           const conflict = conflictOf(a, { url: args.url });
           if (conflict) return conflict;
-          const r = await op.ingest({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal });
+          const r = await tracked('ingest', { url: args.url }, () =>
+            op.ingest({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal })
+          );
           return formatIngestResult(r.meta, logs);
         }
         if (a === 'summary' || a === 'notes' || a === 'cards' || a === 'quiz') {
@@ -242,19 +262,19 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const data = await ops.loadVideo(id);
           if (!data) return `找不到视频 ${id}。先 action=ingest 准备素材。`;
           if (a === 'summary') {
-            const r = await op.summary({ id }, { settings, log, ctx: ctxRef, signal });
+            const r = await tracked('summary', { id }, () => op.summary({ id }, { settings, log, ctx: ctxRef, signal }));
             return `【${data.meta.title}】\n${data.meta.url}\n\n${r.text}`;
           }
           if (a === 'notes') {
-            const r = await op.notes({ id }, { settings, log, ctx: ctxRef, signal });
+            const r = await tracked('notes', { id }, () => op.notes({ id }, { settings, log, ctx: ctxRef, signal }));
             return formatNotes(id, r.notes, data.meta);
           }
           if (a === 'cards') {
-            const r = await op.cards({ id }, { settings, log, ctx: ctxRef, signal });
+            const r = await tracked('cards', { id }, () => op.cards({ id }, { settings, log, ctx: ctxRef, signal }));
             return r.cards.map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ` [${store.clock(c.t)}]` : ''}`).join('\n');
           }
           if (a === 'quiz') {
-            const r = await op.quiz({ id }, { settings, log, ctx: ctxRef, signal });
+            const r = await tracked('quiz', { id }, () => op.quiz({ id }, { settings, log, ctx: ctxRef, signal }));
             return r.quiz
               .map(
                 (q, i) =>

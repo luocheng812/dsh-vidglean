@@ -181,6 +181,8 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     kind: 'notes',
     promptVersion: NOTES_CHUNK_PROMPT_VERSION,
     chunkChars: NOTES_CHUNK_MAX_CHARS,
+    // chunk prompts embed metaBlock(meta): include a meta digest so title/author/desc edits invalidate cached chunks.
+    signatureExtra: metaBlock(meta),
     writeSignatureAlias: true,
     system: NOTES_CHUNK_SYSTEM,
     maxTokens: 4096,

@@ -3,6 +3,7 @@ import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -77,6 +78,32 @@ test('opDelete removes the derived embedding index cache/embeddings/<id>.json an
   assert.equal(left.includes('keep-me.json'), true, 'other videos embedding indexes survive');
 });
 
+test('opDelete serializes with an in-flight updateMeta: no resurrected half-empty directory after delete', async () => {
+  const id = 'vid-delete-lock';
+  await mkdir(join(store.LIB_DIR, id), { recursive: true });
+  await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'x', platform: 'bilibili' }));
+  let release;
+  let entered;
+  const enteredP = new Promise((r) => {
+    entered = r;
+  });
+  const gate = new Promise((r) => {
+    release = r;
+  });
+  const upd = store.updateMeta(id, async (m) => {
+    entered();
+    await gate;
+    m.title = 'updated';
+  });
+  await enteredP; // updateMeta holds the per-video lock and is paused mid-mutation
+  const del = opDelete({ id });
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(existsSync(join(store.LIB_DIR, id)), true, 'delete waits for the in-flight meta writer');
+  release();
+  await upd.catch(() => {});
+  await del;
+  assert.equal(existsSync(join(store.LIB_DIR, id)), false, 'video directory stays deleted (not recreated by the writer)');
+});
 test('storageClean also removes stale .part downloads but never completed media or the library', async () => {
   const id = 'vid-part-clean';
   const vdir = join(store.LIB_DIR, id);

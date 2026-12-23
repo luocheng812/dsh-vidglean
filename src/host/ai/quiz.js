@@ -124,8 +124,9 @@ export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, s
     kind: 'quiz',
     promptVersion: QUIZ_CHUNK_PROMPT_VERSION,
     chunkChars: QUIZ_CHUNK_MAX_CHARS,
+    // chunk prompts embed metaBlock(meta): include a meta digest so title/author/desc edits invalidate cached chunks.
+    signatureExtra: `${metaBlock(meta)}\n${digest}`,
     writeSignatureAlias: true,
-    signatureExtra: digest,
     system: QUIZ_CHUNK_SYSTEM,
     maxTokens: 4096,
     promptForChunk: (chunk, all) => chunkPrompt(meta, digest, chunk, all, transcript?.segments?.length || 0),

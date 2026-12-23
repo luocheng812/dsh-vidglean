@@ -411,15 +411,20 @@ export async function opDelete(params) {
   // backslash prefix fails on POSIX, where LIB_DIR uses '/').
   const rel = relative(store.LIB_DIR, dir);
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error('bad path');
-  await fs.rm(dir, { recursive: true, force: true });
-  await store.cleanExportSnapshots(params.id);
-  // Long-video chunk caches are derived data keyed by video id; drop them with the video.
-  try {
-    await fs.rm(join(store.DATA_ROOT, 'cache', store.safeId(params.id)), { recursive: true, force: true });
-  } catch {}
-  // Drop the video from the persistent search index now, not just on the next search.
-  await forgetSearchVideo(params.id);
-  // Derived embedding index lives outside cache/<id>/: drop it too so a deleted video leaves no orphan.
-  await vector.removeEmbeddingIndex(params.id);
+  // Delete under the same per-video meta lock as tag/review/AI writes: otherwise a concurrent
+  // updateMeta that already read meta.json could write it back after rm and recreate a half-empty
+  // video directory (writeJson does mkdir -p). Waiting writers then see no meta and return null.
+  await store.withMetaLock(params.id, async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+    await store.cleanExportSnapshots(params.id);
+    // Long-video chunk caches are derived data keyed by video id; drop them with the video.
+    try {
+      await fs.rm(join(store.DATA_ROOT, 'cache', store.safeId(params.id)), { recursive: true, force: true });
+    } catch {}
+    // Drop the video from the persistent search index now, not just on the next search.
+    await forgetSearchVideo(params.id);
+    // Derived embedding index lives outside cache/<id>/: drop it too so a deleted video leaves no orphan.
+    await vector.removeEmbeddingIndex(params.id);
+  });
   return { id: params.id, deleted: true };
 }

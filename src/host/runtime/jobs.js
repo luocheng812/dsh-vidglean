@@ -8,6 +8,32 @@ import * as yt from '../media/youtube.js';
 
 /** @type {Map<string, Job>} */
 export const jobs = new Map();
+
+/**
+ * In-process active operations started outside the persistent job queue — notably Agent tool calls
+ * (vidglean action=learn / summary / ...), which await ops directly instead of startJob(). They
+ * must still be visible to conflict checks, findRunningJobFor and hasRunningJobs (storage clean)
+ * so a long tool-side ASR/LLM run is not clobbered by an HTTP job or a delete/clean request.
+ * Entries are {action, params} with the same shape jobConflict/jobTargetKey expect.
+ * @type {Map<string, {action: string, params: any}>}
+ */
+const activeOps = new Map();
+let activeOpSeq = 0;
+/** Register a tool-side operation for the duration of `fn`; returns its release function. */
+export function beginActiveOp(action, params = {}) {
+  const key = `tool-${++activeOpSeq}`;
+  activeOps.set(key, { action, params: params || {} });
+  return () => {
+    activeOps.delete(key);
+  };
+}
+/** Running jobs + tool-side active ops, in the {action, params} shape conflict checks consume. */
+function runningOperations() {
+  const out = [];
+  for (const j of jobs.values()) if (j.status === 'running') out.push({ action: j.action, params: j.params || {} });
+  for (const o of activeOps.values()) out.push(o);
+  return out;
+}
 const MAX_SETTLED = 50;
 const MAX_JOBS = 100;
 /** Settled jobs older than this are dropped (file included) — keeps the panel/disk bounded over months. */
@@ -394,14 +420,38 @@ export function jobTargetKey(params = {}) {
 }
 
 /**
+ * A Bilibili URL that cannot be mapped to a local id synchronously (b23.tv short links, av####):
+ * those are resolved to a BV id only after a network call in the adapter. Until then the running
+ * job's key is a generic web-* hash, so per-video conflict checks must be conservative for any
+ * Bilibili target while such a job is running (otherwise delete could rm a directory mid-ingest).
+ * @param {any} params
+ */
+function isUnresolvedBilibiliUrl(params) {
+  const raw = typeof params?.url === 'string' ? params.url : typeof params?.input === 'string' ? params.input : '';
+  if (!raw) return false;
+  if (!/b23\.tv|bili2233\.cn|bilibili\.com/i.test(raw)) return false;
+  return !/BV[0-9A-Za-z]{10}/.test(raw);
+}
+
+/**
  * Central per-video job mutex. Returns a user-facing conflict message, or null when the
  * job may start. Mutating jobs are serialized per video id / input URL; deleting is refused
  * while any job (read or write) still targets that video.
  */
 export function jobConflict(action, params = {}) {
-  const running = [...jobs.values()].filter((j) => j.status === 'running');
+  const running = runningOperations();
   const targetId = typeof params.id === 'string' && params.id ? params.id : null;
   const key = jobTargetKey(params);
+  // Conservative Bilibili guard for short links / av ids whose BV id is not known synchronously.
+  const newIsBiliUnresolved = isUnresolvedBilibiliUrl(params);
+  const targetsBilibili = /^BV/i.test(targetId || '') || newIsBiliUnresolved;
+  const unresolvedBiliBusy = targetsBilibili ? running.find((j) => isUnresolvedBilibiliUrl(j.params)) : null;
+  if (unresolvedBiliBusy && WRITE_ACTIONS.has(action)) return `有一个 B 站短链/av 链接任务正在运行（${unresolvedBiliBusy.action}），无法确认是否指向同一视频；请等它结束或先取消`;
+  // A new short-link job while a Bilibili-targeted write is running: block per-video writers too.
+  if (newIsBiliUnresolved && WRITE_ACTIONS.has(action)) {
+    const biliBusy = running.find((j) => WRITE_ACTIONS.has(j.action) && (j.params?.id ? /^BV/i.test(String(j.params.id)) : false));
+    if (biliBusy) return `该视频已有任务在运行（${biliBusy.action}），请等待其完成或先取消`;
+  }
   // Global write lock for reindex: a running rebuild owns every video's embedding cache, so no
   // other writer (including another reindex) may start; read-only ask-all is not in WRITE_ACTIONS.
   const reindexing = running.find((j) => j.action === 'reindex');
@@ -429,19 +479,21 @@ export function jobConflict(action, params = {}) {
 
 /** Query helpers so callers do not poke the Map directly. */
 export function hasRunningJobs() {
+  if (activeOps.size) return true;
   for (const j of jobs.values()) if (j.status === 'running') return true;
   return false;
 }
 
 /** Is any running job (optionally excluding some actions) targeting this video id? */
 export function findRunningJobFor(id, { excludeActions = [] } = {}) {
-  for (const j of jobs.values()) {
-    if (j.status !== 'running') continue;
+  for (const j of runningOperations()) {
     if (excludeActions.includes(j.action)) continue;
     if (j.params?.id === id) return j;
     // URL-started ingest/learn jobs carry no params.id; compare the normalized target key.
     const jk = jobTargetKey(j.params || {});
     if (jk && jk === `id:${id}`) return j;
+    // Bilibili short links / av ids are resolved to a BV id only after a network call: be conservative.
+    if (/^BV/i.test(id) && isUnresolvedBilibiliUrl(j.params)) return j;
   }
   return null;
 }

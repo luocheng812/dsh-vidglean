@@ -105,6 +105,8 @@ export async function buildCards(ctx, route, { meta, notes, transcript, signal, 
     kind: 'cards',
     promptVersion: CARDS_CHUNK_PROMPT_VERSION,
     chunkChars: CARDS_CHUNK_MAX_CHARS,
+    // chunk prompts embed metaBlock(meta): include a meta digest so title/author/desc edits invalidate cached chunks.
+    signatureExtra: metaBlock(meta),
     writeSignatureAlias: true,
     system: CARDS_CHUNK_SYSTEM,
     maxTokens: 4096,
