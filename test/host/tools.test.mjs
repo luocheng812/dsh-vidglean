@@ -558,3 +558,50 @@ test('a thrown dependency error is rendered as a friendly code/message string (n
   });
   assert.match(String(await t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' })), /出错（ERROR）：plain failure/);
 });
+
+test('import-pack registers manifest ids for conflict checks during the import and blocks overlapping writers', async () => {
+  const pack = join(HOME, 'pack-tracked');
+  await mkdir(join(pack, 'videos', 'tracked-a'), { recursive: true });
+  await writeFile(join(pack, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'tracked-a', title: 'Tracked' }] }));
+  await writeFile(join(pack, 'videos', 'tracked-a', 'meta.json'), JSON.stringify({ id: 'tracked-a', title: 'Tracked' }));
+  let seen = null;
+  const { tool } = harness({
+    importKnowledgePack: async () => {
+      seen = {
+        conflict: jm.jobConflict('summary', { id: 'tracked-a' }),
+        found: Boolean(jm.findRunningJobFor('tracked-a')),
+        active: jm.listActiveOps().some((op) => op.action === 'import-pack' && Array.isArray(op.params.ids) && op.params.ids.includes('tracked-a')),
+      };
+      throw new Error('probe stop');
+    },
+  });
+  const out = String(await tool.execute({ action: 'import-pack', dir: pack }));
+  assert.match(out, /出错|probe stop/);
+  assert.ok(seen, 'importKnowledgePack was called');
+  assert.ok(seen.conflict, 'a per-video writer is blocked while import-pack runs');
+  assert.equal(seen.found, true, 'findRunningJobFor sees the import target');
+  assert.equal(seen.active, true, 'the active op carries the manifest ids');
+  assert.equal(
+    jm.listActiveOps().some((op) => op.action === 'import-pack'),
+    false,
+    'release after the import'
+  );
+  assert.equal(jm.jobConflict('summary', { id: 'tracked-a' }), null);
+
+  // A pre-existing writer on one of the manifest ids prevents the import from starting.
+  const release = jm.beginActiveOp('summary', { id: 'tracked-a' });
+  try {
+    let called = false;
+    const second = harness({
+      importKnowledgePack: async () => {
+        called = true;
+        return null;
+      },
+    });
+    const blocked = String(await second.tool.execute({ action: 'import-pack', dir: pack }));
+    assert.match(blocked, /无法执行 import-pack|任务正在运行|已有任务/);
+    assert.equal(called, false, 'the import does not start while a target writer is running');
+  } finally {
+    release();
+  }
+});
