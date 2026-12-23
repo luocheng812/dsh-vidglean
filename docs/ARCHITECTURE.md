@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，11,895 行（`src/host` 11,812 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 633 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，11,897 行（`src/host` 11,814 + `index.js` 83）；另有 28 个客户端分片 6,084 行、35 个测试文件 633 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -108,7 +108,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 - **官方不要求插件用 TypeScript**：dsh-doc 的 Host 插件模板是普通 ESM JS（`index.js`/`client.js`），交付校验口径是「JavaScript 语法 + manifest」。官方自家包用 TS 源码 + `lib/*.js` + `lib/types/*.d.ts` 是 monorepo 内部选择。
 - 本项目保留 JS 运行时 + JSDoc 类型：`tsconfig.json`（`allowJs` + `checkJs` + `noEmit`，`strict:false`）覆盖 `index.js`、`src/host/**`、`scripts/**`、`test/**`；`tsconfig.client.json` 另外把构建产物 `client.js` + `types/client-globals.d.ts` 纳入检查；`pnpm run typecheck` 依次跑两个 tsconfig（`tsc -p tsconfig.json && tsc -p tsconfig.client.json`），已进入 `pnpm run check`。
-- **0.4.0 起启用 5 个 strict 子项**（host + client 两个 tsconfig，均为 0 error）：`strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`；**现另开 `alwaysStrict`**（两个 tsconfig 均为 0 error；实测 `--useUnknownInCatchVariables` 仍有 108 / 5 条、`--strictNullChecks` 734 / 90 条、`--noImplicitAny` 2487 / 298 条，见 §12 技术债清单）。`noImplicitAny`（约 1255 条）与 `strictNullChecks`（约 300 条）仍未开，`strict:false` 保留；这是已知技术债，按域分批清，不假装已 strict。
+- **0.4.0 起启用 5 个 strict 子项**（host + client 两个 tsconfig，均为 0 error）：`strictFunctionTypes`、`strictBindCallApply`、`noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`；**现另开 `alwaysStrict`**（两个 tsconfig 均为 0 error）与 **`tsconfig.shared.json`：对 `src/host/shared/**` 与 `src/host/settings/**` 单独开启 `strictNullChecks: true`**（`pnpm run typecheck` 依次跑 `tsconfig.json` → `tsconfig.shared.json` → `tsconfig.client.json`）。这是 strict 化的第一步；`strictNullChecks` 全局未开（实测 host incl. tests 734 / client 90 / src-only 约 180 条，最大单文件 `library/knowledge.js` 31、`media/youtube.js` 22、`library/store.js` 18），`--noImplicitAny` 2487 / 298、`--useUnknownInCatchVariables` 108 / 5——见 §12 技术债清单，后续按域清零。`noImplicitAny`（约 1255 条）与 `strictNullChecks`（约 300 条）仍未开，`strict:false` 保留；这是已知技术债，按域分批清，不假装已 strict。
 - `src/client/**` 是同一闭包的分片（独立解析会失败），不直接纳入 tsc；由构建脚本产出 `client.js` 后再整体检查（strict:false，已纳入 `pnpm run typecheck`）。
 - 首轮清掉 154 → 0 条错误（含修掉真问题：`tools.js` 里 schema 没有的 `args.q`、`transcode.js` 传了不存在的 `run({log})` 选项）。
 

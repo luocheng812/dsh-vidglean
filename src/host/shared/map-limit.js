@@ -19,7 +19,9 @@ export async function mapLimit(items, limit, fn) {
     while (true) {
       const i = next++;
       if (i >= n) return;
-      out[i] = await fn(items[i], i);
+      const item = items[i];
+      if (item === undefined) continue;
+      out[i] = await fn(item, i);
     }
   }
   await Promise.all(Array.from({ length: width }, worker));

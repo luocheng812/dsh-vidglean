@@ -28,6 +28,7 @@
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
     "tsconfig.client.json",
+    "tsconfig.shared.json",
     "types"
   ],
   "keywords": [
@@ -70,7 +71,7 @@
     "release": "bumpp",
     "release:check": "pnpm run check",
     "build:check": "node scripts/build-client.mjs --check",
-    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.client.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json",
     "prepublishOnly": "pnpm run check",
     "release:notes": "node scripts/release-notes.mjs",
     "bench": "node scripts/bench.mjs",

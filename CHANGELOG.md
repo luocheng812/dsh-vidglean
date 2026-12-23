@@ -12,6 +12,10 @@ All notable changes to this plugin are documented here.
 
 - **类型门禁再收紧一格**：`tsconfig.json`（host/test）与 `tsconfig.client.json`（client.js）在保留 `strict:false` 的前提下都启用独立开关 `alwaysStrict: true`（实测两套编译均 0 error，运行时代码不变、无 `use strict` 改写风险）。同时把下一步 strict 化的成本量化进文档：`--strictNullChecks` 734（host incl. tests）/ 90（client）、`--noImplicitAny` 2487 / 298、`--useUnknownInCatchVariables` 108 / 5；其中 host/src 去掉测试后 `strictNullChecks` 约 180 条（最大单文件 `library/knowledge.js` 31、`media/youtube.js` 22、`library/store.js` 18）——这是把「JS+JSDoc」渐进迁到 strict TS 的下一步清单，未在本轮擅自全局打开（怕把运行时风险混进配置改动）。无版本号变化。
 
+### Changed (strictNullChecks for shared domain — 2026-12-24)
+
+- **类型门禁进入按域 strict 化第一步**：新增 `tsconfig.shared.json`（extends host 配置，对 `src/host/shared/**/*.js` 与 `src/host/settings/**/*.js` 开 `strictNullChecks: true`），`pnpm run typecheck` 变为 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`。为让 shared 域清零，修了两处真实隐患：`shared/map-limit.js` 用 `items[i]`（受 `noUncheckedIndexedAccess` 约束可能是 undefined）改为先取本地变量、undefined 时 continue（空槽不会被调用 fn）；`shared/text.js` 的 bigram 过滤从 `g[0]`/`g[1]`（可能 undefined）改为 `g.charAt(0)`/`g.charAt(1)`（越界返回空串，语义等价）。shared 与 settings 两域 strictNullChecks 0 error（其余域实测错误数：http 173 / ops 175 / ai 73 / library 55 / media 77 / runtime 58）；`package.json` files 增列 `tsconfig.shared.json`。全局 strictNullChecks 仍未开：src-only 约 180 条（knowledge.js 31 / youtube.js 22 / store.js 18 为首），后续按域推进；本轮未动运行时契约。
+
 ### Changed (parallel video reads — 2026-12-23)
 
 - **读整条视频时并行读盘**：`store.getVideo()` 顺序 `await` 读 `meta.json` → `transcript.json` → `summary.json` → `notes.json` → `cards.json` 共 5 次，`loadVideo()` 再串行读 `quiz.json` / `chat.json`；冷启动的 `GET /video` / job 入口要付 7 次串行文件往返。改为 `Promise.all` 并行读（`getVideo` 5 路、`loadVideo` 2 路），返回形状与缺文件默认值不变；本机实测 `getVideo` 约 3.3 ms/次（20 次均值）。无版本号变化（仍在 `[Unreleased]`）。

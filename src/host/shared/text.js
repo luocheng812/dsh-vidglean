@@ -302,13 +302,13 @@ function pushQueryBigrams(piece, out) {
   /** @type {string[]} */
   const pure = [];
   for (const g of raw) {
-    if (ZH_PARTICLES.has(g[0]) || ZH_PARTICLES.has(g[1])) continue;
+    if (ZH_PARTICLES.has(g.charAt(0)) || ZH_PARTICLES.has(g.charAt(1))) continue;
     pure.push(g);
   }
   /** @type {string[]} */
   const strong = [];
   for (const g of pure) {
-    if (ZH_SINGLE_STANDALONE.has(g[0]) || ZH_SINGLE_STANDALONE.has(g[1])) continue;
+    if (ZH_SINGLE_STANDALONE.has(g.charAt(0)) || ZH_SINGLE_STANDALONE.has(g.charAt(1))) continue;
     strong.push(g);
   }
   for (const g of strong.length ? strong : pure.length ? pure : raw) out.push(g);
