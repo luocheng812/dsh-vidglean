@@ -131,7 +131,7 @@ winget install Gyan.FFmpeg
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots` / `locale`，不依赖其他 DSH 插件。
 - **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^9.1.0`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
-- **TypeScript 源码**：`index.ts` 与 `src/host/**/*.ts` 是唯一手写真源，`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译并 Prettier 成同目录 `.js`（随包提交，DSH 加载器与 npm 包运行 `.js`；Node 不允许从 `node_modules` 做类型剥离）。`src/client/**/*.ts` 是客户端分片，`scripts/build-client.mjs` 用 Node `stripTypeScriptTypes` 去掉类型后按 `CLIENT_ORDER` 拼接为根 `client.js`。**改任何 `.ts` 后必须 `pnpm run build`，`build:check` 会拒绝过期产物。** `pnpm run typecheck` 用三套 tsconfig（`tsconfig.json` 覆盖 host/test/scripts；`tsconfig.shared.json` 对 shared+settings 开 `strictNullChecks`；`tsconfig.client.json` 检查构建后的 `client.js`）。
+- **TypeScript 源码**：`index.ts` 与 `src/host/**/*.ts` 是唯一手写真源，`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译并 Prettier 成同目录 `.js`（随包提交，DSH 加载器与 npm 包运行 `.js`；Node 不允许从 `node_modules` 做类型剥离）。`src/client/**/*.ts` 是客户端分片，`scripts/build-client.ts` 用 Node `stripTypeScriptTypes` 去掉类型后按 `CLIENT_ORDER` 拼接为根 `client.js`。**改任何 `.ts` 后必须 `pnpm run build`，`build:check` 会拒绝过期产物。** `pnpm run typecheck` 用三套 tsconfig（`tsconfig.json` 覆盖 host/test/scripts；`tsconfig.shared.json` 对 shared+settings 开 `strictNullChecks`；`tsconfig.client.json` 检查构建后的 `client.js`）。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 22.18（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -170,10 +170,10 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 **工程约束（0.4.0 起）**
 
-- **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.mjs`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
+- **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.ts`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
 - - **TS 子项**：**host 侧已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts`，0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。`tsconfig.json`（scripts/tests）与 `tsconfig.client.json` 仍为 strict:false 的渐进门禁，`noImplicitAny` 在主配置仍未开。
-- **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.mjs` 守预算。
+- **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.ts` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
 
@@ -197,7 +197,7 @@ src/
     ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/ask-all/learn/export/delete
     tools.js         vidglean 工具定义（defineTool schema + action 分发）
     format.js        vidglean 文本结果格式化
-  client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.mjs 拼接
+  client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.ts 拼接
     bundle-header.js / styles.js / state.js / video-actions.js / settings-actions.js /
     app-shell.js / study-app.js / panel-apply.js           # 入口、状态与动作
     components/         confirm-dialog.js                   # ConfirmDialog + 焦点陷阱工具
@@ -209,8 +209,8 @@ tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeI
 tsconfig.shared.json 全 host strict 门禁（index.ts + src/host/**/*.ts，strict:true）
 tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
-  build-client.mjs   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
-  verify-pack.mjs    pnpm pack 清单校验（临时目录打包）
+  build-client.ts   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
+  verify-pack.ts    pnpm pack 清单校验（临时目录打包）
 docs/
   ARCHITECTURE.md    架构与代码地图（含依赖方向、为什么不再需要 Python）
   PROVENANCE.md      来源与出处、依赖边界
@@ -235,7 +235,7 @@ locale/              界面文案 en.json / zh.json
 - `scripts/`、`test/` 与 `docs/` 的大部分是开发用，不进 npm 包；仅 `docs/ARCHITECTURE.md` / `docs/PUBLISHING.md` / `docs/PROVENANCE.md` 随包（见 `files` 白名单）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
 
-依赖方向（单向，无环；`test/host/release.test.mjs` 有断言守住）：
+依赖方向（单向，无环；`test/host/release.test.ts` 有断言守住）：
 
 ```
 index.js → http/router · tools · runtime/state · library/store · shared/*

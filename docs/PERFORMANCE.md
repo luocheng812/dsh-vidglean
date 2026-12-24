@@ -1,11 +1,11 @@
 # 性能（PERFORMANCE）
 
 > 实测环境：Windows 11 / Node v26.13.1 / pnpm 12.30.1，合成资料库（每条含 meta/summary/notes/transcript ≥50 段）。
-> 复现：`pnpm run bench`（默认 200 条）或 `node scripts/bench.mjs 500`。
+> 复现：`pnpm run bench`（默认 200 条）或 `node scripts/bench.ts 500`。
 
 ## 1. 怎么测的
 
-`scripts/bench.mjs` 用 `mkdtemp` 建一个隔离的 `VIDGLEAN_HOME`，写入 N 条合成的视频目录（meta.json、summary.json、notes.json、transcript.json），然后测：
+`scripts/bench.ts` 用 `mkdtemp` 建一个隔离的 `VIDGLEAN_HOME`，写入 N 条合成的视频目录（meta.json、summary.json、notes.json、transcript.json），然后测：
 
 | 指标              | 含义                                                                  |
 | ----------------- | --------------------------------------------------------------------- |
@@ -32,7 +32,7 @@
 1. **`listVideos` 并发读 meta（`mapLimit` 16 路）**：原来是 `for … await readJson` 串行 N 次 stat+read，N=200 时约 55ms、500+ 条时面板可见卡顿。现在用 `src/host/shared/map-limit.js` 的 `mapLimit(items, 16, fn)` 并发读，保持输出顺序不变。
 2. **`searchSignature` 并行 stat 6 个索引文件**：原来对每个视频顺序 `await fs.stat` × 6；现在 `Promise.all` 一次并发，缓存命中路径（热搜索）从 4ms 降到 ~1ms。
 3. **`searchLibrary` 分块并发 + 早停**：每 16 条一个 chunk 并发做签名/索引；**收满 `limit` 个命中就停**，不把后面的视频全 stat 一遍（保留原有「按目录顺序、凑满 limit 即返回」的语义）。
-4. **`bench` 脚本 + `test/host/perf.test.mjs`**：`pnpm run bench` 给数字；`perf.test.mjs` 在 CI 上跑 120 条库的宽松预算（listVideos < 4s、warm search < 1s、cold < 6s）并断言顺序/缓存复用/并发上限，防性能回退。
+4. **`bench` 脚本 + `test/host/perf.test.ts`**：`pnpm run bench` 给数字；`perf.test.ts` 在 CI 上跑 120 条库的宽松预算（listVideos < 4s、warm search < 1s、cold < 6s）并断言顺序/缓存复用/并发上限，防性能回退。
 
 ## 4. 已知上限与下一步（不作过度承诺）
 

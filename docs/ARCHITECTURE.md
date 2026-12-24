@@ -2,7 +2,7 @@
 
 > 以 0.6.0 为准（当前版本）。以下按时间顺序的沿革数字均为当时版本，不代表当前；0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）；0.3.2/0.3.3：修 job 清理与落盘竞态（0.3.2 把删除排到 `writeChain`；0.3.3 找到真根因：`status` 先变 `done` 而 `finishedAt` 在 `finally` 才设，另一 job 的 `pruneJobs` 会先删掉 `finishedAt` 仍为 null 的项，随后它的 finalizer 又把文件写回来——现在 `finishedAt` 与状态同微任务设置、`pruneJobs` 只算有 `finishedAt` 的 settled job、`settleState` 对已被 prune 的 job 不再落盘）。
 >
-> 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.mjs` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 21 行分发器）。版本号仍为 0.1.1。
+> 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.ts` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 21 行分发器）。版本号仍为 0.1.1。
 >
 > 0.4.0：Agent 工具名改为 **`vidglean`**（Breaking，旧名不保留）；pnpm 强制（`pnpm-workspace.yaml`；0.4.1 起守卫是 `pnpm run verify:pnpm`，0.4.0 的 `preinstall` 已移除）；ESLint 正确性规则加严；tsconfig 启用 5 个 strict 子项；`listVideos`/`searchLibrary` 并发优化 + `shared/map-limit.js`；新增 5 份文档（CONTRIBUTING / SECURITY / TROUBLESHOOTING / GLOSSARY / PERFORMANCE）与 docs 一致性测试。
 
@@ -69,10 +69,10 @@ src/host/
 |              | `http/routes/*.js`                                                                                                     |               7–484 | status / library / storage / account / settings / jobs / kb / home / yt-login 的 handler。                                                                                                                      |
 | **编排**     | `ops.js`                                                                                                               |                 422 | 11 个 `op*`：两条入口共用（含 `opAskAll` / `opReindex`）。                                                                                                                                                      |
 |              | `tools.js` · `format.js` · `pipeline.js`                                                                               |              21–282 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                                  |
-| **客户端**   | `src/client/**/*.js`（28 片，4 个子目录）                                                                              |              10–449 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                |
-| **测试**     | `test/host/*.test.mjs` + `test/client/*.test.mjs`                                                                      | 648 用例（35 文件） | `node --test`。含 QR / yt-dlp / Whisper / Chrome 登录注入式测试；**以 `pnpm run docs:counts` 输出为准**。                                                                                                       |
+| **客户端**   | `src/client/**/*.ts`（28 片，4 个子目录）                                                                              |              10–449 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                |
+| **测试**     | `test/host/*.test.ts` + `test/client/*.test.ts`                                                                        | 648 用例（35 文件） | `node --test`。含 QR / yt-dlp / Whisper / Chrome 登录注入式测试；**以 `pnpm run docs:counts` 输出为准**。                                                                                                       |
 
-### 2.1 依赖方向（必须成立；`test/host/release.test.mjs` 有断言守住）
+### 2.1 依赖方向（必须成立；`test/host/release.test.ts` 有断言守住）
 
 ```
 index.js → http/router, tools, runtime/state, library/store, shared/*
@@ -107,17 +107,17 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 ### 2.3 TypeScript 源码与类型门禁
 
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
-- **构建**：`pnpm run build` → `scripts/build-host.mjs`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.mjs`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
-- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.mjs`、`test/**/*.mjs`）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` 开 **`strict: true`**（strictNullChecks + noImplicitAny 等全部 strict 开关），0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
+- **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
+- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` 开 **`strict: true`**（strictNullChecks + noImplicitAny 等全部 strict 开关），0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
 - - **已知债**：host 源码已全量 `strict:true`（`index.ts` + `src/host/**/*.ts`）；`tsconfig.json`（scripts/tests）与 `tsconfig.client.json`（client.js）仍为 `strict:false` 渐进检查。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 
 - `packageManager: pnpm@12.30.1`；lockfile 是 `pnpm-lock.yaml`（lockfileVersion 9；pnpm 12 写多文档 YAML：第 1 份是 packageManagerDependencies，第 2 份是 importers/packages）。`package-lock.json` 已删。
 - CI：`actions/checkout@v7` + `pnpm/action-setup@v6`（版本取自 packageManager）+ `actions/setup-node@v7` 的 `cache: pnpm` + `pnpm install --frozen-lockfile` + `pnpm run check`；矩阵 ubuntu/windows × Node 22/24/26。
-- 严格布局暴露了一个**幻影依赖**：`test/client/client-modules.test.mjs` 直接 import `espree`，此前靠 eslint 的传递依赖「碰巧」解析；pnpm 下已显式声明为 `devDependencies`（`espree@^11.2.0`）。
-- `verify-pack.mjs` 改用 `pnpm pack --pack-destination <临时目录>` 取真实 tarball 清单与体积（`pnpm pack` 的 JSON 无 unpackedSize）。`bump.config.mjs` 只 bump `package.json`：pnpm-lock 没有 root 版本字段，文本替换会把 `0.3.0-rc.4` 这类依赖 pin 也改掉。
-- **0.4.0 起依赖强制**：`pnpm-workspace.yaml` 设 `verifyDepsBeforeRun: error`（node_modules 过期时 `pnpm run`/`pnpm exec` 直接报错）、`engineStrict: true`、`strictPeerDependencies: true`、`autoInstallPeers: false`（lock 的 `settings.autoInstallPeers` 也是 false）、`strictDepBuilds: true`。**0.4.1 起**守卫改为 `pnpm run verify:pnpm`（`node scripts/check-pnpm.mjs`，看 `npm_config_user_agent` / `npm_execpath` 是否 pnpm）并放在 `pnpm run check` 第一步；0.4.0 曾用 `preinstall` + `scripts/check-pnpm.mjs`，但 `scripts/` 不进 tarball，消费者 `npm install` 必败，故移除；tarball 不再带 install 期生命周期脚本。`test/host/release.test.mjs` 有正反例断言。
+- 严格布局暴露了一个**幻影依赖**：`test/client/client-modules.test.ts` 直接 import `espree`，此前靠 eslint 的传递依赖「碰巧」解析；pnpm 下已显式声明为 `devDependencies`（`espree@^11.2.0`）。
+- `verify-pack.ts` 改用 `pnpm pack --pack-destination <临时目录>` 取真实 tarball 清单与体积（`pnpm pack` 的 JSON 无 unpackedSize）。`bump.config.mjs` 只 bump `package.json`：pnpm-lock 没有 root 版本字段，文本替换会把 `0.3.0-rc.4` 这类依赖 pin 也改掉。
+- **0.4.0 起依赖强制**：`pnpm-workspace.yaml` 设 `verifyDepsBeforeRun: error`（node_modules 过期时 `pnpm run`/`pnpm exec` 直接报错）、`engineStrict: true`、`strictPeerDependencies: true`、`autoInstallPeers: false`（lock 的 `settings.autoInstallPeers` 也是 false）、`strictDepBuilds: true`。**0.4.1 起**守卫改为 `pnpm run verify:pnpm`（`node scripts/check-pnpm.ts`，看 `npm_config_user_agent` / `npm_execpath` 是否 pnpm）并放在 `pnpm run check` 第一步；0.4.0 曾用 `preinstall` + `scripts/check-pnpm.ts`，但 `scripts/` 不进 tarball，消费者 `npm install` 必败，故移除；tarball 不再带 install 期生命周期脚本。`test/host/release.test.ts` 有正反例断言。
 - 原生依赖 `sherpa-onnx-node` 在 pnpm 布局下加载正常（已实测 `import('sherpa-onnx-node')`）；无需 build-script 审批（其无 install 脚本）。
 
 ### 2.5 代码规范与 lint（0.4.0 起加严）
@@ -129,7 +129,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
   - `client.js` 是 25 个片段拼接的生成物，`src/client/**` 不单独 lint（闭包跨文件），只在重建后整体 lint；`prefer-template` 对其关闭（历史字符串拼接 519 处，单独特化无收益）。
 - 类型门禁见 §2.3；JSDoc 用 `@param` / `@returns` 标注公开函数，tsc 的 `checkJs` 兜底。
 - 约定：依赖只能向下（§2.1）；磁盘布局只经 `library/store.js`；`shared/` 只 import `node:*`；每个域一个目录、一文件一职责；测试用 `node:test` + `node:assert/strict` + `mkdtemp` 隔离 `VIDGLEAN_HOME`，网络/进程一律注入 fake。详见 `docs/CONTRIBUTING.md`。
-- 文档：`test/host/docs.test.mjs` 守 README/docs 相对链接、版本串、当前工具名、5 份新文档存在与 ESLint/pnpm 配置存在；并从 `scripts/docs-counts.mjs` 的 `collectDocsCounts()` 动态取数（host 模块 / 行数、client 分片 / 行数、测试数 / 文件数、路由数、i18n key 数）与本文断言一致；文档头不得残留旧版本带（`0.4.x`/`0.5.x` 等，CHANGELOG 历史除外）；README 必须写 `ask-all`/`topK` 与 meta 锁环境变量，CONTRIBUTING 的宿主测试表必须点名 `test/host/` 下每个测试文件。
+- 文档：`test/host/docs.test.ts` 守 README/docs 相对链接、版本串、当前工具名、5 份新文档存在与 ESLint/pnpm 配置存在；并从 `scripts/docs-counts.ts` 的 `collectDocsCounts()` 动态取数（host 模块 / 行数、client 分片 / 行数、测试数 / 文件数、路由数、i18n key 数）与本文断言一致；文档头不得残留旧版本带（`0.4.x`/`0.5.x` 等，CHANGELOG 历史除外）；README 必须写 `ask-all`/`topK` 与 meta 锁环境变量，CONTRIBUTING 的宿主测试表必须点名 `test/host/` 下每个测试文件。
 
 ## 3. 装配（`apply(ctx)`）
 
@@ -293,13 +293,13 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 10. 客户端（`src/client/*` → `client.js`）
 
-- **源码分片**（28 片，按领域分子目录；拼接顺序在 `scripts/build-client.mjs` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.js` 防漏登记）：
+- **源码分片**（28 片，按领域分子目录；拼接顺序在 `scripts/build-client.ts` 的 `CLIENT_ORDER` 中显式声明，构建脚本递归枚举 `src/client/**/*.ts` 防漏登记）：
   - 根：`bundle-header.js`（loader 外壳与 `React`/`h` 常量）→ `styles.js` → `state.js`（`useStudyState`：state/refs/loaders）→ `video-actions.js`、`settings-actions.js`（注入式 handler 工厂）→ `app-shell.js`（顶栏/资料库）→ `study-app.js`（`StudyApp` 容器）→ `panel-apply.js`（`PanelIcon` + `apply(ctx)`）。
   - `components/`：`confirm-dialog.js`（ConfirmDialog + 焦点陷阱工具 dialogFocusables / trapDialogTab）。
   - `lib/`：`api.js`（apiGet/apiPost）· `format.js`（时间/字节/平台标签/SETTINGS_TABS）· `markdown.js`（renderInline/Markdown）· `i18n.js` / `i18n-zh.js` / `i18n-en.js`（字典/翻译助手）。
   - `views/`：`views-kb.js` / `views-kb-parts.js`（KB 展示件：内联图标、状态 pill、统计卡、命中卡、答案引用渲染）/ `views-kb-data.js`（索引与数据页）· `views-study.js`（概览/总结/笔记/导图/闪卡/自测）· `views-session.js`（原文/追问/进度/横幅；原 `views-ask.js`，4 个组件只有 1 个是 ask，改名）· `views-home.js`（知识库首页：统计/今日复习/概念索引/最近更新）· `views-player.js`（`mediaKind`/`playerBar` 站内 `<video>`/`<audio>`，纯视图不调 hooks）。
   - `settings/`：`common.js`（settingsHead/settingsTabBar/accountCard）· `bili.js` · `youtube.js` · `transcribe.js` · `storage.js` · `router.js`（`viewSettings` dispatcher；原 `settings-view.js`）。
-  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `pnpm run build`（`scripts/build-client.mjs` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `356D4338…D34C17`）。
+  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `pnpm run build`（`scripts/build-client.ts` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `356D4338…D34C17`）。
 - 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
 - `StudyApp()` 持有 state（56 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 个学习 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问；另有 **知识库** 视图 `tab === 'kb'` 与进度页 `tab === 'progress'`）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
@@ -317,7 +317,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `pnpm run typecheck`（strict:false）。
 - **契约（0.3.1）**：`store.js` 新增 per-video 写锁原语 `withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`（内存队列，process 内串行）；`setReview`、`video-tags`、tool `tag`、`opSummary` / `opNotes` / `opCards` 改为锁内字段级 patch；ingest 用 merge/patch 保留并发期间的用户状态；`writeMeta` 保留但仅作兼容整写（不再被内部调用）。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区；进度条 role=progressbar；ConfirmDialog/扫码 dialog 有焦点管理。
-- 测试：`test/client/client-modules.test.mjs` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.mjs` 的 `buildClientSource()` 同时供构建与测试使用。
+- 测试：`test/client/client-modules.test.ts` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.ts` 的 `buildClientSource()` 同时供构建与测试使用。
 
 ## 11. 失败策略与安全
 
@@ -354,6 +354,6 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 任务：`progress: {mode, phase, phaseKey?, phaseParams?, current?, total?}`（0.5.0 起带 `phaseKey` 供 client 本地化；`phase` 中文保留向后兼容）；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
 - 版本：package.json 0.6.0；`/status.version` 读 package.json。
-- 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.mjs --out notes.md`，UTF-8）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
+- 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.ts --out notes.md`，UTF-8）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
 - 构建：`pnpm run build`（host .ts → .js；src/client .ts → client.js）；`pnpm run check` 先 `verify:pnpm`，再只读的 `build:check`，然后 format/typecheck/lint/test/verify:pack（**不会**替你重写产物）；`pnpm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

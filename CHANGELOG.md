@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (tests and scripts are now TypeScript — 2026-12-24)
+
+- 全部 35 个 `test/**/*.test.ts` 与 7 个 `scripts/*.ts` 由 `.mjs` 改为 TypeScript 源（包括 docs.test.ts）；Node 26 直接运行 `.ts`（type stripping），`node --test` 自动发现 .test.ts。
+
 ### Changed (host TypeScript now fully strict:true — 2026-12-24)
 
 - **`tsconfig.shared.json` 从 strictNullChecks 升级为 `strict: true`**：`index.ts` + 全部 `src/host/**/*.ts`（60 模块）在 strict 下 0 error；等价于开启 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noImplicitThis、strictPropertyInitialization（类无属性声明，无影响）、useUnknownInCatchVariables（catch 变量仍用 any 标注处已被显式类型）、alwaysStrict、noFallthroughCasesInSwitch。

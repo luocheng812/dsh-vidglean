@@ -140,25 +140,25 @@
 
 ## 8. 工程约定与测试
 
-| 术语                         | 解释                                                                                                                                                                                                         |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Hermetic test                | 每个测试文件在 import 宿主模块**之前**把 `VIDGLEAN_HOME` 指到 `mkdtemp` 临时目录；不碰真实数据根 / 网络 / 真实 LLM。                                                                                         |
-| node:test                    | 测试框架（内置）；断言用 `node:assert/strict`；`pnpm test` = `node --test`。                                                                                                                                 |
-| 性能预算                     | `test/host/perf.test.mjs` 的宽松上限（120 条合成库：listVideos < 4s、warm search < 1s 等）；不是性能承诺。                                                                                                   |
-| 构建（build）                | `pnpm run build`：按 `CLIENT_ORDER` 把 `src/client/**` 28 个分片拼成根 `client.js` 并 Prettier。`build:check` 只读校验。**不要手改 `client.js`**。                                                           |
-| `CLIENT_ORDER`               | `scripts/build-client.mjs` 里显式的分片拼接顺序；新增分片必须登记。                                                                                                                                          |
-| `pnpm run check`             | 全门禁：build:check → format:check → typecheck → lint → test → verify:pack。                                                                                                                                 |
-| `verify:pack`                | 在临时目录 `pnpm pack` 并核对 tarball 的脚本 / 白名单 / 无本机路径。                                                                                                                                         |
-| `strict`（严格模式）         | 并未开启（`strict: false`）；开了 `strictFunctionTypes / strictBindCallApply / noImplicitReturns / noUncheckedIndexedAccess / noUnusedLocals` 五个子项 + 独立的 `alwaysStrict`，共 0 error。                 |
-| 依赖方向                     | 见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1：shared 只 import node:*；ai 不反向 import media；library/store 是磁盘布局唯一所有者。                                                                            |
-| `safeId`                     | id 归一：非 `[a-zA-Z0-9_-]` → `_`，截断 80；用于目录名与快照名的路径安全（[SECURITY.md](SECURITY.md) §4）。                                                                                                  |
-| `DATA_ROOT` / `LIB_DIR`      | `store.js` 计算的数据根 / 资料库目录常量；其它模块不要自己拼。                                                                                                                                               |
-| `atomicWrite`                | 写临时文件再 `rename` 的原子写；所有 JSON / 文本写盘走它。                                                                                                                                                   |
-| `withMetaLock`               | 每视频 meta 写锁：进程内队列 + 0.6.0 起的跨进程文件锁 `library/<id>/.meta.lock`（仅护 `meta.json`）；字段级更新用 `updateMeta` / `patchMeta`（防 AI 写覆盖标签 / 复习状态）。                                |
-| `verifyDepsBeforeRun: error` | `pnpm-workspace.yaml` 设置：运行前发现 node_modules 与 lockfile 不同步就报错；先 `pnpm install --frozen-lockfile`。                                                                                          |
-| `verify:pnpm` 守卫           | `scripts/check-pnpm.mjs`：只认 pnpm（看 `npm_config_user_agent` / `npm_execpath`）。0.4.1 起是 `pnpm run check` 的第一步；**不再**是 `preinstall`（0.4.0 的 preinstall 因 `scripts/` 不进 tarball 已移除）。 |
-| Conventional Commits         | 提交规范：`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:` 等；发版 commit 为 `chore(release): vX.Y.Z`（bumpp 生成）。                                                                          |
-| `restart-required`           | DSH 插件管理器对安装 / 升级的结果提示（`restartReason`：`no-hmr` / `package-moved`）：完全重启 DSH 后生效。                                                                                                  |
+| 术语                         | 解释                                                                                                                                                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Hermetic test                | 每个测试文件在 import 宿主模块**之前**把 `VIDGLEAN_HOME` 指到 `mkdtemp` 临时目录；不碰真实数据根 / 网络 / 真实 LLM。                                                                                        |
+| node:test                    | 测试框架（内置）；断言用 `node:assert/strict`；`pnpm test` = `node --test`。                                                                                                                                |
+| 性能预算                     | `test/host/perf.test.ts` 的宽松上限（120 条合成库：listVideos < 4s、warm search < 1s 等）；不是性能承诺。                                                                                                   |
+| 构建（build）                | `pnpm run build`：按 `CLIENT_ORDER` 把 `src/client/**` 28 个分片拼成根 `client.js` 并 Prettier。`build:check` 只读校验。**不要手改 `client.js`**。                                                          |
+| `CLIENT_ORDER`               | `scripts/build-client.ts` 里显式的分片拼接顺序；新增分片必须登记。                                                                                                                                          |
+| `pnpm run check`             | 全门禁：build:check → format:check → typecheck → lint → test → verify:pack。                                                                                                                                |
+| `verify:pack`                | 在临时目录 `pnpm pack` 并核对 tarball 的脚本 / 白名单 / 无本机路径。                                                                                                                                        |
+| `strict`（严格模式）         | 并未开启（`strict: false`）；开了 `strictFunctionTypes / strictBindCallApply / noImplicitReturns / noUncheckedIndexedAccess / noUnusedLocals` 五个子项 + 独立的 `alwaysStrict`，共 0 error。                |
+| 依赖方向                     | 见 [ARCHITECTURE.md](ARCHITECTURE.md) §2.1：shared 只 import node:*；ai 不反向 import media；library/store 是磁盘布局唯一所有者。                                                                           |
+| `safeId`                     | id 归一：非 `[a-zA-Z0-9_-]` → `_`，截断 80；用于目录名与快照名的路径安全（[SECURITY.md](SECURITY.md) §4）。                                                                                                 |
+| `DATA_ROOT` / `LIB_DIR`      | `store.js` 计算的数据根 / 资料库目录常量；其它模块不要自己拼。                                                                                                                                              |
+| `atomicWrite`                | 写临时文件再 `rename` 的原子写；所有 JSON / 文本写盘走它。                                                                                                                                                  |
+| `withMetaLock`               | 每视频 meta 写锁：进程内队列 + 0.6.0 起的跨进程文件锁 `library/<id>/.meta.lock`（仅护 `meta.json`）；字段级更新用 `updateMeta` / `patchMeta`（防 AI 写覆盖标签 / 复习状态）。                               |
+| `verifyDepsBeforeRun: error` | `pnpm-workspace.yaml` 设置：运行前发现 node_modules 与 lockfile 不同步就报错；先 `pnpm install --frozen-lockfile`。                                                                                         |
+| `verify:pnpm` 守卫           | `scripts/check-pnpm.ts`：只认 pnpm（看 `npm_config_user_agent` / `npm_execpath`）。0.4.1 起是 `pnpm run check` 的第一步；**不再**是 `preinstall`（0.4.0 的 preinstall 因 `scripts/` 不进 tarball 已移除）。 |
+| Conventional Commits         | 提交规范：`feat:` / `fix:` / `docs:` / `refactor:` / `test:` / `chore:` 等；发版 commit 为 `chore(release): vX.Y.Z`（bumpp 生成）。                                                                         |
+| `restart-required`           | DSH 插件管理器对安装 / 升级的结果提示（`restartReason`：`no-hmr` / `package-moved`）：完全重启 DSH 后生效。                                                                                                 |
 
 ## 9. 常见本地路径与文件
 

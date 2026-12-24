@@ -1,5 +1,6 @@
 import js from '@eslint/js';
 import globals from 'globals';
+import { stripTypeScriptTypes } from 'node:module';
 
 /** Shared correctness rules applied to every hand-written file (host, tests, scripts, generated client). */
 const strictRules = {
@@ -27,12 +28,36 @@ const hostOnlyRules = {
   'consistent-return': 'error',
 };
 
-/** Lint the hand-written host, built client bundle, test and script code. src/client fragments are assembled by scripts/build-client.mjs and linted via the generated client.js. */
+/** TS tests/scripts are type-stripped (whitespace-preserving) before the JS rules run, so line numbers stay exact. */
+const tsStripProcessor = {
+  preprocess(text) {
+    return [stripTypeScriptTypes(text, { mode: 'strip' })];
+  },
+  postprocess(messages) {
+    return messages.flat();
+  },
+};
+
+/** Lint the hand-written host, built client bundle, test and script code. src/client fragments are assembled by scripts/build-client.ts and linted via the generated client.js. */
 export default [
   { ignores: ['node_modules/**', 'coverage/**', 'dist/**', 'src/client/**', '.tmp-*', '.tmp-*/**'] },
   js.configs.recommended,
   {
-    files: ['index.js', 'src/host/**/*.js', 'test/**/*.mjs', 'scripts/**/*.mjs'],
+    files: ['index.js', 'src/host/**/*.js'],
+    languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
+    rules: {
+      ...strictRules,
+      ...hostOnlyRules,
+      'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }],
+      'no-empty': ['warn', { allowEmptyCatch: true }],
+      'no-useless-escape': 'warn',
+      'no-control-regex': 'off',
+    },
+  },
+  {
+    files: ['test/**/*.ts', 'scripts/**/*.ts'],
+    plugins: { 'ts-strip': { processors: { ts: tsStripProcessor } } },
+    processor: 'ts-strip/ts',
     languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node } },
     rules: {
       ...strictRules,
