@@ -1055,8 +1055,8 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
   for (const marker of [
     'const [jobProgress, setJobProgress] = useState(/** @type {any} */ (null))',
     'const [dialog, setDialog] = useState(/** @type {any} */ (null))',
-    'function confirmDialog(opts)',
-    'function closeDialog(ok)',
+    'function confirmDialog(opts = /** @type {any} */ (undefined))',
+    'function closeDialog(ok = /** @type {any} */ (undefined))',
   ]) {
     assert.ok(stateSrc.includes(marker), `state.js is missing ${marker}`);
   }

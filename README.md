@@ -161,7 +161,7 @@ pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-pnpm run typecheck      # tsc --noEmit：host/test/scripts 全 strict:true + client.js（strictNullChecks）
+pnpm run typecheck      # tsc --noEmit：host/test/scripts 全 strict:true + client.js（strict:true）
 pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
 pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
@@ -207,7 +207,7 @@ src/
 tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试，strict:true）
 tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
 tsconfig.shared.json 全 host + scripts strict 门禁（index.ts + src/host/**/*.ts + scripts/**/*.ts，strict:true）
-tsconfig.client.json client.js 的类型门禁（strictNullChecks:true，strict:false）+ types/client-globals.d.ts
+tsconfig.client.json client.js 的类型门禁（strict:true）+ types/client-globals.d.ts
 scripts/
   build-client.ts   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js
   verify-pack.ts    pnpm pack 清单校验（临时目录打包）

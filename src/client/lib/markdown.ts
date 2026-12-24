@@ -1,5 +1,5 @@
     /* ---------------- markdown renderers ---------------- */
-    function renderInline(text, meta) {
+    function renderInline(text = /** @type {any} */ (undefined), meta = /** @type {any} */ (undefined)) {
       const parts = String(text).split(/(\[(?:\d{1,2}:)?\d{2}:\d{2}\]|`[^`]+`|\*\*[^*]+\*\*)/g);
       return parts.map((p, i) => {
         if (!p) return null;
@@ -13,11 +13,12 @@
       });
     }
 
+    /** @param {{ text: any, meta: any }} _p */
     function Markdown({ text, meta }) {
       if (!text) return null;
       const lines = String(text).split(/\r?\n/);
       const out = [];
-      let list = [];
+      let list = /** @type {any[]} */ ([]);
       let ol = false;
       const flush = () => {
         if (!list.length) return;
@@ -56,11 +57,11 @@
         }
         if (/^\|/.test(line) && /^\|?\s*:?-{2,}/.test((lines[i + 1] || '').trim())) {
           flush();
-          const cells = (l) =>
+          const cells = (l = /** @type {any} */ (undefined)) =>
             l
               .replace(/^\||\|$/g, '')
               .split('|')
-              .map((c) => c.trim());
+              .map((c = /** @type {any} */ (undefined)) => c.trim());
           const head = cells(line);
           const rows = [];
           i += 2;
@@ -69,12 +70,12 @@
             i++;
           }
           i--;
-          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map((c, j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
             )
           );
           out.push(

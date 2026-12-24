@@ -1,4 +1,4 @@
-    function viewTranscript(props) {
+    function viewTranscript(props = /** @type {any} */ (undefined)) {
       const { current, meta } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const segs = current.transcript?.segments || [];
@@ -7,7 +7,7 @@
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('transcript.sourceHint', { source: meta.transcriptSource || '', n: segs.length })),
-        segs.map((s, i) =>
+        segs.map((s = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
           h(
             'div',
             { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
@@ -18,7 +18,7 @@
                 style: { flex: 'none' },
                 role: 'button',
                 tabIndex: 0,
-                onKeyDown: (e) => {
+                onKeyDown: (e = /** @type {any} */ (undefined)) => {
                   if (isActivationKey(e)) {
                     e.preventDefault();
                     openAt(meta, s.start);
@@ -34,7 +34,7 @@
       );
     }
 
-    function viewAsk(props) {
+    function viewAsk(props = /** @type {any} */ (undefined)) {
       const { current, meta, question, setQuestion, ask, askBusy } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const chat = current.chat || [];
@@ -43,7 +43,7 @@
         { className: 'vg-chat' },
         h('div', { className: 'vg-muted' }, t('ask.intro')),
         chat.length
-          ? chat.map((c, i) =>
+          ? chat.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
               h(
                 'div',
                 { key: i },
@@ -54,7 +54,7 @@
                       'details',
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                       h('summary', null, t('ask.citations', { n: c.citations.length })),
-                      c.citations.map((ct, j) =>
+                      c.citations.map((ct = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
                         h(
                           'div',
                           { key: j },
@@ -64,7 +64,7 @@
                               className: 'vg-ts',
                               role: 'button',
                               tabIndex: 0,
-                              onKeyDown: (e) => {
+                              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                                 if (isActivationKey(e)) {
                                   e.preventDefault();
                                   openAt(meta, ct.t);
@@ -90,8 +90,8 @@
             'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
-            onChange: (e) => setQuestion(e.target.value),
-            onKeyDown: (e) => {
+            onChange: (e = /** @type {any} */ (undefined)) => setQuestion(e.target.value),
+            onKeyDown: (e = /** @type {any} */ (undefined)) => {
               if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
@@ -102,7 +102,7 @@
     }
 
     /** Measured progress percent (0-100) from a host job.progress object, or null when unknown. */
-    function progressPercent(p) {
+    function progressPercent(p = /** @type {any} */ (undefined)) {
       if (!p || p.mode !== 'measured') return null;
       if (typeof p.current === 'number' && typeof p.total === 'number' && p.total > 0) {
         return Math.max(0, Math.min(100, Math.round((p.current / p.total) * 100)));
@@ -115,7 +115,7 @@
     }
 
     /** Accessible progress block for the running job. Always renders a progressbar while running. */
-    function progressBlock(p, busy) {
+    function progressBlock(p = /** @type {any} */ (undefined), busy = /** @type {any} */ (undefined)) {
       const measured = Boolean(p && p.mode === 'measured');
       const pct = measured ? progressPercent(p) : null;
       const hasPct = pct !== null;
@@ -148,23 +148,23 @@
     }
 
     /** Human label for a job-history action; unknown actions fall back to the raw id. */
-    function jobActionLabel(action) {
+    function jobActionLabel(action = /** @type {any} */ (undefined)) {
       const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       const s = t(key);
       return s === key ? String(action || '') : s;
     }
     /** A short one-line summary of what a history row worked on (question / video / url). */
-    function jobHistoryTarget(j) {
+    function jobHistoryTarget(j = /** @type {any} */ (undefined)) {
       const p = (j && j.params) || {};
       const raw = p.question || p.url || p.id || p.title || '';
       const s = String(raw || '');
       return s.length > 90 ? s.slice(0, 89) + '…' : s;
     }
-    function jobHistoryList(props) {
+    function jobHistoryList(props = /** @type {any} */ (undefined)) {
       const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory } = props;
       const list = Array.isArray(jobHistory) ? jobHistory : [];
       const settledCount = list.filter((j) => j && j.status !== 'running').length;
-      const stamp = (j) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
+      const stamp = (j = /** @type {any} */ (undefined)) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
       return h(
         'div',
         { className: 'vg-job-history' },
@@ -212,7 +212,7 @@
       );
     }
 
-    function viewProgress(props) {
+    function viewProgress(props = /** @type {any} */ (undefined)) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
       const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
@@ -236,13 +236,13 @@
       );
     }
 
-    function partialBanner(props) {
+    function partialBanner(props = /** @type {any} */ (undefined)) {
       const { partial, current, doTabAction, setPartial } = props;
       if (!partial || !current || partial.id !== current.meta.id) return null;
       return h(
         'div',
         { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } },
-        t('partial.failed', { labels: partial.fails.map((f) => f.label).join(t('list.separator')) }),
+        t('partial.failed', { labels: partial.fails.map((f = /** @type {any} */ (undefined)) => f.label).join(t('list.separator')) }),
         h(
           'button',
           {

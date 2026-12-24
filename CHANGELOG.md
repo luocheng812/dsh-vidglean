@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (client noImplicitAny cleared →全部 tsconfig strict:true — 2026-12-24)
+
+- **`tsconfig.client.json` 升为 `strict:true`**（`useUnknownInCatchVariables:false`，与主配置一致）：`client.js` 在 strict 下 **0 error**（此前 noImplicitAny 293 条）。至此三份 tsconfig 全部 strict:true，全仓 0 error。
+- 清 293 条 client noImplicitAny 的做法：
+  - 因 `src/client` 是 stripTypeScriptTypes 去类型后拼进 `client.js`，只能写 **JSDoc 类型**（`checkJs`）。这次用 **`param = /** @type {any} */ (undefined)` 默认值** 来同时满足 noImplicitAny 且不改变「参数可选」的调用检查（普通 `/** @type {any} */ param` 会让 checkJs 认为参数必填，出现 `Expected 2 arguments, but got 1`，所以第一版失败并回退）；按 `tsc` 诊断行列（TS7006）从 client.js 映射回 24 个分片，批量补了 271 个参数，随后手工处理 22 条： markdown 的 `Markdown({text, meta})` 用 `@param {{ text: any, meta: any }}`，mutable `let list = /** @type {any[]} */ ([])`，`ZH[key]`/`HOST_ERROR_KEYS[code]` 等用 `/** @type {any} */ (obj)[k]` 索引收窄，2 个 `onKeyDown: (e) =>` 在 `views-session`/`views-study` 手工定位；`setEmbDraft((prev) => …)`、`app-shell` 的 filter 参数等。
+  - 改完顺带更新了 `client-modules.test.ts` 里两处对源码文本的 static marker 断言（`function confirmDialog(opts)` → 带默认值签名），client 110 用例全过。
+- **风险提示**：默认参数会改变函数 `.length`（`(a, b) =>` 的 length 从 2 → 1），`client-modules.test.ts` 里只断言过 `plugin.inject.length === 2`（它是数组，不是函数）和数组 `.length`，未发现对 client 函数 `.length` 的断言；但这是行为上的细微变化（仅 `.length`，不影响调用结果），后续可把 `= /** @type {any} */ (undefined)` 换成更精确的 JSDoc 类型后再去掉默认值。
+
 ### Changed (main TypeScript config now full strict:true — 2026-12-24)
 
 - **`tsconfig.json` 的 `strict` 从 false 改成 true（含 `noImplicitAny:true`）**：覆盖 `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts` + `test/host/**/*.ts` + `test/client/**/*.ts` + `eslint.config.mjs`/`bump.config.mjs`，**0 error**（`pnpm run check` / 648 用例全过）。

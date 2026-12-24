@@ -1,6 +1,6 @@
     /* ---------------- settings dispatcher ---------------- */
     const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
-    function viewSettings(props) {
+    function viewSettings(props = /** @type {any} */ (undefined)) {
       const { settingsTab } = props;
       return h(
         'div',
@@ -19,7 +19,7 @@
         }),
         h(
           'div',
-          { role: 'tabpanel', id: tabPanelId('settings'), 'aria-labelledby': tabId('settings', settingsTab), 'aria-label': t(SETTINGS_PANEL_ARIA[settingsTab] || 'settings.tablistAria') },
+          { role: 'tabpanel', id: tabPanelId('settings'), 'aria-labelledby': tabId('settings', settingsTab), 'aria-label': t(/** @type {any} */ (SETTINGS_PANEL_ARIA)[settingsTab] || 'settings.tablistAria') },
           settingsTab === 'bili'
             ? h(settingsBili, props)
             : settingsTab === 'youtube'

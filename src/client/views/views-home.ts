@@ -1,23 +1,23 @@
     /* ---------------- knowledge home: stats, review queue, concepts, recent ---------------- */
     // Tolerate older hosts / partial payloads: every field is read through a tiny guard.
-    function homeCount(v) {
+    function homeCount(v = /** @type {any} */ (undefined)) {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
     }
-    function homeObj(v) {
+    function homeObj(v = /** @type {any} */ (undefined)) {
       return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
     }
-    function homeList(v) {
+    function homeList(v = /** @type {any} */ (undefined)) {
       return Array.isArray(v) ? v : [];
     }
-    function homeStateText(state) {
+    function homeStateText(state = /** @type {any} */ (undefined)) {
       return t('overview.reviewState.' + (REVIEW_STATES.includes(state) ? state : 'new'));
     }
 
     // The home page is the default view when no video is selected: it is the
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
-    function viewHome(props) {
+    function viewHome(props = /** @type {any} */ (undefined)) {
       const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
@@ -34,17 +34,17 @@
         ['reviewCount', 'home.stat.reviews', '🔁'],
       ]);
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
-      const goReview = (it) => {
+      const goReview = (it = /** @type {any} */ (undefined)) => {
         const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
         if (typeof openFromHome === 'function') openFromHome(it.id, target);
         else openVideo(it.id);
       };
       // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
-      const openConcept = (c) => {
+      const openConcept = (c = /** @type {any} */ (undefined)) => {
         const sec = Math.max(0, Math.floor(Number(c.t) || 0));
         const p = openVideo(c.id);
         if (p && typeof p.then === 'function') {
-          return p.then((data) => {
+          return p.then((data = /** @type {any} */ (undefined)) => {
             if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
             return data;
           });

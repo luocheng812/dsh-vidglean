@@ -1,14 +1,14 @@
 /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
-function kbKindLabel(kind) {
+function kbKindLabel(kind = /** @type {any} */ (undefined)) {
   const key = 'kb.result.kind.' + kind;
   const s = t(key);
   return s === key ? kind : s;
 }
-function kbModeLabel(mode) {
+function kbModeLabel(mode = /** @type {any} */ (undefined)) {
   return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
 }
 /** Only the active KB filters, as URL query params (blank values are omitted). */
-function kbFilterQuery(f) {
+function kbFilterQuery(f = /** @type {any} */ (undefined)) {
   const x = f || {};
   let out = '';
   if (x.platform && x.platform !== 'all') out += '&platform=' + encodeURIComponent(x.platform);
@@ -17,7 +17,7 @@ function kbFilterQuery(f) {
   return out;
 }
 /** The same filters as the POST /jobs body for ask-all (host reads platform/tag/collection). */
-function kbFilterParams(f) {
+function kbFilterParams(f = /** @type {any} */ (undefined)) {
   const x = f || {};
   const out = {};
   if (x.platform && x.platform !== 'all') out.platform = x.platform;
@@ -26,7 +26,7 @@ function kbFilterParams(f) {
   return out;
 }
 
-function kbSearchPane(props) {
+function kbSearchPane(props = /** @type {any} */ (undefined)) {
   const { query, setQuery, mode, setMode, busy, res, err, runSearch, library, filters, setFilter } = props;
   const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
   const modes = [['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'], ['semantic', 'kb.search.mode.semantic', 'kb.search.hint.semantic'], ['keyword', 'kb.search.mode.keyword', 'kb.search.hint.keyword']];
@@ -54,8 +54,8 @@ function kbSearchPane(props) {
           value: query,
           placeholder: t('kb.search.placeholder'),
           'aria-label': t('kb.search.aria'),
-          onChange: (e) => setQuery(e.target.value),
-          onKeyDown: (e) => {
+          onChange: (e = /** @type {any} */ (undefined)) => setQuery(e.target.value),
+          onKeyDown: (e = /** @type {any} */ (undefined)) => {
             if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
           },
         })
@@ -77,7 +77,7 @@ function kbSearchPane(props) {
           { className: 'vg-kb-results' },
           h('div', { className: 'vg-kb-results-head' }, kbIcon('search', 13), h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))),
           hits.length
-            ? hits.map((hit, i) => kbHitCard(hit, i, props.openHit))
+            ? hits.map((hit = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => kbHitCard(hit, i, props.openHit))
             : h(
                 'div',
                 { className: 'vg-kb-none' },
@@ -97,7 +97,7 @@ function kbSearchPane(props) {
   );
 }
 
-function KbApp(props) {
+function KbApp(props = /** @type {any} */ (undefined)) {
   const kbProps = props || {};
   const [sect, setSect] = useState('search');
   const [status, setStatus] = useState(/** @type {any} */ (null));
@@ -133,13 +133,13 @@ function KbApp(props) {
   const askRef = useRef(false);
   const reindexRef = useRef(false);
 
-  async function loadStatus(probe) {
+  async function loadStatus(probe = /** @type {any} */ (undefined)) {
     try {
       const data = await apiGet('kb/status' + (probe === false ? '?probe=0' : ''));
       if (!aliveRef.current) return;
       setStatus(data);
       setStatusErr('');
-      setEmbDraft((prev) =>
+      setEmbDraft((prev = /** @type {any} */ (undefined)) =>
         prev || {
           embeddingProvider: data.provider || 'ollama',
           embeddingBaseUrl: data.baseUrl || 'http://127.0.0.1:11434',
@@ -167,7 +167,7 @@ function KbApp(props) {
     };
   }, []);
 
-  async function runSearch(qOverride) {
+  async function runSearch(qOverride = /** @type {any} */ (undefined)) {
     const q = String(qOverride !== undefined ? qOverride : query).trim();
     if (!q || busy) return;
     const seq = ++seqRef.current;
@@ -184,7 +184,7 @@ function KbApp(props) {
     }
   }
 
-  async function runAsk(qOverride) {
+  async function runAsk(qOverride = /** @type {any} */ (undefined)) {
     const q = String(qOverride !== undefined ? qOverride : askQ).trim();
     if (!q || askBusy || askRef.current) return;
     askRef.current = true;
@@ -295,14 +295,14 @@ function KbApp(props) {
     }
   }
 
-  function openHit(hit) {
+  function openHit(hit = /** @type {any} */ (undefined)) {
     if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
   }
-  function openSource(src) {
+  function openSource(src = /** @type {any} */ (undefined)) {
     const seg = (src && src.segments && src.segments[0]) || {};
     openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
   }
-  function setFilter(key, value) {
+  function setFilter(key = /** @type {any} */ (undefined), value = /** @type {any} */ (undefined)) {
     if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
     else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
   }

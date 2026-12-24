@@ -41,10 +41,10 @@
       const meta = current?.meta;
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
-      const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
+      const studyTabProps = (k = /** @type {any} */ (undefined)) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
       // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
       // study view that matches the hit kind, then seek the timestamp (no panel switch).
-      const openKbHit = (hit) => {
+      const openKbHit = (hit = /** @type {any} */ (undefined)) => {
         if (!hit || !hit.id) return Promise.resolve(null);
         const kindTab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : hit.kind === 'notes' ? 'notes' : hit.kind === 'meta' ? 'overview' : 'summary';
         const sec = Math.max(0, Math.floor(Number(hit.start) || 0));
@@ -65,12 +65,12 @@
       // The knowledge-base view and the sidebar library share one filter set (P2-12):
       // platform/tag/collection chosen in either place is reflected in the other.
       const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
-      const setKbFilter = (key, value) => {
+      const setKbFilter = (key = /** @type {any} */ (undefined), value = /** @type {any} */ (undefined)) => {
         if (key === 'platform') setLibFilter(value);
         else if (key === 'tag') setLibTag(value);
         else if (key === 'collection') setLibCollection(value);
       };
-      const statusOf = (v) => {
+      const statusOf = (v = /** @type {any} */ (undefined)) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
         // is null) but do carry study artifacts. Treat them by their artifacts,

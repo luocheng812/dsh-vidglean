@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,081 行（`src/host` 11,998 + `index.js` 83）；另有 28 个客户端分片 6,085 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,081 行（`src/host` 11,998 + `index.js` 83）；另有 28 个客户端分片 6,086 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -108,8 +108,8 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
-- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strictNullChecks:true`**，0 error）。三个均 0 error。
-- - **已知债**：`tsconfig.json` 与 `tsconfig.shared.json` 现均为 `strict:true`（host + scripts + tests，全 0 error）；`tsconfig.client.json`（client.js）已开 `strictNullChecks:true`（0 error），`noImplicitAny` 仍为 false（约 293 条隐式 any 债，主要在 `src/client` 的回调参数）。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
+- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strict:true`**（`useUnknownInCatchVariables:false`），0 error）。三个均 0 error。
+- - **已知债**：`tsconfig.json`、`tsconfig.shared.json`、`tsconfig.client.json` 现已 **全部 `strict:true`**（host + scripts + tests + client.js，全 0 error）。剩余的是迁移时为过 tsc 补的显式 `any` 标注，可按域逐步换成更具体的类型（不是编译错误）。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 
@@ -314,7 +314,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - **知识库视觉打磨（UX round 4，0.6.0 Unreleased）**：`styles.js` 末尾的 `.vg-kb*` 整块重写为「渐变 hero（品牌徽标 + 状态胶囊 + 三枚操作）+ 5 个带 inline SVG 图标的分级统计瓦片 + 向量覆盖率进度条 + 分段式 tab + 搜索空态插画 + 编号命中卡（语义/关键词分 + 分数条 + 主按钮）」；新增 `views-kb-parts.js`（`kbIcon` / `kbStatCards` / `kbHitCard` / `kbAnswerBody`，与 `views-kb.js` 合计均在 450 行分片预算内）。修复返回按钮双箭头（`kb.back` 文案已含 `←`）、pipeline 的 `1. 1.` 双重编号（`<ol>` 用 `list-style:none` + 序号圆点）；全库问答的正文把 `[#n mm:ss]` 内联引用渲染成可点击 chip（点击可跳转到引用片段）。tabs 改用 `tabButtonProps('kb', …)`，支持 ←/→/Home/End 键盘导航与 roving tabindex。新增 3 例 client 用例（hero/覆盖率/ARIA+键盘、内联引用跳转、待重建行/路径 code/pipeline 单编号）。计数更新：28 客户端分片 / 5,942 client 行 / 611 用例 / 606 i18n keys / `client.js` 352,731 字节（~344 KB）。
 - **知识库收归观笺单入口（UX round 5，0.6.0 Unreleased）**：删除 `sidebar.panellist` 的 `dsh-vidglean-kb` 入口、`main` 的 `dsh-vidglean-kb` 第二 keyed panel 与 `conversation.view` 注册（register 5 → 2、inject 3 → 2）；`panel-apply.js` 移除 `KbIcon` 与 `ctx.layout.selectPanel`，`bundle-header.js` 移除 `kbHandoff/openKbPanel/openStudyPanel`，`state.js` 移除 mount 时 handoff 消费并新增 `kbReturnRef`（`useRef`，不占 useState 槽位；round 5 时仍 56，round 6 删 `askAll*` 4 槽后为 52）+ `goKb()`；`study-app.js` 增加 `openKbHit(hit)`（同 App 内 `openVideo` → 按 kind 切 study tab → `setSeek`）并在 `tab === 'kb'` 时渲染 `h(KbApp, {canGoStudy, openStudy, onOpenHit})`；`views-kb.js` 的 `KbApp` 改为读 `props.onOpenHit` / `props.openStudy`（不再直接调 `layout`/`kbRequestOpen`）；`views-home.js` 增加 `.vg-kb-enter` 入口；`styles.js` 加 `.vg-content-kb` / `.vg-kb-enter` 三条规则。测试：重写 `createKbHarness` 为共享 `createAppHarness` 的整 App harness（`createHooksHarness` 增加 `childCursor` / `componentStart` / `seek` 供 KbApp 在自己的 hook 槽位展开），loader 契约 / legacy ctx / KB 注册契约改为单入口断言，三个跳转断言改为同 App 的 `tab` / `current` / `seek` 断言，新增 2 例集成用例（顶栏+首页入口、返回学习 tab、设置返回 overview）→ 613 用例；计数 5,868 client 行 / 28 分片 / 613 用例 / 606 i18n keys / `client.js` 352,731 字节（~344 KB）。
 - **知识库 UI（0.3.0）**：概览的复习状态四态按钮 + 复习次数/日期、合辑 chips/编辑、资料库的复习状态/合辑筛选与 badge；设置 → 存储与依赖 的知识包导入卡片（目录、overwrite、计数/错误提示）。
-- **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `pnpm run typecheck`（0.6.0 起 `strictNullChecks:true`，其余 strict 开关仍为 false）。
+- **类型门禁（0.3.0）**：`tsconfig.client.json` + `types/client-globals.d.ts` 把 `client.js` 纳入 `pnpm run typecheck`（0.6.0 起 **`strict:true`**，含 strictNullChecks + noImplicitAny）。
 - **契约（0.3.1）**：`store.js` 新增 per-video 写锁原语 `withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`（内存队列，process 内串行）；`setReview`、`video-tags`、tool `tag`、`opSummary` / `opNotes` / `opCards` 改为锁内字段级 patch；ingest 用 merge/patch 保留并发期间的用户状态；`writeMeta` 保留但仅作兼容整写（不再被内部调用）。
 - a11y：设置 tabs 有 tablist/role=tab；卡片与资料库条目支持 Enter/Space；错误/进度按钮是真 button；`aria-live` 状态区；进度条 role=progressbar；ConfirmDialog/扫码 dialog 有焦点管理。
 - 测试：`test/client/client-modules.test.ts` 校验构建一致、语法、loader/slot 契约与分片结构；`scripts/build-client.ts` 的 `buildClientSource()` 同时供构建与测试使用。
@@ -338,7 +338,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 4. **测试**：node:test 用例数**以 `pnpm test` 输出为准**（本批实测 648 用例 / 35 个测试文件；0.6.0 时为 485、0.5.0 时为 393）；无真实浏览器 E2E（client 是 React stub 驱动）；真实联网只冒烟了 B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask；真实 notes/cards/quiz 分块 LLM 全链路、真实 VTT/SRT 下载未冒烟；CI 矩阵 ubuntu + windows × Node 22/24/26。
 5. **AI**：**0.6.0 起**有跨视频问答（BM25-lite + IDF 打分 + 可选 embedding 语义检索、topK 来源、`[#n mm:ss]` 引用验证；不是端到端 RAG 训练模型）；citations 是「答案里出现的时间戳 + 映射段」，不等同于模型实际推理依据；长视频分块串行调用（3h+ 会慢，但每块可续跑）；notes 的 reduce 长视频多 1 次调用；quiz 合并上限 20、cards 40；`snapToTranscript` 阈值启发式（0.38/0.5），非人工核实。
 6. **知识库**：有知识库首页（统计瓦片 + 静态「今日复习」清单 + 跨视频概念索引 + 最近更新）与站内播放器；但「今日复习」只是按复习状态/最近复习时间排序的静态清单（**不是 SM-2 间隔重复**，没有到期日/间隔调度、没有每日统计历史）；无知识包双向同步（导入不合并 chat 本地互删，只覆盖有包内 chat 时）；无主题/多级树（collections 是平铺标签式）。
-7. **客户端**：`src/client` 的 tsc 已开 `strictNullChecks:true`（client.js 整体 0 error，`noImplicitAny` 仍 false，约 293 条）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证；a11y 0.6.0 已做 tablist/aria/方向键/闪卡 aria-expanded/label/live region，但未做完整 WCAG 审计 / 自动化 axe 扫描。
+7. **客户端**：`src/client` 的 tsc 已开 `strict:true`（client.js 整体 0 error）；英文翻译仍为初翻；`locale` 运行时切换未做真实浏览器验证；a11y 0.6.0 已做 tablist/aria/方向键/闪卡 aria-expanded/label/live region，但未做完整 WCAG 审计 / 自动化 axe 扫描。
 8. **发布**：npm **尚未发布**（本机 npm 未登录，registry 404，`ENEEAUTH`）；GitHub Release + tag 已就位至 v0.6.0；`prepublishOnly` 已加 `pnpm run check`；branch protection 已开（7 个 required checks）+ vulnerability alerts + Dependabot。**仍未做**：npm 发布需要用户 npm 登录。
 
 ## 13. 关键契约速查

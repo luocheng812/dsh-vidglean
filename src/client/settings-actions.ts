@@ -1,5 +1,5 @@
     /* ---------------- settings, QR login and storage actions ---------------- */
-    function createSettingsActions(ctx) {
+    function createSettingsActions(ctx = /** @type {any} */ (undefined)) {
       const {
         settings, ytCookieText, qrTimer, qrTick, settingsDirtyRef, settingsRef, qrSessionRef, importRef, ytLoginTimerRef, ytLoginSessionRef,
         loadStatus, loadAccount, loadStorage, refreshLibrary,
@@ -38,7 +38,7 @@
           setQrMsg(t('qr.scanHint'));
           qrTick.current = setInterval(() => {
             if (session !== qrSessionRef.current) return;
-            setQrLeft((n) => (n > 0 ? n - 1 : 0));
+            setQrLeft((n = /** @type {any} */ (undefined)) => (n > 0 ? n - 1 : 0));
           }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
@@ -117,7 +117,7 @@
             const title = (r.title || '').slice(0, 60);
             setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
           } else {
-            const local = r.code && HOST_ERROR_KEYS[r.code] ? t(HOST_ERROR_KEYS[r.code]) : '';
+            const local = r.code && /** @type {any} */ (HOST_ERROR_KEYS)[r.code] ? t(/** @type {any} */ (HOST_ERROR_KEYS)[r.code]) : '';
             setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
           }
         } catch (e) {
@@ -133,7 +133,7 @@
         try {
           if (settings.cookie) {
             const r = await apiPost('bili-sessdata', { cookie: settings.cookie });
-            setSettings((p) => ({ ...p, cookie: '' }));
+            setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, cookie: '' }));
             setSettingsMsg(r.verified ? (r.uname ? t('bili.sessdataValidName', { name: r.uname }) : t('bili.sessdataValid')) : t('bili.sessdataSaved'));
           } else {
             setSettingsMsg(t('bili.noSessdata'));
@@ -146,7 +146,7 @@
       }
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
-      function clearDirtyIfSaved(saved) {
+      function clearDirtyIfSaved(saved = /** @type {any} */ (undefined)) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
         for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
@@ -189,14 +189,14 @@
           await apiPost('bili-logout', {});
           setQr(null);
           setQrMsg(t('qr.loggedOut'));
-          setSettings((p) => ({ ...p, cookie: '', hasCookie: false }));
+          setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, cookie: '', hasCookie: false }));
           loadStatus();
           loadAccount();
         } catch (e) {
           setSettingsMsg(t('error.logout', { message: errorText(e) }));
         }
       }
-      async function importYtCookies(content, sourceLabel) {
+      async function importYtCookies(content = /** @type {any} */ (undefined), sourceLabel = /** @type {any} */ (undefined)) {
         if (!content || content.length < 20) {
           setSettingsMsg(t('cookies.tooShort'));
           return;
@@ -215,7 +215,7 @@
       async function saveYtCookieText() {
         await importYtCookies(ytCookieText, { kind: 'saved' });
       }
-      async function onPickYtCookieFile(e) {
+      async function onPickYtCookieFile(e = /** @type {any} */ (undefined)) {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         try {
@@ -240,7 +240,7 @@
         try {
           const r = await apiPost('youtube-cookies', { clear: true });
           setSettingsMsg(r.deleted ? t('cookies.cleared') : t('cookies.notFound'));
-          setSettings((p) => ({ ...p, hasYoutubeCookies: false }));
+          setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, hasYoutubeCookies: false }));
           loadStatus();
           loadAccount();
           loadStorage();
@@ -281,7 +281,7 @@
           const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
-            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x) => (x.id || '?') + ': ' + x.message).join('; ') });
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x = /** @type {any} */ (undefined)) => (x.id || '?') + ': ' + x.message).join('; ') });
           }
           setStorageMsg(msg);
           if (typeof refreshLibrary === 'function') await refreshLibrary();
@@ -293,7 +293,7 @@
           setImportBusy(false);
         }
       }
-      async function openFolder(which) {
+      async function openFolder(which = /** @type {any} */ (undefined)) {
         try {
           const r = await apiPost('open-folder', { which });
           setStorageMsg(t('storage.opened', { path: r.opened }));
@@ -301,7 +301,7 @@
           setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
-      async function copyPath(p) {
+      async function copyPath(p = /** @type {any} */ (undefined)) {
         try {
           await navigator.clipboard.writeText(p || '');
           setStorageMsg(t('storage.copied'));
@@ -326,7 +326,7 @@
         ytLoginSessionRef.current = (ytLoginSessionRef.current || 0) + 1;
         return ytLoginSessionRef.current;
       }
-      async function finishChromeLogin(session) {
+      async function finishChromeLogin(session = /** @type {any} */ (undefined)) {
         const mine = session === undefined ? ytLoginSessionRef.current : session;
         stopYtLoginTimer();
         setYtLoginBusy(true);

@@ -106,7 +106,7 @@
       const tagSaveRef = useRef(false);
       currentRef.current = current;
       // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
-      activePlayer = current && current.meta ? { id: current.meta.id, seek: (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
+      activePlayer = current && current.meta ? { id: current.meta.id, seek: (sec = /** @type {any} */ (undefined)) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
@@ -118,7 +118,7 @@
           setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
         } catch (e) {
           // Older hosts without /knowledge-home still show the library fallback home.
-          setHome((prev) => (prev && typeof prev === 'object' ? prev : {}));
+          setHome((prev = /** @type {any} */ (undefined)) => (prev && typeof prev === 'object' ? prev : {}));
         }
       }, []);
       const refreshLibrary = useCallback(async () => {
@@ -161,7 +161,7 @@
         const next = typeof updater === 'function' ? updater(prev) : updater;
         if (next) {
           const dirty = settingsDirtyRef.current;
-          for (const k of DRAFT_FIELDS) if (next[k] !== prev[k]) dirty[k] = true;
+          for (const k of DRAFT_FIELDS) if (/** @type {any} */ (next)[k] !== /** @type {any} */ (prev)[k]) /** @type {any} */ (dirty)[k] = true;
         }
         setSettings(updater);
       }, []);
@@ -183,7 +183,7 @@
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
-      function confirmDialog(opts) {
+      function confirmDialog(opts = /** @type {any} */ (undefined)) {
         const o = opts || {};
         return new Promise((resolve) => {
           const previous = dialogResolveRef.current;
@@ -204,7 +204,7 @@
           });
         });
       }
-      function closeDialog(ok) {
+      function closeDialog(ok = /** @type {any} */ (undefined)) {
         if (!dialog) return;
         if (dialogResolveRef.current === dialog.resolve) dialogResolveRef.current = null;
         setDialog(null);
@@ -275,7 +275,7 @@
         export: 'job.label.export', delete: 'job.label.delete', ingest: 'job.ingestBusy', learn: 'job.learnBusy',
         ask: 'ask.thinking', 'ask-all': 'kb.ask.busy', reindex: 'progress.phase.reindex',
       };
-      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
+      const busyLabelFor = (action = /** @type {any} */ (undefined)) => t(/** @type {any} */ (ASK_ALL_BUSY_KEYS)[action] || 'progress.defaultPhase');
 
       /**
        * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still

@@ -7,7 +7,7 @@
      */
     const I18N_NS = 'dsh-vidglean';
 
-    function interpolate(text, params) {
+    function interpolate(text = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
       if (text === null || text === undefined) return text;
       const s = String(text);
       if (!params) return s;
@@ -15,19 +15,19 @@
     }
 
     /** Translate with the zh dictionary only (no locale service). */
-    function fallbackT(key, params) {
-      const s = ZH[key];
+    function fallbackT(key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
+      const s = /** @type {any} */ (ZH)[key];
       return interpolate(typeof s === 'string' ? s : key, params);
     }
 
     let t = fallbackT;
 
-    function setTranslator(fn) {
+    function setTranslator(fn = /** @type {any} */ (undefined)) {
       t = typeof fn === 'function' ? fn : fallbackT;
     }
 
     /** Bind the active translator to the DSH Client locale service (or fall back to zh). */
-    function bindLocale(locale) {
+    function bindLocale(locale = /** @type {any} */ (undefined)) {
       let bound = /** @type {any} */ (null);
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
@@ -38,7 +38,7 @@
         setTranslator(null);
         return;
       }
-      setTranslator((key, params) => {
+      setTranslator((key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) => {
         let s;
         try {
           s = bound(key, params);

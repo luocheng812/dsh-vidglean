@@ -1749,7 +1749,7 @@ window.__ModuleLoader__.load({
      */
     const I18N_NS = 'dsh-vidglean';
 
-    function interpolate(text, params) {
+    function interpolate(text = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
       if (text === null || text === undefined) return text;
       const s = String(text);
       if (!params) return s;
@@ -1757,19 +1757,19 @@ window.__ModuleLoader__.load({
     }
 
     /** Translate with the zh dictionary only (no locale service). */
-    function fallbackT(key, params) {
-      const s = ZH[key];
+    function fallbackT(key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
+      const s = /** @type {any} */ (ZH)[key];
       return interpolate(typeof s === 'string' ? s : key, params);
     }
 
     let t = fallbackT;
 
-    function setTranslator(fn) {
+    function setTranslator(fn = /** @type {any} */ (undefined)) {
       t = typeof fn === 'function' ? fn : fallbackT;
     }
 
     /** Bind the active translator to the DSH Client locale service (or fall back to zh). */
-    function bindLocale(locale) {
+    function bindLocale(locale = /** @type {any} */ (undefined)) {
       let bound = /** @type {any} */ (null);
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
@@ -1780,7 +1780,7 @@ window.__ModuleLoader__.load({
         setTranslator(null);
         return;
       }
-      setTranslator((key, params) => {
+      setTranslator((key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) => {
         let s;
         try {
           s = bound(key, params);
@@ -1795,19 +1795,19 @@ window.__ModuleLoader__.load({
     /* ---------------- HTTP helpers ---------------- */
     // Host errors carry a stable machine-readable `code` (e.g. JOB_CONFLICT). Keep it on the
     // thrown Error so the UI can localize the message instead of showing the host's Chinese text.
-    function apiFailure(json, res) {
+    function apiFailure(json = /** @type {any} */ (undefined), res = /** @type {any} */ (undefined)) {
       const err = /** @type {any} */ (new Error((json && json.error) || 'HTTP ' + res.status));
       if (json && json.code) err.code = json.code;
       err.status = res.status;
       return err;
     }
-    async function apiGet(path) {
+    async function apiGet(path = /** @type {any} */ (undefined)) {
       const res = await fetch(API + '/' + path, { headers: { accept: 'application/json' } });
       const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
       if (!json.ok) throw apiFailure(json, res);
       return json.value;
     }
-    async function apiPost(path, body) {
+    async function apiPost(path = /** @type {any} */ (undefined), body = /** @type {any} */ (undefined)) {
       const res = await fetch(API + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
       const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
       if (!json.ok) throw apiFailure(json, res);
@@ -1831,37 +1831,45 @@ window.__ModuleLoader__.load({
       YOUTUBE_MEMBERS: 'error.code.youtubeMembers',
     };
     /** Localize a caught error: known host error codes use the dictionary; otherwise keep the message. */
-    function errorText(e) {
+    function errorText(e = /** @type {any} */ (undefined)) {
       const code = e && typeof e === 'object' ? e.code : '';
-      if (code && Object.hasOwn(HOST_ERROR_KEYS, code)) return t(HOST_ERROR_KEYS[code]);
+      if (code && Object.hasOwn(HOST_ERROR_KEYS, code)) return t(/** @type {any} */ (HOST_ERROR_KEYS)[code]);
       return String((e && e.message) || e || '');
     }
 
     /* ---------------- shared formatting helpers ---------------- */
-    const platformLabel = (p) => (p === 'youtube' ? t('platform.youtube') : p === 'bilibili' ? t('platform.bilibili') : p ? t('platform.otherSite') : t('platform.other'));
-    const platformClass = (p) => (p === 'youtube' ? 'yt' : p === 'bilibili' ? 'bili' : 'gen');
-    const clock = (s) => {
+    const platformLabel = (p = /** @type {any} */ (undefined)) =>
+      p === 'youtube' ? t('platform.youtube') : p === 'bilibili' ? t('platform.bilibili') : p ? t('platform.otherSite') : t('platform.other');
+    const platformClass = (p = /** @type {any} */ (undefined)) => (p === 'youtube' ? 'yt' : p === 'bilibili' ? 'bili' : 'gen');
+    const clock = (s = /** @type {any} */ (undefined)) => {
       s = Math.max(0, Math.round(Number(s) || 0));
       const h = Math.floor(s / 3600),
         m = Math.floor((s % 3600) / 60),
         x = s % 60;
       return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0');
     };
-    const tsToSec = (t) => {
+    const tsToSec = (t = /** @type {any} */ (undefined)) => {
       const p = t.split(':').map(Number);
       return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
     };
     /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:). */
-    const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
+    const isHttpUrl = (u = /** @type {any} */ (undefined)) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
     /** True while an IME (e.g. Chinese composition) is active: Enter confirms the candidate, not the form. */
-    const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
+    const isImeComposing = (e = /** @type {any} */ (undefined)) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
     /** Keyboard activation helper for role=button elements: Enter or Space. */
-    const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
+    const isActivationKey = (e = /** @type {any} */ (undefined)) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
     /* ---- shared ARIA tab machinery: ids, selected state and arrow/Home/End keys ---- */
-    const tabId = (group, key) => 'vg-' + group + '-tab-' + key;
-    const tabPanelId = (group) => 'vg-' + group + '-panel';
+    const tabId = (group = /** @type {any} */ (undefined), key = /** @type {any} */ (undefined)) => 'vg-' + group + '-tab-' + key;
+    const tabPanelId = (group = /** @type {any} */ (undefined)) => 'vg-' + group + '-panel';
     /** Text keys for an ARIA tab button: roving tabindex + selection + controls + keyboard. */
-    function tabButtonProps(group, key, selected, keys, activate, extra) {
+    function tabButtonProps(
+      group = /** @type {any} */ (undefined),
+      key = /** @type {any} */ (undefined),
+      selected = /** @type {any} */ (undefined),
+      keys = /** @type {any} */ (undefined),
+      activate = /** @type {any} */ (undefined),
+      extra = /** @type {any} */ (undefined)
+    ) {
       return {
         type: 'button',
         role: 'tab',
@@ -1870,12 +1878,18 @@ window.__ModuleLoader__.load({
         'aria-controls': tabPanelId(group),
         tabIndex: selected ? 0 : -1,
         onClick: () => activate(key),
-        onKeyDown: (ev) => tabKeyDown(ev, group, keys, key, activate),
+        onKeyDown: (ev = /** @type {any} */ (undefined)) => tabKeyDown(ev, group, keys, key, activate),
         ...extra,
       };
     }
     /** ArrowLeft/ArrowRight wrap, Home/End jump: activate the tab and move focus to it. */
-    function tabKeyDown(ev, group, keys, activeKey, activate) {
+    function tabKeyDown(
+      ev = /** @type {any} */ (undefined),
+      group = /** @type {any} */ (undefined),
+      keys = /** @type {any} */ (undefined),
+      activeKey = /** @type {any} */ (undefined),
+      activate = /** @type {any} */ (undefined)
+    ) {
       if (!ev || !keys || !keys.length) return false;
       const i = Math.max(0, keys.indexOf(activeKey));
       let next = -1;
@@ -1900,7 +1914,7 @@ window.__ModuleLoader__.load({
      * seek it; a player-less video (imported pack, media removed) still opens the source URL. */
     let activePlayer = /** @type {any} */ (null);
 
-    function openAt(meta, sec) {
+    function openAt(meta = /** @type {any} */ (undefined), sec = /** @type {any} */ (undefined)) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
       const hasMedia = Boolean(f && (f.mp4 || f.video || f.audio));
       if (hasMedia && activePlayer && activePlayer.id && activePlayer.id === meta.id) {
@@ -1914,7 +1928,7 @@ window.__ModuleLoader__.load({
       } catch (e) {}
     }
 
-    function fmtBytes(n) {
+    function fmtBytes(n = /** @type {any} */ (undefined)) {
       n = Number(n) || 0;
       if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
       if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
@@ -1927,7 +1941,7 @@ window.__ModuleLoader__.load({
 
     /** Normalize a meta.review record (legacy metas have none) -> { state, count, lastReviewedAt }.
      * Also accepts a library summary (state / reviewCount / lastReviewedAt). */
-    function reviewOf(raw) {
+    function reviewOf(raw = /** @type {any} */ (undefined)) {
       const r = raw && typeof raw === 'object' ? raw : {};
       const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
       const rawCount = r.count !== undefined ? r.count : r.reviewCount;
@@ -1944,7 +1958,7 @@ window.__ModuleLoader__.load({
     ];
 
     /* ---------------- markdown renderers ---------------- */
-    function renderInline(text, meta) {
+    function renderInline(text = /** @type {any} */ (undefined), meta = /** @type {any} */ (undefined)) {
       const parts = String(text).split(/(\[(?:\d{1,2}:)?\d{2}:\d{2}\]|`[^`]+`|\*\*[^*]+\*\*)/g);
       return parts.map((p, i) => {
         if (!p) return null;
@@ -1958,11 +1972,12 @@ window.__ModuleLoader__.load({
       });
     }
 
+    /** @param {{ text: any, meta: any }} _p */
     function Markdown({ text, meta }) {
       if (!text) return null;
       const lines = String(text).split(/\r?\n/);
       const out = [];
-      let list = [];
+      let list = /** @type {any[]} */ ([]);
       let ol = false;
       const flush = () => {
         if (!list.length) return;
@@ -2001,11 +2016,11 @@ window.__ModuleLoader__.load({
         }
         if (/^\|/.test(line) && /^\|?\s*:?-{2,}/.test((lines[i + 1] || '').trim())) {
           flush();
-          const cells = (l) =>
+          const cells = (l = /** @type {any} */ (undefined)) =>
             l
               .replace(/^\||\|$/g, '')
               .split('|')
-              .map((c) => c.trim());
+              .map((c = /** @type {any} */ (undefined)) => c.trim());
           const head = cells(line);
           const rows = [];
           i += 2;
@@ -2014,12 +2029,16 @@ window.__ModuleLoader__.load({
             i++;
           }
           i--;
-          const th = head.map((c, j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
+            h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c)
+          );
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map((c, j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
+                h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta))
+              )
             )
           );
           out.push(
@@ -2146,7 +2165,10 @@ window.__ModuleLoader__.load({
       const tagSaveRef = useRef(false);
       currentRef.current = current;
       // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
-      activePlayer = current && current.meta ? { id: current.meta.id, seek: (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
+      activePlayer =
+        current && current.meta
+          ? { id: current.meta.id, seek: (sec = /** @type {any} */ (undefined)) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) }
+          : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
@@ -2158,7 +2180,7 @@ window.__ModuleLoader__.load({
           setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
         } catch (e) {
           // Older hosts without /knowledge-home still show the library fallback home.
-          setHome((prev) => (prev && typeof prev === 'object' ? prev : {}));
+          setHome((prev = /** @type {any} */ (undefined)) => (prev && typeof prev === 'object' ? prev : {}));
         }
       }, []);
       const refreshLibrary = useCallback(async () => {
@@ -2201,7 +2223,7 @@ window.__ModuleLoader__.load({
         const next = typeof updater === 'function' ? updater(prev) : updater;
         if (next) {
           const dirty = settingsDirtyRef.current;
-          for (const k of DRAFT_FIELDS) if (next[k] !== prev[k]) dirty[k] = true;
+          for (const k of DRAFT_FIELDS) if (/** @type {any} */ (next)[k] !== /** @type {any} */ (prev)[k]) /** @type {any} */ (dirty)[k] = true;
         }
         setSettings(updater);
       }, []);
@@ -2223,7 +2245,7 @@ window.__ModuleLoader__.load({
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
-      function confirmDialog(opts) {
+      function confirmDialog(opts = /** @type {any} */ (undefined)) {
         const o = opts || {};
         return new Promise((resolve) => {
           const previous = dialogResolveRef.current;
@@ -2244,7 +2266,7 @@ window.__ModuleLoader__.load({
           });
         });
       }
-      function closeDialog(ok) {
+      function closeDialog(ok = /** @type {any} */ (undefined)) {
         if (!dialog) return;
         if (dialogResolveRef.current === dialog.resolve) dialogResolveRef.current = null;
         setDialog(null);
@@ -2397,7 +2419,7 @@ window.__ModuleLoader__.load({
         'ask-all': 'kb.ask.busy',
         reindex: 'progress.phase.reindex',
       };
-      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action] || 'progress.defaultPhase');
+      const busyLabelFor = (action = /** @type {any} */ (undefined)) => t(/** @type {any} */ (ASK_ALL_BUSY_KEYS)[action] || 'progress.defaultPhase');
 
       /**
        * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still
@@ -2614,7 +2636,7 @@ window.__ModuleLoader__.load({
      * setters and refs. The returned closures behave exactly like the handlers
      * that used to be declared inside StudyApp.
      */
-    function createVideoActions(ctx) {
+    function createVideoActions(ctx = /** @type {any} */ (undefined)) {
       const {
         url,
         current,
@@ -2721,13 +2743,13 @@ window.__ModuleLoader__.load({
       }
       // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
       // Enter and the button (or a double Enter) in the same tick must not double-POST.
-      async function saveTagsFor(id, tags) {
+      async function saveTagsFor(id = /** @type {any} */ (undefined), tags = /** @type {any} */ (undefined)) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, tags });
-          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, tags: r.tags } : v)));
-          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) => ls.map((v = /** @type {any} */ (undefined)) => (v.id === id ? { ...v, tags: r.tags } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveTags', { message: errorText(e) }));
@@ -2736,13 +2758,13 @@ window.__ModuleLoader__.load({
           tagSaveRef.current = false;
         }
       }
-      async function saveCollectionsFor(id, collections) {
+      async function saveCollectionsFor(id = /** @type {any} */ (undefined), collections = /** @type {any} */ (undefined)) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, collections });
-          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
-          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) => ls.map((v = /** @type {any} */ (undefined)) => (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveCollections', { message: errorText(e) }));
@@ -2751,15 +2773,17 @@ window.__ModuleLoader__.load({
           tagSaveRef.current = false;
         }
       }
-      async function setReviewState(state) {
+      async function setReviewState(state = /** @type {any} */ (undefined)) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
           const r = await apiPost('video-review', { id: targetId, state });
           const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
-          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) =>
+            ls.map((v = /** @type {any} */ (undefined)) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v))
+          );
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
@@ -2776,7 +2800,7 @@ window.__ModuleLoader__.load({
         const targetId = current.meta.id;
         try {
           const r = await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite });
-          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
           setError(t('error.favorite', { message: errorText(e) }));
@@ -2812,13 +2836,13 @@ window.__ModuleLoader__.load({
       }
 
       /** Open a video from the home page and land on the requested study tab. */
-      async function openFromHome(id, toTab) {
+      async function openFromHome(id = /** @type {any} */ (undefined), toTab = /** @type {any} */ (undefined)) {
         const data = await openVideo(id);
         if (data && toTab) setTab(toTab);
         return data;
       }
 
-      async function openVideo(id) {
+      async function openVideo(id = /** @type {any} */ (undefined)) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
         const seq = ++openSeqRef.current;
         try {
@@ -2843,7 +2867,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function pollJob(jobId) {
+      function pollJob(jobId = /** @type {any} */ (undefined)) {
         const started = Date.now();
         return new Promise((resolve, reject) => {
           const tick = async () => {
@@ -2893,7 +2917,7 @@ window.__ModuleLoader__.load({
         });
       }
 
-      async function runJob(action, params, label) {
+      async function runJob(action = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined), label = /** @type {any} */ (undefined)) {
         // Synchronous in-flight lock: state updates are async, so two clicks in
         // the same tick would both pass a `busy` check. The token identifies the
         // job that owns the shared busy/activeJobId UI.
@@ -2942,7 +2966,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doLearn(ingestOnly) {
+      async function doLearn(ingestOnly = /** @type {any} */ (undefined)) {
         const link = url.trim();
         if (!link) {
           setError(t('error.emptyUrl'));
@@ -2977,7 +3001,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doTabAction(action) {
+      async function doTabAction(action = /** @type {any} */ (undefined)) {
         // Read the live video id from the ref, not the render closure: by the
         // time the job settles the user may have switched to another video.
         const cur = currentRef.current;
@@ -2986,7 +3010,8 @@ window.__ModuleLoader__.load({
         // disturb the shared progress UI.
         if (busyRef.current || jobRef.current) return;
         const id = cur.meta.id;
-        const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
+        const label =
+          /** @type {any} */ ({ summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') })[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -3042,7 +3067,7 @@ window.__ModuleLoader__.load({
         try {
           const job = await apiPost('jobs', { action: 'ask', id: targetId, question: q });
           const done = await pollJob(job.id);
-          setCurrent((c) =>
+          setCurrent((c = /** @type {any} */ (undefined)) =>
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
@@ -3082,7 +3107,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- settings, QR login and storage actions ---------------- */
-    function createSettingsActions(ctx) {
+    function createSettingsActions(ctx = /** @type {any} */ (undefined)) {
       const {
         settings,
         ytCookieText,
@@ -3146,7 +3171,7 @@ window.__ModuleLoader__.load({
           setQrMsg(t('qr.scanHint'));
           qrTick.current = setInterval(() => {
             if (session !== qrSessionRef.current) return;
-            setQrLeft((n) => (n > 0 ? n - 1 : 0));
+            setQrLeft((n = /** @type {any} */ (undefined)) => (n > 0 ? n - 1 : 0));
           }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
@@ -3225,7 +3250,7 @@ window.__ModuleLoader__.load({
             const title = (r.title || '').slice(0, 60);
             setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
           } else {
-            const local = r.code && HOST_ERROR_KEYS[r.code] ? t(HOST_ERROR_KEYS[r.code]) : '';
+            const local = r.code && /** @type {any} */ (HOST_ERROR_KEYS)[r.code] ? t(/** @type {any} */ (HOST_ERROR_KEYS)[r.code]) : '';
             setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
           }
         } catch (e) {
@@ -3241,7 +3266,7 @@ window.__ModuleLoader__.load({
         try {
           if (settings.cookie) {
             const r = await apiPost('bili-sessdata', { cookie: settings.cookie });
-            setSettings((p) => ({ ...p, cookie: '' }));
+            setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, cookie: '' }));
             setSettingsMsg(r.verified ? (r.uname ? t('bili.sessdataValidName', { name: r.uname }) : t('bili.sessdataValid')) : t('bili.sessdataSaved'));
           } else {
             setSettingsMsg(t('bili.noSessdata'));
@@ -3254,7 +3279,7 @@ window.__ModuleLoader__.load({
       }
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
-      function clearDirtyIfSaved(saved) {
+      function clearDirtyIfSaved(saved = /** @type {any} */ (undefined)) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
         for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
@@ -3303,14 +3328,14 @@ window.__ModuleLoader__.load({
           await apiPost('bili-logout', {});
           setQr(null);
           setQrMsg(t('qr.loggedOut'));
-          setSettings((p) => ({ ...p, cookie: '', hasCookie: false }));
+          setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, cookie: '', hasCookie: false }));
           loadStatus();
           loadAccount();
         } catch (e) {
           setSettingsMsg(t('error.logout', { message: errorText(e) }));
         }
       }
-      async function importYtCookies(content, sourceLabel) {
+      async function importYtCookies(content = /** @type {any} */ (undefined), sourceLabel = /** @type {any} */ (undefined)) {
         if (!content || content.length < 20) {
           setSettingsMsg(t('cookies.tooShort'));
           return;
@@ -3333,7 +3358,7 @@ window.__ModuleLoader__.load({
       async function saveYtCookieText() {
         await importYtCookies(ytCookieText, { kind: 'saved' });
       }
-      async function onPickYtCookieFile(e) {
+      async function onPickYtCookieFile(e = /** @type {any} */ (undefined)) {
         const f = e.target.files && e.target.files[0];
         if (!f) return;
         try {
@@ -3358,7 +3383,7 @@ window.__ModuleLoader__.load({
         try {
           const r = await apiPost('youtube-cookies', { clear: true });
           setSettingsMsg(r.deleted ? t('cookies.cleared') : t('cookies.notFound'));
-          setSettings((p) => ({ ...p, hasYoutubeCookies: false }));
+          setSettings((p = /** @type {any} */ (undefined)) => ({ ...p, hasYoutubeCookies: false }));
           loadStatus();
           loadAccount();
           loadStorage();
@@ -3399,7 +3424,7 @@ window.__ModuleLoader__.load({
           const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
-            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x) => (x.id || '?') + ': ' + x.message).join('; ') });
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map((x = /** @type {any} */ (undefined)) => (x.id || '?') + ': ' + x.message).join('; ') });
           }
           setStorageMsg(msg);
           if (typeof refreshLibrary === 'function') await refreshLibrary();
@@ -3411,7 +3436,7 @@ window.__ModuleLoader__.load({
           setImportBusy(false);
         }
       }
-      async function openFolder(which) {
+      async function openFolder(which = /** @type {any} */ (undefined)) {
         try {
           const r = await apiPost('open-folder', { which });
           setStorageMsg(t('storage.opened', { path: r.opened }));
@@ -3419,7 +3444,7 @@ window.__ModuleLoader__.load({
           setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
-      async function copyPath(p) {
+      async function copyPath(p = /** @type {any} */ (undefined)) {
         try {
           await navigator.clipboard.writeText(p || '');
           setStorageMsg(t('storage.copied'));
@@ -3444,7 +3469,7 @@ window.__ModuleLoader__.load({
         ytLoginSessionRef.current = (ytLoginSessionRef.current || 0) + 1;
         return ytLoginSessionRef.current;
       }
-      async function finishChromeLogin(session) {
+      async function finishChromeLogin(session = /** @type {any} */ (undefined)) {
         const mine = session === undefined ? ytLoginSessionRef.current : session;
         stopYtLoginTimer();
         setYtLoginBusy(true);
@@ -3558,7 +3583,7 @@ window.__ModuleLoader__.load({
     /* ---------------- in-page confirmation dialog + shared dialog focus helpers ---------------- */
     const DIALOG_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-    function dialogFocusables(container) {
+    function dialogFocusables(container = /** @type {any} */ (undefined)) {
       if (!container || typeof container.querySelectorAll !== 'function') return [];
       try {
         return Array.prototype.slice.call(container.querySelectorAll(DIALOG_FOCUSABLE));
@@ -3567,12 +3592,12 @@ window.__ModuleLoader__.load({
       }
     }
 
-    function dialogPrevent(ev) {
+    function dialogPrevent(ev = /** @type {any} */ (undefined)) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     }
 
     /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled. */
-    function trapDialogTab(container, ev) {
+    function trapDialogTab(container = /** @type {any} */ (undefined), ev = /** @type {any} */ (undefined)) {
       if (!ev || ev.key !== 'Tab') return false;
       const items = dialogFocusables(container);
       if (!items.length) {
@@ -3603,7 +3628,7 @@ window.__ModuleLoader__.load({
      * inside the dialog, Esc / backdrop click cancels, and focus returns to the
      * element that opened the dialog once it closes.
      */
-    function ConfirmDialog(props) {
+    function ConfirmDialog(props = /** @type {any} */ (undefined)) {
       const { dialog, onClose } = props;
       const boxRef = useRef(/** @type {any} */ (null));
       const cancelRef = useRef(/** @type {any} */ (null));
@@ -3643,14 +3668,14 @@ window.__ModuleLoader__.load({
       const danger = dialog.tone === 'danger';
       const titleId = 'vg-confirm-title';
       const descId = 'vg-confirm-desc';
-      const close = (ok) => {
+      const close = (ok = /** @type {any} */ (undefined)) => {
         if (typeof onClose === 'function') onClose(ok);
       };
       return h(
         'div',
         {
           className: 'vg-dialog-backdrop',
-          onClick: (ev) => {
+          onClick: (ev = /** @type {any} */ (undefined)) => {
             if (ev.target === ev.currentTarget) close(false);
           },
         },
@@ -3664,7 +3689,7 @@ window.__ModuleLoader__.load({
             'aria-describedby': dialog.description ? descId : undefined,
             tabIndex: -1,
             ref: boxRef,
-            onKeyDown: (ev) => {
+            onKeyDown: (ev = /** @type {any} */ (undefined)) => {
               if (ev.key === 'Escape') {
                 dialogPrevent(ev);
                 if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
@@ -3694,11 +3719,11 @@ window.__ModuleLoader__.load({
 
     // Timestamp chips are keyboard-operable: role=button + Enter/Space with the
     // activation keys stopped so they cannot reach an enclosing control.
-    function tsA11y(onActivate) {
+    function tsA11y(onActivate = /** @type {any} */ (undefined)) {
       return {
         role: 'button',
         tabIndex: 0,
-        onKeyDown: (e) => {
+        onKeyDown: (e = /** @type {any} */ (undefined)) => {
           if (isActivationKey(e)) {
             e.preventDefault();
             e.stopPropagation();
@@ -3708,7 +3733,7 @@ window.__ModuleLoader__.load({
         onClick: onActivate,
       };
     }
-    function viewOverview(props) {
+    function viewOverview(props = /** @type {any} */ (undefined)) {
       const {
         meta,
         busy,
@@ -3772,15 +3797,15 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.tagsLabel')),
-              (meta.tags || []).map((t) => h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
+              (meta.tags || []).map((t = /** @type {any} */ (undefined)) => h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
               h('input', {
                 className: 'vg-input',
                 style: { maxWidth: 240, padding: '4px 8px', fontSize: 11 },
                 placeholder: t('overview.tagsPlaceholder'),
                 value: tagEdit,
                 'aria-label': t('overview.tagsAria'),
-                onChange: (e) => setTagEdit(e.target.value),
-                onKeyDown: async (e) => {
+                onChange: (e = /** @type {any} */ (undefined)) => setTagEdit(e.target.value),
+                onKeyDown: async (e = /** @type {any} */ (undefined)) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   }
@@ -3803,7 +3828,7 @@ window.__ModuleLoader__.load({
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.collectionsLabel')),
               (meta.collections || []).length
-                ? (meta.collections || []).map((c) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
+                ? (meta.collections || []).map((c = /** @type {any} */ (undefined)) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
                 : h('span', { className: 'vg-muted' }, t('overview.noCollections')),
               h('input', {
                 className: 'vg-input',
@@ -3811,8 +3836,8 @@ window.__ModuleLoader__.load({
                 placeholder: t('overview.collectionsPlaceholder'),
                 value: collectionEdit,
                 'aria-label': t('overview.collectionsAria'),
-                onChange: (e) => setCollectionEdit(e.target.value),
-                onKeyDown: async (e) => {
+                onChange: (e = /** @type {any} */ (undefined)) => setCollectionEdit(e.target.value),
+                onKeyDown: async (e = /** @type {any} */ (undefined)) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
                   }
@@ -3888,7 +3913,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewSummary(props) {
+    function viewSummary(props = /** @type {any} */ (undefined)) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       if (!current.summary?.text)
@@ -3902,7 +3927,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'vg-doc vg-summary' }, h(Markdown, { text: current.summary.text, meta }));
     }
 
-    function viewNotes(props) {
+    function viewNotes(props = /** @type {any} */ (undefined)) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
@@ -3914,16 +3939,19 @@ window.__ModuleLoader__.load({
           h('br'),
           h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
-      const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
-      const chapterEls = (n.chapters || []).map((c, i) => {
-        const points = (c.points || []).map((p, j) =>
+      const ts = (sec = /** @type {any} */ (undefined), title = /** @type {any} */ (undefined)) =>
+        h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
+      const chapterEls = (n.chapters || []).map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => {
+        const points = (c.points || []).map((p = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
           h(
             'li',
             { key: j },
             h('strong', null, p.title),
             t('punct.colon'),
             renderInline(p.detail, meta),
-            (p.evidence || []).map((e, k) => h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']'))
+            (p.evidence || []).map((e = /** @type {any} */ (undefined), k = /** @type {any} */ (undefined)) =>
+              h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']')
+            )
           )
         );
         return h(
@@ -3942,7 +3970,9 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.concepts.map((c, i) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
+              n.concepts.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+                h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t))
+              )
             )
           )
         : null;
@@ -3954,7 +3984,7 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.formulas.map((f, i) =>
+              n.formulas.map((f = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
                 h('li', { key: i }, h('strong', null, f.name), t('punct.colon'), f.value, f.note ? t('notes.parenthetical', { note: f.note }) : '', ' ', ts(f.t))
               )
             )
@@ -3968,7 +3998,7 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.tips.map((t, i) => h('li', { key: i }, t))
+              n.tips.map((t = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, t))
             )
           )
         : null;
@@ -3980,14 +4010,14 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.takeaways.map((t, i) => h('li', { key: i }, t))
+              n.takeaways.map((t = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, t))
             )
           )
         : null;
       return h('div', { className: 'vg-doc' }, h('h2', null, n.title || meta.title), h('p', null, n.overview), chapterEls, concepts, formulas, tips, takeaways);
     }
 
-    function viewMindmap(props) {
+    function viewMindmap(props = /** @type {any} */ (undefined)) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
@@ -4007,12 +4037,12 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'vg-map' },
           h('div', { className: 'vg-map-root' }, '🎯 ' + (n.title || t('mindmap.rootFallback'))),
-          (n.chapters || []).map((c, i) =>
+          (n.chapters || []).map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
             h(
               'div',
               { key: i, className: 'vg-map-branch' },
               h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.start)) }, clock(c.start)), h('strong', null, c.title)),
-              (c.points || []).map((p, j) =>
+              (c.points || []).map((p = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
                 h(
                   'div',
                   { key: j, className: 'vg-map-branch vg-map-leaf' },
@@ -4026,7 +4056,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewCards(props) {
+    function viewCards(props = /** @type {any} */ (undefined)) {
       const { current, meta, busy, doTabAction, flashOpen, setFlashOpen } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const cards = current.cards || [];
@@ -4042,7 +4072,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
-        cards.map((c, i) => {
+        cards.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => {
           const open = Boolean(flashOpen[i]);
           // The question block is a native disclosure button (Enter/Space come for
           // free). The answer region is its sibling, so the timestamp chip inside
@@ -4058,7 +4088,7 @@ window.__ModuleLoader__.load({
                 className: 'vg-flash-toggle',
                 'aria-expanded': open,
                 'aria-controls': answerId,
-                onClick: () => setFlashOpen((o) => ({ ...o, [i]: !o[i] })),
+                onClick: () => setFlashOpen((o = /** @type {any} */ (undefined)) => ({ ...o, [i]: !o[i] })),
               },
               h('span', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
               h('span', { className: 'vg-flash-tip' }, open ? t('quiz.hideAnswer') : t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
@@ -4082,7 +4112,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewQuiz(props) {
+    function viewQuiz(props = /** @type {any} */ (undefined)) {
       const { current, meta, busy, doTabAction, quizShow, setQuizShow } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const quiz = current.quiz || [];
@@ -4098,12 +4128,12 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('quiz.countHint', { n: quiz.length })),
-        quiz.map((q, i) =>
+        quiz.map((q = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
           h(
             'div',
             { key: i, className: 'vg-card' },
             h('div', { style: { fontWeight: 600, marginBottom: 6 } }, i + 1 + '. ' + q.q),
-            (q.options || []).map((o, j) => {
+            (q.options || []).map((o = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => {
               const letter = String.fromCharCode(65 + j);
               const raw = String(o);
               const shown = raw.replace(/^[A-Z][.、)．]\s*/, '');
@@ -4115,7 +4145,7 @@ window.__ModuleLoader__.load({
               { className: 'vg-row', style: { marginTop: 8 } },
               h(
                 'button',
-                { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
+                { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s = /** @type {any} */ (undefined)) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
                 quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
               ),
               q.t ? h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, q.t)) }, '[' + clock(q.t) + ']') : null
@@ -4135,24 +4165,24 @@ window.__ModuleLoader__.load({
 
     /* ---------------- knowledge home: stats, review queue, concepts, recent ---------------- */
     // Tolerate older hosts / partial payloads: every field is read through a tiny guard.
-    function homeCount(v) {
+    function homeCount(v = /** @type {any} */ (undefined)) {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
     }
-    function homeObj(v) {
+    function homeObj(v = /** @type {any} */ (undefined)) {
       return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
     }
-    function homeList(v) {
+    function homeList(v = /** @type {any} */ (undefined)) {
       return Array.isArray(v) ? v : [];
     }
-    function homeStateText(state) {
+    function homeStateText(state = /** @type {any} */ (undefined)) {
       return t('overview.reviewState.' + (REVIEW_STATES.includes(state) ? state : 'new'));
     }
 
     // The home page is the default view when no video is selected: it is the
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
-    function viewHome(props) {
+    function viewHome(props = /** @type {any} */ (undefined)) {
       const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
       const stats = homeObj(hh.stats);
@@ -4169,17 +4199,17 @@ window.__ModuleLoader__.load({
         ['reviewCount', 'home.stat.reviews', '🔁'],
       ]);
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
-      const goReview = (it) => {
+      const goReview = (it = /** @type {any} */ (undefined)) => {
         const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
         if (typeof openFromHome === 'function') openFromHome(it.id, target);
         else openVideo(it.id);
       };
       // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
-      const openConcept = (c) => {
+      const openConcept = (c = /** @type {any} */ (undefined)) => {
         const sec = Math.max(0, Math.floor(Number(c.t) || 0));
         const p = openVideo(c.id);
         if (p && typeof p.then === 'function') {
-          return p.then((data) => {
+          return p.then((data = /** @type {any} */ (undefined)) => {
             if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
             return data;
           });
@@ -4347,7 +4377,7 @@ window.__ModuleLoader__.load({
      * media ref and seek effect live in state.js (hooks are only allowed there).
      * Timestamp chips call openAt -> activePlayer.seek -> state.seek -> effect here.
      */
-    function mediaKind(meta) {
+    function mediaKind(meta = /** @type {any} */ (undefined)) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
       if (!f) return '';
       if (f.mp4 || f.video) return 'video';
@@ -4355,7 +4385,7 @@ window.__ModuleLoader__.load({
       return '';
     }
 
-    function playerBar(props) {
+    function playerBar(props = /** @type {any} */ (undefined)) {
       const { meta, mediaRef, seek } = props;
       const kind = mediaKind(meta);
       if (!kind) return null;
@@ -4375,7 +4405,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewTranscript(props) {
+    function viewTranscript(props = /** @type {any} */ (undefined)) {
       const { current, meta } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const segs = current.transcript?.segments || [];
@@ -4384,7 +4414,7 @@ window.__ModuleLoader__.load({
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('transcript.sourceHint', { source: meta.transcriptSource || '', n: segs.length })),
-        segs.map((s, i) =>
+        segs.map((s = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
           h(
             'div',
             { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
@@ -4395,7 +4425,7 @@ window.__ModuleLoader__.load({
                 style: { flex: 'none' },
                 role: 'button',
                 tabIndex: 0,
-                onKeyDown: (e) => {
+                onKeyDown: (e = /** @type {any} */ (undefined)) => {
                   if (isActivationKey(e)) {
                     e.preventDefault();
                     openAt(meta, s.start);
@@ -4411,7 +4441,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewAsk(props) {
+    function viewAsk(props = /** @type {any} */ (undefined)) {
       const { current, meta, question, setQuestion, ask, askBusy } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const chat = current.chat || [];
@@ -4420,7 +4450,7 @@ window.__ModuleLoader__.load({
         { className: 'vg-chat' },
         h('div', { className: 'vg-muted' }, t('ask.intro')),
         chat.length
-          ? chat.map((c, i) =>
+          ? chat.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
               h(
                 'div',
                 { key: i },
@@ -4431,7 +4461,7 @@ window.__ModuleLoader__.load({
                       'details',
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                       h('summary', null, t('ask.citations', { n: c.citations.length })),
-                      c.citations.map((ct, j) =>
+                      c.citations.map((ct = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
                         h(
                           'div',
                           { key: j },
@@ -4441,7 +4471,7 @@ window.__ModuleLoader__.load({
                               className: 'vg-ts',
                               role: 'button',
                               tabIndex: 0,
-                              onKeyDown: (e) => {
+                              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                                 if (isActivationKey(e)) {
                                   e.preventDefault();
                                   openAt(meta, ct.t);
@@ -4467,8 +4497,8 @@ window.__ModuleLoader__.load({
             'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
-            onChange: (e) => setQuestion(e.target.value),
-            onKeyDown: (e) => {
+            onChange: (e = /** @type {any} */ (undefined)) => setQuestion(e.target.value),
+            onKeyDown: (e = /** @type {any} */ (undefined)) => {
               if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
@@ -4479,7 +4509,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Measured progress percent (0-100) from a host job.progress object, or null when unknown. */
-    function progressPercent(p) {
+    function progressPercent(p = /** @type {any} */ (undefined)) {
       if (!p || p.mode !== 'measured') return null;
       if (typeof p.current === 'number' && typeof p.total === 'number' && p.total > 0) {
         return Math.max(0, Math.min(100, Math.round((p.current / p.total) * 100)));
@@ -4492,7 +4522,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Accessible progress block for the running job. Always renders a progressbar while running. */
-    function progressBlock(p, busy) {
+    function progressBlock(p = /** @type {any} */ (undefined), busy = /** @type {any} */ (undefined)) {
       const measured = Boolean(p && p.mode === 'measured');
       const pct = measured ? progressPercent(p) : null;
       const hasPct = pct !== null;
@@ -4525,23 +4555,23 @@ window.__ModuleLoader__.load({
     }
 
     /** Human label for a job-history action; unknown actions fall back to the raw id. */
-    function jobActionLabel(action) {
+    function jobActionLabel(action = /** @type {any} */ (undefined)) {
       const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       const s = t(key);
       return s === key ? String(action || '') : s;
     }
     /** A short one-line summary of what a history row worked on (question / video / url). */
-    function jobHistoryTarget(j) {
+    function jobHistoryTarget(j = /** @type {any} */ (undefined)) {
       const p = (j && j.params) || {};
       const raw = p.question || p.url || p.id || p.title || '';
       const s = String(raw || '');
       return s.length > 90 ? s.slice(0, 89) + '…' : s;
     }
-    function jobHistoryList(props) {
+    function jobHistoryList(props = /** @type {any} */ (undefined)) {
       const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory } = props;
       const list = Array.isArray(jobHistory) ? jobHistory : [];
       const settledCount = list.filter((j) => j && j.status !== 'running').length;
-      const stamp = (j) =>
+      const stamp = (j = /** @type {any} */ (undefined)) =>
         String((j && (j.startedAt || j.finishedAt)) || '')
           .slice(0, 16)
           .replace('T', ' ');
@@ -4596,7 +4626,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function viewProgress(props) {
+    function viewProgress(props = /** @type {any} */ (undefined)) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
       const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
@@ -4624,13 +4654,13 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function partialBanner(props) {
+    function partialBanner(props = /** @type {any} */ (undefined)) {
       const { partial, current, doTabAction, setPartial } = props;
       if (!partial || !current || partial.id !== current.meta.id) return null;
       return h(
         'div',
         { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } },
-        t('partial.failed', { labels: partial.fails.map((f) => f.label).join(t('list.separator')) }),
+        t('partial.failed', { labels: partial.fails.map((f = /** @type {any} */ (undefined)) => f.label).join(t('list.separator')) }),
         h(
           'button',
           {
@@ -4651,16 +4681,16 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
-    function kbKindLabel(kind) {
+    function kbKindLabel(kind = /** @type {any} */ (undefined)) {
       const key = 'kb.result.kind.' + kind;
       const s = t(key);
       return s === key ? kind : s;
     }
-    function kbModeLabel(mode) {
+    function kbModeLabel(mode = /** @type {any} */ (undefined)) {
       return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
     }
     /** Only the active KB filters, as URL query params (blank values are omitted). */
-    function kbFilterQuery(f) {
+    function kbFilterQuery(f = /** @type {any} */ (undefined)) {
       const x = f || {};
       let out = '';
       if (x.platform && x.platform !== 'all') out += '&platform=' + encodeURIComponent(x.platform);
@@ -4669,7 +4699,7 @@ window.__ModuleLoader__.load({
       return out;
     }
     /** The same filters as the POST /jobs body for ask-all (host reads platform/tag/collection). */
-    function kbFilterParams(f) {
+    function kbFilterParams(f = /** @type {any} */ (undefined)) {
       const x = f || {};
       const out = {};
       if (x.platform && x.platform !== 'all') out.platform = x.platform;
@@ -4678,7 +4708,7 @@ window.__ModuleLoader__.load({
       return out;
     }
 
-    function kbSearchPane(props) {
+    function kbSearchPane(props = /** @type {any} */ (undefined)) {
       const { query, setQuery, mode, setMode, busy, res, err, runSearch, library, filters, setFilter } = props;
       const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
       const modes = [
@@ -4724,8 +4754,8 @@ window.__ModuleLoader__.load({
               value: query,
               placeholder: t('kb.search.placeholder'),
               'aria-label': t('kb.search.aria'),
-              onChange: (e) => setQuery(e.target.value),
-              onKeyDown: (e) => {
+              onChange: (e = /** @type {any} */ (undefined)) => setQuery(e.target.value),
+              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
               },
             })
@@ -4762,7 +4792,7 @@ window.__ModuleLoader__.load({
                 h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))
               ),
               hits.length
-                ? hits.map((hit, i) => kbHitCard(hit, i, props.openHit))
+                ? hits.map((hit = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => kbHitCard(hit, i, props.openHit))
                 : h(
                     'div',
                     { className: 'vg-kb-none' },
@@ -4782,7 +4812,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function KbApp(props) {
+    function KbApp(props = /** @type {any} */ (undefined)) {
       const kbProps = props || {};
       const [sect, setSect] = useState('search');
       const [status, setStatus] = useState(/** @type {any} */ (null));
@@ -4818,14 +4848,14 @@ window.__ModuleLoader__.load({
       const askRef = useRef(false);
       const reindexRef = useRef(false);
 
-      async function loadStatus(probe) {
+      async function loadStatus(probe = /** @type {any} */ (undefined)) {
         try {
           const data = await apiGet('kb/status' + (probe === false ? '?probe=0' : ''));
           if (!aliveRef.current) return;
           setStatus(data);
           setStatusErr('');
           setEmbDraft(
-            (prev) =>
+            (prev = /** @type {any} */ (undefined)) =>
               prev || {
                 embeddingProvider: data.provider || 'ollama',
                 embeddingBaseUrl: data.baseUrl || 'http://127.0.0.1:11434',
@@ -4853,7 +4883,7 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
-      async function runSearch(qOverride) {
+      async function runSearch(qOverride = /** @type {any} */ (undefined)) {
         const q = String(qOverride !== undefined ? qOverride : query).trim();
         if (!q || busy) return;
         const seq = ++seqRef.current;
@@ -4870,7 +4900,7 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function runAsk(qOverride) {
+      async function runAsk(qOverride = /** @type {any} */ (undefined)) {
         const q = String(qOverride !== undefined ? qOverride : askQ).trim();
         if (!q || askBusy || askRef.current) return;
         askRef.current = true;
@@ -4985,14 +5015,14 @@ window.__ModuleLoader__.load({
         }
       }
 
-      function openHit(hit) {
+      function openHit(hit = /** @type {any} */ (undefined)) {
         if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
       }
-      function openSource(src) {
+      function openSource(src = /** @type {any} */ (undefined)) {
         const seg = (src && src.segments && src.segments[0]) || {};
         openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
       }
-      function setFilter(key, value) {
+      function setFilter(key = /** @type {any} */ (undefined), value = /** @type {any} */ (undefined)) {
         if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
         else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
       }
@@ -5104,7 +5134,7 @@ window.__ModuleLoader__.load({
     }
     /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
     /** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency). */
-    function kbIcon(name, size) {
+    function kbIcon(name = /** @type {any} */ (undefined), size = /** @type {any} */ (undefined)) {
       const s = size || 16;
       const p = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
       let kids;
@@ -5134,7 +5164,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Hero: one status pill + model facts read from GET /kb/status. */
-    function kbStatusPill(status) {
+    function kbStatusPill(status = /** @type {any} */ (undefined)) {
       if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
       if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
       if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
@@ -5144,7 +5174,7 @@ window.__ModuleLoader__.load({
       return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
     }
 
-    function kbStatCards(status) {
+    function kbStatCards(status = /** @type {any} */ (undefined)) {
       const totals = (status && status.totals) || {};
       const chunks = Number(totals.chunks) || 0;
       const embedded = Number(totals.embedded) || 0;
@@ -5188,7 +5218,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function kbHitCard(hit, i, open) {
+    function kbHitCard(hit = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined), open = /** @type {any} */ (undefined)) {
       const sem = hit.semantic !== null && hit.semantic !== undefined ? Number(hit.semantic) : null;
       const lex = hit.lexical !== null && hit.lexical !== undefined && Number(hit.lexical) > 0 ? Number(hit.lexical) : null;
       return h(
@@ -5225,8 +5255,8 @@ window.__ModuleLoader__.load({
     }
 
     /** Render an answer with its [#n mm:ss] citations turned into clickable chips. */
-    function kbAnswerBody(text, cites, openCite) {
-      const inline = (line) => {
+    function kbAnswerBody(text = /** @type {any} */ (undefined), cites = /** @type {any} */ (undefined), openCite = /** @type {any} */ (undefined)) {
+      const inline = (line = /** @type {any} */ (undefined)) => {
         const out = [];
         const re = /\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g;
         let last = 0;
@@ -5237,7 +5267,7 @@ window.__ModuleLoader__.load({
           const raw = m[0];
           const label = Number(m[1]);
           if (from > last) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last, from)));
-          const cite = cites.find((c) => Number(c.label) === label);
+          const cite = cites.find((c = /** @type {any} */ (undefined)) => Number(c.label) === label);
           if (cite)
             out.push(
               h(
@@ -5260,7 +5290,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Filters shared by the KB search and ask panes: platform chips + tag / collection selects. */
-    function kbFilterBar(props) {
+    function kbFilterBar(props = /** @type {any} */ (undefined)) {
       const { library, filters, setFilter, disabled } = props;
       const lib = Array.isArray(library) ? library : [];
       const f = filters || { platform: 'all', tag: '', collection: '' };
@@ -5307,7 +5337,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('kb.filter.tagAria'),
             value: f.tag,
             disabled,
-            onChange: (e) => setFilter('tag', e.target.value),
+            onChange: (e = /** @type {any} */ (undefined)) => setFilter('tag', e.target.value),
           },
           [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
         ),
@@ -5318,7 +5348,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('library.collectionFilterAria'),
             value: f.collection,
             disabled,
-            onChange: (e) => setFilter('collection', e.target.value),
+            onChange: (e = /** @type {any} */ (undefined)) => setFilter('collection', e.target.value),
           },
           [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
         ),
@@ -5326,13 +5356,13 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function kbAskPane(props) {
+    function kbAskPane(props = /** @type {any} */ (undefined)) {
       const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
       const cites = (askRes && askRes.citations) || [];
       const sources = (askRes && askRes.sources) || [];
       const retrieval = askRes && askRes.retrieval;
       const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
-      const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+      const openCite = (c = /** @type {any} */ (undefined)) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
       const askSamples = h(
         'div',
         { className: 'vg-kb-samples' },
@@ -5371,8 +5401,8 @@ window.__ModuleLoader__.load({
               placeholder: t('kb.ask.placeholder'),
               'aria-label': t('kb.ask.aria'),
               disabled: askBusy,
-              onChange: (e) => setAskQ(e.target.value),
-              onKeyDown: (e) => {
+              onChange: (e = /** @type {any} */ (undefined)) => setAskQ(e.target.value),
+              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
               },
             })
@@ -5423,7 +5453,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { className: 'vg-kb-cites' },
                     h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
-                    cites.map((c, i) =>
+                    cites.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
                       h(
                         'button',
                         { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
@@ -5444,7 +5474,7 @@ window.__ModuleLoader__.load({
                     'div',
                     { className: 'vg-kb-sources' },
                     h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
-                    sources.map((s) =>
+                    sources.map((s = /** @type {any} */ (undefined)) =>
                       h(
                         'div',
                         { key: s.id, className: 'vg-kb-source' },
@@ -5480,7 +5510,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
-    function kbDataPane(props) {
+    function kbDataPane(props = /** @type {any} */ (undefined)) {
       const { status, loadStatus, reindexing, reindexLog, reindexErr, error, progress, logs, cancelReindex, draft, setDraft, saving, msg, saveEmbedding } = props;
       const lastLog = reindexLog || (Array.isArray(logs) && logs.length ? logs[logs.length - 1] : '');
       const paths = (status && status.paths) || {};
@@ -5493,7 +5523,7 @@ window.__ModuleLoader__.load({
         ['kb.data.pathSearch', paths.searchIndex],
       ];
       const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
-      const covered = videos.filter((v) => v.indexed).length;
+      const covered = videos.filter((v = /** @type {any} */ (undefined)) => v.indexed).length;
       return h(
         'div',
         { className: 'vg-kb-pane' },
@@ -5586,7 +5616,7 @@ window.__ModuleLoader__.load({
                   h(
                     'tbody',
                     null,
-                    videos.map((v) =>
+                    videos.map((v = /** @type {any} */ (undefined)) =>
                       h(
                         'tr',
                         { key: v.id, className: v.indexed ? '' : 'vg-kb-row-warn' },
@@ -5628,7 +5658,11 @@ window.__ModuleLoader__.load({
               h('span', { className: 'vg-kb-field-label' }, t('kb.data.provider')),
               h(
                 'select',
-                { className: 'vg-input', value: draft.embeddingProvider, onChange: (e) => setDraft((p) => ({ ...p, embeddingProvider: e.target.value })) },
+                {
+                  className: 'vg-input',
+                  value: draft.embeddingProvider,
+                  onChange: (e = /** @type {any} */ (undefined)) => setDraft((p = /** @type {any} */ (undefined)) => ({ ...p, embeddingProvider: e.target.value })),
+                },
                 h('option', { value: 'ollama' }, t('kb.data.providerOllama')),
                 h('option', { value: 'off' }, t('kb.data.providerOff'))
               )
@@ -5642,7 +5676,7 @@ window.__ModuleLoader__.load({
                 type: 'url',
                 value: draft.embeddingBaseUrl,
                 placeholder: 'http://127.0.0.1:11434',
-                onChange: (e) => setDraft((p) => ({ ...p, embeddingBaseUrl: e.target.value })),
+                onChange: (e = /** @type {any} */ (undefined)) => setDraft((p = /** @type {any} */ (undefined)) => ({ ...p, embeddingBaseUrl: e.target.value })),
               })
             ),
             h(
@@ -5654,7 +5688,7 @@ window.__ModuleLoader__.load({
                 type: 'text',
                 value: draft.embeddingModel,
                 placeholder: 'qwen3-embedding:0.6b',
-                onChange: (e) => setDraft((p) => ({ ...p, embeddingModel: e.target.value })),
+                onChange: (e = /** @type {any} */ (undefined)) => setDraft((p = /** @type {any} */ (undefined)) => ({ ...p, embeddingModel: e.target.value })),
               })
             ),
             h('div', { className: 'vg-kb-hint' }, t('kb.data.modelHint')),
@@ -5670,7 +5704,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
-    function settingsTabSub(k, props) {
+    function settingsTabSub(k = /** @type {any} */ (undefined), props = /** @type {any} */ (undefined)) {
       const { account, settings, status, storage } = props;
       const acc = status?.account;
       if (k === 'bili') return acc?.bilibili?.loggedIn ? t('settings.sub.loggedIn') : t('settings.sub.loggedOut');
@@ -5683,9 +5717,9 @@ window.__ModuleLoader__.load({
       return '';
     }
 
-    function settingsTabBar(props) {
+    function settingsTabBar(props = /** @type {any} */ (undefined)) {
       const { settingsTab, status, account, storage, settings, loadAccount, loadStorage, setSettingsTab, setSettingsMsg } = props;
-      function switchSettingsTab(k) {
+      function switchSettingsTab(k = /** @type {any} */ (undefined)) {
         setSettingsTab(k);
         setSettingsMsg('');
         if (k === 'bili' || k === 'youtube') loadAccount();
@@ -5713,7 +5747,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'vg-sec-head' }, h('h2', { className: 'vg-sec-title' }, t('settings.title')), h('div', { className: 'vg-muted' }, t('settings.subtitle')));
     }
 
-    function accountCard(props) {
+    function accountCard(props = /** @type {any} */ (undefined)) {
       const { kind, account, loadAccount } = props;
       const acc = account?.[kind];
       let on = false,
@@ -5744,7 +5778,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function settingsBili(props) {
+    function settingsBili(props = /** @type {any} */ (undefined)) {
       const { account, loadAccount, qr, qrMsg, qrLeft, settings, settingsMsg, setSettings, openBiliQr, closeBiliQr, ownBiliSave, biliLogout } = props;
       const acc = account?.bilibili;
       const loggedIn = Boolean(acc && acc.loggedIn);
@@ -5798,7 +5832,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('bili.qrDialogAria'),
                 tabIndex: -1,
                 ref: qrBoxRef,
-                onKeyDown: (ev) => {
+                onKeyDown: (ev = /** @type {any} */ (undefined)) => {
                   if (ev.key === 'Escape') {
                     dialogPrevent(ev);
                     closeBiliQr();
@@ -5846,7 +5880,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input',
               placeholder: settings.hasCookie ? t('bili.sessdataPlaceholderSaved') : t('bili.sessdataPlaceholderEmpty'),
               value: settings.cookie,
-              onChange: (e) => setSettings((s) => ({ ...s, cookie: e.target.value })),
+              onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, cookie: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('bili.sessdataHow'))
           )
@@ -5860,7 +5894,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function settingsYoutube(props) {
+    function settingsYoutube(props = /** @type {any} */ (undefined)) {
       const {
         status,
         settings,
@@ -5926,7 +5960,7 @@ window.__ModuleLoader__.load({
                 id: 'vg-yt-browser',
                 className: 'vg-input',
                 value: settings.youtubeBrowser || '',
-                onChange: (e) => setSettings((s) => ({ ...s, youtubeBrowser: e.target.value })),
+                onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeBrowser: e.target.value })),
               },
               [
                 ['', t('yt.browserNone')],
@@ -5989,7 +6023,7 @@ window.__ModuleLoader__.load({
             rows: 4,
             placeholder: '# Netscape HTTP Cookie File ...',
             value: ytCookieText,
-            onChange: (e) => setYtCookieText(e.target.value),
+            onChange: (e = /** @type {any} */ (undefined)) => setYtCookieText(e.target.value),
           }),
           h(
             'div',
@@ -6008,7 +6042,7 @@ window.__ModuleLoader__.load({
             className: 'vg-input',
             placeholder: t('yt.proxyPlaceholder'),
             value: settings.youtubeProxy || '',
-            onChange: (e) => setSettings((s) => ({ ...s, youtubeProxy: e.target.value })),
+            onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeProxy: e.target.value })),
           }),
           h('div', { className: 'vg-hint' }, envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone'))
         ),
@@ -6027,7 +6061,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + ((settings.youtubeMaxHeight || 720) === hgt ? ' on' : ''),
                   'aria-pressed': (settings.youtubeMaxHeight || 720) === hgt,
-                  onClick: () => setSettings((s) => ({ ...s, youtubeMaxHeight: hgt })),
+                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeMaxHeight: hgt })),
                 },
                 hgt + 'p'
               )
@@ -6054,7 +6088,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input',
               placeholder: t('yt.genericProxyPlaceholder'),
               value: settings.genericProxy || '',
-              onChange: (e) => setSettings((s) => ({ ...s, genericProxy: e.target.value })),
+              onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, genericProxy: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('yt.genericProxyHint'))
           ),
@@ -6068,7 +6102,7 @@ window.__ModuleLoader__.load({
                 id: 'vg-generic-maxheight',
                 className: 'vg-input',
                 value: settings.genericMaxHeight || 720,
-                onChange: (e) => setSettings((s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
+                onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
               },
               [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
             )
@@ -6083,7 +6117,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function settingsTranscribe(props) {
+    function settingsTranscribe(props = /** @type {any} */ (undefined)) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
       const m = status?.model;
       // tiny/base/small/medium/large-v3 match the host allow-list; keep an unknown
@@ -6109,7 +6143,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
                   'aria-pressed': settings.asrModel === mm,
-                  onClick: () => setSettings((s) => ({ ...s, asrModel: mm })),
+                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, asrModel: mm })),
                 },
                 mm
               )
@@ -6136,7 +6170,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
                   'aria-pressed': settings.language === v,
-                  onClick: () => setSettings((s) => ({ ...s, language: v })),
+                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, language: v })),
                 },
                 l
               )
@@ -6162,7 +6196,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
                   'aria-pressed': settings.keepMedia === v,
-                  onClick: () => setSettings((s) => ({ ...s, keepMedia: v })),
+                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, keepMedia: v })),
                 },
                 l
               )
@@ -6186,7 +6220,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function settingsStorage(props) {
+    function settingsStorage(props = /** @type {any} */ (undefined)) {
       const {
         status,
         storage,
@@ -6300,8 +6334,8 @@ window.__ModuleLoader__.load({
               placeholder: t('st.importPackPlaceholder'),
               'aria-label': t('st.importPackAria'),
               value: importDir || '',
-              onChange: (e) => setImportDir(e.target.value),
-              onKeyDown: (e) => {
+              onChange: (e = /** @type {any} */ (undefined)) => setImportDir(e.target.value),
+              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                 if (e.key === 'Enter' && !importBusy && !isImeComposing(e)) importKnowledgePack();
               },
               disabled: Boolean(importBusy),
@@ -6319,7 +6353,7 @@ window.__ModuleLoader__.load({
               id: 'vg-st-import-overwrite',
               type: 'checkbox',
               checked: Boolean(importOverwrite),
-              onChange: (e) => setImportOverwrite(e.target.checked),
+              onChange: (e = /** @type {any} */ (undefined)) => setImportOverwrite(e.target.checked),
               disabled: Boolean(importBusy),
             }),
             h('span', null, t('st.importPackOverwrite'))
@@ -6372,7 +6406,7 @@ window.__ModuleLoader__.load({
 
     /* ---------------- settings dispatcher ---------------- */
     const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
-    function viewSettings(props) {
+    function viewSettings(props = /** @type {any} */ (undefined)) {
       const { settingsTab } = props;
       return h(
         'div',
@@ -6395,7 +6429,7 @@ window.__ModuleLoader__.load({
             role: 'tabpanel',
             id: tabPanelId('settings'),
             'aria-labelledby': tabId('settings', settingsTab),
-            'aria-label': t(SETTINGS_PANEL_ARIA[settingsTab] || 'settings.tablistAria'),
+            'aria-label': t(/** @type {any} */ (SETTINGS_PANEL_ARIA)[settingsTab] || 'settings.tablistAria'),
           },
           settingsTab === 'bili'
             ? h(settingsBili, props)
@@ -6412,7 +6446,7 @@ window.__ModuleLoader__.load({
     // Header status labels are composed from structured account fields, never from
     // the host-supplied (Chinese) title, so the English UI stays English. The host's
     // `loginExpired` condition is "cookie saved but not logged in".
-    function biliHeaderStatus(status) {
+    function biliHeaderStatus(status = /** @type {any} */ (undefined)) {
       const b = status?.account?.bilibili || {};
       if (b.loggedIn) {
         const who = b.uname || (b.uid ? t('account.uid', { id: b.uid }) : '');
@@ -6421,17 +6455,17 @@ window.__ModuleLoader__.load({
       if (status?.settings?.hasCookie) return t('header.biliExpired');
       return t('header.notLoggedIn');
     }
-    function youtubeHeaderStatus(status) {
+    function youtubeHeaderStatus(status = /** @type {any} */ (undefined)) {
       const y = status?.account?.youtube || {};
       const configured = Boolean(y.cookiesOk || y.cookiesConfigured || status?.settings?.hasYoutubeCookies);
       return configured ? t('header.youtubeConfigured') : t('header.youtubeNotConfigured');
     }
     // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
     // may carry a nested review object instead. Accept both shapes.
-    function reviewOfLibraryItem(v) {
+    function reviewOfLibraryItem(v = /** @type {any} */ (undefined)) {
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
-    function appHeader(props) {
+    function appHeader(props = /** @type {any} */ (undefined)) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } =
         props;
       return h(
@@ -6492,8 +6526,8 @@ window.__ModuleLoader__.load({
                 'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
-                onChange: (e) => setUrl(e.target.value),
-                onKeyDown: (e) => {
+                onChange: (e = /** @type {any} */ (undefined)) => setUrl(e.target.value),
+                onKeyDown: (e = /** @type {any} */ (undefined)) => {
                   if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
@@ -6530,7 +6564,7 @@ window.__ModuleLoader__.load({
       );
     }
 
-    function libraryPane(props) {
+    function libraryPane(props = /** @type {any} */ (undefined)) {
       const {
         library,
         visibleLibrary,
@@ -6573,7 +6607,7 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
-              const hasGeneric = library.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+              const hasGeneric = library.some((v = /** @type {any} */ (undefined)) => !['bilibili', 'youtube'].includes(v.platform));
               const tabs = [
                 ['all', t('library.filter.all')],
                 ['bilibili', t('library.filter.bilibili')],
@@ -6583,7 +6617,10 @@ window.__ModuleLoader__.load({
               const tabKeys = tabs.map(([k]) => k);
               return tabs.map(([k, l]) => {
                 const n =
-                  k === 'all' ? library.length : library.filter((v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
+                  k === 'all'
+                    ? library.length
+                    : library.filter((v = /** @type {any} */ (undefined)) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k)
+                        .length;
                 return h(
                   'button',
                   tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
@@ -6597,7 +6634,12 @@ window.__ModuleLoader__.load({
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: (e) => setLibStatus(e.target.value) },
+            {
+              className: 'vg-input vg-lib-status',
+              'aria-label': t('library.statusFilterAria'),
+              value: libStatus,
+              onChange: (e = /** @type {any} */ (undefined)) => setLibStatus(e.target.value),
+            },
             [
               ['any', t('library.status.any')],
               ['done', t('library.status.done')],
@@ -6608,15 +6650,26 @@ window.__ModuleLoader__.load({
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: (e) => setLibReview(e.target.value) },
+            {
+              className: 'vg-input vg-lib-status',
+              'aria-label': t('library.reviewFilterAria'),
+              value: libReview,
+              onChange: (e = /** @type {any} */ (undefined)) => setLibReview(e.target.value),
+            },
             [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: (e) => setLibCollection(e.target.value) },
-            [['', t('library.collection.all')], ...[...new Set(library.flatMap((v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
-              h('option', { key: k, value: k }, l)
-            )
+            {
+              className: 'vg-input vg-lib-status',
+              'aria-label': t('library.collectionFilterAria'),
+              value: libCollection,
+              onChange: (e = /** @type {any} */ (undefined)) => setLibCollection(e.target.value),
+            },
+            [
+              ['', t('library.collection.all')],
+              ...[...new Set(library.flatMap((v = /** @type {any} */ (undefined)) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c]),
+            ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
             'div',
@@ -6626,8 +6679,8 @@ window.__ModuleLoader__.load({
               type: 'search',
               placeholder: t('library.searchPlaceholder'),
               value: libQuery,
-              onChange: (e) => setLibQuery(e.target.value),
-              onKeyDown: (e) => {
+              onChange: (e = /** @type {any} */ (undefined)) => setLibQuery(e.target.value),
+              onKeyDown: (e = /** @type {any} */ (undefined)) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
@@ -6662,7 +6715,7 @@ window.__ModuleLoader__.load({
                   t('library.kbSearchSummary', { q: kbSearchQ || libQuery, n: kbSearchHits.length }),
                   h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
-                kbSearchHits.slice(0, 8).map((hit) =>
+                kbSearchHits.slice(0, 8).map((hit = /** @type {any} */ (undefined)) =>
                   h(
                     'button',
                     {
@@ -6687,7 +6740,7 @@ window.__ModuleLoader__.load({
           !library.length
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
-              ? visibleLibrary.map((v) =>
+              ? visibleLibrary.map((v = /** @type {any} */ (undefined)) =>
                   h(
                     'div',
                     {
@@ -6703,7 +6756,7 @@ window.__ModuleLoader__.load({
                         type: 'button',
                         className: 'vg-lib-open',
                         // Stop the bubbling row click from opening the same video twice.
-                        onClick: (ev) => {
+                        onClick: (ev = /** @type {any} */ (undefined)) => {
                           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                           return openVideo(v.id);
                         },
@@ -6726,14 +6779,14 @@ window.__ModuleLoader__.load({
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.collections.slice(0, 5).map((c) =>
+                          v.collections.slice(0, 5).map((c = /** @type {any} */ (undefined)) =>
                             h(
                               'button',
                               {
                                 key: c,
                                 type: 'button',
                                 className: 'vg-tag vg-collection-chip',
-                                onClick: (ev) => {
+                                onClick: (ev = /** @type {any} */ (undefined)) => {
                                   ev.stopPropagation();
                                   setLibCollection(c === libCollection ? '' : c);
                                   setLibQuery('');
@@ -6748,14 +6801,14 @@ window.__ModuleLoader__.load({
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.tags.slice(0, 5).map((t) =>
+                          v.tags.slice(0, 5).map((t = /** @type {any} */ (undefined)) =>
                             h(
                               'button',
                               {
                                 key: t,
                                 type: 'button',
                                 className: 'vg-tag',
-                                onClick: (ev) => {
+                                onClick: (ev = /** @type {any} */ (undefined)) => {
                                   ev.stopPropagation();
                                   setLibTag(t === libTag ? '' : t);
                                   setLibQuery('');
@@ -6933,10 +6986,10 @@ window.__ModuleLoader__.load({
       const meta = current?.meta;
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
-      const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
+      const studyTabProps = (k = /** @type {any} */ (undefined)) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
       // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
       // study view that matches the hit kind, then seek the timestamp (no panel switch).
-      const openKbHit = (hit) => {
+      const openKbHit = (hit = /** @type {any} */ (undefined)) => {
         if (!hit || !hit.id) return Promise.resolve(null);
         const kindTab =
           hit.kind === 'transcript'
@@ -6968,12 +7021,12 @@ window.__ModuleLoader__.load({
       // The knowledge-base view and the sidebar library share one filter set (P2-12):
       // platform/tag/collection chosen in either place is reflected in the other.
       const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
-      const setKbFilter = (key, value) => {
+      const setKbFilter = (key = /** @type {any} */ (undefined), value = /** @type {any} */ (undefined)) => {
         if (key === 'platform') setLibFilter(value);
         else if (key === 'tag') setLibTag(value);
         else if (key === 'collection') setLibCollection(value);
       };
-      const statusOf = (v) => {
+      const statusOf = (v = /** @type {any} */ (undefined)) => {
         if (v.error) return 'failed';
         // Imported knowledge packs have no local transcript/media (transcriptSource
         // is null) but do carry study artifacts. Treat them by their artifacts,
@@ -7246,7 +7299,7 @@ window.__ModuleLoader__.load({
         h(ConfirmDialog, { dialog, onClose: closeDialog })
       );
     }
-    function PanelIcon(props) {
+    function PanelIcon(props = /** @type {any} */ (undefined)) {
       const size = (props && props.size) || 18;
       return h(
         'svg',
@@ -7260,7 +7313,7 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'locale'],
-      apply(ctx) {
+      apply(ctx = /** @type {any} */ (undefined)) {
         if (ctx.locale && typeof ctx.locale.register === 'function') {
           ctx.effect(function () {
             return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });

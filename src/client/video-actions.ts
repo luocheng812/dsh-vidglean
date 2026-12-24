@@ -3,7 +3,7 @@
      * setters and refs. The returned closures behave exactly like the handlers
      * that used to be declared inside StudyApp.
      */
-    function createVideoActions(ctx) {
+    function createVideoActions(ctx = /** @type {any} */ (undefined)) {
       const {
         url, current, activeJobId, packBusy, favBusy, askBusy, question, tab, libQuery, libFilter, libTag, libCollection, reviewBusy,
         prevTabRef, pollRef, aliveRef, currentRef, busyRef, jobRef, askRef, openSeqRef, searchSeqRef, tagSaveRef,
@@ -58,13 +58,13 @@
       }
       // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
       // Enter and the button (or a double Enter) in the same tick must not double-POST.
-      async function saveTagsFor(id, tags) {
+      async function saveTagsFor(id = /** @type {any} */ (undefined), tags = /** @type {any} */ (undefined)) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, tags });
-          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, tags: r.tags } : v)));
-          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) => ls.map((v = /** @type {any} */ (undefined)) => (v.id === id ? { ...v, tags: r.tags } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveTags', { message: errorText(e) }));
@@ -73,13 +73,13 @@
           tagSaveRef.current = false;
         }
       }
-      async function saveCollectionsFor(id, collections) {
+      async function saveCollectionsFor(id = /** @type {any} */ (undefined), collections = /** @type {any} */ (undefined)) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
           const r = await apiPost('video-tags', { id, collections });
-          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
-          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) => ls.map((v = /** @type {any} */ (undefined)) => (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveCollections', { message: errorText(e) }));
@@ -88,15 +88,15 @@
           tagSaveRef.current = false;
         }
       }
-      async function setReviewState(state) {
+      async function setReviewState(state = /** @type {any} */ (undefined)) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
           const r = await apiPost('video-review', { id: targetId, state });
           const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
-          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls = /** @type {any} */ (undefined)) => ls.map((v = /** @type {any} */ (undefined)) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
@@ -113,7 +113,7 @@
         const targetId = current.meta.id;
         try {
           const r = await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite });
-          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
+          setCurrent((c = /** @type {any} */ (undefined)) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
           setError(t('error.favorite', { message: errorText(e) }));
@@ -149,13 +149,13 @@
       }
 
       /** Open a video from the home page and land on the requested study tab. */
-      async function openFromHome(id, toTab) {
+      async function openFromHome(id = /** @type {any} */ (undefined), toTab = /** @type {any} */ (undefined)) {
         const data = await openVideo(id);
         if (data && toTab) setTab(toTab);
         return data;
       }
 
-      async function openVideo(id) {
+      async function openVideo(id = /** @type {any} */ (undefined)) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
         const seq = ++openSeqRef.current;
         try {
@@ -180,7 +180,7 @@
         }
       }
 
-      function pollJob(jobId) {
+      function pollJob(jobId = /** @type {any} */ (undefined)) {
         const started = Date.now();
         return new Promise((resolve, reject) => {
           const tick = async () => {
@@ -230,7 +230,7 @@
         });
       }
 
-      async function runJob(action, params, label) {
+      async function runJob(action = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined), label = /** @type {any} */ (undefined)) {
         // Synchronous in-flight lock: state updates are async, so two clicks in
         // the same tick would both pass a `busy` check. The token identifies the
         // job that owns the shared busy/activeJobId UI.
@@ -279,7 +279,7 @@
         }
       }
 
-      async function doLearn(ingestOnly) {
+      async function doLearn(ingestOnly = /** @type {any} */ (undefined)) {
         const link = url.trim();
         if (!link) {
           setError(t('error.emptyUrl'));
@@ -314,7 +314,7 @@
         }
       }
 
-      async function doTabAction(action) {
+      async function doTabAction(action = /** @type {any} */ (undefined)) {
         // Read the live video id from the ref, not the render closure: by the
         // time the job settles the user may have switched to another video.
         const cur = currentRef.current;
@@ -323,7 +323,7 @@
         // disturb the shared progress UI.
         if (busyRef.current || jobRef.current) return;
         const id = cur.meta.id;
-        const label = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') }[action] || action;
+        const label = /** @type {any} */ ({ summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') })[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -379,7 +379,7 @@
         try {
           const job = await apiPost('jobs', { action: 'ask', id: targetId, question: q });
           const done = await pollJob(job.id);
-          setCurrent((c) =>
+          setCurrent((c = /** @type {any} */ (undefined)) =>
             c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {

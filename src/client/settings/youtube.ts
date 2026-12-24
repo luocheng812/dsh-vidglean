@@ -1,4 +1,4 @@
-    function settingsYoutube(props) {
+    function settingsYoutube(props = /** @type {any} */ (undefined)) {
       const { status, settings, settingsMsg, setSettings, account, loadAccount, authedYt, ytFileRef, ytCookieText, setYtCookieText, ytTestBusy, ytTestMsg, testYoutube, saveYtCookieText, onPickYtCookieFile, clearYtCookies, ownYoutubeSave } = props;
       const envYt = status?.env?.youtube || {};
       const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
@@ -37,7 +37,7 @@
                 id: 'vg-yt-browser',
                 className: 'vg-input',
                 value: settings.youtubeBrowser || '',
-                onChange: (e) => setSettings((s) => ({ ...s, youtubeBrowser: e.target.value })),
+                onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeBrowser: e.target.value })),
               },
               [
                 ['', t('yt.browserNone')],
@@ -104,7 +104,7 @@
             rows: 4,
             placeholder: '# Netscape HTTP Cookie File ...',
             value: ytCookieText,
-            onChange: (e) => setYtCookieText(e.target.value),
+            onChange: (e = /** @type {any} */ (undefined)) => setYtCookieText(e.target.value),
           }),
           h(
             'div',
@@ -123,7 +123,7 @@
             className: 'vg-input',
             placeholder: t('yt.proxyPlaceholder'),
             value: settings.youtubeProxy || '',
-            onChange: (e) => setSettings((s) => ({ ...s, youtubeProxy: e.target.value })),
+            onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeProxy: e.target.value })),
           }),
           h(
             'div',
@@ -146,7 +146,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + ((settings.youtubeMaxHeight || 720) === hgt ? ' on' : ''),
                   'aria-pressed': (settings.youtubeMaxHeight || 720) === hgt,
-                  onClick: () => setSettings((s) => ({ ...s, youtubeMaxHeight: hgt })),
+                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, youtubeMaxHeight: hgt })),
                 },
                 hgt + 'p'
               )
@@ -171,7 +171,7 @@
               className: 'vg-input',
               placeholder: t('yt.genericProxyPlaceholder'),
               value: settings.genericProxy || '',
-              onChange: (e) => setSettings((s) => ({ ...s, genericProxy: e.target.value })),
+              onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, genericProxy: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('yt.genericProxyHint'))
           ),
@@ -185,7 +185,7 @@
                 id: 'vg-generic-maxheight',
                 className: 'vg-input',
                 value: settings.genericMaxHeight || 720,
-                onChange: (e) => setSettings((s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
+                onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
               },
               [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
             )

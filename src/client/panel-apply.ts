@@ -1,4 +1,4 @@
-    function PanelIcon(props) {
+    function PanelIcon(props = /** @type {any} */ (undefined)) {
       const size = (props && props.size) || 18;
       return h(
         'svg',
@@ -12,7 +12,7 @@
 
     return {
       inject: ['slots', 'locale'],
-      apply(ctx) {
+      apply(ctx = /** @type {any} */ (undefined)) {
         if (ctx.locale && typeof ctx.locale.register === 'function') {
           ctx.effect(function () {
             return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });
