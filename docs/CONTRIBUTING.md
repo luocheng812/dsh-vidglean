@@ -26,7 +26,7 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 | Python  | 不需要                                                         | 0.1.2 起已删除：Whisper 走 sherpa-onnx-node、下载走独立 yt-dlp、二维码走 uqr。      |
 
 - 其余运行时资源**首次使用时自动下载**到数据根，不随 npm 包分发：yt-dlp 独立二进制（`bin/`，约 23 MB）、Whisper ONNX + Silero VAD（`models/`，small 约 360 MiB）。单测不会触发这些下载。
-- 运行期 npm 依赖只有 3 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`；peer 依赖只有 `@deepseek-ai/dsh-tools`（DSH 提供，同时是 devDependency，供测试 / 类型门禁用）。新增运行期依赖请先讨论。
+- 运行期 npm 依赖刻意只有 4 个：`uqr`、`sherpa-onnx-node`、`https-proxy-agent`、`p-limit`；peer 依赖只有 `@deepseek-ai/dsh-tools`（DSH 提供，同时是 devDependency，供测试 / 类型门禁用）。新增运行期依赖先按下面的「依赖采纳原则」评估，再讨论。
 - 数据根默认 `~/.dsh/vidglean`（`VIDGLEAN_HOME` / `DSH_HOME` 可覆盖）。开发时**不要**把测试或实验写进真实数据根；单测一律用 `mkdtemp`。
 - 常用环境变量：`VIDGLEAN_HOME`（数据根）、`VIDGLEAN_FFMPEG`（FFmpeg 绝对路径）、`VIDGLEAN_YTDLP_BIN`（外部 yt-dlp）、`HF_ENDPOINT`（模型源）、`HTTPS_PROXY` / `ALL_PROXY`（代理回退）、`VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES=1`（仅调试用，见 [SECURITY.md](SECURITY.md)）。
 
@@ -51,6 +51,19 @@ pnpm run check         # 全门禁：verify:pnpm → build:check → format:chec
 | `package.json`                                         | `preinstall` / `postinstall` **都不存在**                  | 不要新增 install 期生命周期脚本来「自动修环境」（`scripts/` 不进 tarball）；发版测试与 `verify-pack` 断言它们为 undefined。                                                                                                               |
 
 **禁止**：`npm install` / `npm ci` / `yarn`、手改 `pnpm-lock.yaml`、提交 `package-lock.json`。install 期不再有脚本守卫：npm 仍能装（只是不受支持），`pnpm run check` 会由 `pnpm run verify:pnpm` 拒绝非 pnpm 运行；`--ignore-scripts` 也绕不过它。增删依赖用 `pnpm add <pkg>` / `pnpm add -D <pkg>` / `pnpm remove <pkg>`，并把 lockfile 一起提交。若 pnpm 版本不对：装 12.30.1（或让 Corepack 按 `packageManager` 切换）。
+
+### 2.1 依赖采纳原则（优先用成熟开源组件）
+
+默认倾向使用成熟开源组件，不为「少一个依赖」重复造通用轮子；但**替换前必须逐条过下面的门槛**，不满足就保留自研件并在此说明理由：
+
+1. **价值**：被替换的是通用基建（并发、锁、解析、校验、搜索等），不是本项目领域逻辑（磁盘格式、DSH 契约、站点协议、LLM 预算与缓存键）。
+2. **成熟度**：上游活跃（近一年有发布）、许可证与 MIT 兼容（MIT / ISC / BSD / Apache-2.0；Apache-2.0 需在 THIRD-PARTY-NOTICES 声明）、无停更 / 无人维护风险。
+3. **兼容性**：纯 ESM 或可靠的 CJS 默认导入；`engines.node` 满足 `>= 22.18`（CI 跑 22/24/26 + `engineStrict`）；无新增原生 / 编译依赖；无 install 期构建脚本（`strictDepBuilds`）。
+4. **可测**：能注入 fake / stub，不破坏 hermetic 测试（`docs/CONTRIBUTING.md` §7.2）；不改变可观察行为（检索排序、字幕清洗、锁语义、错误文案）。
+5. **全链同步**：`pnpm add <pkg>` 更新 lock；改 `test/host/release.test.ts` 的精确依赖断言、`THIRD-PARTY-NOTICES.md`、`docs/PROVENANCE.md`、`docs/SECURITY.md`、`README.md`、两份 i18n 的 `st.depsLine`、`CHANGELOG.md [Unreleased]`；若动 `src/client` 还需 `pnpm run build` 重建 `client.js`；`docs/ARCHITECTURE.md` 计数随 `pnpm run docs:counts` 同步。
+6. **验证**：`pnpm install --frozen-lockfile` + `pnpm run check` + `pnpm run coverage:gate` + `pnpm run e2e` 全绿；新增依赖至少一条针对其注入路径的单测。
+
+已按本原则落地：`p-limit@^7.3.3` 替换 `src/host/shared/map-limit.ts` 的自写 worker 池（保留 `mapLimit(items, limit, fn)` 契约，6 处调用点不变）。**明确不换**（理由见 [docs/PROVENANCE.md](PROVENANCE.md) 与三路依赖审计结论）：`ts-fsrs`（算法换血 + Node ≥24 冲突）、`minisearch` / `flexsearch` / `@orama/orama`（改变 `search-index@2` 磁盘格式与检索排序）、`marked` / `react-markdown`（输出 HTML 字符串，与「React 元素树 + 禁 innerHTML」安全模型冲突）、`proper-lockfile`（停更且不覆盖 Windows EPERM/EBUSY）、`chrome-remote-interface`（2 MB + ws，只为 44 行可注入 CDP）、`got` / `undici`（与 Range+SHA256+代理深度耦合，且 undici 引擎下限冲突）、`srt-parser-2`（丢 roll-up 去重等专用行为）、`zod` / `json5`（不覆盖 LLM 容错与领域归一）、`@langchain/textsplitters`（破坏 `[mm:ss]` 分块缓存键）、`p-queue` / `bullmq`（不覆盖 job 崩溃恢复与业务互斥）。
 
 ## 3. 开发命令表
 

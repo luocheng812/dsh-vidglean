@@ -184,7 +184,7 @@ yt-dlp 需要一个 Netscape cookies 文件路径，不能直接把内容塞进�
 
 ## 7. 供应链与依赖
 
-- 运行期 npm 依赖 3 个：`uqr`（纯 JS 二维码）、`sherpa-onnx-node`（N-API 原生绑定，带平台 optionalDependencies）、`https-proxy-agent`；peer 依赖只有官方 `@deepseek-ai/dsh-tools`（DSH 安装提供，devDependencies 里也有同版本供构建 / 类型检查）。详见 [PROVENANCE.md](PROVENANCE.md) 与 `THIRD-PARTY-NOTICES.md`。
+- 运行期 npm 依赖 4 个：`uqr`（纯 JS 二维码）、`sherpa-onnx-node`（N-API 原生绑定，带平台 optionalDependencies）、`https-proxy-agent`、`p-limit`（纯 ESM 并发限制）；peer 依赖只有官方 `@deepseek-ai/dsh-tools`（DSH 安装提供，devDependencies 里也有同版本供构建 / 类型检查）。详见 [PROVENANCE.md](PROVENANCE.md) 与 `THIRD-PARTY-NOTICES.md`。
 - 首次使用下载的外部产物：yt-dlp 独立二进制（pin 版本 + 官方 `SHA2-256SUMS` 校验）、Whisper ONNX int8 + Silero VAD（pinned size + SHA-256）。校验失败会删临时文件并报错，不会安装半成品。没有自动更新：升级 = 改 pin 后重新发布（或你自己替换 `bin/yt-dlp`，风险自担）。
 - pnpm 强制（`pnpm-workspace.yaml` 严格设置 + `pnpm run verify:pnpm` 守卫，**0.4.1 起**是 `pnpm run check` 的第一步）与锁定 `pnpm-lock.yaml` 是供应链的一部分：减小「装到不同版本」的风险。0.4.0 的 `preinstall` 守卫已移除（`scripts/` 不随 tarball 分发，消费者安装时会失败）；npm tarball 不再带 install 期生命周期脚本。依赖升级用 `pnpm add` / `pnpm update` 并经 review + CI。
 - 第三方数据源：B 站**非官方 web API**（view / playurl / WBI / subtitle / passport / nav）；YouTube 与 generic 走 **yt-dlp**（第三方，支持 1000+ 站点）。它们都非官方开放平台，接口变动可能导致需要更新依赖，也可能因站点策略变化而失败。不抓取 / 不绕过 DRM。

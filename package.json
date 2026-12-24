@@ -119,6 +119,7 @@
   },
   "dependencies": {
     "https-proxy-agent": "^9.1.0",
+    "p-limit": "^7.3.3",
     "sherpa-onnx-node": "^1.13.8",
     "uqr": "^0.1.3"
   }

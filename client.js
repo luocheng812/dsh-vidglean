@@ -859,7 +859,7 @@ window.__ModuleLoader__.load({
       'st.aboutTitle': '关于本插件',
       'st.aboutLine': '观笺 · VidGlean v{version} · DSH 原生插件 · 多平台视频学习与知识库',
       'st.depsLine':
-        '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。',
+        '依赖：DSH 宿主 + FFmpeg；npm 运行期依赖仅 uqr · sherpa-onnx-node · https-proxy-agent · p-limit；yt-dlp 独立二进制与 Whisper ONNX 模型首次使用时自动下载。define-tool 来自官方 @deepseek-ai/dsh-tools peer 依赖（MIT）。',
       'st.docsLine': '文档：README.md（使用）、docs/ARCHITECTURE.md（架构）、docs/PROVENANCE.md（出处）、CHANGELOG.md（变更）。',
       'overview.reviewTitle': '复习状态',
       'overview.reviewState.new': '未学',
@@ -1520,7 +1520,7 @@ window.__ModuleLoader__.load({
       'st.aboutTitle': 'About this plugin',
       'st.aboutLine': 'Guanjian · VidGlean v{version} · native DSH plugin · multi-platform video learning and knowledge base',
       'st.depsLine':
-        'Dependencies: DSH host + FFmpeg; runtime npm dependencies are only uqr · sherpa-onnx-node · https-proxy-agent; the standalone yt-dlp binary and Whisper ONNX model auto-download on first use. define-tool comes from the official @deepseek-ai/dsh-tools peer dependency (MIT).',
+        'Dependencies: DSH host + FFmpeg; runtime npm dependencies are only uqr · sherpa-onnx-node · https-proxy-agent · p-limit; the standalone yt-dlp binary and Whisper ONNX model auto-download on first use. define-tool comes from the official @deepseek-ai/dsh-tools peer dependency (MIT).',
       'st.docsLine': 'Docs: README.md (usage), docs/ARCHITECTURE.md (architecture), docs/PROVENANCE.md (provenance), CHANGELOG.md (changelog).',
       'overview.reviewTitle': 'Review status',
       'overview.reviewState.new': 'Not started',

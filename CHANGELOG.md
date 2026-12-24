@@ -39,6 +39,8 @@ All notable changes to this plugin are documented here.
 
 - **覆盖率补测**：补 youtube / bili / chrome-login / notes 等低覆盖分支，用例 673 → 745（38 文件）；覆盖率门禁实测 all files 行 96.87% / 分支 80.95% / 函数 91.63%。
 - **文档防护**：`docs.test.ts` 的动态计数断言覆盖 README 分片数、routes handler 数、client.js 字节与 useState 数，另有相对链接、版本带、标题重复与表格列数一致性检查；`verify-pack` 与 `release.test.ts` 断言同步增强。
+- **采用成熟开源组件 `p-limit`**：`p-limit@^7.3.3`（MIT，纯 ESM，1 个传递依赖 `yocto-queue`）替换 `src/host/shared/map-limit.ts` 的自写 worker 池（28 → 17 行薄封装，保留 `mapLimit(items, limit, fn)` 契约，6 处调用点不变）；`perf.test.ts` 补一条宽度钳制回归。配套：lockfile（外科式追加，未重解析 DSH peer 图）、`release.test.ts` 精确依赖断言、`THIRD-PARTY-NOTICES.md`（含补披露 `debug@4.4.3` / `proxy-agent-negotiate@1.1.0` 两个传递依赖）、`docs/PROVENANCE.md`、`docs/SECURITY.md`、`README.md`、两份 i18n 的 `st.depsLine`、`client.js` 产物、`docs/PERFORMANCE.md` 字节数、`docs/ARCHITECTURE.md` 行数同步。
+- **依赖采纳原则**：`docs/CONTRIBUTING.md` 新增 §2.1，写明「优先成熟开源组件」的价值 / 成熟度 / 兼容性 / 可测 / 全链同步 / 验证六道门槛，并列出「明确不换」的 12 类组件及理由（算法换血、磁盘格式、安全模型、引擎下限、可注入 seam 等）。记录一次真实踩坑：`pnpm add` 在 `strictPeerDependencies` 下会重解析 DSH peer 图、抹掉 `@deepseek-ai/dsh-scope` 链接导致 `dsh-tools` 导入失败；新增依赖必须验证 `pnpm install --frozen-lockfile` 后 `import('@deepseek-ai/dsh-tools')` 仍正常。
 - **文档可读性重写**：`README.md` 由「迭代史 + 实现细节 + 长表格」改为用户视角（安装 → 五分钟上手 → 数据源 → 工具 → 数据与隐私 → 运行与开发 → 边界 → 文档地图），`README.zh.md` 由入口 stub 升级为中文速查页，本文件 `[Unreleased]` 由 64 个流水账小节合并为 Added / Changed / Fixed / Tests / 工程 四组主题条目；历史版本段逐字节未动，`release-notes.ts` 输出不受影响。
 
 ## [0.6.0] - 2026-12-22

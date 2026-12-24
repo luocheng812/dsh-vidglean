@@ -99,7 +99,7 @@ dsh plugin --profile desktop add dsh-vidglean
 
 - **形态**：单包双端。Host（Node）在 `index.js` 的 `apply(ctx)` 里注册 `vidglean` 工具与 `POST /api/vidglean/*`（36 条路由，分在 9 个按资源拆的 routes handler 文件）；Client 是同一包内的 React 面板，由 28 个分片拼成根 `client.js`，经 `window.__ModuleLoader__` 注册到 `sidebar.panellist` / `main` slot。两条入口共享 `src/host/ops.js` 的 `op*`。
 - **源码是 TypeScript**：`index.ts` + `src/host/**/*.ts` + `src/client/**/*.ts` + `scripts` / `test` 全是 `.ts`；`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译出同目录 `.js`、用 `scripts/build-client.ts`（`stripTypeScriptTypes` + 拼接 + Prettier）生成 `client.js`。**`.js` 是提交进仓库的构建产物**，因为 DSH 加载器与 npm 包运行 JS、Node 不允许在 `node_modules` 内做类型剥离；`build:check` 逐字节校验产物与源码一致，切勿手改 `.js`。三份 tsconfig 均 `strict: true`，`pnpm run typecheck` 覆盖 host / scripts / tests / 构建后的 `client.js`。
-- **依赖**：运行期只有 `uqr`、`sherpa-onnx-node`、`https-proxy-agent` 三个 npm 包，peer 依赖是官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`；FFmpeg 与 yt-dlp / 模型都是外部二进制。数据源分别是 B 站非官方 web API 与 yt-dlp，均非官方开放平台。
+- **依赖**：运行期只有 `uqr`、`sherpa-onnx-node`、`https-proxy-agent`、`p-limit` 四个 npm 包，peer 依赖是官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`；FFmpeg 与 yt-dlp / 模型都是外部二进制。数据源分别是 B 站非官方 web API 与 yt-dlp，均非官方开放平台。
 
 | 命令                                      | 作用                                                                                               |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------- |

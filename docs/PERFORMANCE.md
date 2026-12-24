@@ -41,5 +41,5 @@
 - **已落盘倒排 posting list（schema @2）**：0.6.0 起搜索索引落盘到 `cache/search-index.json`（gzip+base64，按 6 文件 `size+mtimeMs+ctimeMs+ino` 签名逐条失效）；重启后首次搜索读盘，未变视频不重建（`searchCacheStats().loads` 计数）。schema @2 起同一文件还有 `postings` 载荷（`term -> [[videoDir, tf]]`）：`searchLibrary` 用 AND 交集预过滤候选，`searchLibraryScored` 用并集预过滤部分匹配，逐条 `tokens` 仍是最终判定。entry 快照（每视频 token 数组 + 全文）仍为持久化与片段生成保留，体积仍随全库正文线性增长。**向量语义索引已在 0.6.0 落地**（`cache/embeddings/<id>.json`，hybrid 检索见 ARCHITECTURE §9.1）。
 - **`listVideos` 仍 O(N) 读全部 meta.json**：已并发，但没有索引文件；N 上千时仍会线性增长。
 - **媒体/转写/AI 是外部耗时**（yt-dlp、FFmpeg、Whisper、LLM），不在本基准内，也不是本项目的瓶颈；长视频分块串行调用 LLM（每块可续跑）。
-- **客户端**是单 bundle `client.js`（~390 KB，399,236 字节）无 code-splitting；`src/client` 共 83 个 `useState(...)` 调用（`state.ts` 的 StudyApp 57 个 + `views-kb.ts` 的 KbApp 23 个 + `settings/youtube.ts` 3 个），是一次渲染的固定成本，当前未做 React 重渲染 profiling。本行字节数与 useState 数由 `docs.test.ts` 动态断言，重建 client.js 后要同步。
+- **客户端**是单 bundle `client.js`（~390 KB，399,258 字节）无 code-splitting；`src/client` 共 83 个 `useState(...)` 调用（`state.ts` 的 StudyApp 57 个 + `views-kb.ts` 的 KbApp 23 个 + `settings/youtube.ts` 3 个），是一次渲染的固定成本，当前未做 React 重渲染 profiling。本行字节数与 useState 数由 `docs.test.ts` 动态断言，重建 client.js 后要同步。
 - **测试里的数字是宽松预算**（避免 CI runner 抖动造成假红），不代表绝对值承诺；真实数字以 `pnpm run bench` 为准。

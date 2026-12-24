@@ -92,6 +92,9 @@ test('mapLimit preserves order, bounds concurrency and propagates failures', asy
   assert.deepEqual(out, [50, 10, 40, 20, 30]);
   assert.equal(peak, 2);
   assert.deepEqual(await mapLimit([], 4, async () => 1), []);
+  // p-limit-backed limiter must clamp non-positive / fractional widths to 1 (queue semantics).
+  const narrow = await mapLimit([1, 2, 3], 0, async (n) => n * 2);
+  assert.deepEqual(narrow, [2, 4, 6]);
   await assert.rejects(
     mapLimit([1, 2, 3], 2, async (n) => {
       if (n === 2) throw new Error('boom');

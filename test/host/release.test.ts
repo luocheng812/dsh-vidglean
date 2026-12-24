@@ -130,11 +130,13 @@ test('package metadata is release-ready (version read dynamically)', () => {
     'client inject names the services the factory uses'
   );
   assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
-  // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node), and a proxy agent.
-  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'sherpa-onnx-node', 'uqr']);
+  // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node),
+  // a proxy agent, and p-limit (bounded-concurrency helper).
+  assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'p-limit', 'sherpa-onnx-node', 'uqr']);
   assert.equal(pkg.dependencies.uqr, '^0.1.3');
   assert.equal(pkg.dependencies['sherpa-onnx-node'], '^1.13.8');
   assert.equal(pkg.dependencies['https-proxy-agent'], '^9.1.0');
+  assert.equal(pkg.dependencies['p-limit'], '^7.3.3');
   assert.equal(pkg.peerDependencies['@deepseek-ai/dsh-tools'], '^0.3.0-rc.4');
   assert.ok(pkg.devDependencies.bumpp, 'bumpp is the version-management tool');
   assert.equal(pkg.scripts.release, 'bumpp');
