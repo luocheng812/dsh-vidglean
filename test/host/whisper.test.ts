@@ -371,8 +371,8 @@ test('downloadModelFile: a second subscriber aborting does not cancel the shared
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'shared', 'm.onnx');
   let hits = 0;
-  let release;
-  const gate = new Promise((r) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
     release = r;
   });
   await withServer(
@@ -439,8 +439,8 @@ test('downloadModelFile: a shared download failure rejects every waiting subscri
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'shared-fail', 'm.onnx');
   let hits = 0;
-  let release;
-  const gate = new Promise((r) => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => {
     release = r;
   });
   const got: any[] = [];
@@ -546,7 +546,7 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
 test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over HTTP', async () => {
   const prev = process.env.HF_ENDPOINT;
   const seenUrls: any[] = [];
-  const payloads = {
+  const payloads: Record<string, Buffer> = {
     'tiny-encoder.int8.onnx': makeData(1200, 21),
     'tiny-decoder.int8.onnx': makeData(1300, 22),
     'tiny-tokens.txt': makeData(50, 23),
@@ -562,7 +562,7 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
         res.end('not found');
         return;
       }
-      sendBuffer(payloads[name], req, res);
+      sendBuffer(payloads[name]!, req, res);
     },
     async (url: any) => {
       process.env.HF_ENDPOINT = url.replace('/model.bin', '');
@@ -571,7 +571,7 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
         downloadModelFile: async (u: any, dest: any, meta: any, opts: any) => {
           // Derive per-file pinned meta from the payload so the real size/sha256 can be verified.
           const name = u.slice(u.lastIndexOf('/') + 1);
-          return w.downloadModelFile(u, dest, { ...meta, size: payloads[name].length, sha256: sha256(payloads[name]) }, opts);
+          return w.downloadModelFile(u, dest, { ...meta, size: payloads[name]!.length, sha256: sha256(payloads[name]!) }, opts);
         },
       };
       const got = await w.ensureWhisperModel('tiny', {}, deps);

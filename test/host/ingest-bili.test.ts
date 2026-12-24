@@ -100,7 +100,7 @@ function makeDeps(cfg: any = {}) {
       if (cfg.segments) return cfg.segments(item);
       return { segments: [{ start: 0, end: 1, text: '默认字幕' }] };
     },
-    getDash: async (...args) => {
+    getDash: async (...args: any[]) => {
       calls.getDash += 1;
       if (cfg.getDash) return cfg.getDash(...args);
       return {
@@ -109,7 +109,7 @@ function makeDeps(cfg: any = {}) {
         duration: 100,
       };
     },
-    getDurl: async (...args) => {
+    getDurl: async (...args: any[]) => {
       calls.getDurl += 1;
       if (cfg.getDurl) return cfg.getDurl(...args);
       throw new bili.BiliError('NO_DURL', '没有 durl');

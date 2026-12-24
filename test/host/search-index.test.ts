@@ -270,7 +270,7 @@ async function deadPid() {
   return child.pid;
 }
 async function withLockEnv(overrides: any, fn: any) {
-  const prev = {};
+  const prev: Record<string, string | undefined> = {};
   for (const k of Object.keys(overrides)) prev[k] = process.env[k];
   for (const [k, v] of Object.entries(overrides)) process.env[k] = String(v);
   try {

@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (main TypeScript config now full strict:true — 2026-12-24)
+
+- **`tsconfig.json` 的 `strict` 从 false 改成 true（含 `noImplicitAny:true`）**：覆盖 `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts` + `test/host/**/*.ts` + `test/client/**/*.ts` + `eslint.config.mjs`/`bump.config.mjs`，**0 error**（`pnpm run check` / 648 用例全过）。
+- 清债：从 990 → 0。先按 `tsc --pretty false` 的 TS7006 诊断，用脚本给 **912 个隐式 any 的函数参数**补 `: any`（逐个按诊断行列定位，右往左插，避免后移列；未动 destructuring）；再手工清掉剩余 77 条：Promise executor 变量 `let release!: () => void`、`let resolve!: (v?: any) => void`（`deferred()`）、`let releaseSave!: () => void`、事件 `EventEmitter` 的 `Symbol.asyncIterator`/`payloads[name]!`/`stats[k]` 的下标访问、`Promise<void>` 泛型、`...args: any[]` rest 参数、`onProgress: ({ current, total }: any)`、`(services as any)[name]` 等。
+- 注意与 client 的差异：`src/client` 是用 stripTypeScriptTypes 去类型后拼成 client.js 的，**TS 的 `!`/`: type` 在 client.js 里会被剥掉**；所以 client 的 strictNullChecks 修复全用 **JSDoc 类型断言**（`/** @type {any} */ (null)` 等），由 `checkJs` 读 jsdoc。而 host/tests/scripts 是 TS 源，写 TS 注解即可。
+- 全仓现状：`tsconfig.json` strict:true（0 error，含 tests）、`tsconfig.shared.json` strict:true（host + scripts，0 error）、`tsconfig.client.json` strictNullChecks:true（client.js 0 error，noImplicitAny 仍 false，约 293 条待清）。
+
 ### Changed (client strictNullChecks enabled — 2026-12-24)
 
 - **`tsconfig.client.json` 开启 `strictNullChecks: true`**：`client.js`（由 `src/client/**/*.ts` 28 分片 strip+拼接）在 strictNullChecks 下 **0 error**（此前 90 条）。

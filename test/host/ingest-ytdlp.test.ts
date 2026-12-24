@@ -183,8 +183,7 @@ test('prepareYtdlp: 英文字幕走自动字幕 VTT 回退，缩略图失败时�
   const id = `yt-${vid}`;
   const vtt = ['WEBVTT', '', '00:00:01.000 --> 00:00:02.000', 'Hello world', '', '00:00:02.500 --> 00:00:04.000', 'Second cue', ''].join('\n');
   const { log } = logSink();
-  /** @type {any} */
-  let capOpts;
+  let capOpts: any;
   const deps = makeDeps({
     getMeta: async () => infoOf({ subtitles: [], automatic_captions: ['en', 'en-US'], thumbnail: 'https://img/fallback.jpg', title: 'English clip' }),
     getThumbnail: async () => {
@@ -352,8 +351,7 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
   const ac = new AbortController();
   /** @type {any[]} */
   const downloads: any[] = [];
-  /** @type {any} */
-  let asrOpts;
+  let asrOpts: any;
   let wavSeen = '';
   let asrOut = '';
   const deps = makeDeps({

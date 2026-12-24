@@ -158,7 +158,7 @@ function fakeCtx() {
   return {
     state,
     ctx: {
-      get: (name: any) => services[name],
+      get: (name: any) => (services as any)[name],
       inject(names: any, cb: any) {
         cb({
           effect: (fn: any) => {

@@ -82,12 +82,12 @@ test('opDelete serializes with an in-flight updateMeta: no resurrected half-empt
   const id = 'vid-delete-lock';
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'x', platform: 'bilibili' }));
-  let release;
-  let entered;
-  const enteredP = new Promise((r) => {
+  let release!: () => void;
+  let entered!: () => void;
+  const enteredP = new Promise<void>((r) => {
     entered = r;
   });
-  const gate = new Promise((r) => {
+  const gate = new Promise<void>((r) => {
     release = r;
   });
   const upd = store.updateMeta(id, async (m: any) => {

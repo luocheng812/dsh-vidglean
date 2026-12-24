@@ -755,7 +755,7 @@ test('POST /video-review validates state, records reviews and 404s when meta dis
   const fsAny = fsp as any;
   const realReadFile = fsAny.readFile;
   let reads = 0;
-  fsAny.readFile = async (file: any, ...args) => {
+  fsAny.readFile = async (file: any, ...args: any[]) => {
     if (typeof file === 'string' && file === metaFile && ++reads === 2) await rm(metaFile, { force: true });
     return realReadFile.call(fsp, file, ...args);
   };
@@ -1684,7 +1684,7 @@ test('POST /storage/clean re-checks hasRunningJobs after listing and leaves temp
   const fsAny = fsp as any;
   const realReaddir = fsAny.readdir;
   let injected = false;
-  fsAny.readdir = async (dirPath: any, ...args) => {
+  fsAny.readdir = async (dirPath: any, ...args: any[]) => {
     const out = await realReaddir.call(fsp, dirPath, ...args);
     if (!injected && String(dirPath) === store.DATA_ROOT) {
       injected = true;

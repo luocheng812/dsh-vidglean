@@ -134,8 +134,7 @@ test('asrTranscribe: a child error event is appended to the failure message', as
 
 test('asrTranscribe: aborting after spawn kills the child and rejects with AbortError', async () => {
   const ac = new AbortController();
-  /** @type {any} */
-  let child;
+  let child: any;
   const { deps } = asrDeps({
     spawn: () => {
       child = new EventEmitter();
@@ -297,10 +296,9 @@ test('extractAudioWav: default findFfmpeg is used when only run is injected', as
 
 test('asrTranscribe: the 1-hour timeout kills a stuck worker and fails as ASR_FAILED', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  /** @type {any} */
-  let child;
-  let markSpawned;
-  const spawned = new Promise((r) => {
+  let child: any;
+  let markSpawned!: () => void;
+  const spawned = new Promise<void>((r) => {
     markSpawned = r;
   });
   const { deps } = asrDeps({

@@ -56,7 +56,7 @@ async function startServer(creds: any) {
     agentDefaultModel: null,
   };
   const ctx = {
-    get: (name: any) => (name === 'credentials' ? creds : (services[name] ?? undefined)),
+    get: (name: any) => (name === 'credentials' ? creds : ((services as any)[name] ?? undefined)),
     credentials: creds,
     inject(names: any, cb: any) {
       const child = {

@@ -222,15 +222,15 @@ test('chrome login session: missing browser, expiry and CDP failures degrade wit
 
 test('chrome login session: status() does not expire a session while finish is importing cookies', async () => {
   const h = harness({ jar: AUTH });
-  let releaseSave;
-  let saveStarted;
-  const started = new Promise((r) => {
+  let releaseSave!: () => void;
+  let saveStarted!: () => void;
+  const started = new Promise<void>((r) => {
     saveStarted = r;
   });
   const origSave = h.deps.saveCookies;
   h.deps.saveCookies = async (c) => {
     saveStarted();
-    await new Promise((r) => {
+    await new Promise<void>((r) => {
       releaseSave = r;
     });
     await origSave(c);
@@ -250,15 +250,15 @@ test('chrome login session: status() does not expire a session while finish is i
 });
 test('chrome login session: cancel during an in-flight finish waits and does not close the window under it', async () => {
   const h = harness({ jar: AUTH });
-  let releaseSave;
-  let saveStarted;
-  const started = new Promise((r) => {
+  let releaseSave!: () => void;
+  let saveStarted!: () => void;
+  const started = new Promise<void>((r) => {
     saveStarted = r;
   });
   const origSave = h.deps.saveCookies;
   h.deps.saveCookies = async (c) => {
     saveStarted();
-    await new Promise((r) => {
+    await new Promise<void>((r) => {
       releaseSave = r;
     });
     await origSave(c);

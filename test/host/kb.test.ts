@@ -504,7 +504,7 @@ async function startServer() {
     agentDefaultModel: null,
   };
   const ctx = {
-    get: (name: any) => (name === 'credentials' ? fakeCreds() : (services[name] ?? undefined)),
+    get: (name: any) => (name === 'credentials' ? fakeCreds() : ((services as any)[name] ?? undefined)),
     credentials: fakeCreds(),
     inject(names: any, cb: any) {
       cb({

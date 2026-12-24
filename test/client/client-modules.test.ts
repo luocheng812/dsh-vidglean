@@ -80,7 +80,7 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
 function createReactStub(hooks: any) {
   const React = {
     Fragment: Symbol('react.fragment'),
-    createElement(type: any, props: any, ...children) {
+    createElement(type: any, props: any, ...children: any[]) {
       const merged = { ...(props || {}) };
       if (children.length === 1) merged.children = children[0];
       else if (children.length > 1) merged.children = children;
@@ -88,7 +88,7 @@ function createReactStub(hooks: any) {
     },
   };
   for (const name of ['useState', 'useEffect', 'useRef', 'useCallback']) {
-    React[name] = (...args) => {
+    (React as any)[name] = (...args: any[]) => {
       if (!hooks) throw new Error(`hook ${name} called outside the hooks harness`);
       return hooks[name](...args);
     };
@@ -110,7 +110,7 @@ function loadClientModule(options: any = {}) {
         appended: false,
         removed: false,
         setAttribute(k: any, v: any) {
-          this.attrs[k] = v;
+          (this.attrs as any)[k] = v;
         },
         remove() {
           this.removed = true;
@@ -889,7 +889,7 @@ function collectNodes(tree: any, pred: (n: any) => any, out: any[] = []): any[] 
 
 /** Text of plain node types only (does not expand function components), so nested
  *  native buttons can be inspected in isolation. */
-function nodeText(node: any) {
+function nodeText(node: any): string {
   if (node === null || node === undefined || typeof node === 'boolean') return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(nodeText).join(' ');
@@ -1843,8 +1843,8 @@ test('i18n: new knowledge-base loop copy is present in en and zh and stays place
 
 /** A promise with externally callable resolve/reject (controls async response order). */
 function deferred() {
-  let resolve;
-  let reject;
+  let resolve!: (v?: any) => void;
+  let reject!: (e?: any) => void;
   const promise = new Promise((res, rej) => {
     resolve = res;
     reject = rej;
@@ -1910,7 +1910,7 @@ test('library a11y: row is not a button; a native open button names the video, a
     assert.notEqual(opener.props.tabIndex, -1, 'the open button stays in the tab order');
     const name = nodeText(opener).replace(/\s+/g, ' ').trim();
     assert.ok(name.length > 0, 'the open button has an accessible name from its content');
-    assert.ok(name.includes(['示例视频', '英语视频', '其他站点视频'][i]), 'accessibility name includes the video title');
+    assert.ok(name.includes(['示例视频', '英语视频', '其他站点视频'][i] ?? ''), 'accessibility name includes the video title');
     assert.equal(nestedInteractive(opener).length, 0, 'open button contains no nested interactive control');
   }
   let totalChips = 0;
@@ -2306,7 +2306,7 @@ test('header: en UI localizes Bilibili/YouTube status from structured fields, no
 
 test('overview: a non-http(s) video URL is never rendered as an executable link or opened via openAt', async () => {
   const opened: any[] = [];
-  const app = createAppHarness({ windowOpen: (...args) => opened.push(args) });
+  const app = createAppHarness({ windowOpen: (...args: any[]) => opened.push(args) });
   await app.render();
   app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, url: 'javascript:alert(1)' } });
   await app.render();
@@ -2748,7 +2748,7 @@ test('A9 QR: unmount invalidates an in-flight QR request (late response ignored)
 
 test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript, notes, quiz, cards', async () => {
   const opened: any[] = [];
-  const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
+  const app = createAppHarness({ windowOpen: (...a: any[]) => opened.push(a) });
   await app.render();
   app.set('current', VIDEO);
   app.set('tab', 'transcript');
@@ -2809,7 +2809,7 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
 
 test('A11 a11y: citation timestamps in the ask view are keyboard operable', async () => {
   const opened: any[] = [];
-  const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
+  const app = createAppHarness({ windowOpen: (...a: any[]) => opened.push(a) });
   await app.render();
   app.set('current', VIDEO);
   app.set('tab', 'ask');
@@ -4082,7 +4082,7 @@ function createKbHarness(options: any = {}) {
   const hooks = app.hooks;
   let lastTree: any = null;
   let started = false;
-  const findKbEl = (node: any) => {
+  const findKbEl = (node: any): any => {
     if (!node || typeof node !== 'object') return null;
     if (Array.isArray(node)) {
       for (const child of node) {

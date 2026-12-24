@@ -833,8 +833,8 @@ test('notes/cards/quiz chunk prompts are bounded and public system prompts are u
     'CARDS_CHUNK_SYSTEM',
     'QUIZ_CHUNK_SYSTEM',
   ]) {
-    assert.equal(typeof prompts[key], 'string');
-    assert.ok(prompts[key].length > 20);
+    assert.equal(typeof (prompts as any)[key], 'string');
+    assert.ok((prompts as any)[key].length > 20);
   }
   // summary promptVersion & cache schema are unchanged by the shared helper refactor
   assert.equal(sum.PROMPT_VERSION, 'summary-chunk-v1');

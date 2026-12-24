@@ -446,7 +446,7 @@ test('retrieveCrossSources honors an AbortSignal during the candidate loop (stop
   const pending = ask.retrieveCrossSources('学习率调整经验', {
     topK: 4,
     signal: ac.signal,
-    onProgress: ({ current, total }) => {
+    onProgress: ({ current, total }: any) => {
       progress.push([current, total]);
       if (current === 2) ac.abort();
     },
@@ -569,7 +569,7 @@ test('askAll HTTP handler: a normal response end (close after end) does not fals
   const r2 = mkRes();
   const req2 = new EventEmitter();
   let first = true;
-  req2[Symbol.asyncIterator] = async function* () {
+  (req2 as any)[Symbol.asyncIterator] = async function* () {
     yield Buffer.from(JSON.stringify({ question: '学习率太大时会发生什么？' }));
     if (first) {
       first = false;

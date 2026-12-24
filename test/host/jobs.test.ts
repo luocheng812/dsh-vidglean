@@ -486,8 +486,8 @@ test('resumeJobs auto-resumes all whitelisted actions under their original id an
 test('resumeJobs marks a resumed job running immediately (before the executor settles)', async () => {
   const id = 'job-resume-gated';
   await runningFixture(id, 'summary', { id: 'v-gated' });
-  let release;
-  const gate = new Promise((r) => (release = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
   let calls = 0;
   const dispatch = () => {
     calls++;
@@ -600,8 +600,8 @@ test('resumeJobs rejects malformed persisted records (missing id params / missin
 test('resumeJobs called twice does not duplicate a running resumed job; a done one is not re-dispatched', async () => {
   const id = 'job-resume-once';
   await runningFixture(id, 'summary', { id: 'v-once' });
-  let release;
-  const gate = new Promise((r) => (release = r));
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
   let calls = 0;
   const dispatch = () => {
     calls++;
