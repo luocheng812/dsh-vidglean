@@ -4027,7 +4027,7 @@ test('knowledge home: renders stats, the static review queue, concept index and 
   const stats = collectNodes(app.tree, (n) => classHas(n, 'vg-stat'));
   assert.equal(stats.length, 6, 'six stat tiles');
   assert.ok(text.includes('今日复习'));
-  assert.ok(text.includes('不是 SM-2 间隔重复'), 'the static-list semantics are stated explicitly');
+  assert.ok(text.includes('SM-2 间隔重复'), 'the SM-2 queue semantics are stated explicitly');
   assert.ok(text.includes('新学') && text.includes('待复习'), 'queue reasons localized');
   // Clicking the review button jumps straight to the cards tab.
   const reviewBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '去复习')[0];

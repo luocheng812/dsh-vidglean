@@ -106,11 +106,21 @@ export interface ChatEntry {
   at: string;
 }
 
-/** Persisted spaced-repetition bookkeeping (see store.normalizeReview). */
+/** Persisted spaced-repetition bookkeeping (see store.normalizeReview and library/sm2). */
 export interface ReviewState {
   state: string;
   count: number;
   lastReviewedAt: string | null;
+  /** SM-2 easiness factor, clamped to [1.3, 2.5]; default 2.5 for legacy records. */
+  ease?: number | undefined;
+  /** Current inter-review interval in days (0 = never scheduled). */
+  intervalDays?: number | undefined;
+  /** Consecutive successful reviews since the last lapse. */
+  reps?: number | undefined;
+  /** Next due time as an ISO string, or null when not scheduled yet. */
+  dueAt?: string | null | undefined;
+  /** Number of times a scheduled item was forgotten/lapsed. */
+  lapses?: number | undefined;
 }
 
 /** Local media file paths recorded by ingest (absolute or video-relative). */
@@ -199,6 +209,11 @@ export interface VideoSummary {
   state: string;
   reviewCount: number;
   lastReviewedAt: string | null;
+  ease?: number | undefined;
+  intervalDays?: number | undefined;
+  reps?: number | undefined;
+  dueAt?: string | null | undefined;
+  lapses?: number | undefined;
   error?: string | null | undefined;
   invalid?: boolean | undefined;
   metaError?: string | undefined;

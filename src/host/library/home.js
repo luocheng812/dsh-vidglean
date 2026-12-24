@@ -59,14 +59,23 @@ function timeMs(iso) {
  * Order: (1) learning/new before reviewed/mastered; (2) inside a group, never-reviewed
  * (lastReviewedAt == null) first, then earlier lastReviewedAt first; (3) cardCount desc, id asc.
  */
+/**
+ * Build one queue item. With an SM-2 dueAt on the record the reason is derived from the due date
+ * (due = dueAt <= now, upcoming otherwise); legacy records without dueAt fall back to the old
+ * state heuristic (new / learning / stale-after-7d), so old metas keep a useful queue.
+ */
 function queueItem(summary, quizCount, nowMs) {
   if (summary.invalid || summary.error) return null;
   const cardCount = toCount(summary.cardCount);
   if (!(cardCount > 0 || quizCount > 0)) return null;
   const state = summary.state || 'new';
   const lastReviewedAt = summary.lastReviewedAt || null;
+  const dueAt = typeof summary.dueAt === 'string' && summary.dueAt ? summary.dueAt : null;
   let reason;
-  if (state === 'learning') reason = 'due';
+  if (dueAt) {
+    const dueMs = Date.parse(dueAt);
+    reason = !Number.isFinite(dueMs) || dueMs <= nowMs ? 'due' : state === 'reviewed' && lastReviewedAt && Date.parse(lastReviewedAt) < nowMs - STALE_AFTER_MS ? 'stale' : 'due';
+  } else if (state === 'learning') reason = 'due';
   else if (state === 'new') reason = 'new';
   else if (state === 'reviewed' && lastReviewedAt && Date.parse(lastReviewedAt) < nowMs - STALE_AFTER_MS) reason = 'stale';
   else reason = 'due';
@@ -81,21 +90,45 @@ function queueItem(summary, quizCount, nowMs) {
     cardCount,
     quiz: quizCount,
     reason,
+    dueAt,
+    intervalDays: toCount(summary.intervalDays),
+    ease: Number.isFinite(Number(summary.ease)) ? Number(summary.ease) : 2.5,
   };
 }
 function queueRank(item) {
   return item.state === 'learning' || item.state === 'new' ? 0 : 1;
 }
-function compareQueue(a, b) {
+/**
+ * Queue order. SM-2-scheduled items (dueAt present) come first, due ones before future ones,
+ * most overdue first; inside the due group a lower ease then a bigger card count breaks ties.
+ * Legacy records without dueAt keep the original deterministic state/recency ordering, so the
+ * existing knowledge-home contract is unchanged for libraries that predate SM-2.
+ */
+function compareQueue(a, b, nowMs = Date.now()) {
+  const ta = a.dueAt ? Date.parse(a.dueAt) : NaN;
+  const tb = b.dueAt ? Date.parse(b.dueAt) : NaN;
+  const aHas = Number.isFinite(ta);
+  const bHas = Number.isFinite(tb);
+  if (aHas || bHas) {
+    if (aHas !== bHas) return aHas ? -1 : 1;
+    const aDue = ta <= nowMs ? 0 : 1;
+    const bDue = tb <= nowMs ? 0 : 1;
+    if (aDue !== bDue) return aDue - bDue;
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    if (aDue === 0 && a.ease !== b.ease) return a.ease - b.ease;
+    if (a.cardCount !== b.cardCount) return b.cardCount - a.cardCount;
+    if (a.id === b.id) return 0;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  }
   const group = queueRank(a) - queueRank(b);
   if (group) return group;
   // Never-reviewed items first; otherwise the earlier lastReviewedAt comes first.
   if (a.lastReviewedAt === null && b.lastReviewedAt !== null) return -1;
   if (a.lastReviewedAt !== null && b.lastReviewedAt === null) return 1;
   if (a.lastReviewedAt !== null && b.lastReviewedAt !== null) {
-    const ta = timeMs(a.lastReviewedAt);
-    const tb = timeMs(b.lastReviewedAt);
-    if (ta !== tb) return ta < tb ? -1 : 1;
+    const x = timeMs(a.lastReviewedAt);
+    const y = timeMs(b.lastReviewedAt);
+    if (x !== y) return x < y ? -1 : 1;
   }
   if (a.cardCount !== b.cardCount) return b.cardCount - a.cardCount;
   if (a.id === b.id) return 0;
@@ -125,9 +158,13 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     collections: 0,
     lastStudiedAt: null,
     lastReviewedAt: null,
+    dueToday: 0,
+    overdue: 0,
   };
   const collectionSet = new Set();
   const conceptMap = new Map();
+  /** Earliest future dueAt across the library (null when nothing is scheduled). */
+  let nextDueAt = null;
   for (const { summary, counts } of rows) {
     const s = summary;
     if (s.state === 'reviewed') stats.reviewed += 1;
@@ -147,6 +184,15 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     if (typeof s.studiedAt === 'string' && s.studiedAt && (stats.lastStudiedAt === null || s.studiedAt > stats.lastStudiedAt)) stats.lastStudiedAt = s.studiedAt;
     if (typeof s.lastReviewedAt === 'string' && s.lastReviewedAt && (stats.lastReviewedAt === null || s.lastReviewedAt > stats.lastReviewedAt))
       stats.lastReviewedAt = s.lastReviewedAt;
+    // SM-2 due statistics: only records that actually carry a dueAt are counted.
+    if (typeof s.dueAt === 'string' && s.dueAt) {
+      const dueMs = Date.parse(s.dueAt);
+      if (Number.isFinite(dueMs)) {
+        if (dueMs <= nowValue) stats.dueToday += 1;
+        if (dueMs < nowValue) stats.overdue += 1;
+        if (dueMs > nowValue && (nextDueAt === null || dueMs < Date.parse(nextDueAt))) nextDueAt = s.dueAt;
+      }
+    }
     // Cross-video concept index: one entry per normalized term; credits = number of distinct
     // videos it appears in; title/meaning/t come from the first occurrence (in library order).
     const seenInVideo = new Set();
@@ -188,7 +234,8 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     const item = queueItem(summary, counts.quiz, nowValue);
     if (item) queue.push(item);
   }
-  queue.sort(compareQueue);
+  queue.sort((a, b) => compareQueue(a, b, nowValue));
+  if (nextDueAt !== null) stats.nextDueAt = nextDueAt;
   const recent = rows.slice(0, RECENT_LIMIT).map(({ summary: s, counts }) => ({
     id: s.id,
     title: s.title ?? '',

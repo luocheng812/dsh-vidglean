@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (SM-2 间隔重复 — 2026-12-24)
+
+- **SM-2 间隔重复调度**：新 `src/host/library/sm2.ts`（纯函数 `scheduleReview` / `sm2State` / `reviewWithState` / `isDue` / `gradeQuality`，ease 1.3–2.5、间隔上限 365 天、q<3 重置并记 lapse）。`meta.review` 扩展 `ease / intervalDays / reps / dueAt / lapses`（旧记录由 `normalizeReview` 默认补齐，不写盘）；`VideoSummary`、`HomeQueueItem` 同步暴露这些字段。
+- `store.setReview(id, state, grade?)` 与 `POST /video-review` 新增可选 `grade`（0–5 或 `again | hard | good`）：带 grade 时由调度器推导状态与 `dueAt`；不带 grade 仍走旧的状态路径（按状态给 0/1/7/30 天到期）。
+- **知识首页**：`GET /knowledge-home` 的队列按 `dueAt` 排序（已到期 → 即将到期 → 更晚，同组按 ease、卡片数、id），新增 `stats.dueToday`、`stats.overdue`、`stats.nextDueAt`；无 dueAt 的旧记录回退原排序。客户端概览页新增「忘了 / 模糊 / 记住了」三个 SM-2 评分按钮并显示下次到期日与间隔；中英文 i18n +6 key（共 632）。
+- 测试：新增 `test/host/sm2.test.ts`（7 例）；home/kb/docs 计数与客户端断言同步（658 用例 / 36 文件）。
+
 ### Added (SRT 导出 — 2026-12-24)
 
 - **导出逐字稿 SRT**：`opExport` 新增 `format`（`md` 默认 / `srt`）；`srt` 用纯函数 `renderSrt()` 写 `transcript.srt`（`HH:MM:SS,mmm`，空段跳过、倒挂区间取起点）。工具 `vidglean action=export format=srt`、HTTP `POST /jobs {action:"export",format:"srt"}`；客户端概览页新增「导出 SRT 字幕」按钮（中英文 i18n）。无转写段落时明确报错。`renderSrt` 边界与 opExport 回归单测新增 3 例（651 用例）。

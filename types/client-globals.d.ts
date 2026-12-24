@@ -254,6 +254,9 @@ interface VgHomeQueueItem {
   cardCount?: number | undefined;
   quiz?: number | undefined;
   reason: string;
+  dueAt?: string | null | undefined;
+  intervalDays?: number | undefined;
+  ease?: number | undefined;
 }
 interface VgHomeRecentItem {
   id: string;
@@ -527,6 +530,11 @@ interface VgReviewResponse {
   state: string;
   count: number;
   lastReviewedAt: string | null;
+  ease?: number | undefined;
+  intervalDays?: number | undefined;
+  reps?: number | undefined;
+  dueAt?: string | null | undefined;
+  lapses?: number | undefined;
 }
 interface VgKnowledgePackResult {
   dir: string;
@@ -625,6 +633,11 @@ interface VgReviewSource {
   reviewCount?: number | undefined;
   review?: Partial<VgReviewRecord> | null | undefined;
   lastReviewedAt?: string | null | undefined;
+  ease?: number | undefined;
+  intervalDays?: number | undefined;
+  reps?: number | undefined;
+  dueAt?: string | null | undefined;
+  lapses?: number | undefined;
 }
 
 /* Function-component props (the bundle renders with React.createElement). */
@@ -970,7 +983,7 @@ interface VgOverviewProps {
   saveCollectionsFor: (id: string, collections: string) => Promise<boolean>;
   setCollectionEdit: VgStringSetter;
   collectionEdit: string;
-  setReviewState: (state: string) => Promise<void>;
+  setReviewState: (state: string, grade?: string) => Promise<void>;
 }
 interface VgStudyViewProps {
   current: VgVideo | null;

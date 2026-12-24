@@ -101,16 +101,18 @@
       }
 /**
        * @param {string} state
+       * @param {string} [grade] SM-2 grade: again | hard | good
        */
-      async function setReviewState(state) {
+      async function setReviewState(state, grade) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
-          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', { id: targetId, state }));
-          const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
+          const body = grade ? { id: targetId, state, grade } : { id: targetId, state };
+          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', body));
+          const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt, ease: r.ease, intervalDays: r.intervalDays, reps: r.reps, dueAt: r.dueAt, lapses: r.lapses };
           setCurrent((c)=> (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary((ls)=> ls.map((v)=> (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setLibrary((ls)=> ls.map((v)=> (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt, ease: r.ease, intervalDays: r.intervalDays, reps: r.reps, dueAt: r.dueAt, lapses: r.lapses } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.

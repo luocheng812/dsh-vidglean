@@ -158,6 +158,8 @@
                   h('span', { className: 'vg-muted' }, rv.count ? t('overview.reviewCount', { n: rv.count }) : t('overview.reviewCountNone')),
                   rv.lastReviewedAt ? h('span', { className: 'vg-muted' }, t('overview.reviewLast', { date: rv.lastReviewedAt.slice(0, 10) })) : null
                 ),
+                h('div', { className: 'vg-row', role: 'group', 'aria-label': t('overview.reviewGradeAria') }, [['again', 'overview.gradeAgain'], ['hard', 'overview.gradeHard'], ['good', 'overview.gradeGood']].map(([g, lk]) => h('button', { key: g, type: 'button', className: 'vg-btn vg-btn-sm', disabled: Boolean(reviewBusy || busy), onClick: () => setReviewState(rv.state || 'learning', g) }, t(lk || 'overview.gradeGood')))),
+                rv.dueAt ? h('div', { className: 'vg-muted' }, t('overview.reviewDue', { date: String(rv.dueAt).slice(0, 10), days: rv.intervalDays || 0 })) : null,
                 h('div', { className: 'vg-hint' }, t('overview.reviewHint'))
               );
             })(),

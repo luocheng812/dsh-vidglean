@@ -862,7 +862,12 @@ window.__ModuleLoader__.load({
       'overview.reviewCount': '已复习 {n} 次',
       'overview.reviewCountNone': '还没有复习记录',
       'overview.reviewLast': '上次复习：{date}',
-      'overview.reviewHint': '点选状态即记录一次复习（次数 +1，并更新上次复习时间）',
+      'overview.reviewHint': '点选状态只记一次复习；按 SM-2 评分（忘记/模糊/记住）会自动安排下次复习间隔与到期日。',
+      'overview.reviewGradeAria': '按 SM-2 评分复习',
+      'overview.gradeAgain': '忘了',
+      'overview.gradeHard': '模糊',
+      'overview.gradeGood': '记住了',
+      'overview.reviewDue': '下次复习：{date}（间隔 {days} 天）',
       'overview.reviewAria': '设置复习状态',
       'overview.reviewSaved': '复习状态已更新：{state}（第 {n} 次复习）',
       'error.review': '保存复习状态失败：{message}',
@@ -906,7 +911,8 @@ window.__ModuleLoader__.load({
       'home.stat.concepts': '概念',
       'home.stat.reviews': '复习次数',
       'home.queueTitle': '今日复习',
-      'home.queueHint': '按学习状态与最近复习时间排序的静态清单，不是 SM-2 间隔重复。',
+      'home.queueHint': 'SM-2 间隔重复：按到期日优先排序（已到期 → 即将到期），无到期日的旧记录回退到状态排序。',
+      'home.stat.dueToday': '今日到期',
       'home.queueEmpty': '还没有可复习的闪卡或自测题。',
       'home.reason.new': '新学',
       'home.reason.due': '待复习',
@@ -1506,7 +1512,12 @@ window.__ModuleLoader__.load({
       'overview.reviewCount': 'Reviewed {n} times',
       'overview.reviewCountNone': 'No review log yet',
       'overview.reviewLast': 'Last reviewed: {date}',
-      'overview.reviewHint': 'Pick a state to log a review (count +1 and last review time updated)',
+      'overview.reviewHint': 'Picking a state only logs one review; SM-2 grading (Again / Hard / Good) schedules the next interval and due date.',
+      'overview.reviewGradeAria': 'Grade the review (SM-2)',
+      'overview.gradeAgain': 'Forgot',
+      'overview.gradeHard': 'Fuzzy',
+      'overview.gradeGood': 'Remembered',
+      'overview.reviewDue': 'Next review: {date} (in {days} days)',
       'overview.reviewAria': 'Set review status',
       'overview.reviewSaved': 'Review status updated: {state} (review #{n})',
       'error.review': 'Failed to save review status: {message}',
@@ -1551,7 +1562,8 @@ window.__ModuleLoader__.load({
       'home.stat.concepts': 'Concepts',
       'home.stat.reviews': 'Reviews',
       'home.queueTitle': "Today's review",
-      'home.queueHint': 'A static list ordered by review state and last review time — not SM-2 spaced repetition.',
+      'home.queueHint': 'SM-2 spaced repetition: due items first (due now → due soon); legacy records without a due date fall back to state order.',
+      'home.stat.dueToday': 'Due today',
       'home.queueEmpty': 'No flashcards or quiz questions to review yet.',
       'home.reason.new': 'New',
       'home.reason.due': 'Due',
@@ -2910,16 +2922,43 @@ window.__ModuleLoader__.load({
       }
       /**
        * @param {string} state
+       * @param {string} [grade] SM-2 grade: again | hard | good
        */
-      async function setReviewState(state) {
+      async function setReviewState(state, grade) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
-          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', { id: targetId, state }));
-          const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
+          const body = grade ? { id: targetId, state, grade } : { id: targetId, state };
+          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', body));
+          const review = {
+            state: r.state,
+            count: r.count,
+            lastReviewedAt: r.lastReviewedAt,
+            ease: r.ease,
+            intervalDays: r.intervalDays,
+            reps: r.reps,
+            dueAt: r.dueAt,
+            lapses: r.lapses,
+          };
           setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setLibrary((ls) =>
+            ls.map((v) =>
+              v.id === targetId
+                ? {
+                    ...v,
+                    state: r.state,
+                    reviewCount: r.count,
+                    lastReviewedAt: r.lastReviewedAt,
+                    ease: r.ease,
+                    intervalDays: r.intervalDays,
+                    reps: r.reps,
+                    dueAt: r.dueAt,
+                    lapses: r.lapses,
+                  }
+                : v
+            )
+          );
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
@@ -4107,6 +4146,22 @@ window.__ModuleLoader__.load({
                   h('span', { className: 'vg-muted' }, rv.count ? t('overview.reviewCount', { n: rv.count }) : t('overview.reviewCountNone')),
                   rv.lastReviewedAt ? h('span', { className: 'vg-muted' }, t('overview.reviewLast', { date: rv.lastReviewedAt.slice(0, 10) })) : null
                 ),
+                h(
+                  'div',
+                  { className: 'vg-row', role: 'group', 'aria-label': t('overview.reviewGradeAria') },
+                  [
+                    ['again', 'overview.gradeAgain'],
+                    ['hard', 'overview.gradeHard'],
+                    ['good', 'overview.gradeGood'],
+                  ].map(([g, lk]) =>
+                    h(
+                      'button',
+                      { key: g, type: 'button', className: 'vg-btn vg-btn-sm', disabled: Boolean(reviewBusy || busy), onClick: () => setReviewState(rv.state || 'learning', g) },
+                      t(lk || 'overview.gradeGood')
+                    )
+                  )
+                ),
+                rv.dueAt ? h('div', { className: 'vg-muted' }, t('overview.reviewDue', { date: String(rv.dueAt).slice(0, 10), days: rv.intervalDays || 0 })) : null,
                 h('div', { className: 'vg-hint' }, t('overview.reviewHint'))
               );
             })()

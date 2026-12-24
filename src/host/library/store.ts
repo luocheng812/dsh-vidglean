@@ -1,5 +1,6 @@
 /** Local library for dsh-vidglean: one folder per video under the data root's library/ dir (~/.dsh/vidglean). */
 import { promises as fs } from 'node:fs';
+import { sm2State, scheduleReview, reviewWithState, isDue, gradeQuality } from './sm2.ts';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.ts';
@@ -457,7 +458,8 @@ export function normalizeReview(raw: unknown): ReviewState {
   const state = typeof r.state === 'string' && REVIEW_STATES.includes(r.state) ? r.state : 'new';
   const count = Number.isFinite(Number(r.count)) && Number(r.count) > 0 ? Math.trunc(Number(r.count)) : 0;
   const lastReviewedAt = typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null;
-  return { state, count, lastReviewedAt };
+  const sm2 = sm2State(r);
+  return { state, count, lastReviewedAt, ease: sm2.ease, intervalDays: sm2.intervalDays, reps: sm2.reps, dueAt: sm2.dueAt, lapses: sm2.lapses };
 }
 
 /**
@@ -467,17 +469,42 @@ export function normalizeReview(raw: unknown): ReviewState {
  * @param {string} id
  * @param {string} state one of REVIEW_STATES
  */
-export async function setReview(id: string, state: string) {
-  if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${String(state)}`);
+export async function setReview(id: string, state: string, grade?: number | string | undefined) {
+  // Optional SM-2 grade: 0..5 or 'again' | 'hard' | 'good'. With a grade the scheduler derives the
+  // next state from the interval; without one the legacy state-only path runs (count+1, state set,
+  // due date derived from the state) for old callers/tests.
+  if (grade === undefined || grade === null) {
+    if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${String(state)}`);
+  }
+  let q: number | null = null;
+  if (grade !== undefined && grade !== null) {
+    q = gradeQuality(grade);
+    if (q === null) throw new Error(`无效的复习评分：${String(grade)}（需要 0–5 或 again/hard/good）`);
+  }
   let next: ReviewState | null = null;
   const meta = await updateMeta(id, (m) => {
     const prev = normalizeReview(m.review);
-    next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
+    next = q === null ? reviewWithState(prev, state) : scheduleReview(prev, q);
     m.review = next;
   });
   const result = next as ReviewState | null;
   if (!meta || !result) return null;
-  return { id: String(meta.id ?? id), state: result.state, count: result.count, lastReviewedAt: result.lastReviewedAt };
+  return {
+    id: String(meta.id ?? id),
+    state: result.state,
+    count: result.count,
+    lastReviewedAt: result.lastReviewedAt,
+    ease: result.ease,
+    intervalDays: result.intervalDays,
+    reps: result.reps,
+    dueAt: result.dueAt,
+    lapses: result.lapses,
+  };
+}
+
+/** Whether a video's next review is due at `now` (never-scheduled/legacy records count as due). */
+export function reviewDue(raw: unknown, now: Date | string | number = Date.now()): boolean {
+  return isDue(raw as Partial<ReviewState> | null | undefined, now);
 }
 
 export function summaryOf(meta: VideoMeta): VideoSummary {
@@ -507,6 +534,11 @@ export function summaryOf(meta: VideoMeta): VideoSummary {
     state: review.state,
     reviewCount: review.count,
     lastReviewedAt: review.lastReviewedAt,
+    ease: review.ease,
+    intervalDays: review.intervalDays,
+    reps: review.reps,
+    dueAt: review.dueAt,
+    lapses: review.lapses,
     error: meta.error || null,
   };
 }

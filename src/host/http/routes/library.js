@@ -3,6 +3,7 @@ import { promises as fs, createReadStream } from 'node:fs';
 import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as store from '../../library/store.js';
 import * as kb from '../../library/knowledge.js';
+import { gradeQuality } from '../../library/sm2.js';
 import { loadVideo, opAskAll } from '../../ops.js';
 import { findRunningJobFor, beginActiveOp } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
@@ -40,7 +41,14 @@ export async function videoReview({ req, res }) {
     json(res, 400, { ok: false, error: 'missing id' });
     return;
   }
-  if (!store.REVIEW_STATES.includes(state)) {
+  // Optional SM-2 grade: 0..5 or 'again' | 'hard' | 'good'. Without it the legacy state-only path runs.
+  const rawGrade = body['grade'];
+  const hasGrade = rawGrade !== undefined && rawGrade !== null;
+  if (hasGrade && gradeQuality(rawGrade) === null) {
+    json(res, 400, { ok: false, error: 'bad grade', allowed: ['again', 'hard', 'good', '0-5'] });
+    return;
+  }
+  if (!hasGrade && !store.REVIEW_STATES.includes(state)) {
     json(res, 400, { ok: false, error: 'bad state', allowed: store.REVIEW_STATES });
     return;
   }
@@ -49,7 +57,7 @@ export async function videoReview({ req, res }) {
     json(res, 404, { ok: false, error: 'not found' });
     return;
   }
-  const value = await store.setReview(id, state);
+  const value = await store.setReview(id, state, rawGrade);
   if (!value) {
     json(res, 404, { ok: false, error: 'not found' });
     return;

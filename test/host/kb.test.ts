@@ -115,13 +115,27 @@ test('summaryOf / normalizeReview default legacy meta to new / 0 / null', () => 
   assert.equal(s.state, 'new');
   assert.equal(s.reviewCount, 0);
   assert.equal(s.lastReviewedAt, null);
-  assert.deepEqual(store.normalizeReview(undefined), { state: 'new', count: 0, lastReviewedAt: null });
+  assert.deepEqual(store.normalizeReview(undefined), { state: 'new', count: 0, lastReviewedAt: null, ease: 2.5, intervalDays: 0, reps: 0, dueAt: null, lapses: 0 });
   // Garbage values are normalized, never trusted.
-  assert.deepEqual(store.normalizeReview({ state: 'bogus', count: -3, lastReviewedAt: 42 }), { state: 'new', count: 0, lastReviewedAt: null });
+  assert.deepEqual(store.normalizeReview({ state: 'bogus', count: -3, lastReviewedAt: 42 }), {
+    state: 'new',
+    count: 0,
+    lastReviewedAt: null,
+    ease: 2.5,
+    intervalDays: 0,
+    reps: 0,
+    dueAt: null,
+    lapses: 0,
+  });
   assert.deepEqual(store.normalizeReview({ state: 'mastered', count: '2', lastReviewedAt: '2026-02-02T00:00:00.000Z' }), {
     state: 'mastered',
     count: 2,
     lastReviewedAt: '2026-02-02T00:00:00.000Z',
+    ease: 2.5,
+    intervalDays: 0,
+    reps: 0,
+    dueAt: null,
+    lapses: 0,
   });
   assert.deepEqual(store.REVIEW_STATES, ['new', 'learning', 'reviewed', 'mastered']);
 });
@@ -137,7 +151,14 @@ test('setReview writes meta.review, increments count per accepted call and stamp
   assert.equal(r1.state, 'learning');
   assert.equal(r1.count, 1);
   assert.ok(r1.lastReviewedAt && Date.parse(r1.lastReviewedAt) >= before - 5, 'lastReviewedAt is an ISO timestamp');
-  assert.deepEqual(await store.normalizeReview((await store.getVideo(id))!.meta.review), { state: 'learning', count: 1, lastReviewedAt: r1.lastReviewedAt });
+  {
+    const rv = await store.normalizeReview((await store.getVideo(id))!.meta.review);
+    assert.deepEqual(
+      { ...rv, dueAt: undefined },
+      { state: 'learning', count: 1, lastReviewedAt: r1.lastReviewedAt, ease: 2.5, intervalDays: 1, reps: 0, dueAt: undefined, lapses: 0 }
+    );
+    assert.ok(rv.dueAt && Date.parse(rv.dueAt) > Date.parse(r1.lastReviewedAt), 'legacy state review schedules a due date');
+  }
   // Same state again still counts as another review interaction.
   const r2 = (await store.setReview(id, 'learning'))!;
   assert.equal(r2.count, 2);
@@ -341,7 +362,9 @@ test('importKnowledgePack overwrite replaces knowledge while preserving tags/col
   assert.deepEqual(got!.meta.collections!.sort(), ['Pack 主题', '本地合辑'].sort(), 'collections merged');
   assert.equal(got!.meta.favorite, true, 'local favorite kept');
   assert.equal(got!.meta.studiedAt, '2026-02-01T00:00:00.000Z', 'local studiedAt kept');
-  assert.deepEqual(got!.meta.review, review, 'local review state kept');
+  assert.equal(got!.meta.review!.state, review.state, 'local review state kept');
+  assert.equal(got!.meta.review!.count, review.count);
+  assert.equal(got!.meta.review!.lastReviewedAt, review.lastReviewedAt);
   assert.deepEqual(got!.meta.files, { mp4: 'C:/local/v.mp4' }, 'local media pointers kept');
   assert.equal(got!.meta.transcriptSource, 'bilibili-sub:zh', 'local transcript claims kept');
   assert.equal(got!.meta.transcriptChars, 77);

@@ -54,6 +54,8 @@ test('empty library returns zeroed stats and empty queue/concepts/recent', async
       collections: 0,
       lastStudiedAt: null,
       lastReviewedAt: null,
+      dueToday: 0,
+      overdue: 0,
     },
     queue: [],
     concepts: [],
@@ -119,6 +121,8 @@ test('stats aggregates states, counts, favorites, unique collections and latest 
     collections: 3,
     lastStudiedAt: '2026-01-06T00:00:00.000Z',
     lastReviewedAt: '2026-01-05T00:00:00.000Z',
+    dueToday: 0,
+    overdue: 0,
   });
 });
 
@@ -233,6 +237,9 @@ test('queue excludes videos without cards/quiz, error entries and invalid meta; 
     cardCount: 1,
     quiz: 0,
     reason: 'new',
+    dueAt: null,
+    intervalDays: 0,
+    ease: 2.5,
   });
   assert.equal(out.queue[1]!.cardCount, 0);
   assert.equal(out.queue[1]!.quiz, 1);
