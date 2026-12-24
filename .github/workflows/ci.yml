@@ -49,3 +49,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run coverage:gate
+
+  # Real-browser smoke (optional quality signal): boots the built client.js in headless Chrome with
+  # a stubbed host. continue-on-error keeps it advisory; the gate is 'check' + 'coverage'.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - run: pnpm run e2e

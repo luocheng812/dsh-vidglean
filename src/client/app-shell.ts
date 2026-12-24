@@ -329,7 +329,7 @@
                             h(
                               'button',
                               {
-                                key: t,
+                                key: tag,
                                 type: 'button',
                                 className: 'vg-tag',
                                 onClick: /** @param {VgMouseEvent} ev */ (ev)=> {

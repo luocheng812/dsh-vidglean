@@ -71,6 +71,18 @@ export default [
     },
   },
   {
+    // Real-browser E2E harness: runs in Node (runner/bundler) and in Chrome (harness.js).
+    files: ['e2e/**/*.mjs', 'e2e/**/*.js'],
+    languageOptions: { ecmaVersion: 2024, sourceType: 'module', globals: { ...globals.node, ...globals.browser } },
+    rules: {
+      ...strictRules,
+      'no-unused-vars': ['warn', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }],
+      'no-empty': ['warn', { allowEmptyCatch: true }],
+      'no-control-regex': 'off',
+      'no-useless-escape': 'warn',
+    },
+  },
+  {
     files: ['client.js'],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: { ...globals.browser, window: 'readonly', document: 'readonly', navigator: 'readonly' } },
     rules: {
