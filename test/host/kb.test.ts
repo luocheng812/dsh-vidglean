@@ -129,7 +129,7 @@ test('setReview writes meta.review, increments count per accepted call and stamp
   assert.equal(r1.state, 'learning');
   assert.equal(r1.count, 1);
   assert.ok(r1.lastReviewedAt && Date.parse(r1.lastReviewedAt) >= before - 5, 'lastReviewedAt is an ISO timestamp');
-  assert.deepEqual(await store.normalizeReview((await store.getVideo(id)).meta.review), { state: 'learning', count: 1, lastReviewedAt: r1.lastReviewedAt });
+  assert.deepEqual(await store.normalizeReview((await store.getVideo(id))!.meta.review), { state: 'learning', count: 1, lastReviewedAt: r1.lastReviewedAt });
   // Same state again still counts as another review interaction.
   const r2 = (await store.setReview(id, 'learning'))!;
   assert.equal(r2.count, 2);
@@ -138,18 +138,18 @@ test('setReview writes meta.review, increments count per accepted call and stamp
   assert.equal(r3.count, 3);
   // Tags and other meta survive.
   const data = await store.getVideo(id);
-  assert.deepEqual(data.meta.tags, ['keep']);
+  assert.deepEqual(data!.meta.tags, ['keep']);
   // Invalid state rejects and does not touch the stored record.
   await assert.rejects(store.setReview(id, 'bogus'), /无效的复习状态/);
   await assert.rejects(store.setReview(id, ''), /无效的复习状态/);
-  assert.equal((await store.getVideo(id)).meta.review.count, 3);
+  assert.equal((await store.getVideo(id))!.meta.review!.count, 3);
   // Unknown id returns null.
   assert.equal(await store.setReview('no-such-id', 'reviewed'), null);
   // listVideos exposes the review fields.
   const s = (await store.listVideos()).find((v) => v.id === id);
-  assert.equal(s.state, 'mastered');
-  assert.equal(s.reviewCount, 3);
-  assert.equal(s.lastReviewedAt, r3.lastReviewedAt);
+  assert.equal(s!.state, 'mastered');
+  assert.equal(s!.reviewCount, 3);
+  assert.equal(s!.lastReviewedAt, r3.lastReviewedAt);
 });
 
 /* ------------------------------ pack import ------------------------------ */
@@ -164,26 +164,26 @@ test('importKnowledgePack imports a valid pack: summary.md -> summary.json, stri
   assert.deepEqual(r.errors, []);
   assert.equal(r.dir, dir);
   const a = await store.loadVideo('vid-a');
-  assert.equal(a.meta.id, 'vid-a');
-  assert.equal(a.meta.files, undefined, 'files is stripped from imported meta');
-  assert.equal(a.meta.cover, undefined, 'local cover path is dropped');
-  assert.equal(a.meta.transcriptSource, null, 'pack without transcript does not claim local transcript');
-  assert.equal(a.meta.transcriptChars, 0);
-  assert.equal(a.meta.cardCount, 1);
-  assert.deepEqual(a.meta.tags, ['imported']);
-  assert.deepEqual(a.meta.collections, ['主题甲']);
-  assert.equal(a.summary.text, '总结正文第一条\n第二条关键词 zebraimport');
-  assert.equal(a.summary.text.includes('# Pack'), false, 'export heading is stripped from summary text');
-  assert.equal(a.notes.title, '笔记 vid-a');
-  assert.equal(a.cards.length, 1);
-  assert.equal(a.quiz.length, 1);
+  assert.equal(a!.meta.id, 'vid-a');
+  assert.equal(a!.meta.files, undefined, 'files is stripped from imported meta');
+  assert.equal(a!.meta.cover, undefined, 'local cover path is dropped');
+  assert.equal(a!.meta.transcriptSource, null, 'pack without transcript does not claim local transcript');
+  assert.equal(a!.meta.transcriptChars, 0);
+  assert.equal(a!.meta.cardCount, 1);
+  assert.deepEqual(a!.meta.tags, ['imported']);
+  assert.deepEqual(a!.meta.collections, ['主题甲']);
+  assert.equal(a!.summary!.text, '总结正文第一条\n第二条关键词 zebraimport');
+  assert.equal(a!.summary!.text.includes('# Pack'), false, 'export heading is stripped from summary text');
+  assert.equal(a!.notes!.title, '笔记 vid-a');
+  assert.equal(a!.cards.length, 1);
+  assert.equal(a!.quiz.length, 1);
   assert.equal(await fileExists(join(store.videoDir('vid-a'), 'transcript.json')), false, 'transcript is never imported');
   assert.equal(await fileExists(join(store.videoDir('vid-a'), 'chat.json')), false, 'chat is optional and absent in this pack');
   assert.equal((await store.listVideos()).length, 2);
   // Remote covers survive.
   const dir2 = await writePack(['vid-c'], { meta: { cover: 'https://i.example/cover.jpg' } });
   await kb.importKnowledgePack(dir2);
-  assert.equal((await store.getVideo('vid-c')).meta.cover, 'https://i.example/cover.jpg');
+  assert.equal((await store.getVideo('vid-c'))!.meta.cover, 'https://i.example/cover.jpg');
 });
 
 test("importKnowledgePack resets a new import's status to new while overwrite keeps the local status", async () => {
@@ -191,7 +191,7 @@ test("importKnowledgePack resets a new import's status to new while overwrite ke
   const dir = await writePack(['vid-status'], { meta: { status: 'transcribed' } });
   const r = await kb.importKnowledgePack(dir);
   assert.deepEqual(r.imported, ['vid-status']);
-  const fresh = (await store.getVideo('vid-status')).meta;
+  const fresh = (await store.getVideo('vid-status'))!.meta;
   assert.equal(fresh.status, 'new', 'a source status (transcribed) must not survive import without a transcript');
   assert.equal(fresh.transcriptSource, null);
   // Overwrite: local status and transcript pointers are kept even when the pack claims another status.
@@ -199,14 +199,14 @@ test("importKnowledgePack resets a new import's status to new while overwrite ke
   const dir2 = await writePack(['vid-status'], { meta: { status: 'new', transcriptSource: 'youtube-auto:en', transcriptChars: 12 } });
   const r2 = await kb.importKnowledgePack(dir2, { overwrite: true });
   assert.deepEqual(r2.imported, ['vid-status']);
-  const kept = (await store.getVideo('vid-status')).meta;
+  const kept = (await store.getVideo('vid-status'))!.meta;
   assert.equal(kept.status, 'transcribed', 'local processing status survives an overwrite');
   assert.equal(kept.transcriptSource, 'bilibili-sub:zh');
   assert.equal(kept.transcriptChars, 33);
   // A legacy local meta without a status field but with a local transcript infers transcribed.
   await writeFile(join(store.videoDir('vid-status'), 'meta.json'), JSON.stringify({ id: 'vid-status', title: 'Legacy', transcriptSource: 'bilibili-sub:zh', transcriptChars: 5 }));
   await kb.importKnowledgePack(dir2, { overwrite: true });
-  assert.equal((await store.getVideo('vid-status')).meta.status, 'transcribed', 'legacy local transcript implies transcribed');
+  assert.equal((await store.getVideo('vid-status'))!.meta.status, 'transcribed', 'legacy local transcript implies transcribed');
 });
 
 test('importKnowledgePack reports busy videos via isBusy in errors (not skipped) and leaves no directory', async () => {
@@ -237,7 +237,7 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   const dir2 = await writePack(['busy-b'], { meta: { title: 'Pack B' } });
   const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id: any) => id === 'busy-b' });
   assert.equal(r2.errors[0]!.id, 'busy-b');
-  assert.equal((await store.getVideo('busy-b')).meta.title, 'Local B', 'busy overwrite does not touch local meta');
+  assert.equal((await store.getVideo('busy-b'))!.meta.title, 'Local B', 'busy overwrite does not touch local meta');
 });
 
 test('importKnowledgePack waits on the cross-process meta lock (overwrite) and times out without partial writes', async () => {
@@ -264,13 +264,13 @@ test('importKnowledgePack waits on the cross-process meta lock (overwrite) and t
     assert.deepEqual(blocked.imported, []);
     assert.equal(blocked.errors[0]!.id, id);
     assert.match(blocked.errors[0]!.message, /锁等待超时|稍后重试/);
-    assert.equal((await store.getVideo(id)).meta.title, 'Old', 'no meta write while another process holds the lock');
-    assert.equal((await store.getVideo(id)).summary.text, 'old summary', 'no artifact write while locked');
+    assert.equal((await store.getVideo(id))!.meta.title, 'Old', 'no meta write while another process holds the lock');
+    assert.equal((await store.getVideo(id))!.summary!.text, 'old summary', 'no artifact write while locked');
     assert.equal(existsSync(lock), true, 'the holder’s lock file is left for it to release');
     await rm(lock, { force: true });
     const ok = await kb.importKnowledgePack(dir, { overwrite: true });
     assert.deepEqual(ok.imported, [id]);
-    assert.equal((await store.getVideo(id)).meta.title, 'Pack New');
+    assert.equal((await store.getVideo(id))!.meta.title, 'Pack New');
     assert.equal(existsSync(lock), false, 'lock released and removed after the import');
   } finally {
     if (prevWait === undefined) delete process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
@@ -292,8 +292,8 @@ test('importKnowledgePack skips existing videos by default and reports them', as
   assert.deepEqual(r.skipped, ['vid-skip']);
   assert.deepEqual(r.errors, []);
   const local = await store.getVideo('vid-skip');
-  assert.equal(local.meta.title, 'Local');
-  assert.equal(local.summary.text, 'local summary');
+  assert.equal(local!.meta.title, 'Local');
+  assert.equal(local!.summary!.text, 'local summary');
 });
 
 test('importKnowledgePack overwrite replaces knowledge while preserving tags/collections/favorite/studiedAt/review and local media', async () => {
@@ -328,19 +328,19 @@ test('importKnowledgePack overwrite replaces knowledge while preserving tags/col
   assert.deepEqual(r.imported, [id]);
   assert.deepEqual(r.skipped, []);
   const got = await store.loadVideo(id);
-  assert.equal(got.meta.title, `Pack ${id}`, 'title comes from the pack');
-  assert.deepEqual(got.meta.tags.sort(), ['local-tag', 'pack-tag'], 'tags merged');
-  assert.deepEqual(got.meta.collections.sort(), ['Pack 主题', '本地合辑'].sort(), 'collections merged');
-  assert.equal(got.meta.favorite, true, 'local favorite kept');
-  assert.equal(got.meta.studiedAt, '2026-02-01T00:00:00.000Z', 'local studiedAt kept');
-  assert.deepEqual(got.meta.review, review, 'local review state kept');
-  assert.deepEqual(got.meta.files, { mp4: 'C:/local/v.mp4' }, 'local media pointers kept');
-  assert.equal(got.meta.transcriptSource, 'bilibili-sub:zh', 'local transcript claims kept');
-  assert.equal(got.meta.transcriptChars, 77);
-  assert.equal(got.meta.cardCount, 1, 'cardCount follows the pack');
-  assert.equal(got.summary.text.includes('总结正文第一条'), true, 'summary replaced by pack');
-  assert.equal(got.quiz.length, 1);
-  assert.equal(got.quiz[0].q, '题目?', 'quiz replaced by pack');
+  assert.equal(got!.meta.title, `Pack ${id}`, 'title comes from the pack');
+  assert.deepEqual(got!.meta.tags!.sort(), ['local-tag', 'pack-tag'], 'tags merged');
+  assert.deepEqual(got!.meta.collections!.sort(), ['Pack 主题', '本地合辑'].sort(), 'collections merged');
+  assert.equal(got!.meta.favorite, true, 'local favorite kept');
+  assert.equal(got!.meta.studiedAt, '2026-02-01T00:00:00.000Z', 'local studiedAt kept');
+  assert.deepEqual(got!.meta.review, review, 'local review state kept');
+  assert.deepEqual(got!.meta.files, { mp4: 'C:/local/v.mp4' }, 'local media pointers kept');
+  assert.equal(got!.meta.transcriptSource, 'bilibili-sub:zh', 'local transcript claims kept');
+  assert.equal(got!.meta.transcriptChars, 77);
+  assert.equal(got!.meta.cardCount, 1, 'cardCount follows the pack');
+  assert.equal(got!.summary!.text!.includes('总结正文第一条'), true, 'summary replaced by pack');
+  assert.equal(got!.quiz.length, 1);
+  assert.equal(got!.quiz[0]!.q, '题目?', 'quiz replaced by pack');
   // Local transcript file is untouched by an overwrite.
   assert.equal((await readJson(join(localDir, 'transcript.json'))).segments[0].text, 'keep me');
 });
@@ -373,10 +373,10 @@ test('importKnowledgePack tolerates missing optional files, chat import and erro
   assert.match(r.errors[1]!.message, /id/);
   assert.match(r.errors[2]!.message, /cards\.json/);
   const got = await store.getVideo('good-empty');
-  assert.equal(got.meta.title, 'Only meta');
-  assert.equal(got.notes, null);
-  assert.deepEqual(got.cards, []);
-  assert.equal(got.meta.review.state, 'new');
+  assert.equal(got!.meta.title, 'Only meta');
+  assert.equal(got!.notes, null);
+  assert.deepEqual(got!.cards, []);
+  assert.equal(got!.meta.review!.state, 'new');
   const chat = JSON.parse(await readFile(join(store.videoDir('good-empty'), 'chat.json'), 'utf8'));
   assert.equal(chat[0].q, '问');
   // Failed items leave no video directory behind.
@@ -443,7 +443,7 @@ test('importKnowledgePack is idempotent on schema-valid round trips and keeps th
   await cleanLibrary();
   const r2 = await kb.importKnowledgePack(out);
   assert.deepEqual(r2.imported, ['vid-rt']);
-  assert.equal((await store.loadVideo('vid-rt')).meta.review.state, 'new');
+  assert.equal((await store.loadVideo('vid-rt'))!.meta.review!.state, 'new');
 });
 
 /* ---------------------- collections filter in search ---------------------- */
@@ -557,8 +557,8 @@ test('HTTP: POST /video-review validates state, records count/lastReviewedAt and
     assert.equal(ok2.json.value.count, 2);
     assert.equal(ok2.json.value.state, 'mastered');
     const list = await store.listVideos();
-    assert.equal(list[0].state, 'mastered');
-    assert.equal(list[0].reviewCount, 2);
+    assert.equal(list[0]!.state, 'mastered');
+    assert.equal(list[0]!.reviewCount, 2);
   } finally {
     server.close();
   }
@@ -659,7 +659,7 @@ test('listVideos: corrupt meta.json stays visible as an invalid placeholder and 
     const entry = list.find((v) => v.id === id);
     assert.ok(entry, 'a corrupt meta.json must not silently disappear from listVideos');
     assert.equal(entry.invalid, true);
-    assert.match(entry.metaError, /meta\.json 无法解析/);
+    assert.match(entry!.metaError!, /meta\.json 无法解析/);
     assert.equal(entry.title, id);
     assert.equal(entry.platform, '');
     assert.equal(entry.author, undefined);
@@ -684,7 +684,7 @@ test('listVideos: corrupt meta.json stays visible as an invalid placeholder and 
     assert.ok(good);
     assert.equal(good.invalid, undefined);
     assert.equal(good.metaError, undefined);
-    assert.equal(list2[0].id, 'good-meta-1', 'dated entries sort ahead of the invalid placeholder');
+    assert.equal(list2[0]!.id, 'good-meta-1', 'dated entries sort ahead of the invalid placeholder');
     // getVideo stays conservative: it returns null for an unreadable meta (operations report it as missing).
     assert.equal(await store.getVideo(id), null);
     // The cache of warned ids clears once the file becomes parseable again.
@@ -736,7 +736,7 @@ test('listVideos: a meta.json that parses to a non-object (null/array) is also f
   try {
     const list = await store.listVideos();
     assert.equal(list.length, 2);
-    for (const id of ['null-meta', 'array-meta']) assert.match(list.find((v) => v.id === id).metaError, /无法解析/);
+    for (const id of ['null-meta', 'array-meta']) assert.match(list.find((v) => v.id === id)!.metaError!, /无法解析/);
   } finally {
     console.warn = origWarn;
   }

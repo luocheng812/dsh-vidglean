@@ -832,7 +832,7 @@ test('POST /knowledge-pack-import refuses a video with a running job via findRun
     fake.status = 'done';
     const ok = await apiPost('/knowledge-pack-import', { dir: packDir });
     assert.deepEqual(ok.json.value.imported, ['busy-http']);
-    assert.equal((await store.getVideo('busy-http')).meta.status, 'new');
+    assert.equal((await store.getVideo('busy-http'))!.meta.status, 'new');
   } finally {
     jobs.delete(fake.id);
   }

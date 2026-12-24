@@ -7,3 +7,11 @@ export class StudyError extends Error {
     this.code = code;
   }
 }
+/** Normalize a caught value for reading name/message/code (throws nothing; unknown shapes read as empty). */
+export function errorLike(e) {
+  return e;
+}
+/** The errno code of a caught filesystem/network error, or an empty string. */
+export function errorCode(e) {
+  return String(errorLike(e).code ?? '');
+}

@@ -12,7 +12,6 @@ export async function mapLimit(items, limit, fn) {
   const n = items.length;
   if (!n) return [];
   const width = Math.max(1, Math.min(Math.trunc(limit) || 1, n));
-  /** @type {R[]} */
   const out = new Array(n);
   let next = 0;
   async function worker() {

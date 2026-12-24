@@ -167,10 +167,10 @@ test('prepareYtdlp: YouTube 成功路径读元数据并用 json3 字幕保存转
 
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'youtube-sub:zh-Hans');
-  assert.equal(saved.transcript.language, 'zh-Hans');
-  assert.equal(saved.transcript.duration, 99);
-  assert.deepEqual(saved.transcript.segments, yt.parseJson3(json3));
+  assert.equal(saved.transcript!.source, 'youtube-sub:zh-Hans');
+  assert.equal(saved.transcript!.language, 'zh-Hans');
+  assert.equal(saved.transcript!.duration, 99);
+  assert.deepEqual(saved.transcript!.segments, yt.parseJson3(json3));
   assert.ok(lines.includes('获取 YouTube 视频信息（yt-dlp）...'));
   assert.ok(lines.includes('尝试获取 YouTube 字幕...'));
 });
@@ -202,8 +202,8 @@ test('prepareYtdlp: 英文字幕走自动字幕 VTT 回退，缩略图失败时�
   assert.equal(meta.transcriptChars, 'Hello world'.length + 'Second cue'.length);
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.language, 'en');
-  assert.deepEqual(saved.transcript.segments, yt.parseVtt(vtt));
+  assert.equal(saved.transcript!.language, 'en');
+  assert.deepEqual(saved.transcript!.segments, yt.parseVtt(vtt));
 });
 
 test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', async () => {
@@ -236,8 +236,8 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
   );
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'vimeo-sub:en');
-  assert.equal(saved.transcript.language, 'en');
+  assert.equal(saved.transcript!.source, 'vimeo-sub:en');
+  assert.equal(saved.transcript!.language, 'en');
 });
 
 test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites', async () => {
@@ -411,10 +411,10 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
 
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'local-whisper');
-  assert.equal(saved.transcript.language, 'en');
-  assert.equal(saved.transcript.duration, 190);
-  assert.equal(saved.transcript.segments.length, 2);
+  assert.equal(saved.transcript!.source, 'local-whisper');
+  assert.equal(saved.transcript!.language, 'en');
+  assert.equal(saved.transcript!.duration, 190);
+  assert.equal(saved.transcript!.segments.length, 2);
   assert.equal(saved.meta.status, 'transcribed');
   assert.equal(saved.meta.error, null);
 });
@@ -517,7 +517,7 @@ test('prepareYtdlp: 已存在字幕与完整媒体时复用，不调用字幕/AS
   assert.deepEqual(meta.files, { audio: join(dir, 'audio.m4a'), video: join(dir, 'video.mp4'), mp4: join(dir, 'video.mp4') });
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.deepEqual(saved.transcript.segments, [{ start: 0, end: 1, text: '旧字幕' }]);
+  assert.deepEqual(saved.transcript!.segments, [{ start: 0, end: 1, text: '旧字幕' }]);
 });
 
 test('prepareYtdlp: 已有转写的 re-ingest 会清掉遗留的 cap.* 字幕临时文件', async () => {
@@ -569,8 +569,8 @@ test('prepareYtdlp: force=true 时重新抓取字幕并覆盖旧转写', async (
   assert.equal(meta.transcriptChars, '新字幕'.length);
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'youtube-sub:zh-Hans');
-  assert.deepEqual(saved.transcript.segments, [{ start: 0, end: 2, text: '新字幕' }]);
+  assert.equal(saved.transcript!.source, 'youtube-sub:zh-Hans');
+  assert.deepEqual(saved.transcript!.segments, [{ start: 0, end: 2, text: '新字幕' }]);
 });
 
 /* ------------------------------ live / bad input / error mapping ------------------------------ */

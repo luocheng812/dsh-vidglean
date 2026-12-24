@@ -52,7 +52,7 @@ test('concurrent field-level patches never lose each other', async () => {
 test('a stale snapshot write must not erase a concurrent review (the P1 race)', async () => {
   const id = 'ml-stale';
   await seed(id);
-  const stale = await store.getVideo(id);
+  const stale = (await store.getVideo(id))!;
   // Simulate: an AI job loaded meta before the user clicked review.
   await store.setReview(id, 'learning');
   await store.setReview(id, 'learning');
@@ -319,9 +319,9 @@ test('cross-process file lock: a lock held by another live pid blocks meta write
     await sleep(120);
     assert.equal(settled, false, 'patchMeta must wait while another process holds the lock');
     await rm(lock, { force: true }); // the other process releases
-    const meta = await pending;
-    assert.equal(meta.fromLockWait, true);
-    assert.equal((await readMeta(id)).fromLockWait, true);
+    const meta = (await pending)!;
+    assert.equal(meta['fromLockWait'], true);
+    assert.equal((await readMeta(id))['fromLockWait'], true);
     assert.equal(existsSyncCompatLocal(lock), false, 'lock file removed after our write');
   } finally {
     child.kill();
@@ -481,9 +481,9 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
 test('concurrent appendChat calls never lose a chat entry', async () => {
   const id = 'ml-chat';
   await seed(id);
-  const writes = Array.from({ length: 20 }, (_, i) => store.appendChat(id, { q: `q${i}`, a: `a${i}` }));
+  const writes = Array.from({ length: 20 }, (_, i) => store.appendChat(id, { q: `q${i}`, a: `a${i}`, citations: [], at: new Date().toISOString() }));
   await Promise.all(writes);
-  const { chat } = await store.loadVideo(id);
+  const { chat } = (await store.loadVideo(id))!;
   assert.equal(chat.length, 20, 'all 20 chat entries survive');
   assert.deepEqual(chat.map((c: any) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
 });

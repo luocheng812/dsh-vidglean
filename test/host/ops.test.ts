@@ -455,7 +455,7 @@ test('opExport writes notes.md containing summary, notes, cards, quiz and transc
     quiz: QUIZ_RESPONSE,
   });
   const loaded = await store.loadVideo(id);
-  const expected = renderNotesMarkdown(loaded.meta, loaded.transcript, loaded.summary.text, loaded.notes, loaded.quiz, loaded.cards);
+  const expected = renderNotesMarkdown(loaded!.meta, loaded!.transcript, loaded!.summary!.text ?? '', loaded!.notes, loaded!.quiz, loaded!.cards);
   const opts = runOpts(fakeCtx('unused'));
   const res = await ops.opExport({ id }, opts);
 

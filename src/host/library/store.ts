@@ -5,6 +5,21 @@ import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.ts';
 import { homedir } from 'node:os';
 import { clock } from '../shared/clock.ts';
+import { errorCode } from '../shared/errors.ts';
+import type {
+  Card,
+  ChatEntry,
+  LoadedVideo,
+  Notes,
+  QuizItem,
+  ReviewState,
+  SummaryFile,
+  Transcript,
+  TranscriptSegment,
+  VideoData,
+  VideoMeta,
+  VideoSummary,
+} from '../shared/types.ts';
 
 const DSH_HOME = process.env['DSH_HOME'] || join(homedir(), '.dsh');
 export const DATA_ROOT = process.env['VIDGLEAN_HOME'] || join(DSH_HOME, 'vidglean');
@@ -14,7 +29,7 @@ export async function ensureRoot() {
   await fs.mkdir(LIB_DIR, { recursive: true });
 }
 
-export function safeId(id: any) {
+export function safeId(id: string | number | null | undefined) {
   const s = String(id ?? '')
     .replace(/[^a-zA-Z0-9_-]/g, '_')
     .slice(0, 80);
@@ -23,13 +38,13 @@ export function safeId(id: any) {
 }
 
 /** Directory for one video. Rejects empty ids so a bad call can never resolve to LIB_DIR itself. */
-export function videoDir(id: any) {
+export function videoDir(id: string | number | null | undefined) {
   const dir = join(LIB_DIR, safeId(id));
   if (dir === LIB_DIR) throw new Error('无效的视频 ID');
   return dir;
 }
 
-async function readJson(file: any, fallback: any) {
+async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
     return JSON.parse(await fs.readFile(file, 'utf8'));
   } catch {
@@ -42,35 +57,35 @@ async function readJson(file: any, fallback: any) {
  * destination open for a moment (observed as rare HTTP 500s under concurrent review/tag
  * writes). Retry briefly, then clean up the temp file on final failure.
  */
-export async function renameWithRetry(from: any, to: any, attempts: any = 6) {
-  let lastErr;
+export async function renameWithRetry(from: string, to: string, attempts: number = 6) {
+  let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
       await fs.rename(from, to);
       return;
-    } catch (e: any) {
+    } catch (e) {
       lastErr = e;
-      if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i === attempts - 1) break;
-      await new Promise((r: any) => setTimeout(r, 5 * (i + 1)));
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(errorCode(e)) || i === attempts - 1) break;
+      await new Promise<void>((r) => setTimeout(r, 5 * (i + 1)));
     }
   }
   await fs.rm(from, { force: true }).catch(() => {});
   throw lastErr;
 }
 
-export async function atomicWrite(file: any, text: any) {
+export async function atomicWrite(file: string, text: string) {
   const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
   await fs.mkdir(join(file, '..'), { recursive: true });
   try {
     await fs.writeFile(tmp, text, 'utf8');
-  } catch (e: any) {
+  } catch (e) {
     await fs.rm(tmp, { force: true }).catch(() => {});
     throw e;
   }
   await renameWithRetry(tmp, file);
 }
 
-export async function writeJson(file: any, value: any) {
+export async function writeJson(file: string, value: unknown) {
   await fs.mkdir(join(file, '..'), { recursive: true });
   await atomicWrite(file, JSON.stringify(value, null, 2));
 }
@@ -85,7 +100,7 @@ export const META_LOCK_FILE = '.meta.lock';
  * defaults keep a real write waiting up to 10s and treat a lock older than 30s as stale.
  */
 function metaLockConfig() {
-  const n = (name: any, fallback: any) => {
+  const n = (name: string, fallback: number): number => {
     const v = Number(process.env[name]);
     return Number.isFinite(v) && v > 0 ? v : fallback;
   };
@@ -97,21 +112,20 @@ function metaLockConfig() {
 }
 
 /** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
-function pidAlive(pid: any) {
+function pidAlive(pid: number) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e: any) {
-    return e?.code === 'EPERM';
+  } catch (e) {
+    return errorCode(e) === 'EPERM';
   }
 }
 
-const sleepMs = (ms: any) => new Promise((r: any) => setTimeout(r, ms));
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 function lockTimeoutError() {
-  const err: any = new Error('meta.json 写入锁等待超时，请稍后重试');
-  err.code = 'META_LOCK_TIMEOUT';
+  const err = Object.assign(new Error('meta.json 写入锁等待超时，请稍后重试'), { code: 'META_LOCK_TIMEOUT' });
   return err;
 }
 
@@ -121,30 +135,30 @@ function lockTimeoutError() {
  * @param {string} dir
  * @returns {Promise<{ file: string, token: string }>}
  */
-async function acquireMetaFileLock(dir: any) {
+async function acquireMetaFileLock(dir: string): Promise<{ file: string; token: string } | null> {
   const cfg = metaLockConfig();
   const file = join(dir, META_LOCK_FILE);
   const token = randomUUID();
   const deadline = Date.now() + cfg.waitMs;
   for (;;) {
-    let fh: any = null;
+    let fh: Awaited<ReturnType<typeof fs.open>> | null = null;
     try {
       fh = await fs.open(file, 'wx');
-    } catch (e: any) {
+    } catch (e) {
       // EEXIST = held by someone. Windows can also surface a transient EPERM/EACCES/EBUSY while
       // another process is creating/removing the lock file; treat those as busy and retry until
       // the wait budget instead of failing the whole meta write with a raw errno.
-      if (e?.code === 'ENOENT') {
+      if (errorCode(e) === 'ENOENT') {
         // The video directory disappeared while we waited for its lock (another process deleted the
         // video and the lock file with it). Callers treat a vanished video as "no meta" rather than
         // surfacing a raw ENOENT, so retry the lockless path like a never-existing directory.
         try {
           await fs.stat(dir);
-        } catch (st: any) {
-          if (st?.code === 'ENOENT') return null;
+        } catch (st) {
+          if (errorCode(st) === 'ENOENT') return null;
         }
-      } else if (e?.code !== 'EEXIST') {
-        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
+      } else if (errorCode(e) !== 'EEXIST') {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(errorCode(e))) throw e;
         if (Date.now() >= deadline) throw lockTimeoutError();
         await sleepMs(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
         continue;
@@ -157,7 +171,7 @@ async function acquireMetaFileLock(dir: any) {
         await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
         await fh.close();
         return { file, token };
-      } catch (e: any) {
+      } catch (e) {
         await fh.close().catch(() => {});
         await fs.rm(file, { force: true }).catch(() => {});
         throw e;
@@ -169,22 +183,22 @@ async function acquireMetaFileLock(dir: any) {
     try {
       raw = await fs.readFile(file, 'utf8');
       mtimeMs = (await fs.stat(file)).mtimeMs;
-    } catch (e: any) {
-      if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
+    } catch (e) {
+      if (errorCode(e) === 'ENOENT') continue; // released while we looked; retry immediately
       throw e;
     }
-    let rec: any = null;
+    let rec: { pid?: number; token?: string; ts?: number } | null = null;
     try {
-      rec = JSON.parse(raw);
+      rec = JSON.parse(raw as string);
     } catch {}
     // A truncated/empty/garbage lock file (crash between open and write) has no pid to
     // probe: fall back to the file mtime and remove it once it is older than staleMs.
-    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
-    const pid = recOk ? rec.pid : null;
-    const age = recOk ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
+    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec!.pid) && typeof rec!.token === 'string' && Number.isFinite(Number(rec!.ts));
+    const pid = recOk ? rec!.pid! : null;
+    const age = recOk ? Date.now() - Number(rec!.ts) : Date.now() - mtimeMs;
     // A lock with our own pid is a leftover from a previous crashed run that happened to
     // reuse the pid: our in-process queue is FIFO, so no live task of ours can still hold it.
-    const alive = recOk ? pid === process.pid || pidAlive(pid) : false;
+    const alive = recOk ? pid === process.pid || pidAlive(pid!) : false;
     const stale = !recOk ? age > cfg.staleMs : !alive || pid === process.pid || age > cfg.staleMs;
     if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter
@@ -197,7 +211,7 @@ async function acquireMetaFileLock(dir: any) {
       try {
         if (recOk) {
           const again = JSON.parse(againRaw ?? '');
-          sameLock = Boolean(again) && again.token === rec.token && again.pid === rec.pid && Number(again.ts) === Number(rec.ts);
+          sameLock = Boolean(again) && again.token === rec!.token && again.pid === rec!.pid && Number(again.ts) === Number(rec!.ts);
         } else {
           sameLock = againRaw === raw;
         }
@@ -215,7 +229,7 @@ async function acquireMetaFileLock(dir: any) {
  * detected as stale by the next caller and removed.
  * @param {{ file: string, token: string }} held
  */
-async function releaseMetaFileLock(held: any) {
+async function releaseMetaFileLock(held: { file: string; token: string }) {
   for (let i = 0; i < 5; i++) {
     try {
       const raw = await fs.readFile(held.file, 'utf8').catch(() => null);
@@ -240,7 +254,7 @@ async function releaseMetaFileLock(held: any) {
  * lock the later whole-object write silently drops the earlier field update.
  * The queue is a promise chain: a failing task never poisons later tasks.
  */
-const metaQueues = new Map();
+const metaQueues = new Map<string, Promise<void>>();
 
 /**
  * Run `fn` while holding the per-video meta lock: serialized per video id in this process,
@@ -252,7 +266,7 @@ const metaQueues = new Map();
  * @param {() => Promise<T>} fn
  * @returns {Promise<T>}
  */
-export function withMetaLock(id: any, fn: any) {
+export function withMetaLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const key = safeId(id);
   const prev = metaQueues.get(key) || Promise.resolve();
   const run = prev.then(
@@ -276,13 +290,13 @@ export function withMetaLock(id: any, fn: any) {
  * @param {() => Promise<T>} fn
  * @returns {Promise<T>}
  */
-async function runWithMetaFileLock(key: any, fn: any) {
+async function runWithMetaFileLock<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const dir = videoDir(key);
   let exists = false;
   try {
     exists = (await fs.stat(dir)).isDirectory();
-  } catch (e: any) {
-    if (e?.code !== 'ENOENT') throw e;
+  } catch (e) {
+    if (errorCode(e) !== 'ENOENT') throw e;
   }
   if (!exists) return fn();
   const held = await acquireMetaFileLock(dir);
@@ -295,7 +309,7 @@ async function runWithMetaFileLock(key: any, fn: any) {
 }
 
 /** Write meta.json without taking the lock (callers must already hold it). */
-async function writeMetaUnlocked(id: any, meta: any) {
+async function writeMetaUnlocked(id: string, meta: VideoMeta) {
   meta.updatedAt = new Date().toISOString();
   await writeJson(join(videoDir(id), 'meta.json'), meta);
   return meta;
@@ -306,13 +320,13 @@ async function writeMetaUnlocked(id: any, meta: any) {
  * may edit it in place or return a replacement; returning null/undefined keeps the edit.
  * Returns the written meta, or null when the video does not exist.
  * @param {string} id
- * @param {(meta: any) => any | Promise<any>} mutate
- * @returns {Promise<any | null>}
+ * @param {(meta: VideoMeta) => VideoMeta | void | Promise<VideoMeta | void>} mutate
+ * @returns {Promise<VideoMeta | null>}
  */
-export async function updateMeta(id: any, mutate: any) {
+export async function updateMeta(id: string, mutate: (meta: VideoMeta) => VideoMeta | void | Promise<VideoMeta | void>): Promise<VideoMeta | null> {
   return withMetaLock(id, async () => {
     const file = join(videoDir(id), 'meta.json');
-    const meta = await readJson(file, null);
+    const meta = await readJson<VideoMeta | null>(file, null);
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return null;
     const replaced = await mutate(meta);
     const next = replaced && typeof replaced === 'object' && !Array.isArray(replaced) ? replaced : meta;
@@ -325,12 +339,12 @@ export async function updateMeta(id: any, mutate: any) {
  * fields are touched, so concurrent edits to other fields (review, tags, summary…)
  * survive. Returns the written meta, or null when the video does not exist.
  * @param {string} id
- * @param {Record<string, any>} patch
- * @returns {Promise<any | null>}
+ * @param {Partial<VideoMeta>} patch
+ * @returns {Promise<VideoMeta | null>}
  */
-export async function patchMeta(id: any, patch: any) {
-  return updateMeta(id, (meta: any) => {
-    for (const [k, v] of Object.entries(patch || {})) if (v !== undefined) meta[k] = v;
+export async function patchMeta(id: string, patch: Partial<VideoMeta>) {
+  return updateMeta(id, (meta) => {
+    for (const [k, v] of Object.entries(patch || {})) if (v !== undefined) Object.assign(meta, { [k]: v });
   });
 }
 
@@ -361,15 +375,15 @@ const META_STATE_KEYS = [
  * Initial (re-)ingest write: upsert description fields from the snapshot, preserving all
  * user state and derived-artifact fields that exist in the current meta.json.
  * @param {string} id
- * @param {Record<string, any>} snapshot
- * @returns {Promise<any>}
+ * @param {Partial<VideoMeta>} snapshot
+ * @returns {Promise<VideoMeta>}
  */
-export async function mergeIngestMeta(id: any, snapshot: any) {
+export async function mergeIngestMeta(id: string, snapshot: Partial<VideoMeta>) {
   return withMetaLock(id, async () => {
     const file = join(videoDir(id), 'meta.json');
-    const cur = await readJson(file, null);
-    const next = { ...(cur && typeof cur === 'object' ? cur : {}), ...snapshot };
-    if (cur && typeof cur === 'object') for (const k of META_STATE_KEYS) if (k in cur) next[k] = cur[k];
+    const cur = await readJson<VideoMeta | null>(file, null);
+    const next: VideoMeta = { ...(cur && typeof cur === 'object' ? cur : {}), ...snapshot } as VideoMeta;
+    if (cur && typeof cur === 'object') for (const k of META_STATE_KEYS) if (k in cur) Object.assign(next, { [k]: (cur as unknown as Record<string, unknown>)[k] });
     return writeMetaUnlocked(id, next);
   });
 }
@@ -382,9 +396,9 @@ const invalidMetaWarned = new Set<string>();
  * 'meta.json exists but is unparseable' (return an invalid marker summary so the entry stays visible
  * instead of silently disappearing from the library). getVideo() intentionally keeps its old null behaviour.
  * @param {string} name directory name under LIB_DIR
- * @returns {Promise<any | null>} summary or null when the directory has no meta.json
+ * @returns {Promise<VideoSummary | null>} summary or null when the directory has no meta.json
  */
-async function readListMeta(name: any) {
+async function readListMeta(name: string): Promise<VideoSummary | null> {
   const file = join(LIB_DIR, name, 'meta.json');
   let raw;
   try {
@@ -397,16 +411,17 @@ async function readListMeta(name: any) {
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('meta.json 不是 JSON 对象');
     invalidMetaWarned.delete(name);
     return summaryOf(meta);
-  } catch (e: any) {
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
     if (!invalidMetaWarned.has(name)) {
       invalidMetaWarned.add(name);
-      console.warn(`[vidglean] meta.json 无法解析，条目已按无效记录显示：${file}（${String(e?.message || e)}）`);
+      console.warn(`[vidglean] meta.json 无法解析，条目已按无效记录显示：${file}（${msg}）`);
     }
     const summary = summaryOf({ id: name, title: name });
     summary.platform = ''; // unknown: don't claim a platform for an unreadable meta
     summary.updatedAt = ''; // unknown; sorts after dated entries
     summary.invalid = true;
-    summary.metaError = `meta.json 无法解析：${String(e?.message || e)}`;
+    summary.metaError = `meta.json 无法解析：${msg}`;
     return summary;
   }
 }
@@ -423,9 +438,9 @@ export async function listVideos() {
   // (200 videos ~55 ms on Windows; at 500+ this is visible in every panel open).
   for (const warned of invalidMetaWarned) if (!names.includes(warned)) invalidMetaWarned.delete(warned);
   const metas = await mapLimit(names, 16, readListMeta);
-  const out: any[] = [];
+  const out: VideoSummary[] = [];
   for (const meta of metas) if (meta) out.push(meta);
-  out.sort((a: any, b: any) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   return out;
 }
 
@@ -435,11 +450,11 @@ export const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
 /**
  * Normalize the persisted review state. Legacy metas without `review` fall back to
  * new / 0 / null, so listVideos() and summaryOf() never leak `undefined`.
- * @param {any} raw
+ * @param {unknown} raw
  */
-export function normalizeReview(raw: any) {
-  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
+export function normalizeReview(raw: unknown): ReviewState {
+  const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Partial<ReviewState>) : {};
+  const state = typeof r.state === 'string' && REVIEW_STATES.includes(r.state) ? r.state : 'new';
   const count = Number.isFinite(Number(r.count)) && Number(r.count) > 0 ? Math.trunc(Number(r.count)) : 0;
   const lastReviewedAt = typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null;
   return { state, count, lastReviewedAt };
@@ -452,20 +467,20 @@ export function normalizeReview(raw: any) {
  * @param {string} id
  * @param {string} state one of REVIEW_STATES
  */
-export async function setReview(id: any, state: any) {
+export async function setReview(id: string, state: string) {
   if (!REVIEW_STATES.includes(state)) throw new Error(`无效的复习状态：${String(state)}`);
-  let next: { state: string; count: number; lastReviewedAt: string } | null = null;
-  const meta = await updateMeta(id, (m: any) => {
+  let next: ReviewState | null = null;
+  const meta = await updateMeta(id, (m) => {
     const prev = normalizeReview(m.review);
     next = { state, count: prev.count + 1, lastReviewedAt: new Date().toISOString() };
     m.review = next;
   });
-  const result = next as { state: string; count: number; lastReviewedAt: string } | null;
+  const result = next as ReviewState | null;
   if (!meta || !result) return null;
   return { id: String(meta.id ?? id), state: result.state, count: result.count, lastReviewedAt: result.lastReviewedAt };
 }
 
-export function summaryOf(meta: any): any {
+export function summaryOf(meta: VideoMeta): VideoSummary {
   const review = normalizeReview(meta.review);
   return {
     id: meta.id,
@@ -496,16 +511,16 @@ export function summaryOf(meta: any): any {
   };
 }
 
-export async function getVideo(id: any): Promise<any> {
+export async function getVideo(id: string): Promise<VideoData | null> {
   const dir = videoDir(id);
   // All five artifacts live side by side: read them in parallel (a cold GET /video / job entry
   // would otherwise pay five serial round trips before any AI work starts).
   const [meta, transcript, summary, notes, cards] = await Promise.all([
-    readJson(join(dir, 'meta.json'), null),
-    readJson(join(dir, 'transcript.json'), null),
-    readJson(join(dir, 'summary.json'), null),
-    readJson(join(dir, 'notes.json'), null),
-    readJson(join(dir, 'cards.json'), []),
+    readJson<VideoMeta | null>(join(dir, 'meta.json'), null),
+    readJson<Transcript | null>(join(dir, 'transcript.json'), null),
+    readJson<SummaryFile | null>(join(dir, 'summary.json'), null),
+    readJson<Notes | null>(join(dir, 'notes.json'), null),
+    readJson<Card[]>(join(dir, 'cards.json'), []),
   ]);
   if (!meta) return null;
   return { meta, transcript, summary, notes, cards };
@@ -516,31 +531,31 @@ export async function getVideo(id: any): Promise<any> {
  * still replaces the entire document: prefer patchMeta/updateMeta for anything that runs
  * after an await, so edits made in the meantime are not lost.
  * @param {string} id
- * @param {any} meta
+ * @param {VideoMeta} meta
  */
-export async function writeMeta(id: any, meta: any) {
+export async function writeMeta(id: string, meta: VideoMeta) {
   return withMetaLock(id, () => writeMetaUnlocked(id, meta));
 }
 
-export async function saveTranscript(id: any, transcript: any) {
+export async function saveTranscript(id: string, transcript: Transcript) {
   await writeJson(join(videoDir(id), 'transcript.json'), transcript);
 }
 
-export async function saveSummary(id: any, summary: any) {
+export async function saveSummary(id: string, summary: SummaryFile) {
   await writeJson(join(videoDir(id), 'summary.json'), summary);
 }
 
-export async function saveNotes(id: any, notes: any) {
+export async function saveNotes(id: string, notes: Notes) {
   await writeJson(join(videoDir(id), 'notes.json'), notes);
 }
 
-export async function saveCards(id: any, cards: any) {
+export async function saveCards(id: string, cards: Card[]) {
   await writeJson(join(videoDir(id), 'cards.json'), cards);
 }
 
 export { clock } from '../shared/clock.ts';
 
-export function timestampedText(segments: any, maxChars: any = 60000) {
+export function timestampedText(segments: TranscriptSegment[], maxChars: number = 60000) {
   let out = '';
   for (const seg of segments || []) {
     const line = `[${clock(seg.start)}] ${String(seg.text || '').trim()}\n`;
@@ -556,20 +571,18 @@ export function timestampedText(segments: any, maxChars: any = 60000) {
 /* ---------------- photo of one video directory: quiz/chat/notes.md/exports ---------------- */
 
 /** Full video detail used by tools and HTTP: meta + transcript/summary/notes/cards + quiz + chat. */
-export async function loadVideo(id: any) {
+export async function loadVideo(id: string): Promise<LoadedVideo | null> {
   const data = await getVideo(id);
   if (!data) return null;
   const dir = videoDir(id);
   const [quiz, chat] = await Promise.all([
-    fs.readFile(join(dir, 'quiz.json'), 'utf8').then(JSON.parse, () => []),
-    fs.readFile(join(dir, 'chat.json'), 'utf8').then(JSON.parse, () => []),
+    fs.readFile(join(dir, 'quiz.json'), 'utf8').then(JSON.parse, () => [] as QuizItem[]),
+    fs.readFile(join(dir, 'chat.json'), 'utf8').then(JSON.parse, () => [] as ChatEntry[]),
   ]);
-  data.quiz = quiz;
-  data.chat = chat;
-  return data;
+  return { ...data, quiz, chat };
 }
 
-export async function readQuiz(id: any) {
+export async function readQuiz(id: string): Promise<QuizItem[]> {
   try {
     return JSON.parse(await fs.readFile(join(videoDir(id), 'quiz.json'), 'utf8'));
   } catch {
@@ -577,11 +590,11 @@ export async function readQuiz(id: any) {
   }
 }
 
-export async function writeQuiz(id: any, quiz: any) {
+export async function writeQuiz(id: string, quiz: QuizItem[]) {
   await writeJson(join(videoDir(id), 'quiz.json'), quiz);
 }
 
-export async function readChat(id: any) {
+export async function readChat(id: string): Promise<ChatEntry[]> {
   try {
     return JSON.parse(await fs.readFile(join(videoDir(id), 'chat.json'), 'utf8'));
   } catch {
@@ -589,7 +602,7 @@ export async function readChat(id: any) {
   }
 }
 
-export async function appendChat(id: any, entry: any, max: any = 100) {
+export async function appendChat(id: string, entry: ChatEntry, max: number = 100) {
   // Read-modify-write under the per-video lock: two concurrent ask jobs (or a CLI run
   // plus a panel ask) must not overwrite each other's chat entry. Uses the same cross-
   // process .meta.lock as meta updates so a second process's append also serializes.
@@ -602,14 +615,14 @@ export async function appendChat(id: any, entry: any, max: any = 100) {
   });
 }
 
-export async function writeVideoNotes(id: any, markdown: any) {
+export async function writeVideoNotes(id: string, markdown: string) {
   const file = join(videoDir(id), 'notes.md');
   await atomicWrite(file, markdown);
   return file;
 }
 
 /** Read notes.md if present (empty string when absent). */
-export async function readVideoNotes(id: any) {
+export async function readVideoNotes(id: string) {
   try {
     return await fs.readFile(join(videoDir(id), 'notes.md'), 'utf8');
   } catch {
@@ -618,14 +631,14 @@ export async function readVideoNotes(id: any) {
 }
 
 /** Task result snapshot under exports/<safeId>-<action>.json (best effort; callers ignore failures). */
-export async function writeExportSnapshot(id: any, action: any, result: any) {
+export async function writeExportSnapshot(id: string, action: string, result: unknown) {
   const dir = join(DATA_ROOT, 'exports');
   await fs.mkdir(dir, { recursive: true });
   await writeJson(join(dir, `${safeId(id || 'latest')}-${action}.json`), result);
 }
 
 /** Remove only the export snapshots owned by one video id (exact safeId + known action names). */
-export async function cleanExportSnapshots(id: any) {
+export async function cleanExportSnapshots(id: string) {
   try {
     const ex = join(DATA_ROOT, 'exports');
     const own = safeId(id);

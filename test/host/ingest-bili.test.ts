@@ -214,11 +214,11 @@ test('prepareBili: happy path 通过字幕接口保存 B 站字幕并写全 meta
 
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'bilibili-subtitle:zh-Hans');
-  assert.equal(saved.transcript.language, 'zh-Hans');
-  assert.equal(saved.transcript.duration, 100);
-  assert.equal(saved.transcript.segments.length, 2);
-  assert.ok(saved.meta.tags.length === 0);
+  assert.equal(saved.transcript!.source, 'bilibili-subtitle:zh-Hans');
+  assert.equal(saved.transcript!.language, 'zh-Hans');
+  assert.equal(saved.transcript!.duration, 100);
+  assert.equal(saved.transcript!.segments.length, 2);
+  assert.ok(saved.meta.tags!.length === 0);
 });
 
 test('prepareBili: page=2 使用分 P 的 cid/标题/时长并保留分 P 链接（opts.page 优先于 ref.page）', async () => {
@@ -344,10 +344,10 @@ test('prepareBili: 无字幕走 ASR 成功（无中文字幕→auto，keepMedia=
   assert.deepEqual(meta.files, { audio: join(dir, 'audio.m4a') });
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'local-whisper');
-  assert.equal(saved.transcript.language, 'en');
-  assert.equal(saved.transcript.duration, 95);
-  assert.equal(saved.transcript.segments.length, 2);
+  assert.equal(saved.transcript!.source, 'local-whisper');
+  assert.equal(saved.transcript!.language, 'en');
+  assert.equal(saved.transcript!.duration, 95);
+  assert.equal(saved.transcript!.segments.length, 2);
 });
 
 test('prepareBili: 有中文字幕列表但字幕不可用时 ASR 语言保留 zh', async () => {
@@ -539,7 +539,7 @@ test('prepareBili: 已有转写时复用，不调字幕/ASR/下载，并保留�
   assert.equal(meta.createdAt, '2024-04-01T00:00:00.000Z');
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.deepEqual(saved.transcript.segments, [{ start: 0, end: 1, text: '旧字幕' }]);
+  assert.deepEqual(saved.transcript!.segments, [{ start: 0, end: 1, text: '旧字幕' }]);
 });
 
 test('prepareBili: force=true 时重新抓字幕并覆盖旧转写', async () => {
@@ -558,8 +558,8 @@ test('prepareBili: force=true 时重新抓字幕并覆盖旧转写', async () =>
   assert.equal(meta.transcriptChars, '新字幕'.length);
   const saved = await store.getVideo(id);
   assert.ok(saved);
-  assert.equal(saved.transcript.source, 'bilibili-subtitle:zh-Hans');
-  assert.deepEqual(saved.transcript.segments, [{ start: 0, end: 2, text: '新字幕' }]);
+  assert.equal(saved.transcript!.source, 'bilibili-subtitle:zh-Hans');
+  assert.deepEqual(saved.transcript!.segments, [{ start: 0, end: 2, text: '新字幕' }]);
 });
 
 /* ------------------------------ error propagation ------------------------------ */

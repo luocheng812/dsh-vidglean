@@ -261,7 +261,7 @@ export const STOPWORDS = new Set([...STOPWORDS_ZH, ...STOPWORDS_EN]);
 /** Runs of Latin letters/digits/underscore, or runs of CJK characters. */
 const TOKEN_RUN = /[a-z0-9_]+|[\u3400-\u4dbf\u4e00-\u9fff]+/g;
 
-function escapeRe(s: any) {
+function escapeRe(s: string) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -270,21 +270,21 @@ function escapeRe(s: any) {
  */
 const ZH_MULTI_STOP_RE = new RegExp(
   [...STOPWORDS_ZH]
-    .filter((w: any) => w.length > 1)
-    .sort((a: any, b: any) => b.length - a.length)
+    .filter((w: string) => w.length > 1)
+    .sort((a: string, b: string) => b.length - a.length)
     .map(escapeRe)
     .join('|'),
   'g'
 );
 
 /** Single characters that are stopwords when they stand alone as a one-character query. */
-const ZH_SINGLE_STANDALONE = new Set([...STOPWORDS_ZH].filter((w: any) => w.length === 1));
+const ZH_SINGLE_STANDALONE = new Set([...STOPWORDS_ZH].filter((w: string) => w.length === 1));
 
 /** Pure particles: a bigram that merely straddles one (「效的」「的方」) carries no content. */
 const ZH_PARTICLES = new Set(['的', '了', '吗', '呢', '啊', '吧', '呀', '嘛', '哦', '着', '过', '地', '得', '之', '乎', '啦', '哇', '嗯']);
 
 /** Push all adjacent character bigrams of a content piece. */
-function pushBigrams(s: any, out: any) {
+function pushBigrams(s: string, out: string[]) {
   for (let i = 0; i + 1 < s.length; i++) out.push(s.slice(i, i + 2));
 }
 
@@ -295,7 +295,7 @@ function pushBigrams(s: any, out: any) {
  * @param {string} piece
  * @param {string[]} out
  */
-function pushQueryBigrams(piece: any, out: any) {
+function pushQueryBigrams(piece: string, out: string[]) {
   const raw: string[] = [];
   pushBigrams(piece, raw);
   const pure: string[] = [];
@@ -318,7 +318,7 @@ function pushQueryBigrams(piece: any, out: any) {
  * @param {string} text
  * @returns {string[]}
  */
-export function tokenize(text: any) {
+export function tokenize(text: unknown) {
   const s = String(text ?? '').toLowerCase();
   const out: string[] = [];
   for (const m of s.matchAll(TOKEN_RUN)) {
@@ -347,7 +347,7 @@ export function tokenize(text: any) {
  * @param {string} text
  * @returns {string[]}
  */
-export function tokenizeIndex(text: any) {
+export function tokenizeIndex(text: unknown) {
   const s = String(text ?? '').toLowerCase();
   const out: string[] = [];
   for (const m of s.matchAll(TOKEN_RUN)) {

@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (shared domain types + store.ts 去显式 any — 2026-12-24)
+
+- **`src/host/shared/types.ts` 从 4 个 JSDoc typedef 改为 30+ 个真实 TS interface**：`VideoMeta`、`Transcript`/`TranscriptSegment`、`SummaryFile`、`Notes` 及其 `NoteChapter`/`NotePoint`/`NoteEvidence`/`NoteConcept`/`NoteFormula`、`Card`、`QuizItem`、`Citation`、`ChatEntry`、`ReviewState`、`VideoData`/`LoadedVideo`、`VideoSummary`、`Settings`、`Secrets`、`LlmRoute`/`LlmChunk`/`LlmStreamOptions`、`TaskContext`/`TaskOpts`、`Job`/`JobError`/`JobProgress`、`CrossSource`。仅类型、无运行时代码（`shared/types.js` 仍为空壳）。
+- **`library/store.ts` 的 ~95 处 any 清零**：所有 id/url/file 参数定 `string`，`updateMeta`/`patchMeta`/`mergeIngestMeta` 走 `VideoMeta`/`Partial<VideoMeta>`（保留 `[key: string]: unknown` 索引签名，读改写不丢旧字段），`getVideo`/`loadVideo` 返回 `VideoData | null` / `LoadedVideo | null`，`readQuiz`/`readChat` 返回 `QuizItem[]`/`ChatEntry[]`，`normalizeReview` 返回 `ReviewState`。
+- `shared/errors.ts` 新增 `ErrorLike` / `errorLike(e)` / `errorCode(e)`：host 的 77 个 `catch (e: any)` 开始改用 `unknown` 的读法（本批先改 store.ts 的 6 处与 `errorCode(e) === 'EPERM'` 等 errno 判断）。
+- `shared/abort.ts` 的 signal 定 `AbortSignal | null | undefined`；`shared/clock.ts` 的 seconds 用 `unknown`；`shared/text.ts`、`shared/errors.ts`、`shared/map-limit.ts`（`mapLimit<T, R>`）补齐参数类型。
+- **测试只做类型层面的 `!` 非空断言**（store 返回值改为可空/带可选属性后，~94 处断言/解引用补 `!`，不改任何断言语义）；`meta-lock.test.ts` 的 `appendChat` 补 `citations: []` / `at` 字段。
+- `docs/ARCHITECTURE.md` 行数校准：host + index 12,446 行（`src/host` 12,363 + `index.js` 83）。`pnpm run check` 全绿（648/648，pack verify OK）。
+
 ### Docs (flags 与数字校准 — 2026-12-24)
 
 - README / CONTRIBUTING 补充 `noUnusedParameters`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noUncheckedSideEffectImports`、`erasableSyntaxOnly`、`isolatedModules` 等已启用的编译开关；PERFORMANCE 的 client.js 字节数校准为 380,392。

@@ -8,12 +8,11 @@
  * @param {(item: T, index: number) => Promise<R>} fn
  * @returns {Promise<R[]>}
  */
-export async function mapLimit(items: any, limit: any, fn: any) {
+export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
   const n = items.length;
   if (!n) return [];
   const width = Math.max(1, Math.min(Math.trunc(limit) || 1, n));
-  /** @type {R[]} */
-  const out = new Array(n);
+  const out = new Array<R>(n);
   let next = 0;
   async function worker() {
     while (true) {

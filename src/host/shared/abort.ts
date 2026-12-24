@@ -8,6 +8,6 @@ export function abortError() {
 }
 
 /** Throw abortError() when the caller-owned signal has been aborted. */
-export function throwIfAborted(signal: any) {
+export function throwIfAborted(signal: AbortSignal | null | undefined) {
   if (signal?.aborted) throw abortError();
 }

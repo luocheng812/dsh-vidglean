@@ -333,7 +333,7 @@ export async function ensureEmbeddings(opts: any = {}) {
   let dim = 0;
   for (let i = 0; i < targets.length; i++) {
     throwIfAborted(opts.signal);
-    const summary = targets[i];
+    const summary = targets[i]!;
     opts.onProgress?.({ mode: 'measured', phase: '构建检索索引', phaseKey: 'progress.phase.reindex', current: i + 1, total: targets.length });
     const video = await loadVideoForIndex(summary.id);
     if (!video) continue;
