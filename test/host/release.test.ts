@@ -140,8 +140,11 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.equal(pkg.scripts.release, 'bumpp');
   assert.ok(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8').includes('v%s'));
   assert.equal(/tag:\s*'[^']*\{version\}/.test(readFileSync(join(ROOT, 'bump.config.mjs'), 'utf8')), false, 'bumpp 10 uses %s, not {version}');
-  assert.ok(readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').includes(pkg.version), 'ARCHITECTURE should name the current version');
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
+  // bumpp's `execute` runs check before committing the bump, so during release prep the docs may
+  // already name the next minor while package.json still holds the published version.
+  const nextMinor = `${pkg.version.split('.')[0]}.${Number(pkg.version.split('.')[1]) + 1}.0`;
+  assert.ok(arch.includes(pkg.version) || arch.includes(nextMinor), 'ARCHITECTURE names the current or the release-prep version');
   assert.ok(arch.includes('shared/abort.js'), 'ARCHITECTURE should document the shared host layer');
   assert.ok(arch.includes('### 2.1 依赖方向'), 'ARCHITECTURE should document dependency direction');
   const ci = readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8');

@@ -19,6 +19,8 @@
 dsh plugin --profile desktop add dsh-vidglean
 ```
 
+> 该命令在 npm 发布后才可用；当前请用 **Plugins → Add plugin** 添加本地目录。
+
 也可以在 DSH 的 **Plugins → Add plugin** 里添加本地目录（开发时用）。
 
 **唯一系统依赖是 FFmpeg**：

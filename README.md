@@ -27,11 +27,11 @@
 ### 安装插件
 
 ```powershell
-# 发布后（npm）
+# npm 发布后可用（当前 registry 尚无此包，见「边界」）
 dsh plugin --profile desktop add dsh-vidglean
 ```
 
-开发时也可以在 DSH 的 **Plugins → Add plugin** 里添加本地目录。
+**当前可用方式**：在 DSH 的 **Plugins → Add plugin** 里添加本地目录（`dsh-vidglean` 仓库根目录）。`dsh plugin … add` / `npm publish` 属于发版完成后的安装路径，流程见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
 
 可选配置：模型尺寸 `tiny` / `base` / `small`（默认）/ `medium` / `large-v3`（设置 → 转写与模型）；`HF_ENDPOINT` 指定模型镜像，`VIDGLEAN_FFMPEG` 指定 FFmpeg，`VIDGLEAN_YTDLP_BIN` 复用已有 yt-dlp 二进制。已实测 Windows x64（Node 22/24/26）与 Linux x64（Node 22）；macOS 未实测。
 
@@ -118,7 +118,7 @@ dsh plugin --profile desktop add dsh-vidglean
 - **未做**：播放列表、直播、弹幕/评论、分镜抽帧、多账号、`knowledge.json` 唯一真源迁移（刻意保留多文件真源）、完整 WCAG 审计；真实浏览器 E2E 目前只是最小 smoke，不是全流程 E2E。
 - **generic 是尽力而为**：需登录 / DRM / 付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（代理留空回退 YouTube 代理或自动探测，画质默认 720 且不跟随 YouTube 的 `youtubeMaxHeight`），**不共享 cookies**。
 - **AI 生成内容可能有误**，全部带时间戳可回查。已知缺口与后续方向见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
-- 本轮 `[Unreleased]` 已落地主题树合辑、SM-2 + 每日复习历史、SRT 导出、知识包 merge、逐站点设置与凭据、倒排索引 `schema@2`、`docs/DETAIL.md` + `preview.svg`、真实浏览器 E2E smoke 与全量 TS / strict 迁移；**版本仍 0.6.0，尚未发布**。
+- 本轮 `[Unreleased]` 已落地主题树合辑、SM-2 + 每日复习历史、SRT 导出、知识包 merge、逐站点设置与凭据、倒排索引 `schema@2`、`docs/DETAIL.md` + `preview.svg`、真实浏览器 E2E smoke 与全量 TS / strict 迁移；**版本仍 0.6.0，本批未发布**（npm registry 上 `dsh-vidglean` 尚不存在，最新 GitHub Release 是 `v0.6.0`）。
 
 ## 文档地图
 

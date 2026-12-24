@@ -33,6 +33,7 @@ All notable changes to this plugin are documented here.
 - **Chrome 登录与临时文件**：15 分钟 TTL 到期不再打断 `finish()` 保存，`cancel()` 与并发 finish 串行化，客户端轮询加会话令牌防竞态，启动失败清理临时 profile；`atomicWrite` / settings `persist()` 写失败清 `.tmp`，孤儿向量索引按真实目录判定存活。
 - **任务与客户端**：job 以 `ownerPid` 区分存活进程、重启续跑不再误重跑；`doLearn` 失败 / 取消回到 overview，perSite 设置草稿回填、资料库标签 React key 重复、搜索索引冷启动竞态、并发导入与 appendChat 竞态均修复。
 - **文档完整性**：修复 ARCHITECTURE / SECURITY / GLOSSARY 被拼接重复的内容，新增标题重复与 Markdown 表格列数守卫，并同步版本带、模块 / 用例 / 字节数等漂移数字。
+- **版本管理门禁**：`docs.test.ts` / `release.test.ts` 的版本断言现在允许「文档领先 `package.json` 恰好一个 minor」的发版准备态（bumpp 的 `execute` 在提交版本号之前跑 `pnpm run check`，此前会死锁）；`CHANGELOG.md` 首段允许 `[Unreleased]` 或刚发布的版本号；`docs/PUBLISHING.md` 补上 bumpp 非交互命令（`--release` 精确版本）与版本守卫放行方式。两份 README 明确「`dsh plugin … add` 在 npm 发布后才可用，当前用 Plugins → Add plugin 加本地目录」。
 
 ### Tests / 工程
 

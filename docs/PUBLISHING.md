@@ -8,14 +8,14 @@
 ```bash
 # 发版方（一次）
 pnpm run check                                 # 全门禁（见 §2）
-pnpm run release                               # bumpp：bump → CHANGELOG 检查 → check → commit → tag vX.Y.Z（不 push）
+pnpm run release                               # bumpp：bump → check → commit → tag vX.Y.Z（不 push）
 git push --follow-tags origin main             # 推 main + tag
 node scripts/release-notes.ts --out notes.md   # 生成 UTF-8 notes 文件（不要用 PowerShell `>` 重定向：会写 UTF-16LE）
 gh release create vX.Y.Z --notes-file notes.md
 npm publish --access public                    # 需已 npm login；prepublishOnly 会再跑 check
 ```
 
-> 注意：`pnpm run release` 里的 bumpp 只改 `package.json`（`pnpm-lock.yaml` 没有 root 版本字段、不参与 bump）并 commit+tag；**不会**改 `CHANGELOG.md` / README / ARCHITECTURE 的版本串。**发版前**先把这些文档改好并单独提交（否则 `release.test.ts` 会红——它断言 `docs/ARCHITECTURE.md` 必须包含当前 `package.json` 的版本号）。
+> 注意：`pnpm run release` 里的 bumpp 只改 `package.json`（`pnpm-lock.yaml` 没有 root 版本字段、不参与 bump）并 commit+tag；**不会**改 `CHANGELOG.md` / README / ARCHITECTURE 的版本串。**发版前**先把这些文档改好并单独提交。此时文档已写新版本而 `package.json` 仍是旧版，`docs.test.ts` / `release.test.ts` 的断言允许「恰好领先一个 minor」的发版准备态（bumpp 的 `execute` 在 commit 版本号之前跑 `pnpm run check`，不允许会死锁）。`DSH_ALLOW_VERSION_BUMP=1` 由 bumpp 经版本守卫时按发版流程处理。
 
 ## 1. 版本号与 CHANGELOG 约定
 
@@ -32,9 +32,11 @@ npm publish --access public                    # 需已 npm login；prepublishOn
   1. `package.json` → 由 bumpp 改；
   2. `pnpm-lock.yaml`：**没有 root 版本字段，bumpp 不改**（`bump.config.mjs` 的 `files` 只含 `package.json`）；
   3. `README.md` 顶部 `> `dsh-vidglean` X.Y.Z — …`；
-  4. `docs/ARCHITECTURE.md` 标题 `# 架构（VidGlean / 观笺 X.Y.Z）`、`> 以 X.Y.Z 为准` 段、§13「版本：package.json X.Y.Z」。
+  4. `docs/ARCHITECTURE.md` 标题 `# 架构（VidGlean / 观笺 X.Y.Z）`、`> 以 X.Y.Z 为准` 段、§13「版本：package.json X.Y.Z」；
+  5. `docs/PUBLISHING.md` 第 4 行「当前最新：**vX.Y.Z**」；
+  6. 版本带文档 `docs/CONTRIBUTING.md`、`docs/SECURITY.md`、`docs/TROUBLESHOOTING.md`、`docs/GLOSSARY.md` 的 `0.6.x` → `0.7.x`（`docs.test.ts` 会按当前 minor 断言）；`CHANGELOG.md` 首段改成 `## [X.Y.Z] - YYYY-MM-DD`。
 - 包管理：**pnpm 12**（`packageManager: pnpm@12.30.1`），lockfile 是 `pnpm-lock.yaml`（v9；pnpm 12 写出的是多文档 YAML：第 1 份是 packageManagerDependencies，第 2 份才是 importers/packages）。CI 用 `pnpm/action-setup@v6` + `actions/checkout@v7` + `actions/setup-node@v7`（`cache: pnpm`） + `pnpm install --frozen-lockfile`。
-- 写完 docs 后跑 `pnpm run check`（含 `release.test.ts` 的版本断言）。
+- 写完 docs 后跑 `pnpm run check`：断言允许文档恰好领先一个 minor，但**版本带必须四处同时改**，否则 `docs.test.ts` 会以 `stale version headers` 失败。
 - `CHANGELOG.md` 最后加 `**Full Changelog**: <repo>/compare/vPrev...vNew`？可选；`scripts/release-notes.ts` 会自动生成 compare 链接。
 
 ## 2. 发版前门禁（必须全绿）
@@ -53,7 +55,7 @@ pnpm run check
 1. **冻结**：`git status` 干净，`main` 与 `origin/main` 同步。
 2. **写 CHANGELOG**：把 `[Unreleased]` 改成 `[X.Y.Z] - 日期`；写清 breaking/迁移/新增依赖/未验证项。
 3. **改版本文档**：README 顶部、`docs/ARCHITECTURE.md` 三处（见 §1）；**先提交**（`docs: record vX.Y.Z`）。
-4. **bump**：`pnpm run release`（bumpp 10.4.1，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
+4. **bump**：`pnpm run release`（bumpp 10.4.1，交互确认；非交互用 `pnpm exec bumpp --release X.Y.Z --yes`，`--release` 接 release 类型或精确版本号，`bumpp patch` 会相对旧版再升一级，这里不要用）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。版本守卫会在这一步拦截 commit，需要 `DSH_ALLOW_VERSION_BUMP=1` 环境变量（或按项目既定发版脚本的放行机制）。
 5. **确认 tag 指向最终 commit**：先改 docs 再 bump，tag 才会直接指向最终版（0.1.2 曾因 docs 提交在 bump 之后重打过三次 tag）。**tag 一旦推送就不回改**（与 §1「已发布 tag 不回改」一致）：若推送后才发现漏了文档，发下个 patch，不要 `git tag -f` / force push 已发布的 tag。只有**本地未推**的 tag 才允许重打。
 6. **推送**：`git push --follow-tags origin main`（或 `git push origin main && git push origin vX.Y.Z`）。
 7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个必绿检查 success（用 GitHub API `actions/runs`；e2e 可选）。
