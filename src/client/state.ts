@@ -41,6 +41,7 @@
       const [storageMsg, setStorageMsg] = useState('');
       const [importDir, setImportDir] = useState('');
       const [importOverwrite, setImportOverwrite] = useState(false);
+      const [importMerge, setImportMerge] = useState(false);
       const [importBusy, setImportBusy] = useState(false);
       const [libFilter, setLibFilter] = useState('all');
       const [libStatus, setLibStatus] = useState('any');
@@ -271,8 +272,8 @@
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLogin, ytLoginMsg, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,
-        importDir, importOverwrite, importBusy,
-        setImportDir, setImportOverwrite, setImportBusy,
+        importDir, importOverwrite, importMerge, importBusy,
+        setImportDir, setImportOverwrite, setImportMerge, setImportBusy,
         confirmDialog,
       });
 
@@ -397,7 +398,7 @@
         question, askBusy, settings, settingsMsg, settingsTab, account, storage,
         ytCookieText, ytTestMsg, ytTestBusy, storageMsg, libFilter, libStatus, libTag, libCollection, libReview,
         kbSearchHits, kbSearchQ, kbSearchBusy, tagEdit, collectionEdit, reviewBusy, favBusy, packBusy, packMsg,
-        partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importBusy,
+        partial, libQuery, qr, qrMsg, qrLeft, importDir, importOverwrite, importMerge, importBusy,
         jobProgress, dialog, home, seek, homeAll, ytLogin, ytLoginMsg, ytLoginBusy,
         jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr,
         setYtLogin, setYtLoginMsg, setYtLoginBusy,
@@ -405,7 +406,7 @@
         setTab, setUrl, setError, setSettingsTab, setSettings, editSettings, setSettingsMsg, setStorageMsg,
         setYtCookieText, setFlashOpen, setQuizShow, setTagEdit, setCollectionEdit, setQuestion,
         setLibFilter, setLibStatus, setLibTag, setLibCollection, setLibReview, setLibQuery, setKbSearchHits, setPartial,
-        setImportDir, setImportOverwrite, setImportBusy, setSeek, setHomeAll,
+        setImportDir, setImportOverwrite, setImportMerge, setImportBusy, setSeek, setHomeAll,
         // refs
         ytFileRef, mediaRef, kbReturnRef, kbAskSeedRef,
         // in-page confirm dialog controller

@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (知识包 merge 导入 — 2026-12-24)
+
+- `importKnowledgePack(dir, { mode })` 新增 **merge 模式**（可选 `merge | replace | skip`；`overwrite` 旧参数保持：true=replace，false/缺省=skip）。merge 时 cards 按 q+a、quiz 按 q、chat 按 q+at 去重合并，notes 章节按 (start,title)、概念按 term、公式按 name、tips/takeaways 按字符串合并；冲突保留本地值并写入 `result.conflicts: [{id, field}]`，`result.merged` 列出合并过的视频。
+- 幂等：同一包连续 merge 两次不产生重复条目（单测）。HTTP `POST /knowledge-pack-import` 接 `mode`，工具 `vidglean action=import-pack mode=merge`，设置页存储面板新增「合并（去重，保留本地冲突）」复选框（i18n 各 +1 key）。`importKnowledgePack` 默认仍为 skip，旧调用不变。
+- 测试：kb.test 新增 merge 幂等/冲突/替换模式用例 +2（661 用例）。
+
 ### Changed (倒排索引 schema @2 — 2026-12-24)
 
 - **搜索索引改为倒排 posting list**：`SEARCH_INDEX_SCHEMA` / `SEARCH_INDEX_VERSION` 升到 `dsh-vidglean/search-index@2` / 2。持久化文件在原有 entry 快照（`data`）之外新增 `postings`（gzip+base64：`term -> [[videoDir, tf]]`）；内存维护 `searchPostings` + 反向表 `searchPostingDocs`，重建/删除/清缓存时同步增删。

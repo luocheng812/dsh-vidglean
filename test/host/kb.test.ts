@@ -325,6 +325,111 @@ test('importKnowledgePack skips existing videos by default and reports them', as
   assert.equal(local!.summary!.text, 'local summary');
 });
 
+test('importKnowledgePack merge mode merges artifacts by content, keeps local conflicts, and is idempotent', async () => {
+  await cleanLibrary();
+  const id = 'vid-merge';
+  const dir = await writePack([id]);
+  // Local artifacts: one chapter/card/quiz/chat and a local summary.
+  await mkdir(store.videoDir(id), { recursive: true });
+  await writeFile(join(store.videoDir(id), 'meta.json'), JSON.stringify({ id, title: 'Local', cardCount: 1, tags: ['local'], summary: { chars: 5 } }));
+  await writeFile(
+    join(store.videoDir(id), 'notes.json'),
+    JSON.stringify({
+      title: 'local notes',
+      overview: 'local overview',
+      chapters: [{ start: 0, title: '第一章', summary: 'local', points: [] }],
+      concepts: [{ term: '术语A', meaning: 'local', t: 1 }],
+      formulas: [],
+      tips: [],
+      takeaways: [],
+    })
+  );
+  await writeFile(join(store.videoDir(id), 'cards.json'), JSON.stringify([{ q: '问题?', a: '答案', t: 3, tag: '' }]));
+  await writeFile(join(store.videoDir(id), 'quiz.json'), JSON.stringify([{ q: '题目?', options: ['A. x'], answer: 'A', explain: '本地解析', t: 4 }]));
+  await writeFile(join(store.videoDir(id), 'chat.json'), JSON.stringify([{ q: '本地问', a: '本地答', citations: [], at: '2026-01-01T00:00:00.000Z' }]));
+  await writeFile(join(store.videoDir(id), 'summary.json'), JSON.stringify({ text: '本地总结' }));
+  // Pack artifacts: same card/quiz plus a new card/quiz/chat and a new chapter/concept.
+  await writeFile(
+    join(dir, 'videos', id, 'cards.json'),
+    JSON.stringify([
+      { q: '问题?', a: '答案', t: 3, tag: '' },
+      { q: '新问题?', a: '新答案', t: 6, tag: '' },
+    ])
+  );
+  await writeFile(
+    join(dir, 'videos', id, 'quiz.json'),
+    JSON.stringify([
+      { q: '题目?', options: ['A. x'], answer: 'A', explain: '包内解析', t: 4 },
+      { q: '新题目?', options: ['A. y'], answer: 'A', explain: '新解析', t: 7 },
+    ])
+  );
+  await writeFile(join(dir, 'videos', id, 'chat.json'), JSON.stringify([{ q: '包内问', a: '包内答', citations: [], at: '2026-02-01T00:00:00.000Z' }]));
+  await writeFile(
+    join(dir, 'videos', id, 'notes.json'),
+    JSON.stringify({
+      title: 'pack notes',
+      overview: 'pack overview',
+      chapters: [
+        { start: 0, title: '第一章', summary: 'pack', points: [] },
+        { start: 10, title: '第二章', summary: 'new', points: [] },
+      ],
+      concepts: [{ term: '术语B', meaning: 'pack', t: 2 }],
+      formulas: [],
+      tips: [],
+      takeaways: [],
+    })
+  );
+  const r = await kb.importKnowledgePack(dir, { mode: 'merge' });
+  assert.deepEqual(r.imported, [id]);
+  assert.deepEqual(r.skipped, []);
+  assert.deepEqual(r.merged, [id]);
+  assert.ok(
+    r.conflicts.some((c) => c.id === id && c.field === 'summary'),
+    'local summary conflict recorded'
+  );
+  assert.ok(
+    r.conflicts.some((c) => c.field === 'quiz'),
+    'local quiz conflict recorded'
+  );
+  const v = await store.getVideo(id);
+  assert.equal(v!.meta.title, `Pack ${id}`, 'pack meta fields still apply');
+  assert.equal(v!.summary!.text, '本地总结', 'merge keeps the local summary on conflict');
+  assert.equal(v!.notes!.chapters.length, 2, 'new chapter was merged in');
+  assert.equal(v!.notes!.concepts.length, 2, 'new concept was merged in');
+  assert.equal(v!.cards.length, 2, 'local card kept and pack card added');
+  assert.equal((await store.readQuiz(id)).length, 2, 'local quiz kept and pack quiz added');
+  assert.equal((await store.readChat(id)).length, 2, 'chat entries are merged, not replaced');
+  assert.equal(v!.meta.cardCount, 2);
+  // Running the same merge twice must not duplicate anything.
+  const r2 = await kb.importKnowledgePack(dir, { mode: 'merge' });
+  assert.deepEqual(r2.merged, [id]);
+  const v2 = await store.getVideo(id);
+  assert.equal(v2!.notes!.chapters.length, 2);
+  assert.equal(v2!.cards.length, 2);
+  assert.equal((await store.readQuiz(id)).length, 2);
+  assert.equal((await store.readChat(id)).length, 2);
+  // Explicit mode takes precedence over the legacy overwrite flag.
+  const r3 = await kb.importKnowledgePack(dir, { overwrite: true, mode: 'skip' });
+  assert.deepEqual(r3.skipped, [id]);
+  assert.deepEqual(r3.imported, []);
+});
+
+test('importKnowledgePack mode=replace matches the legacy overwrite path', async () => {
+  await cleanLibrary();
+  const id = 'vid-replace';
+  const dir = await writePack([id]);
+  await mkdir(store.videoDir(id), { recursive: true });
+  await writeFile(join(store.videoDir(id), 'meta.json'), JSON.stringify({ id, title: 'Local', cardCount: 3, tags: ['local'] }));
+  await writeFile(join(store.videoDir(id), 'cards.json'), JSON.stringify([{ q: 'local?', a: 'x', t: 0, tag: '' }]));
+  const r = await kb.importKnowledgePack(dir, { mode: 'replace' });
+  assert.deepEqual(r.imported, [id]);
+  assert.deepEqual(r.merged, []);
+  const v = await store.getVideo(id);
+  assert.equal(v!.meta.title, `Pack ${id}`);
+  assert.equal(v!.cards.length, 1);
+  assert.equal(v!.cards[0]!.q, '问题?', 'replace takes the pack card, not a merge');
+});
+
 test('importKnowledgePack overwrite replaces knowledge while preserving tags/collections/favorite/studiedAt/review and local media', async () => {
   await cleanLibrary();
   const id = 'vid-ow';

@@ -8,7 +8,7 @@
         loadStatus, loadAccount, loadStorage, refreshLibrary,
         setQr, setQrLeft, setQrMsg, setYtTestBusy, setYtTestMsg, setSettings, setYtLogin, setYtLoginMsg, setYtLoginBusy, ytLoginBusy,
         setSettingsMsg, setYtCookieText, setStorageMsg,
-        importDir, importOverwrite, importBusy,
+        importDir, importOverwrite, importMerge, importBusy,
         setImportBusy,
         confirmDialog,
       } = ctx;
@@ -286,14 +286,15 @@
           setStorageMsg(t('st.importPackNeedDir'));
           return;
         }
-        // importRef is the synchronous twin of importBusy: two clicks in the same
-        // tick both see the old closure value importBusy=false.
+
+        // importRef is the synchronous twin of importBusy (same-tick clicks see stale importBusy=false).
         if (importBusy || importRef.current) return;
         importRef.current = true;
         setImportBusy(true);
         setStorageMsg('');
         try {
-          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) }));
+          const mode = importMerge ? 'merge' : importOverwrite ? 'replace' : 'skip';
+          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite), mode }));
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
             msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {VgImportError} x */ (x)=> (x.id || '?') + ': ' + x.message).join('; ') });

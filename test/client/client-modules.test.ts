@@ -859,8 +859,8 @@ function deriveStateSlots() {
 const ST = deriveStateSlots();
 const STATE_SLOT_COUNT = Object.keys(ST).length;
 
-test('state slot map is derived from state.js (56 useState slots, no hard-coded indices)', () => {
-  assert.equal(STATE_SLOT_COUNT, 56, 'expected 56 useState slots in src/client/state.js (52 + 4 job-history slots); the old askAll* slots were removed');
+test('state slot map is derived from state.js (57 useState slots, no hard-coded indices)', () => {
+  assert.equal(STATE_SLOT_COUNT, 57, 'expected 57 useState slots in src/client/state.js (53 + 4 job-history slots); importMerge was added');
   assert.equal(typeof ST.jobProgress, 'number', 'missing state slot jobProgress');
   assert.equal(typeof ST.dialog, 'number', 'missing state slot dialog');
   for (const name of [
@@ -877,6 +877,7 @@ test('state slot map is derived from state.js (56 useState slots, no hard-coded 
     'reviewBusy',
     'importDir',
     'importOverwrite',
+    'importMerge',
     'importBusy',
   ]) {
     assert.equal(typeof ST[name], 'number', `missing state slot ${name}`);
@@ -2156,11 +2157,11 @@ test('settings → storage: import knowledge pack UI renders, calls POST /knowle
   await app.render();
   const call = fetch.calls.find((c) => c.url === 'api/vidglean/knowledge-pack-import');
   assert.ok(call, 'POST knowledge-pack-import issued');
-  assert.deepEqual(call.body, { dir: 'C:/packs/kp-1', overwrite: false });
+  assert.deepEqual(call.body, { dir: 'C:/packs/kp-1', overwrite: false, mode: 'skip' });
   const msg = app.hooks.state('storageMsg');
   assert.ok(msg.includes('导入 2 个') && msg.includes('跳过 1 个') && msg.includes('失败 0 个'), `success message includes counts: ${msg}`);
   // The overwrite checkbox is reflected in the request body.
-  const cb = collectNodes(app.tree, (n) => n.type === 'input' && n.props.type === 'checkbox')[0];
+  const cb = collectNodes(app.tree, (n) => n.type === 'input' && n.props.id === 'vg-st-import-overwrite')[0];
   assert.ok(cb, 'overwrite checkbox exists');
   cb.props.onChange({ target: { checked: true } });
   await app.render();

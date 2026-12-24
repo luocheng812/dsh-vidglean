@@ -113,6 +113,12 @@ export interface KnowledgePackItemError {
   message: string;
 }
 
+/** One merge conflict (a field of a video whose local value was kept). */
+export interface ImportConflict {
+  id: string;
+  field: string;
+}
+
 /** Result of importKnowledgePack(). */
 export interface ImportKnowledgePackResult {
   dir: string;
@@ -120,11 +126,21 @@ export interface ImportKnowledgePackResult {
   imported: string[];
   skipped: string[];
   errors: KnowledgePackItemError[];
+  /** Videos whose artifacts were merged with the local copies (merge mode only). */
+  merged: string[];
+  /** Stable list of fields where merge kept the local value instead of the pack's. */
+  conflicts: ImportConflict[];
 }
+
+/** Import modes: merge (default when neither flag is set), replace and skip. */
+export type ImportMode = 'merge' | 'replace' | 'skip';
 
 /** Options for importKnowledgePack(). isBusy is an optional running-job probe. */
 export interface ImportKnowledgePackOptions {
+  /** Legacy overwrite flag: true means replace, false/undefined means the default merge mode. */
   overwrite?: boolean | undefined;
+  /** Explicit mode; takes precedence over overwrite when both are given. */
+  mode?: ImportMode | undefined;
   isBusy?: ((id: string) => boolean) | undefined;
 }
 
@@ -1121,7 +1137,65 @@ export async function readPackManifestIds(dir: string): Promise<string[]> {
  * Every file is written atomically (tmp + rename) and meta.json is written last, so a partial
  * failure never makes a half-imported video visible in listVideos().
  */
-export async function importKnowledgePack(dir: string, { overwrite = false, isBusy }: ImportKnowledgePackOptions = {}): Promise<ImportKnowledgePackResult> {
+/** Stable key used to dedupe notes.cards/quiz/chat entries when merging a pack into local data. */
+function mergeKey(value: unknown): string {
+  return JSON.stringify(value);
+}
+
+/**
+ * Append the entries of `incoming` that are not already in `local` (by key). Local entries win on
+ * collision; each collision whose payload differs is reported as one conflict (field name only).
+ */
+function mergeByKey<T>(local: T[], incoming: T[] | null | undefined, keyOf: (item: T) => string): { out: T[]; conflicts: number } {
+  const out = local.slice();
+  const seen = new Map<string, T>();
+  for (const item of local) seen.set(keyOf(item), item);
+  let conflicts = 0;
+  for (const item of incoming ?? []) {
+    const key = keyOf(item);
+    const prev = seen.get(key);
+    if (prev === undefined) {
+      out.push(item);
+      seen.set(key, item);
+    } else if (mergeKey(prev) !== mergeKey(item)) conflicts += 1;
+  }
+  return { out, conflicts };
+}
+
+/** Merge `incoming` notes into the local notes, keeping local values on conflicts. */
+function mergeNotes(local: Notes, incoming: Notes | null): { notes: Notes; conflicts: string[] } {
+  const conflicts: string[] = [];
+  let c = 0;
+  const chapters = mergeByKey(local.chapters ?? [], incoming?.chapters, (x) => `${x.start}|${x.title}`);
+  c += chapters.conflicts;
+  const concepts = mergeByKey(local.concepts ?? [], incoming?.concepts, (x) => x.term);
+  c += concepts.conflicts;
+  const formulas = mergeByKey(local.formulas ?? [], incoming?.formulas, (x) => x.name);
+  c += formulas.conflicts;
+  const tips = mergeByKey(local.tips ?? [], incoming?.tips, (x) => x);
+  c += tips.conflicts;
+  const takeaways = mergeByKey(local.takeaways ?? [], incoming?.takeaways, (x) => x);
+  c += takeaways.conflicts;
+  const notes: Notes = {
+    ...local,
+    chapters: chapters.out,
+    concepts: concepts.out,
+    formulas: formulas.out,
+    tips: tips.out,
+    takeaways: takeaways.out,
+  };
+  if (incoming && incoming.overview && local.overview && incoming.overview !== local.overview) conflicts.push('notes.overview');
+  if (!notes.overview && incoming?.overview) notes.overview = incoming.overview;
+  if (incoming && incoming.title && local.title && incoming.title !== local.title) conflicts.push('notes.title');
+  if (!notes.title && incoming?.title) notes.title = incoming.title;
+  if (c > 0) conflicts.push('notes.entries');
+  return { notes, conflicts };
+}
+
+export async function importKnowledgePack(dir: string, { overwrite = false, isBusy, mode: modeArg }: ImportKnowledgePackOptions = {}): Promise<ImportKnowledgePackResult> {
+  // Mode precedence: explicit mode param > overwrite flag > legacy default (skip existing).
+  // `merge` must be requested explicitly so the historical skip-by-default contract is kept.
+  const mode: ImportMode = modeArg ?? (overwrite ? 'replace' : 'skip');
   const input = String(dir ?? '').trim();
   if (!input) throw new Error('缺少知识包目录');
   const root = resolve(input);
@@ -1142,6 +1216,8 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
     imported: [],
     skipped: [],
     errors: [],
+    merged: [],
+    conflicts: [],
   };
   // Reject a pack whose videos/ directory itself is a symlink/junction to somewhere else: comparing
   // realpath(videos/) to realpath(videos/<id>) alone always agrees when the root itself was redirected.
@@ -1234,11 +1310,45 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
           const parsedLocal: unknown = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
           if (isPackObject(parsedLocal)) localMeta = parsedLocal as unknown as VideoMeta;
         } catch {}
-        if (localMeta && !overwrite) {
+        if (localMeta && mode === 'skip') {
           // Another process may have imported while we waited for the lock; never remove its files.
           cleanupDir = '';
           out.skipped.push(id);
           return;
+        }
+        // ---- merge mode: read local artifacts first and merge them with the pack copies ----
+        let effSummary = summaryText;
+        let effNotes = notes;
+        let effCards = cards;
+        let effQuiz = quiz;
+        let effChat = chat;
+        if (localMeta && mode === 'merge') {
+          const localDir = targetDir;
+          const [localNotes, localCards, localQuiz, localChat, localSummary] = await Promise.all([
+            readJson<Notes | null>(join(localDir, 'notes.json'), null),
+            readJson<Card[] | null>(join(localDir, 'cards.json'), null),
+            readJson<QuizItem[] | null>(join(localDir, 'quiz.json'), null),
+            readJson<ChatEntry[] | null>(join(localDir, 'chat.json'), null),
+            readJson<SummaryFile | null>(join(localDir, 'summary.json'), null),
+          ]);
+          const localHasSummary = Boolean(localSummary?.text);
+          const packSummary = summaryText || '';
+          if (localHasSummary && packSummary && localSummary?.text !== packSummary) out.conflicts.push({ id, field: 'summary' });
+          effSummary = localHasSummary ? (localSummary?.text ?? null) : packSummary || null;
+          if (localNotes && notes) {
+            const merged = mergeNotes(localNotes, notes);
+            effNotes = merged.notes;
+            for (const field of merged.conflicts) out.conflicts.push({ id, field });
+          } else if (notes) effNotes = notes;
+          const mergedCards = mergeByKey<Card>(Array.isArray(localCards) ? localCards : [], cards, (c) => `${c.q}|${c.a}`);
+          if (mergedCards.conflicts > 0) out.conflicts.push({ id, field: 'cards' });
+          const mergedQuiz = mergeByKey<QuizItem>(Array.isArray(localQuiz) ? localQuiz : [], quiz, (q) => q.q);
+          if (mergedQuiz.conflicts > 0) out.conflicts.push({ id, field: 'quiz' });
+          const mergedChat = mergeByKey<ChatEntry>(Array.isArray(localChat) ? localChat : [], chat, (c) => `${c.q}|${c.at}`);
+          if (mergedChat.conflicts > 0) out.conflicts.push({ id, field: 'chat' });
+          effCards = Array.isArray(localCards) || cards ? mergedCards.out : localCards;
+          effQuiz = Array.isArray(localQuiz) || quiz ? mergedQuiz.out : localQuiz;
+          effChat = Array.isArray(localChat) || chat ? mergedChat.out : localChat;
         }
         // ---- build the merged meta (nothing has been written yet) ----
         const now = new Date().toISOString();
@@ -1279,10 +1389,10 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
           meta.transcriptChars = 0;
           meta.status = 'new';
         }
-        if (summaryText) meta.summary = { chars: summaryText.length, createdAt: meta.summary?.createdAt || now };
+        if (effSummary) meta.summary = { chars: effSummary.length, createdAt: meta.summary?.createdAt || now };
         else meta.summary = null;
-        meta.notes = notes ? { title: notes.title || meta.title || id, chapters: Array.isArray(notes.chapters) ? notes.chapters.length : 0 } : null;
-        meta.cardCount = cards ? cards.length : 0;
+        meta.notes = effNotes ? { title: effNotes.title || meta.title || id, chapters: Array.isArray(effNotes.chapters) ? effNotes.chapters.length : 0 } : null;
+        meta.cardCount = effCards ? effCards.length : 0;
         // ---- write artifacts first, meta.json last (atomic per file: tmp + rename) ----
         // Overwrite: keep an in-memory snapshot so a failed write restores the previous artifacts.
         const snapshot = new Map<string, Buffer>();
@@ -1294,16 +1404,16 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
           }
         }
         try {
-          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary?.createdAt });
+          if (effSummary) await store.writeJson(join(targetDir, 'summary.json'), { text: effSummary, lang: 'zh', createdAt: meta.summary?.createdAt });
           else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
-          if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
+          if (effNotes) await store.writeJson(join(targetDir, 'notes.json'), effNotes);
           else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
-          if (cards) await store.writeJson(join(targetDir, 'cards.json'), cards);
+          if (effCards) await store.writeJson(join(targetDir, 'cards.json'), effCards);
           else if (localMeta) await fs.rm(join(targetDir, 'cards.json'), { force: true });
-          if (quiz) await store.writeJson(join(targetDir, 'quiz.json'), quiz);
+          if (effQuiz) await store.writeJson(join(targetDir, 'quiz.json'), effQuiz);
           else if (localMeta) await fs.rm(join(targetDir, 'quiz.json'), { force: true });
           // Chat is the user's own Q&A history: import it when present, otherwise keep the local one.
-          if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
+          if (effChat) await store.writeJson(join(targetDir, 'chat.json'), effChat);
           if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
           await store.writeJson(join(targetDir, 'meta.json'), meta);
         } catch (writeError) {
@@ -1320,6 +1430,7 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
         }
         cleanupDir = '';
         out.imported.push(id);
+        if (localMeta && mode === 'merge') out.merged.push(id);
       });
     } catch (e) {
       if (cleanupDir) {

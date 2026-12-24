@@ -889,6 +889,7 @@ window.__ModuleLoader__.load({
       'st.importPackBtn': '导入知识包',
       'st.importPackBusy': '导入中…',
       'st.importPackOverwrite': '覆盖已存在的视频（保留本地标签、合辑、收藏、复习状态）',
+      'st.importPackMerge': '合并（去重，保留本地冲突）',
       'st.importPackNeedDir': '请先填写知识包目录',
       'st.importPackDone': '知识包导入完成：导入 {imported} 个，跳过 {skipped} 个，失败 {errors} 个',
       'st.importPackErrors': '失败项：{detail}',
@@ -1540,6 +1541,7 @@ window.__ModuleLoader__.load({
       'st.importPackBtn': 'Import knowledge pack',
       'st.importPackBusy': 'Importing…',
       'st.importPackOverwrite': 'Overwrite existing videos (keeps local tags, collections, favorite and review status)',
+      'st.importPackMerge': 'Merge (dedupe, keep local conflicts)',
       'st.importPackNeedDir': 'Enter a knowledge-pack directory first',
       'st.importPackDone': 'Knowledge pack imported: {imported} imported, {skipped} skipped, {errors} failed',
       'st.importPackErrors': 'Failed items: {detail}',
@@ -2213,6 +2215,7 @@ window.__ModuleLoader__.load({
       const [storageMsg, setStorageMsg] = useState('');
       const [importDir, setImportDir] = useState('');
       const [importOverwrite, setImportOverwrite] = useState(false);
+      const [importMerge, setImportMerge] = useState(false);
       const [importBusy, setImportBusy] = useState(false);
       const [libFilter, setLibFilter] = useState('all');
       const [libStatus, setLibStatus] = useState('any');
@@ -2526,9 +2529,11 @@ window.__ModuleLoader__.load({
         setStorageMsg,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         setImportDir,
         setImportOverwrite,
+        setImportMerge,
         setImportBusy,
         confirmDialog,
       });
@@ -2701,6 +2706,7 @@ window.__ModuleLoader__.load({
         qrLeft,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         jobProgress,
         dialog,
@@ -2742,6 +2748,7 @@ window.__ModuleLoader__.load({
         setPartial,
         setImportDir,
         setImportOverwrite,
+        setImportMerge,
         setImportBusy,
         setSeek,
         setHomeAll,
@@ -3349,6 +3356,7 @@ window.__ModuleLoader__.load({
         setStorageMsg,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         setImportBusy,
         confirmDialog,
@@ -3637,14 +3645,15 @@ window.__ModuleLoader__.load({
           setStorageMsg(t('st.importPackNeedDir'));
           return;
         }
-        // importRef is the synchronous twin of importBusy: two clicks in the same
-        // tick both see the old closure value importBusy=false.
+
+        // importRef is the synchronous twin of importBusy (same-tick clicks see stale importBusy=false).
         if (importBusy || importRef.current) return;
         importRef.current = true;
         setImportBusy(true);
         setStorageMsg('');
         try {
-          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) }));
+          const mode = importMerge ? 'merge' : importOverwrite ? 'replace' : 'skip';
+          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite), mode }));
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
             msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {VgImportError} x */ (x) => (x.id || '?') + ': ' + x.message).join('; ') });
@@ -6710,9 +6719,11 @@ window.__ModuleLoader__.load({
         copyPath,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         setImportDir,
         setImportOverwrite,
+        setImportMerge,
         importKnowledgePack,
       } = props;
       const st = storage;
@@ -6822,6 +6833,18 @@ window.__ModuleLoader__.load({
               { type: 'button', className: 'vg-btn vg-btn-primary', onClick: importKnowledgePack, disabled: Boolean(importBusy) },
               importBusy ? t('st.importPackBusy') : t('st.importPackBtn')
             )
+          ),
+          h(
+            'label',
+            { htmlFor: 'vg-st-import-merge', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
+            h('input', {
+              id: 'vg-st-import-merge',
+              type: 'checkbox',
+              checked: Boolean(importMerge),
+              onChange: /** @param {VgCheckedEvent} e */ (e) => setImportMerge(e.target.checked),
+              disabled: Boolean(importBusy),
+            }),
+            h('span', null, t('st.importPackMerge'))
           ),
           h(
             'label',
@@ -7386,6 +7409,7 @@ window.__ModuleLoader__.load({
         dialog,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         jobHistory,
         jobHistoryBusy,
@@ -7422,6 +7446,7 @@ window.__ModuleLoader__.load({
         setPartial,
         setImportDir,
         setImportOverwrite,
+        setImportMerge,
         setImportBusy,
         setHomeAll,
         setSeek,
@@ -7628,9 +7653,11 @@ window.__ModuleLoader__.load({
         copyPath,
         importDir,
         importOverwrite,
+        importMerge,
         importBusy,
         setImportDir,
         setImportOverwrite,
+        setImportMerge,
         setImportBusy,
         importKnowledgePack,
       };

@@ -418,7 +418,7 @@
       "st.importPackAria": "Knowledge-pack directory",
       "st.importPackBtn": "Import knowledge pack",
       "st.importPackBusy": "Importing…",
-      "st.importPackOverwrite": "Overwrite existing videos (keeps local tags, collections, favorite and review status)",
+      "st.importPackOverwrite": "Overwrite existing videos (keeps local tags, collections, favorite and review status)", "st.importPackMerge": "Merge (dedupe, keep local conflicts)",
       "st.importPackNeedDir": "Enter a knowledge-pack directory first",
       "st.importPackDone": "Knowledge pack imported: {imported} imported, {skipped} skipped, {errors} failed",
       "st.importPackErrors": "Failed items: {detail}",

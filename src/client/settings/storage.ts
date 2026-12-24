@@ -2,7 +2,7 @@
      * @param {VgSettingsViewProps} props
      */
     function settingsStorage(props) {
-      const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath, importDir, importOverwrite, importBusy, setImportDir, setImportOverwrite, importKnowledgePack } = props;
+      const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath, importDir, importOverwrite, importMerge, importBusy, setImportDir, setImportOverwrite, setImportMerge, importKnowledgePack } = props;
       const st = storage;
       const env = /** @type {VgEnv} */ (status?.env || {});
       return h(
@@ -111,6 +111,7 @@
             }),
             h('button', { type: 'button', className: 'vg-btn vg-btn-primary', onClick: importKnowledgePack, disabled: Boolean(importBusy) }, importBusy ? t('st.importPackBusy') : t('st.importPackBtn'))
           ),
+          h('label', { htmlFor: 'vg-st-import-merge', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } }, h('input', { id: 'vg-st-import-merge', type: 'checkbox', checked: Boolean(importMerge), onChange: /** @param {VgCheckedEvent} e */ (e)=> setImportMerge(e.target.checked), disabled: Boolean(importBusy) }), h('span', null, t('st.importPackMerge'))),
           h(
             'label',
             { htmlFor: 'vg-st-import-overwrite', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },

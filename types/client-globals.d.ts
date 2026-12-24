@@ -771,9 +771,11 @@ interface VgSettingsActionsContext {
   setStorageMsg: VgStringSetter;
   importDir: string;
   importOverwrite: boolean;
+  importMerge: boolean;
   importBusy: boolean;
   setImportDir: VgStringSetter;
   setImportOverwrite: VgSetState<boolean>;
+  setImportMerge: VgSetState<boolean>;
   setImportBusy: VgSetState<boolean>;
   confirmDialog: (opts?: VgConfirmOptions) => Promise<boolean>;
   ytLogin: VgYtLoginState | null;
@@ -824,9 +826,11 @@ interface VgSettingsViewProps {
   copyPath: (p: string | null | undefined) => Promise<void>;
   importDir: string;
   importOverwrite: boolean;
+  importMerge: boolean;
   importBusy: boolean;
   setImportDir: VgStringSetter;
   setImportOverwrite: VgSetState<boolean>;
+  setImportMerge: VgSetState<boolean>;
   setImportBusy: VgSetState<boolean>;
   importKnowledgePack: () => Promise<void>;
 }

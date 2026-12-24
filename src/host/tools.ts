@@ -74,6 +74,7 @@ interface ToolArgs {
   platform?: string;
   dir?: string;
   overwrite?: boolean;
+  mode?: string;
   format?: string;
   includeTranscript?: boolean;
   includeChat?: boolean;
@@ -160,6 +161,7 @@ export function toolsFor(ctxRefArg: unknown, deps: ToolDeps = {}) {
       platform: { type: 'string', description: 'action=search 时按平台过滤：bilibili | youtube | generic（其他站点）' },
       dir: { type: 'string', description: 'action=import-pack 时知识包目录（含 manifest.json 与 videos/）' },
       overwrite: { type: 'boolean', description: 'action=import-pack 时是否覆盖已存在的本地视频（默认 false：跳过）' },
+      mode: { type: 'string', description: 'action=import-pack 的导入模式：merge（合并去重）/ replace（覆盖）/ skip（跳过已存在，默认）' },
       format: { type: 'string', description: 'action=export 时的输出格式：md（默认，学习笔记 notes.md）或 srt（逐字稿字幕 transcript.srt）' },
       includeTranscript: { type: 'boolean', description: 'action=pack 时是否包含逐字稿（默认不含）' },
       includeChat: { type: 'boolean', description: 'action=pack 时是否包含问答记录（默认不含）' },
@@ -262,11 +264,14 @@ export function toolsFor(ctxRefArg: unknown, deps: ToolDeps = {}) {
           const r = (await tracked('import-pack', opParams, () =>
             (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), {
               overwrite: args.overwrite === true,
+              mode: args.mode === 'merge' || args.mode === 'replace' || args.mode === 'skip' ? args.mode : undefined,
               isBusy: (id: string) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
             })
           )) as kb.ImportKnowledgePackResult;
           const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e) => `${e.id}「${e.message}」`).join('；')}` : '';
-          return `已导入知识包：${r.dir}（共 ${r.total} 个，导入 ${r.imported.length} 个，跳过已存在 ${r.skipped.length} 个${errs ? errs : ''}）`;
+          const mergeNote = r.merged?.length ? `，合并 ${r.merged.length} 个` : '';
+          const conflictNote = r.conflicts?.length ? `，保留本地冲突 ${r.conflicts.length} 项` : '';
+          return `已导入知识包：${r.dir}（共 ${r.total} 个，导入 ${r.imported.length} 个${mergeNote}，跳过已存在 ${r.skipped.length} 个${conflictNote}${errs ? errs : ''}）`;
         }
         if (a === 'delete') {
           const id = await idOf(args);

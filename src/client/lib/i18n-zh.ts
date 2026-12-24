@@ -418,7 +418,7 @@
       "st.importPackAria": "知识包目录",
       "st.importPackBtn": "导入知识包",
       "st.importPackBusy": "导入中…",
-      "st.importPackOverwrite": "覆盖已存在的视频（保留本地标签、合辑、收藏、复习状态）",
+      "st.importPackOverwrite": "覆盖已存在的视频（保留本地标签、合辑、收藏、复习状态）", "st.importPackMerge": "合并（去重，保留本地冲突）",
       "st.importPackNeedDir": "请先填写知识包目录",
       "st.importPackDone": "知识包导入完成：导入 {imported} 个，跳过 {skipped} 个，失败 {errors} 个",
       "st.importPackErrors": "失败项：{detail}",

@@ -83,8 +83,11 @@ export async function knowledgePackImport({ req, res }: RouteContext) {
     const opParams = { ids: await kb.readPackManifestIds(dir) };
     const release = beginActiveOp('import-pack', opParams);
     try {
+      const rawMode = body['mode'];
+      const mode = rawMode === 'merge' || rawMode === 'replace' || rawMode === 'skip' ? rawMode : undefined;
       const value = await kb.importKnowledgePack(dir, {
         overwrite: body['overwrite'] === true,
+        mode,
         isBusy: (id: string) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
       });
       json(res, 200, { ok: true, value });
