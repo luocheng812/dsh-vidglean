@@ -7,18 +7,13 @@
     "checkJs": true,
     "noEmit": true,
     "strict": true,
-    "alwaysStrict": true,
-    "strictFunctionTypes": true,
-    "strictBindCallApply": true,
     "noImplicitReturns": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
-    "noImplicitAny": true,
     "noImplicitThis": false,
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"],
     "types": [],
-    "strictNullChecks": true,
     "useUnknownInCatchVariables": false
   },
   "include": ["client.js", "types/client-globals.d.ts"]
