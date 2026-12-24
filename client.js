@@ -775,6 +775,13 @@ window.__ModuleLoader__.load({
       'yt.saveSettings': '保存 YouTube 设置',
       'yt.genericTitle': '其他站点（generic / yt-dlp）',
       'yt.genericHint': '非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；代理留空时沿用 YouTube 代理或自动探测，画质默认 720（独立，不跟随 YouTube 画质）。',
+      'yt.perSiteTitle': '逐站点覆盖（perSite）',
+      'yt.perSiteHint': '为某个通用站点单独设置代理/画质；未设置时沿用「其他站点」的值。',
+      'yt.perSiteHost': '站点 host',
+      'yt.perSiteProxy': '该站点代理（可留空）',
+      'yt.perSiteHeight': '该站点画质',
+      'yt.perSiteAdd': '添加站点',
+      'yt.perSiteProxyInherit': '沿用通用代理',
       'yt.genericProxyLabel': '其他站点代理地址（可选）',
       'yt.genericProxyPlaceholder': '留空沿用 YouTube 代理或自动探测；也可填 http://127.0.0.1:7890',
       'yt.genericProxyHint': '只对 generic 适配器站点生效；B 站与 YouTube 不使用此代理。',
@@ -1424,6 +1431,13 @@ window.__ModuleLoader__.load({
       'yt.genericTitle': 'Other sites (generic / yt-dlp)',
       'yt.genericHint':
         'Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. An empty proxy falls back to the YouTube proxy or auto-detection; quality defaults to 720 (independent of YouTube).',
+      'yt.perSiteTitle': 'Per-site overrides (perSite)',
+      'yt.perSiteHint': 'Set a proxy / max height for one generic site; unset fields fall back to the generic values.',
+      'yt.perSiteHost': 'Site host',
+      'yt.perSiteProxy': 'Proxy for this site (optional)',
+      'yt.perSiteHeight': 'Max height for this site',
+      'yt.perSiteAdd': 'Add site',
+      'yt.perSiteProxyInherit': 'use generic proxy',
       'yt.genericProxyLabel': 'Proxy for other sites (optional)',
       'yt.genericProxyPlaceholder': 'Blank reuses the YouTube proxy or auto-detection; e.g. http://127.0.0.1:7890',
       'yt.genericProxyHint': 'Only used for generic adapter sites; Bilibili and YouTube ignore this proxy.',
@@ -3500,12 +3514,12 @@ window.__ModuleLoader__.load({
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
       /**
-       * @param {Record<string, string | number | boolean>} saved
+       * @param {Record<string, unknown>} saved
        */
       function clearDirtyIfSaved(saved) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
-        const current = /** @type {Record<string, string | number | boolean | undefined>} */ (cur);
+        const current = /** @type {Record<string, unknown>} */ (cur);
         for (const k of Object.keys(saved)) if (current[k] === saved[k]) delete dirty[k];
       }
       async function ownYoutubeSave() {
@@ -3516,6 +3530,7 @@ window.__ModuleLoader__.load({
           youtubeBrowser: settings.youtubeBrowser || '',
           genericProxy: settings.genericProxy || '',
           genericMaxHeight: settings.genericMaxHeight || 720,
+          perSite: settings.perSite || {},
         };
         try {
           await apiPost('settings', saved);
@@ -6395,6 +6410,65 @@ window.__ModuleLoader__.load({
       const envYt = status?.env?.youtube || /** @type {VgYtEnv} */ ({});
       const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
       const loginWaiting = loginOn && props.ytLogin ? !props.ytLogin.loggedIn : false;
+      const [psHost, setPsHost] = useState('');
+      const [psProxy, setPsProxy] = useState('');
+      const [psHeight, setPsHeight] = useState(720);
+      const ps = settings.perSite || {};
+      const addPerSite = () => {
+        const host = psHost.trim().toLowerCase();
+        if (!host) return;
+        setSettings((s) => ({ ...s, perSite: { ...(s.perSite || {}), [host]: { proxy: psProxy.trim() || undefined, maxHeight: Number(psHeight) || 720 } } }));
+        setPsHost('');
+        setPsProxy('');
+        setPsHeight(720);
+      };
+      /** @param {string} host */
+      const delPerSite = (host) =>
+        setSettings((s) => {
+          const next = { ...(s.perSite || {}) };
+          delete next[host];
+          return { ...s, perSite: next };
+        });
+      const perSiteEditor = h(
+        'div',
+        { className: 'vg-field', id: 'vg-yt-persite' },
+        h('div', { className: 'vg-field-label' }, t('yt.perSiteTitle')),
+        h('div', { className: 'vg-hint' }, t('yt.perSiteHint')),
+        Object.entries(ps).map(([host, cfg]) =>
+          h(
+            'div',
+            { key: host, className: 'vg-row' },
+            h('code', null, host),
+            h('span', { className: 'vg-muted' }, (cfg.proxy || t('yt.perSiteProxyInherit')) + ' · ' + (cfg.maxHeight || 720) + 'p'),
+            h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => delPerSite(host) }, t('common.delete'))
+          )
+        ),
+        h(
+          'div',
+          { className: 'vg-row' },
+          h('input', {
+            className: 'vg-input',
+            'aria-label': t('yt.perSiteHost'),
+            placeholder: 'vimeo.com',
+            value: psHost,
+            onChange: /** @param {VgValueEvent} e */ (e) => setPsHost(e.target.value),
+          }),
+          h('input', {
+            className: 'vg-input',
+            'aria-label': t('yt.perSiteProxy'),
+            placeholder: t('yt.genericProxyPlaceholder'),
+            value: psProxy,
+            onChange: /** @param {VgValueEvent} e */ (e) => setPsProxy(e.target.value),
+          }),
+          h(
+            'select',
+            { className: 'vg-input', 'aria-label': t('yt.perSiteHeight'), value: psHeight, onChange: /** @param {VgValueEvent} e */ (e) => setPsHeight(Number(e.target.value)) },
+            [360, 480, 720, 1080].map((hg) => h('option', { key: hg, value: hg }, hg + 'p'))
+          ),
+          h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: addPerSite }, t('yt.perSiteAdd'))
+        )
+      );
+
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -6585,6 +6659,7 @@ window.__ModuleLoader__.load({
               [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
             )
           ),
+          perSiteEditor,
           h(
             'div',
             { className: 'vg-row' },

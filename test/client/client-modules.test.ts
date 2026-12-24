@@ -2138,6 +2138,28 @@ test('library: review-state and collection filters narrow the list; review badge
   app.hooks.dispose();
 });
 
+test('settings → youtube: per-site overrides editor renders and edits settings.perSite', async () => {
+  const fetch = kbFetchStub();
+  const app = createAppHarness({ fetch });
+  await app.render();
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  app.set('settings', { ...app.hooks.state('settings'), perSite: { 'vimeo.com': { proxy: 'http://p:1', maxHeight: 480 } } });
+  const text = await app.render();
+  assert.ok(text.includes('逐站点覆盖'), 'per-site section title rendered');
+  assert.ok(text.includes('vimeo.com'), 'existing per-site host shown');
+  const hostInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '站点 host')[0];
+  assert.ok(hostInput, 'host input exists');
+  hostInput.props.onChange({ target: { value: 'ted.com' } });
+  await app.render();
+  const addBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '添加站点')[0];
+  assert.ok(addBtn, 'add-site button exists');
+  await addBtn.props.onClick();
+  await app.render();
+  assert.deepEqual(Object.keys(app.hooks.state('settings')['perSite'] || {}).sort(), ['ted.com', 'vimeo.com']);
+  app.hooks.dispose();
+});
+
 test('settings → storage: import knowledge pack UI renders, calls POST /knowledge-pack-import and reports counts', async () => {
   const fetch = kbFetchStub();
   const app = createAppHarness({ fetch });

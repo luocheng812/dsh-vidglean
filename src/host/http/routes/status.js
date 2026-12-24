@@ -45,6 +45,7 @@ export async function status({ res, url, settings, ctx }) {
         youtubeBrowser: settings.youtubeBrowser || '',
         genericProxy: settings.genericProxy || '',
         genericMaxHeight: settings.genericMaxHeight || 720,
+        perSite: settings.perSite || {},
         asrModel: settings.asrModel,
         language: settings.language,
         keepMedia: settings.keepMedia,

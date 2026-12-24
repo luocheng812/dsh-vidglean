@@ -13,6 +13,27 @@ export function validateSettingsPatch(body: unknown): string | null {
       if (typeof v !== 'boolean') return 'keepMedia 必须是布尔值';
       continue;
     }
+    if (k === 'perSite') {
+      if (v == null || typeof v !== 'object' || Array.isArray(v)) return 'perSite 必须是 host -> {proxy?, maxHeight?} 的对象';
+      const entries = Object.entries(v as Record<string, unknown>);
+      if (entries.length > 100) return 'perSite 最多 100 个站点';
+      for (const [host, rawEntry] of entries) {
+        const h = host.trim().toLowerCase();
+        if (!h || !/^[a-z0-9.-]+$/.test(h) || h.length > 253) return `perSite host 不合法：${host}`;
+        if (rawEntry == null || typeof rawEntry !== 'object' || Array.isArray(rawEntry)) return `perSite[${host}] 必须是对象`;
+        const entry = rawEntry as Record<string, unknown>;
+        for (const ek of Object.keys(entry)) if (ek !== 'proxy' && ek !== 'maxHeight') return `perSite[${host}] 不支持的字段：${ek}`;
+        if (entry['proxy'] !== undefined) {
+          if (typeof entry['proxy'] !== 'string' || entry['proxy'].length > 2048) return `perSite[${host}].proxy 必须是不超过 2048 字符的字符串`;
+          const pv = entry['proxy'].trim();
+          if (pv && !/^(https?|socks5h?|socks4a?):\/\/[^\s]+$/i.test(pv)) return `perSite[${host}].proxy 需要形如 http://127.0.0.1:7890 或 socks5://... 的地址`;
+        }
+        if (entry['maxHeight'] !== undefined && (typeof entry['maxHeight'] !== 'number' || !Number.isInteger(entry['maxHeight']) || !MAX_HEIGHT_CHOICES.has(entry['maxHeight']))) {
+          return `perSite[${host}].maxHeight 只能是 360 / 480 / 720 / 1080`;
+        }
+      }
+      continue;
+    }
     if (k === 'youtubeMaxHeight' || k === 'genericMaxHeight') {
       if (typeof v !== 'number' || !Number.isInteger(v) || !MAX_HEIGHT_CHOICES.has(v)) return `${k} 只能是 360 / 480 / 720 / 1080`;
       continue;

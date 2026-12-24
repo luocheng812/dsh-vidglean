@@ -625,6 +625,31 @@ async function withLearnAdapter<T>(id: string, run: (prepared: PreparedCall[]) =
   }
 }
 
+test('perSite override: a generic host uses its own proxy/maxHeight, unknown hosts fall back to generic values', async () => {
+  const { ingestSiteSettings, inputHost } = await import('../../src/host/ops.ts');
+  const s = {
+    youtubeProxy: 'http://yt:1',
+    youtubeMaxHeight: 1080,
+    genericProxy: 'http://generic:2',
+    genericMaxHeight: 480,
+    perSite: { 'vimeo.com': { proxy: 'http://vimeo:3', maxHeight: 720 }, 'ted.com': { maxHeight: 1080 } },
+  };
+  const vimeo = ingestSiteSettings(s, 'generic', 'https://www.vimeo.com/123?x=1');
+  assert.equal(vimeo.proxy, 'http://vimeo:3');
+  assert.equal(vimeo.maxHeight, 720);
+  const ted = ingestSiteSettings(s, 'generic', 'https://ted.com/talks/x');
+  assert.equal(ted.proxy, 'http://generic:2', 'missing per-site proxy falls back to genericProxy');
+  assert.equal(ted.maxHeight, 1080);
+  const other = ingestSiteSettings(s, 'generic', 'https://unknown.example/1');
+  assert.equal(other.proxy, 'http://generic:2');
+  assert.equal(other.maxHeight, 480);
+  const ytSite = ingestSiteSettings(s, 'youtube', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+  assert.equal(ytSite.proxy, undefined, 'YouTube is not affected by the generic per-site overrides');
+  assert.equal(ytSite.maxHeight, 1080);
+  assert.equal(inputHost('https://WWW.Vimeo.com:443/123'), 'www.vimeo.com');
+  assert.equal(inputHost('not a url'), '');
+});
+
 test('0.6.0 ingestSiteSettings: generic sites use genericProxy/genericMaxHeight and fall back to YouTube/auto', async () => {
   const { ingestSiteSettings } = await import('../../src/host/ops.ts');
   const s = { youtubeProxy: 'http://yt:1', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };

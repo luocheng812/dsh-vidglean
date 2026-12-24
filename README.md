@@ -228,7 +228,7 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、35 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、36 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**

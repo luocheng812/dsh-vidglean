@@ -309,7 +309,7 @@
       "yt.qualityLabel": "下载画质（仅影响 mp4，不影响字幕与转写）",
       "yt.saveSettings": "保存 YouTube 设置",
       "yt.genericTitle": "其他站点（generic / yt-dlp）",
-      "yt.genericHint": "非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；代理留空时沿用 YouTube 代理或自动探测，画质默认 720（独立，不跟随 YouTube 画质）。",
+      "yt.genericHint": "非 YouTube、非 B 站的其他 yt-dlp 站点可单独配置代理与下载画质；代理留空时沿用 YouTube 代理或自动探测，画质默认 720（独立，不跟随 YouTube 画质）。", "yt.perSiteTitle": "逐站点覆盖（perSite）", "yt.perSiteHint": "为某个通用站点单独设置代理/画质；未设置时沿用「其他站点」的值。", "yt.perSiteHost": "站点 host", "yt.perSiteProxy": "该站点代理（可留空）", "yt.perSiteHeight": "该站点画质", "yt.perSiteAdd": "添加站点", "yt.perSiteProxyInherit": "沿用通用代理",
       "yt.genericProxyLabel": "其他站点代理地址（可选）",
       "yt.genericProxyPlaceholder": "留空沿用 YouTube 代理或自动探测；也可填 http://127.0.0.1:7890",
       "yt.genericProxyHint": "只对 generic 适配器站点生效；B 站与 YouTube 不使用此代理。",

@@ -37,6 +37,7 @@ const ROUTES: Record<string, RouteHandler> = {
   'GET /storage': storageRoutes.storage,
   'GET /account': accountRoutes.account,
   'POST /youtube-cookies': accountRoutes.youtubeCookies,
+  'POST /site-cookies': accountRoutes.siteCookies,
   'POST /bili-logout': accountRoutes.biliLogout,
   'POST /bili-sessdata': accountRoutes.biliSessdata,
   'POST /bili-qr': accountRoutes.biliQr,

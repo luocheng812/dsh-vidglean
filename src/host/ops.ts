@@ -149,6 +149,26 @@ async function syncNotesMarkdown(id: string) {
  * `platform` hint is only a fallback when the input cannot be recognized. HTTP callers can send a
  * stale/guessed platform with a URL of another site — settings must follow the real adapter, not the hint.
  */
+/** Find the most specific per-site override for a hostname (exact, then parent domains). */
+function perSiteFor(map: Record<string, { proxy?: string | undefined; maxHeight?: number | undefined }>, host: string) {
+  const labels = host.toLowerCase().split('.').filter(Boolean);
+  for (let i = 0; i < labels.length - 1; i++) {
+    const candidate = labels.slice(i).join('.');
+    if (Object.hasOwn(map, candidate)) return map[candidate];
+  }
+  return undefined;
+}
+
+/* Hostname of an http(s) input URL (lowercased, port stripped); '' when it cannot be parsed. */
+export function inputHost(input?: string | null): string {
+  try {
+    const u = new URL(String(input ?? ''));
+    return u.hostname.toLowerCase();
+  } catch {
+    return '';
+  }
+}
+
 export function ingestSiteSettings(
   settings: OpSettings | null | undefined,
   platform?: string | null,
@@ -157,12 +177,23 @@ export function ingestSiteSettings(
   const detected = input ? getAdapter(input)?.id || '' : '';
   const pid = String(detected || platform || '');
   const isGeneric = pid === 'generic';
-  const explicit = isGeneric ? String(settings?.genericProxy || '').trim() : '';
+  // Per-site override (schema 3 optional field): generic sites look up their hostname in
+  // settings.perSite; an unset field falls back to the generic values, which in turn fall back
+  // to the YouTube/auto values below. Unknown hosts and non-generic platforms are unaffected.
+  const host = isGeneric ? inputHost(input) : '';
+  // Match the exact host, its www.-stripped form, or a parent domain (a.b -> b) so
+  // a perSite['vimeo.com'] entry also covers www.vimeo.com and player.vimeo.com.
+  const per = isGeneric && host && settings?.perSite ? perSiteFor(settings.perSite, host) : undefined;
+  const overrideProxy = per && typeof per.proxy === 'string' ? per.proxy.trim() : '';
+  const baseProxy = isGeneric ? String(settings?.genericProxy || '').trim() : '';
+  const explicit = overrideProxy || baseProxy;
+  const baseHeight = isGeneric ? Number(settings?.genericMaxHeight) || 720 : Number(settings?.youtubeMaxHeight) || 720;
+  const overrideHeight = per && Number.isFinite(Number(per.maxHeight)) && Number(per.maxHeight) > 0 ? Number(per.maxHeight) : 0;
   return {
     platform: pid,
     proxy: explicit || undefined,
     useGenericProxy: Boolean(explicit),
-    maxHeight: isGeneric ? Number(settings?.genericMaxHeight) || 720 : Number(settings?.youtubeMaxHeight) || 720,
+    maxHeight: overrideHeight || baseHeight,
   };
 }
 
@@ -183,7 +214,13 @@ export async function opIngest(params: OpParams, { settings, log, ctx: _ctx, sig
   const secrets = await readSecrets();
   // Only real YouTube jobs get the YouTube cookies file; generic sites and Bilibili never do.
   const ytSource = needsYoutubeCookies(input) ? youtubeCookieSource(settings, secrets) : { mode: 'none', browser: '', cookiesContent: '' };
-  const ytCookies = ytSource.cookiesContent;
+  // Per-site generic cookies (schema 3 perSite hosts + the dsh-vidglean/site-cookies credential record):
+  // a host listed in perSite with a stored cookie may use that file for its own generic ingest only.
+  const perHost = site.platform === 'generic' ? inputHost(input) : '';
+  const perMatched = perHost && settings.perSite ? perSiteFor(settings.perSite, perHost) : undefined;
+  const perHas = Boolean(perMatched);
+  const perCookieHost = perHas ? (Object.keys(secrets.sites ?? {}).find((h) => perHost === h || perHost.endsWith(`.${h}`)) ?? perHost) : '';
+  const ytCookies = ytSource.cookiesContent || (perHas && perCookieHost && secrets.sites?.[perCookieHost]?.content ? String(secrets.sites[perCookieHost]?.content) : '');
   // Browser cookie extraction is likewise YouTube-only; cookies file (when present) takes priority in netArgs.
   const ytBrowser = ytSource.browser;
   try {
@@ -199,6 +236,7 @@ export async function opIngest(params: OpParams, { settings, log, ctx: _ctx, sig
         proxy,
         cookies: cookiesFile,
         browser: ytBrowser,
+        allowSiteCookies: perHas,
         maxHeight,
         signal,
       });

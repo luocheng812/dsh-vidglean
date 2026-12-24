@@ -268,3 +268,46 @@ test('youtubeBrowser: choices validation, schema 3 round-trip and legacy-schema 
   assert.deepEqual(youtubeCookieSource({}, undefined), { mode: 'none', browser: '', cookiesContent: '' });
   assert.deepEqual(youtubeCookieSource({ youtubeBrowser: 'netscape' }, {}), { mode: 'none', browser: '', cookiesContent: '' });
 });
+
+test('perSite: normalizeSettings keeps valid host overrides, drops invalid ones, and round-trips through saveSettings', async () => {
+  const { normalizeSettings } = await import('../../src/host/settings/settings.ts');
+  const dir = await makeTempDir();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => fakeCreds() });
+  const norm = normalizeSettings({ schema: 3, perSite: { 'Vimeo.com': { proxy: 'http://p:1', maxHeight: 480 }, 'bad host': { proxy: 'x' }, empty: {} } });
+  assert.deepEqual(norm.perSite, { 'vimeo.com': { proxy: 'http://p:1', maxHeight: 480 } });
+  const saved = await store.saveSettings({ perSite: { 'vimeo.com': { proxy: 'http://p:1', maxHeight: 480 } } });
+  assert.deepEqual(saved.perSite, { 'vimeo.com': { proxy: 'http://p:1', maxHeight: 480 } });
+  const reread = await store.loadSettings();
+  assert.deepEqual(reread.perSite, { 'vimeo.com': { proxy: 'http://p:1', maxHeight: 480 } });
+});
+
+test('perSite: validateSettingsPatch accepts valid hosts and rejects malformed ones', async () => {
+  const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
+  assert.equal(validateSettingsPatch({ perSite: { 'vimeo.com': { proxy: 'http://127.0.0.1:7890', maxHeight: 720 } } }), null);
+  assert.match(validateSettingsPatch({ perSite: { 'bad host': {} } }) ?? '', /host/);
+  assert.match(validateSettingsPatch({ perSite: { 'vimeo.com': { maxHeight: 999 } } }) ?? '', /maxHeight/);
+  assert.match(validateSettingsPatch({ perSite: [] }) ?? '', /perSite/);
+});
+
+test('setSiteCookies stores and clears per-host cookies in the credential record; readSecrets exposes sites', async () => {
+  const dir = await makeTempDir();
+  const creds = fakeCreds();
+  const store = createSettingsStore({ dataRoot: dir, getCredentials: () => creds });
+  await store.setSiteCookies('Vimeo.com', '# Netscape HTTP Cookie File\nvimeo.com\tTRUE\t/\tTRUE\t0\tsid\tabc\n');
+  let sec = await store.readSecrets();
+  assert.ok(sec.sites?.['vimeo.com']?.content.includes('sid'));
+  await store.setSiteCookies('ted.com', '# Netscape HTTP Cookie File\nted.com\tTRUE\t/\tTRUE\t0\tsid\tdef\n');
+  const both = await store.readSecrets();
+  assert.equal(
+    Object.keys(both.sites ?? {})
+      .sort()
+      .join(','),
+    'ted.com,vimeo.com'
+  );
+  const del = await store.clearSiteCookies('vimeo.com');
+  assert.deepEqual(del, { deleted: true });
+  sec = await store.readSecrets();
+  assert.equal(sec.sites?.['vimeo.com'], undefined);
+  assert.ok(sec.sites?.['ted.com']);
+  await assert.rejects(() => store.setSiteCookies('bad host', 'x'), /无效的站点 host/);
+});

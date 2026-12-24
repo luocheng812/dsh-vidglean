@@ -76,7 +76,7 @@ export function createBuiltinAdapters({ prepareBili: runPrepareBili = prepareBil
         if (!first) throw new StudyError('BAD_INPUT', '不是可识别的视频 URL');
         return first;
       },
-      prepare: (input, opts = {}) => runPrepareYtdlp(input, { ...withoutCookies(opts), platform: 'generic' }),
+      prepare: (input, opts = {}) => runPrepareYtdlp(input, { ...(opts['allowSiteCookies'] === true ? opts : withoutCookies(opts)), platform: 'generic' }),
       capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),
     },
   ];

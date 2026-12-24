@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (逐站点设置与凭据 — 2026-12-24)
+
+- **perSite 设置**（schema 3 的可选字段，不改 schema 号）：`settings.perSite: { host: { proxy?, maxHeight? } }`；`normalizeSettings` 规范化 host（去端口/小写），`validateSettingsPatch` 校验 host/代理 URL/maxHeight 白名单并把 perSite 加入 `HTTP_WRITABLE_SETTINGS`（`POST /settings`、`GET /status` 原样透传）。`ingestSiteSettings` 按 host 精确/父域匹配覆盖 generic 的 proxy/maxHeight，未设回退 generic，再回退 YouTube/自动；YouTube/B 站不受影响。设置页「其他站点」区新增逐站点编辑器（host / 代理 / 画质，可增删）；i18n +7 key。
+- **逐站点凭据**：DSH 凭据记录 `dsh-vidglean/site-cookies` 按 host 存 Netscape cookies（`setSiteCookies / clearSiteCookies`，`readSecrets().sites`）；新路由 `POST /site-cookies`。只有 generic 且 host 命中 perSite 时才把这些 cookies 交给 yt-dlp（`allowSiteCookies`），YouTube 的 cookies 仍是全局一份。
+- 测试：settings 3 例（normalize/validate/凭据存取）、ops 1 例（perSite 覆盖/回退）、client 1 例（编辑器）；路由 35→36、用例 666。
+
 ### Added (知识包 merge 导入 — 2026-12-24)
 
 - `importKnowledgePack(dir, { mode })` 新增 **merge 模式**（可选 `merge | replace | skip`；`overwrite` 旧参数保持：true=replace，false/缺省=skip）。merge 时 cards 按 q+a、quiz 按 q、chat 按 q+at 去重合并，notes 章节按 (start,title)、概念按 term、公式按 name、tips/takeaways 按字符串合并；冲突保留本地值并写入 `result.conflicts: [{id, field}]`，`result.merged` 列出合并过的视频。

@@ -83,6 +83,7 @@ export async function settings({ req, res }) {
       youtubeBrowser: next.youtubeBrowser || '',
       genericProxy: next.genericProxy || '',
       genericMaxHeight: next.genericMaxHeight || 720,
+      perSite: next.perSite || {},
       asrModel: next.asrModel,
       language: next.language,
       keepMedia: next.keepMedia,

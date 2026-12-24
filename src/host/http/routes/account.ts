@@ -116,3 +116,31 @@ export async function biliQrPoll({ req, res }: RouteContext) {
     json(res, 200, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR' });
   }
 }
+
+/** POST /site-cookies { host, content?, clear? } — store/clear generic-site cookies in DSH credentials. */
+export async function siteCookies({ req, res }: RouteContext) {
+  const body = await readBody(req);
+  const host = String(body['host'] ?? '')
+    .trim()
+    .toLowerCase();
+  if (!host || !/^[a-z0-9.-]+$/.test(host) || host.length > 253) {
+    json(res, 400, { ok: false, error: 'bad host' });
+    return;
+  }
+  if (body['clear'] === true || String(body['content'] ?? '') === '') {
+    const r = await settingsStore.clearSiteCookies(host);
+    json(res, 200, { ok: true, value: { host, configured: false, deleted: r.deleted } });
+    return;
+  }
+  const content = String(body['content'] ?? '');
+  if (content.length < 20) {
+    json(res, 400, { ok: false, error: 'cookies 内容太短' });
+    return;
+  }
+  if (!/# Netscape HTTP Cookie File/i.test(content)) {
+    json(res, 400, { ok: false, error: '需要 Netscape cookies.txt 格式（带 # Netscape HTTP Cookie File 头）' });
+    return;
+  }
+  await settingsStore.setSiteCookies(host, content);
+  json(res, 200, { ok: true, value: { host, configured: true, storage: 'dsh-credentials', bytes: Buffer.byteLength(content, 'utf8') } });
+}

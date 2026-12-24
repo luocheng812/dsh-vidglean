@@ -235,6 +235,12 @@ export interface LoadedVideo extends VideoData {
 }
 
 /** Persisted non-secret settings (schema 3); see settings.DEFAULT_SETTINGS. */
+/** One generic site override: proxy (empty = use generic proxy) and maxHeight. */
+export interface SiteSettingOverride {
+  proxy?: string | undefined;
+  maxHeight?: number | undefined;
+}
+
 export interface Settings {
   asrModel: string;
   language: string;
@@ -246,6 +252,8 @@ export interface Settings {
   youtubeBrowser: string;
   genericProxy: string;
   genericMaxHeight: number;
+  /** Optional per-host overrides for generic sites (hostname -> proxy/maxHeight). */
+  perSite?: Record<string, SiteSettingOverride> | undefined;
   biliUid: string;
   biliUname: string;
   embeddingProvider: string;
@@ -257,6 +265,8 @@ export interface Settings {
 export interface Secrets {
   bilibili: { cookie: string; uid: string; uname: string };
   youtube: { content: string };
+  /** Per-host generic-site cookies read from the credential store (hostname -> { content }). */
+  sites?: Record<string, { content: string }> | undefined;
   credentialsAvailable: boolean;
   migration: string;
 }

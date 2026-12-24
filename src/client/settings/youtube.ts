@@ -6,6 +6,20 @@
       const envYt = status?.env?.youtube || /** @type {VgYtEnv} */ ({});
       const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
       const loginWaiting = loginOn && props.ytLogin ? !props.ytLogin.loggedIn : false;
+      const [psHost, setPsHost] = useState('');
+      const [psProxy, setPsProxy] = useState('');
+      const [psHeight, setPsHeight] = useState(720);
+      const ps = settings.perSite || {};
+      const addPerSite = () => {
+        const host = psHost.trim().toLowerCase();
+        if (!host) return;
+        setSettings((s)=> ({ ...s, perSite: { ...(s.perSite || {}), [host]: { proxy: psProxy.trim() || undefined, maxHeight: Number(psHeight) || 720 } } }));
+        setPsHost(''); setPsProxy(''); setPsHeight(720);
+      };
+      /** @param {string} host */
+      const delPerSite = (host) => setSettings((s)=> { const next = { ...(s.perSite || {}) }; delete next[host]; return { ...s, perSite: next }; });
+      const perSiteEditor = h('div', { className: 'vg-field', id: 'vg-yt-persite' }, h('div', { className: 'vg-field-label' }, t('yt.perSiteTitle')), h('div', { className: 'vg-hint' }, t('yt.perSiteHint')), Object.entries(ps).map(([host, cfg]) => h('div', { key: host, className: 'vg-row' }, h('code', null, host), h('span', { className: 'vg-muted' }, (cfg.proxy || t('yt.perSiteProxyInherit')) + ' · ' + (cfg.maxHeight || 720) + 'p'), h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: () => delPerSite(host) }, t('common.delete')))), h('div', { className: 'vg-row' }, h('input', { className: 'vg-input', 'aria-label': t('yt.perSiteHost'), placeholder: 'vimeo.com', value: psHost, onChange: /** @param {VgValueEvent} e */ (e)=> setPsHost(e.target.value) }), h('input', { className: 'vg-input', 'aria-label': t('yt.perSiteProxy'), placeholder: t('yt.genericProxyPlaceholder'), value: psProxy, onChange: /** @param {VgValueEvent} e */ (e)=> setPsProxy(e.target.value) }), h('select', { className: 'vg-input', 'aria-label': t('yt.perSiteHeight'), value: psHeight, onChange: /** @param {VgValueEvent} e */ (e)=> setPsHeight(Number(e.target.value)) }, [360, 480, 720, 1080].map((hg) => h('option', { key: hg, value: hg }, hg + 'p'))), h('button', { type: 'button', className: 'vg-btn vg-btn-sm', onClick: addPerSite }, t('yt.perSiteAdd'))));
+
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -193,6 +207,7 @@
               [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
             )
           ),
+          perSiteEditor,
           h(
             'div',
             { className: 'vg-row' },

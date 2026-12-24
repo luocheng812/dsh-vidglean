@@ -23,6 +23,8 @@ export const SETTINGS_SCHEMA = 3;
 export const CREDENTIAL_KEYS = Object.freeze({
   bilibili: 'dsh-vidglean/bilibili',
   youtubeCookies: 'dsh-vidglean/youtube-cookies',
+  /** One credential record holding a host -> cookies map for generic yt-dlp sites. */
+  siteCookies: 'dsh-vidglean/site-cookies',
 });
 export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   asrModel: 'small',
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   youtubeBrowser: '',
   genericProxy: '',
   genericMaxHeight: 720,
+  perSite: {},
   biliUid: '',
   biliUname: '',
   embeddingProvider: 'ollama',
@@ -56,6 +59,7 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
   'youtubeBrowser',
   'genericProxy',
   'genericMaxHeight',
+  'perSite',
   'embeddingProvider',
   'embeddingBaseUrl',
   'embeddingModel',
@@ -64,6 +68,8 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
 /** A grant record payload read from the DSH credential store. */
 export interface CredentialPayload {
   version?: number;
+  /** host -> Netscape cookies.txt content (only in the dsh-vidglean/site-cookies record). */
+  sites?: Record<string, string> | undefined;
   cookie?: string;
   uid?: string;
   uname?: string;
@@ -109,6 +115,7 @@ export interface SettingsDoc {
   bili?: { cookie?: unknown; uid?: unknown; nickname?: unknown; lastVerifiedAt?: unknown } | null;
   youtube?: { proxy?: unknown; cookiesPath?: unknown; maxHeight?: unknown; browser?: unknown } | null;
   generic?: { proxy?: unknown; maxHeight?: unknown } | null;
+  perSite?: unknown;
   transcribe?: { asrModel?: unknown; language?: unknown; keepMedia?: unknown } | null;
   embedding?: { provider?: unknown; baseUrl?: unknown; model?: unknown } | null;
   provider?: unknown;
@@ -121,6 +128,7 @@ export interface SettingsV3Doc {
   bili: { uid: string; nickname: string; lastVerifiedAt: unknown };
   youtube: { proxy: string; maxHeight: number; browser: string };
   generic: { proxy: string; maxHeight: number };
+  perSite?: Record<string, { proxy?: string | undefined; maxHeight?: number | undefined }> | undefined;
   transcribe: { asrModel: string; language: string; keepMedia: boolean };
   embedding: { provider: string; baseUrl: string; model: string };
   provider: string;
@@ -176,6 +184,24 @@ function asSettingsDoc(raw: unknown): SettingsDoc {
   return raw && typeof raw === 'object' ? (raw as SettingsDoc) : {};
 }
 
+/** Normalize the optional per-site override map: lowercased hostnames, valid values only. */
+function normalizePerSite(raw: unknown): Record<string, { proxy?: string; maxHeight?: number }> {
+  const out: Record<string, { proxy?: string; maxHeight?: number }> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [host, value] of Object.entries(raw as Record<string, unknown>)) {
+    const h = host.trim().toLowerCase();
+    if (!/^[a-z0-9.-]+$/.test(h) || h.length > 253) continue;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const v = value as { proxy?: unknown; maxHeight?: unknown };
+    const entry: { proxy?: string; maxHeight?: number } = {};
+    if (typeof v.proxy === 'string' && v.proxy.trim()) entry.proxy = v.proxy.trim().slice(0, 2048);
+    if (typeof v.maxHeight === 'number' && Number.isInteger(v.maxHeight) && v.maxHeight >= 0) entry.maxHeight = v.maxHeight;
+    if (entry.proxy !== undefined || entry.maxHeight !== undefined) out[h] = entry;
+    if (Object.keys(out).length >= 100) break;
+  }
+  return out;
+}
+
 /** Normalize either the current schema 3 or legacy schema 2 document. */
 export function normalizeSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
@@ -192,6 +218,7 @@ export function normalizeSettings(raw: unknown): Settings {
       youtubeBrowser: asYoutubeBrowser(doc.youtube?.browser),
       genericProxy: asString(doc.generic?.proxy),
       genericMaxHeight: asNumber(doc.generic?.maxHeight, d.genericMaxHeight),
+      perSite: normalizePerSite(doc.perSite),
       biliUid: asString(doc.bili?.uid),
       biliUname: asString(doc.bili?.nickname),
       embeddingProvider: doc.embedding?.provider === 'off' ? 'off' : doc.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
@@ -237,6 +264,7 @@ function toV3(s: Settings, raw: SettingsDoc | null): SettingsV3Doc {
     bili: { uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
     youtube: { proxy: s.youtubeProxy || '', maxHeight: s.youtubeMaxHeight || 720, browser: asYoutubeBrowser(s.youtubeBrowser) },
     generic: { proxy: s.genericProxy || '', maxHeight: s.genericMaxHeight || 720 },
+    perSite: s.perSite || {},
     transcribe: { asrModel: s.asrModel || 'small', language: s.language || 'zh', keepMedia: s.keepMedia !== false },
     embedding: {
       provider: s.embeddingProvider === 'off' ? 'off' : 'ollama',
@@ -400,6 +428,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     const creds = getCredentials();
     const bili = { cookie: '', uid: '', uname: '' };
     let youtubeContent = '';
+    const siteCookies: Record<string, { content: string }> = {};
     if (creds) {
       try {
         const rec = await creds.readRecord(CREDENTIAL_KEYS.bilibili);
@@ -413,6 +442,13 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       try {
         const rec = await creds.readRecord(CREDENTIAL_KEYS.youtubeCookies);
         if (typeof rec?.payload?.content === 'string') youtubeContent = rec.payload.content;
+      } catch {}
+      try {
+        const rec = await creds.readRecord(CREDENTIAL_KEYS.siteCookies);
+        const map = rec?.payload?.['sites'];
+        if (map && typeof map === 'object' && !Array.isArray(map)) {
+          for (const [h, c] of Object.entries(map as Record<string, unknown>)) if (typeof c === 'string' && c) siteCookies[h] = { content: c };
+        }
       } catch {}
     }
     if (migration.status === 'blocked' || !creds) {
@@ -429,7 +465,13 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
         } catch {}
       }
     }
-    return { bilibili: bili, youtube: { content: youtubeContent }, credentialsAvailable: Boolean(creds), migration: migration.status === 'migrated' ? 'clean' : migration.status };
+    return {
+      bilibili: bili,
+      youtube: { content: youtubeContent },
+      sites: siteCookies,
+      credentialsAvailable: Boolean(creds),
+      migration: migration.status === 'migrated' ? 'clean' : migration.status,
+    };
   }
 
   async function requireCredentials(): Promise<CredentialsService> {
@@ -453,6 +495,35 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     const creds = await requireCredentials();
     await ensureMigrated();
     await creds.modifyRecord(CREDENTIAL_KEYS.youtubeCookies, () => ({ kind: 'grant', payload: { version: 1, content, savedAt: now() } }));
+  }
+  /** Set (or replace) the generic-site cookies for one hostname in the shared credential record. */
+  async function setSiteCookies(host: string, content: string): Promise<void> {
+    const h = host.trim().toLowerCase();
+    if (!/^[a-z0-9.-]+$/.test(h) || h.length > 253) throw new Error('无效的站点 host');
+    const creds = await requireCredentials();
+    await ensureMigrated();
+    await creds.modifyRecord(CREDENTIAL_KEYS.siteCookies, (current) => {
+      const prev = current?.payload?.['sites'];
+      const sites: Record<string, string> = prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...(prev as Record<string, string>) } : {};
+      if (content) sites[h] = content;
+      else delete sites[h];
+      return { kind: 'grant', payload: { version: 1, sites, savedAt: now() } };
+    });
+  }
+  /** Remove one hostname's generic-site cookies; returns whether anything was deleted. */
+  async function clearSiteCookies(host: string): Promise<{ deleted: boolean }> {
+    const h = host.trim().toLowerCase();
+    const creds = getCredentials();
+    if (!creds) return { deleted: false };
+    let existed = false;
+    await creds.modifyRecord(CREDENTIAL_KEYS.siteCookies, (current) => {
+      const prev = current?.payload?.['sites'];
+      const sites: Record<string, string> = prev && typeof prev === 'object' && !Array.isArray(prev) ? { ...(prev as Record<string, string>) } : {};
+      existed = Object.hasOwn(sites, h);
+      delete sites[h];
+      return { kind: 'grant', payload: { version: 1, sites, savedAt: now() } };
+    });
+    return { deleted: existed };
   }
   async function clearYoutubeCookies(): Promise<{ deleted: boolean }> {
     const hadRecord = Boolean(
@@ -533,6 +604,8 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     clearBilibiliCookie,
     setYoutubeCookies,
     clearYoutubeCookies,
+    setSiteCookies,
+    clearSiteCookies,
     cleanupStaleTempCookies,
     clearOwnLegacyCookieFile,
   };

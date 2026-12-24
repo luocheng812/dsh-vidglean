@@ -309,7 +309,7 @@
       "yt.qualityLabel": "Download quality (affects mp4 only, not captions or transcription)",
       "yt.saveSettings": "Save YouTube settings",
       "yt.genericTitle": "Other sites (generic / yt-dlp)",
-      "yt.genericHint": "Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. An empty proxy falls back to the YouTube proxy or auto-detection; quality defaults to 720 (independent of YouTube).",
+      "yt.genericHint": "Other yt-dlp sites (not YouTube or Bilibili) can have their own proxy and download quality. An empty proxy falls back to the YouTube proxy or auto-detection; quality defaults to 720 (independent of YouTube).", "yt.perSiteTitle": "Per-site overrides (perSite)", "yt.perSiteHint": "Set a proxy / max height for one generic site; unset fields fall back to the generic values.", "yt.perSiteHost": "Site host", "yt.perSiteProxy": "Proxy for this site (optional)", "yt.perSiteHeight": "Max height for this site", "yt.perSiteAdd": "Add site", "yt.perSiteProxyInherit": "use generic proxy",
       "yt.genericProxyLabel": "Proxy for other sites (optional)",
       "yt.genericProxyPlaceholder": "Blank reuses the YouTube proxy or auto-detection; e.g. http://127.0.0.1:7890",
       "yt.genericProxyHint": "Only used for generic adapter sites; Bilibili and YouTube ignore this proxy.",

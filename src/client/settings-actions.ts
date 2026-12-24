@@ -151,17 +151,17 @@
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
 /**
-       * @param {Record<string, string | number | boolean>} saved
+       * @param {Record<string, unknown>} saved
        */
       function clearDirtyIfSaved(saved) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
-        const current = /** @type {Record<string, string | number | boolean | undefined>} */ (cur);
+        const current = /** @type {Record<string, unknown>} */ (cur);
         for (const k of Object.keys(saved)) if (current[k] === saved[k]) delete dirty[k];
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
-        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight, youtubeBrowser: settings.youtubeBrowser || '', genericProxy: settings.genericProxy || '', genericMaxHeight: settings.genericMaxHeight || 720 };
+        const saved = { youtubeProxy: settings.youtubeProxy, youtubeMaxHeight: settings.youtubeMaxHeight, youtubeBrowser: settings.youtubeBrowser || '', genericProxy: settings.genericProxy || '', genericMaxHeight: settings.genericMaxHeight || 720, perSite: settings.perSite || {} };
         try {
           await apiPost('settings', saved);
           clearDirtyIfSaved(saved);

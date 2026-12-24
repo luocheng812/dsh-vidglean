@@ -112,12 +112,13 @@ interface VgSettings {
   youtubeMaxHeight: number;
   genericProxy: string;
   genericMaxHeight: number;
+  perSite?: Record<string, { proxy?: string | undefined; maxHeight?: number | undefined }> | undefined;
   youtubeBrowser: string;
   asrModel: string;
   language: string;
   keepMedia: boolean;
   cookie: string;
-  [key: string]: string | number | boolean | undefined;
+  [key: string]: string | number | boolean | Record<string, { proxy?: string | undefined; maxHeight?: number | undefined }> | undefined;
 }
 type VgSettingsUpdater = VgSettings | ((prev: VgSettings) => VgSettings);
 type VgEditSettings = (updater: VgSettingsUpdater) => void;
