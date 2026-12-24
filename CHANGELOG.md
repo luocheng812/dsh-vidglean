@@ -4,6 +4,11 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (client 编译选项对齐 + 文档数字校准 — 2026-12-24)
+
+- `tsconfig.client.json` 补上 `noFallthroughCasesInSwitch: true` 与 `forceConsistentCasingInFileNames: true`（与主配置对齐，0 error）。
+- `docs/PERFORMANCE.md`：client bundle 字节数 367,828 → 379,540（`client.js` 当前大小），useState 数 56 → 79（`state.ts` 56 + `views-kb.ts` 23，实测）。
+
 ### Changed (noUnusedParameters 开启 — 2026-12-24)
 
 - **`noUnusedParameters: true`** 开在 `tsconfig.json` 与 `tsconfig.client.json`（shared 继承主配置）。178 条 TS6133 + 1 条 TS6198 清零：

@@ -21,7 +21,9 @@
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
     "noPropertyAccessFromIndexSignature": true,
-    "noUnusedParameters": true
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }
