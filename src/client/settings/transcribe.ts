@@ -1,5 +1,5 @@
 /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsTranscribe(props) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
@@ -27,7 +27,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
                   'aria-pressed': settings.asrModel === mm,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, asrModel: mm })),
+                  onClick: () => setSettings((s)=> ({ ...s, asrModel: mm })),
                 },
                 mm
               )
@@ -42,11 +42,12 @@
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-lang-label' },
-            [
+            /** @type {Array<[string, string]>} */
+            ([
               ['zh', t('tr.lang.zh')],
               ['en', t('tr.lang.en')],
               ['auto', t('tr.lang.auto')],
-            ].map(([v, l]) =>
+            ]).map(([v, l]) =>
               h(
                 'button',
                 {
@@ -54,7 +55,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
                   'aria-pressed': settings.language === v,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, language: v })),
+                  onClick: () => setSettings((s)=> ({ ...s, language: v })),
                 },
                 l
               )
@@ -69,10 +70,11 @@
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-media-label' },
-            [
+            /** @type {Array<[boolean, string]>} */
+            ([
               [true, t('tr.keepBoth')],
               [false, t('tr.audioOnly')],
-            ].map(([v, l]) =>
+            ]).map(([v, l]) =>
               h(
                 'button',
                 {
@@ -80,7 +82,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
                   'aria-pressed': settings.keepMedia === v,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, keepMedia: v })),
+                  onClick: () => setSettings((s)=> ({ ...s, keepMedia: v })),
                 },
                 l
               )

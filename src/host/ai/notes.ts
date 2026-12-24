@@ -3,9 +3,10 @@ import { streamCompletion } from './llm.ts';
 import { metaBlock, transcriptForPrompt, NOTES_SYSTEM, NOTES_CHUNK_SYSTEM } from './prompts.ts';
 import { parseJsonLoose, normalizeNotes } from './json.ts';
 import { repairNotesTimestamps } from './timestamps.ts';
-import { StudyError } from '../shared/errors.ts';
+import { errorLike, StudyError } from '../shared/errors.ts';
 import { throwIfAborted } from '../shared/abort.ts';
 import { clock } from '../shared/clock.ts';
+import type { LlmRoute, NoteChapter, NoteConcept, NoteFormula, Notes, TaskContext, TaskOpts, Transcript, VideoMeta } from '../shared/types.ts';
 import {
   NOTES_INPUT_BUDGET,
   NOTES_CHUNK_MAX_CHARS,
@@ -19,21 +20,25 @@ import {
   dedupeBy,
   dedupeKey,
 } from './chunks.ts';
+import type { TranscriptChunk } from './chunks.ts';
+
+/** One chunk's parsed notes: the chunk-scoped fields (title/overview are re-synthesised in reduce). */
+export type ChunkNotes = Pick<Notes, 'title' | 'overview' | 'chapters' | 'concepts' | 'formulas' | 'tips' | 'takeaways'>;
 
 /** File holding one video's cached per-chunk notes: <DATA_ROOT>/cache/<id>/notes-chunks.json. */
-export function notesChunksPath(id: any) {
+export function notesChunksPath(id: string | number | null | undefined): string {
   return chunkCachePath(id, 'notes');
 }
 
 /** Parse one chunk's note JSON and keep only the chunk-scoped fields (title/overview are re-synthesised in reduce). */
-function parseChunkNotes(raw: any) {
+function parseChunkNotes(raw: string): ChunkNotes | null {
   const n = normalizeNotes(parseJsonLoose(raw));
   if (!n) return null;
   return { title: n.title, overview: n.overview, chapters: n.chapters, concepts: n.concepts, formulas: n.formulas, tips: n.tips, takeaways: n.takeaways };
 }
 
 /** Prompt for one chunk: video metadata + this chunk's timestamped transcript + time range. */
-function chunkPrompt(meta: any, chunk: any, total: any, segmentCount: any) {
+function chunkPrompt(meta: VideoMeta | null | undefined, chunk: TranscriptChunk, total: number, segmentCount: number): string {
   return [
     metaBlock(meta),
     '',
@@ -49,36 +54,34 @@ function chunkPrompt(meta: any, chunk: any, total: any, segmentCount: any) {
 /**
  * Deterministic merge of per-chunk notes (also the fallback when the reduce LLM fails):
  * chapters in time order, concepts/formulas/tips/takeaways de-duplicated.
- * @param {Array<any>} parts parsed chunk notes in chunk order
- * @param {any} transcript
  */
-export function mergeChunkNotes(parts: any, transcript: any) {
-  const list = Array.isArray(parts) ? parts.filter(Boolean) : [];
-  const chapters: any[] = [];
+export function mergeChunkNotes(parts: ReadonlyArray<ChunkNotes | null | undefined>, transcript: Transcript | null | undefined): Notes | null {
+  const list = Array.isArray(parts) ? parts.filter((p): p is ChunkNotes => Boolean(p)) : [];
+  const chapters: NoteChapter[] = [];
   for (const p of list)
-    for (const c of p.chapters || []) chapters.push({ ...c, points: (c.points || []).map((pt: any) => ({ ...pt, evidence: (pt.evidence || []).map((e: any) => ({ ...e })) })) });
-  chapters.sort((a: any, b: any) => (Number(a.start) || 0) - (Number(b.start) || 0));
-  const concepts = dedupeBy(
-    list.flatMap((p: any) => p.concepts || []),
-    (c: any) => dedupeKey(c.term)
+    for (const c of p.chapters || []) chapters.push({ ...c, points: (c.points || []).map((pt) => ({ ...pt, evidence: (pt.evidence || []).map((e) => ({ ...e })) })) });
+  chapters.sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+  const concepts: NoteConcept[] = dedupeBy(
+    list.flatMap((p) => p.concepts || []),
+    (c) => dedupeKey(c.term)
   );
-  const formulas = dedupeBy(
-    list.flatMap((p: any) => p.formulas || []),
-    (f: any) => `${dedupeKey(f.name)}|${dedupeKey(f.value)}`
+  const formulas: NoteFormula[] = dedupeBy(
+    list.flatMap((p) => p.formulas || []),
+    (f) => `${dedupeKey(f.name)}|${dedupeKey(f.value)}`
   );
-  const tips = dedupeBy(
-    list.flatMap((p: any) => p.tips || []),
-    (t: any) => dedupeKey(t)
+  const tips: string[] = dedupeBy(
+    list.flatMap((p) => p.tips || []),
+    (t) => dedupeKey(t)
   );
-  const takeaways = dedupeBy(
-    list.flatMap((p: any) => p.takeaways || []),
-    (t: any) => dedupeKey(t)
+  const takeaways: string[] = dedupeBy(
+    list.flatMap((p) => p.takeaways || []),
+    (t) => dedupeKey(t)
   );
-  const headings = list.map((p: any) => p.title).filter(Boolean);
+  const headings = list.map((p) => p.title).filter(Boolean);
   const merged = {
     title: (list[0]?.title || '').slice(0, 30) || (headings[0] || '').slice(0, 30),
     overview: list
-      .map((p: any) => p.overview)
+      .map((p) => p.overview)
       .filter(Boolean)
       .slice(0, 3)
       .join(' '),
@@ -98,7 +101,12 @@ export function mergeChunkNotes(parts: any, transcript: any) {
  * Reduce prompt: video metadata + all chunk note digests (compacted to a char budget).
  * The model is asked to return the same full-notes JSON structure (NOTES_SYSTEM is the same system prompt).
  */
-function reducePrompt(meta: any, chunks: any, parts: any, transcript: any) {
+function reducePrompt(
+  meta: VideoMeta | null | undefined,
+  chunks: readonly TranscriptChunk[],
+  parts: ReadonlyArray<ChunkNotes | null>,
+  transcript: Transcript | null | undefined
+): string {
   const segs = transcript?.segments || [];
   const firstStart = Number(segs[0]?.start) || 0;
   const last = segs[segs.length - 1];
@@ -112,14 +120,14 @@ function reducePrompt(meta: any, chunks: any, parts: any, transcript: any) {
   ].join('\n');
   const footer =
     '\n\n请基于以上分块笔记，输出整期视频的完整学习笔记 JSON（结构与系统要求一致：title/overview 需综合全片，chapters 按时间顺序合并、不得重复，concepts/formulas/tips/takeaways 去重，覆盖视频开头到结尾；引用时间戳只能来自上述分块笔记）。';
-  const blockOf = (i: any) => `### 第 ${i + 1} / ${chunks.length} 块（${clock(chunks[i].start)}–${clock(chunks[i].end)}）\n${JSON.stringify(parts[i])}`;
-  const blocks = chunks.map((_: any, i: any) => blockOf(i));
+  const blockOf = (i: number): string => `### 第 ${i + 1} / ${chunks.length} 块（${clock(chunks[i]?.start)}–${clock(chunks[i]?.end)}）\n${JSON.stringify(parts[i])}`;
+  const blocks = chunks.map((_, i) => blockOf(i));
   const budget = NOTES_REDUCE_INPUT_BUDGET - header.length - footer.length - 1;
   let body = blocks.join('\n');
   if (body.length > budget && blocks.length > 1) {
     // 不够放时按均匀采样保留头/中/尾块并逐块节选，而不是只留开头。
     const MIN_PER_BLOCK = 240;
-    let picks = blocks.map((_: any, i: any) => i);
+    let picks = blocks.map((_, i) => i);
     if (blocks.length * MIN_PER_BLOCK > budget) {
       const keep = Math.max(1, Math.floor(budget / MIN_PER_BLOCK));
       if (keep === 1) picks = [0];
@@ -131,8 +139,8 @@ function reducePrompt(meta: any, chunks: any, parts: any, transcript: any) {
     }
     const per = Math.max(MIN_PER_BLOCK, Math.floor((budget - picks.length * 2) / picks.length));
     body = picks
-      .map((i: any) => {
-        const b = blocks[i];
+      .map((i) => {
+        const b = blocks[i] ?? '';
         if (b.length <= per) return b;
         const cut = Math.max(80, Math.floor(per * 0.8));
         const tailLen = Math.max(20, per - cut - 24);
@@ -145,10 +153,13 @@ function reducePrompt(meta: any, chunks: any, parts: any, transcript: any) {
   return `${header}\n${body}${footer}`;
 }
 
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
-export async function buildNotes(ctx: any, route: any, { meta, transcript, signal, sessionId, log, onProgress, force = false }: any = {}) {
+export async function buildNotes(
+  ctx: TaskContext | null | undefined,
+  route: LlmRoute | null | undefined,
+  { meta, transcript, signal, sessionId, log, onProgress, force = false }: TaskOpts = {}
+): Promise<Notes> {
   throwIfAborted(signal);
-  const emitLog = typeof log === 'function' ? log : () => {};
+  const emitLog: (m: string) => void = typeof log === 'function' ? log : () => {};
   // 不超预算：保持历史路径——把完整转写稿（transcriptForPrompt 预算内）一次送入 LLM。
   if (!transcriptNeedsChunking(transcript, NOTES_INPUT_BUDGET)) {
     const full = transcriptForPrompt(transcript, NOTES_INPUT_BUDGET);
@@ -172,7 +183,7 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
   }
   const total = chunks.length;
   emitLog(`转写稿较长，分 ${total} 块提取学习笔记（每块 ≤ ${NOTES_CHUNK_MAX_CHARS} 字符）`);
-  const { values } = await runChunkMap({
+  const { values } = await runChunkMap<ChunkNotes>({
     ctx,
     route,
     meta,
@@ -187,7 +198,7 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
     force,
     system: NOTES_CHUNK_SYSTEM,
     maxTokens: 4096,
-    promptForChunk: (chunk: any, all: any) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
+    promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
     parse: parseChunkNotes,
     label: '分块笔记',
     sessionId,
@@ -196,10 +207,10 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
     onProgress,
   });
   throwIfAborted(signal);
-  const parts = chunks.map((c: any) => values.get(chunkKey(c)) || null);
+  const parts: Array<ChunkNotes | null> = chunks.map((c) => values.get(chunkKey(c)) || null);
   const fallback = mergeChunkNotes(parts, transcript);
   emitLog(`合并 ${total} 块笔记生成最终笔记...`);
-  let reduced: any = null;
+  let reduced: Notes | null = null;
   try {
     const text = await streamCompletion(ctx, route, {
       system: NOTES_SYSTEM,
@@ -210,11 +221,13 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
     });
     reduced = normalizeNotes(parseJsonLoose(text));
     if (reduced) repairNotesTimestamps(reduced, transcript);
-  } catch (e: any) {
-    if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-    emitLog(`最终笔记成稿失败，改用分块合并结果：${e?.message || e}`);
+  } catch (e) {
+    const err = errorLike(e);
+    if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+    emitLog(`最终笔记成稿失败，改用分块合并结果：${err.message || String(e)}`);
     reduced = null;
   }
-  if (!reduced && !fallback) throw new StudyError('BAD_JSON', '模型返回的学习笔记无法解析，分块合并也未得到有效笔记');
-  return reduced || fallback;
+  if (reduced) return reduced;
+  if (fallback) return fallback;
+  throw new StudyError('BAD_JSON', '模型返回的学习笔记无法解析，分块合并也未得到有效笔记');
 }

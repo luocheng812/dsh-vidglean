@@ -4,6 +4,21 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (显式 any 清零 — 2026-12-24)
+
+- **全仓显式 `any` 清零**：`src/host`（60 模块）、`src/client`（28 分片）、`test/`（35 文件）、`scripts/`、`index.ts`、`types/client-globals.d.ts` 里不再有 `: any` / `as any` / `<any>` / `any[]` / JSDoc `any` 类型标注，也无 `@ts-ignore`。源码中 `\bany\b` 的其余命中都是注释散文、i18n 文案与筛选值 `'any'`。三份 tsconfig 全 strict（含全套附加开关）仍 0 error，648 用例全过。
+- **领域模型**：`src/host/shared/types.ts` 从 4 个 JSDoc typedef 扩成 40+ 个真实 TS interface（`VideoMeta`、`Transcript`/`TranscriptSegment`、`SummaryFile`、`Notes` 系列、`Card`、`QuizItem`、`Citation`、`ChatEntry`、`ReviewState`、`VideoData`/`LoadedVideo`、`VideoSummary`、`Settings`、`Secrets`、`LlmRoute`/`LlmChunk`/`LlmStreamOptions`、`TaskContext`/`TaskOpts`、`Job`/`JobError`/`JobProgress`、`CrossSource` 等）。`shared/errors.ts` 新增 `ErrorLike`/`errorLike(e)`（null 安全）/`errorCode(e)`，host 的 `catch (e: any)` 全部改为 `unknown` + 这些读取 helpers。
+- **逐域类型化**（每域都在文件内补领域接口，未新增 `any`）：
+  - `library/store.ts`：id/file 定 `string`，`updateMeta`/`patchMeta`/`mergeIngestMeta` 走 `VideoMeta`，`getVideo`/`loadVideo` 返回 `VideoData | null` / `LoadedVideo | null`。
+  - `library/knowledge.ts`、`vector.ts`、`home.ts`：新增搜索命中、知识包 manifest、embedding 索引/混合检索、知识首页聚合等接口，`JSON.parse` 结果按 `unknown` 校验。
+  - `ai/*`：四个任务函数用 `TaskContext`/`LlmRoute | null`/`TaskOpts`，`runChunkMap<T>` 泛型；`normalizeNotes` 返回 `Notes | null`；`parseJsonLoose` 返回 `unknown`。
+  - `media/*`：平台适配器接口（`PlatformAdapter` 由 JSDoc typedef 改真实 TS interface）、B 站/YouTube 响应与字幕结构、Whisper/转码/Chrome 登录参数全部定型。
+  - `http/*`、`runtime/*`、`settings/*`、`ops.ts`、`tools.ts`、`format.ts`、`pipeline.ts`：新增 `RouteContext`、`RequestBody`、`JobParams`/`RuntimeJob`/`JobExecutor`、`SettingsStore` 凭据接口、`OpParams`/`OpOptions`/`OpSettings`、`ToolDeps` 等；路由表为 `Record<string, (ctx: RouteContext) => Promise<void>>`。`index.ts` 新增 `HostContext`。
+  - `src/client/*`：JSDoc `any` 全部改为 `types/client-globals.d.ts` 里的 `Vg*` 共享类型（`VgStatus`、`VgAccount`、`VgStorage`、`VgProgress`、`VgKbStatus` 等，用 `import('../src/host/shared/types.ts').X` 类型查询引用 host 模型），`client.js` 重建（388,325 字节）。
+  - `test/*`：测试替身改为本文件内的接口（`FakeCtx`、`MockRes`、`VNode`、`HooksHarness`、`RouteContext` 断言等），`(x: any)` 形参全部换成真实类型/`unknown` + 收窄；`client-modules.test.ts` 的 `state.ts` JSDoc marker 同步为新文本。
+- 回归修复：`ai/embeddings.ts` 的 `embeddingError()` 对 `cause === undefined` 读 `.code` 的潜在 TypeError（改为 null 安全）、`media/bili.ts` 的 `errorLike(err.cause).code` 同类问题；`errorLike(undefined)` 现在返回空对象。类型化过程中保持运行时行为不变。
+- 测试/文档：`docs/ARCHITECTURE.md` 行数由 `docs:counts` 重算（host + index 14,466 行 = `src/host` 14,368 + `index.js` 98；client 28 分片 6,519 行）；ARCHITECTURE/CONTRIBUTING 的「显式 any 已知债」段落改为「已清零」。`pnpm run check` 全绿（648/648，pack verify OK 0.6.0）；`pnpm run coverage:gate` 通过（行 94.20% / 分支 78.53% / 函数 88.66%）。
+
 ### Changed (shared domain types + store.ts 去显式 any — 2026-12-24)
 
 - **`src/host/shared/types.ts` 从 4 个 JSDoc typedef 改为 30+ 个真实 TS interface**：`VideoMeta`、`Transcript`/`TranscriptSegment`、`SummaryFile`、`Notes` 及其 `NoteChapter`/`NotePoint`/`NoteEvidence`/`NoteConcept`/`NoteFormula`、`Card`、`QuizItem`、`Citation`、`ChatEntry`、`ReviewState`、`VideoData`/`LoadedVideo`、`VideoSummary`、`Settings`、`Secrets`、`LlmRoute`/`LlmChunk`/`LlmStreamOptions`、`TaskContext`/`TaskOpts`、`Job`/`JobError`/`JobProgress`、`CrossSource`。仅类型、无运行时代码（`shared/types.js` 仍为空壳）。

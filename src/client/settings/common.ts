@@ -1,7 +1,7 @@
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
 /**
-     * @param {any} [k]
-     * @param {any} [props]
+     * @param {string} k
+     * @param {VgSettingsTabSubProps} props
      */
     function settingsTabSub(k,props) {
       const { account, settings, status, storage } = props;
@@ -17,12 +17,12 @@
     }
 
 /**
-     * @param {any} [props]
+     * @param {VgSettingsTabBarProps} props
      */
     function settingsTabBar(props) {
       const { settingsTab, status, account, storage, settings, loadAccount, loadStorage, setSettingsTab, setSettingsMsg } = props;
 /**
-       * @param {any} [k]
+       * @param {string} k
        */
       function switchSettingsTab(k) {
         setSettingsTab(k);
@@ -58,7 +58,7 @@
     }
 
 /**
-     * @param {any} [props]
+     * @param {VgAccountCardProps} props
      */
     function accountCard(props) {
       const { kind, account, loadAccount } = props;
@@ -68,12 +68,12 @@
         sub = '';
       if (kind === 'bilibili') {
         on = Boolean(acc && acc.loggedIn);
-        title = on ? t('account.bili.loggedIn', { name: acc.uname || t('account.uid', { id: acc.mid }), level: acc.level != null ? ' · Lv' + acc.level : '' }) : t('account.bili.loggedOut');
+        title = on && acc ? t('account.bili.loggedIn', { name: acc.uname || t('account.uid', { id: acc.mid }), level: acc.level != null ? ' · Lv' + acc.level : '' }) : t('account.bili.loggedOut');
         sub = on ? t('account.bili.subOn') : t('account.bili.subOff');
       } else {
         on = Boolean(acc && acc.cookies && acc.cookies.configured);
         title = on ? t('account.yt.titleOn') : t('account.yt.titleOff');
-        sub = on ? t('account.yt.subOn', { size: fmtBytes(acc.cookies.bytes) }) : t('account.yt.subOff');
+        sub = on && acc && acc.cookies ? t('account.yt.subOn', { size: fmtBytes(acc.cookies.bytes) }) : t('account.yt.subOff');
       }
       return h(
         'div',

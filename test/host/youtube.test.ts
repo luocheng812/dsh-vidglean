@@ -31,7 +31,7 @@ test('normalizeMeta maps yt-dlp -J output to the ingest shape', () => {
   assert.deepEqual(m.subtitles, ['en', 'zh-Hans']);
   assert.deepEqual(m.automatic_captions, ['en', 'ja']);
   assert.equal(m.has_manual_en, true);
-  assert.equal(m.chapters.length, 1);
+  assert.equal(m.chapters!.length, 1);
   assert.equal(m.view_count, 5);
 });
 
@@ -43,8 +43,8 @@ test('parseJson3 still parses YouTube caption events', () => {
     ],
   });
   assert.equal(segs.length, 2);
-  assert.equal(segs[0].text, 'hello');
-  assert.equal(segs[1].end, 1.5);
+  assert.equal(segs[0]!.text, 'hello');
+  assert.equal(segs[1]!.end, 1.5);
 });
 
 test('formatArgs restricts every video fallback to height<=maxHeight (no bare /best)', () => {
@@ -83,10 +83,10 @@ test('downloadArgs passes retries and keeps yt-dlp partial downloads enabled', (
   assert.equal(args[args.indexOf('--proxy') + 1], 'http://127.0.0.1:7890');
   assert.equal(args[args.indexOf('--cookies') + 1], 'c.txt');
   assert.equal(args.at(-1), 'https://example.com/v');
-  const fmt = args[args.indexOf('-f') + 1];
+  const fmt = args[args.indexOf('-f') + 1]!;
   assert.ok(fmt.includes('height<=480'));
   assert.equal(fmt.split('/').includes('best'), false);
-  assert.ok(fmt.split('/').every((b: any) => b.includes('height<=480')));
+  assert.ok(fmt.split('/').every((b: string) => b.includes('height<=480')));
   const audio = yt.downloadArgs('https://example.com/v', { mode: 'audio' });
   assert.equal(audio[audio.indexOf('-f') + 1], 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best');
   assert.equal(audio.includes('--retries'), true);

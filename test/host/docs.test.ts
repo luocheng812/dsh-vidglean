@@ -27,7 +27,7 @@ const docs = [
 ];
 
 test('every relative markdown link in README/docs resolves to an existing file', () => {
-  const missing: any[] = [];
+  const missing: string[] = [];
   for (const rel of docs) {
     const text = readFileSync(join(ROOT, rel), 'utf8');
     for (const m of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
@@ -86,7 +86,7 @@ test('docs headers do not carry stale version bands (CHANGELOG history is exempt
     { re: /当前\s*(\d+)\.(\d+)\.x\s*主线/g, what: 'supported line' },
     { re: /（观笺）\s*(\d+)\.(\d+)\.x\s*的术语速查/g, what: 'glossary header' },
   ];
-  const offenders: any[] = [];
+  const offenders: string[] = [];
   for (const rel of docs) {
     const text = readFileSync(join(ROOT, rel), 'utf8');
     for (const { re, what } of claims) {
@@ -106,8 +106,8 @@ test('docs headers do not carry stale version bands (CHANGELOG history is exempt
 
 test('ARCHITECTURE key numbers equal docs-counts computed from the tree', () => {
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
-  const num = (s: any) => Number(String(s).replace(/,/g, ''));
-  const one = (re: any, what: any) => {
+  const num = (s: string | undefined) => Number(String(s).replace(/,/g, ''));
+  const one = (re: RegExp, what: string) => {
     const m = arch.match(re);
     assert.ok(m, `ARCHITECTURE should state ${what} (pattern ${re})`);
     return num(m[1]);
@@ -161,7 +161,7 @@ test('README documents ask-all/topK and the meta-lock env knobs; CONTRIBUTING na
 });
 
 test('markdown docs have unique headings and no file-title spliced into a body line', () => {
-  const offenders: any[] = [];
+  const offenders: string[] = [];
   for (const rel of docs) {
     const lines = readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/);
     const seen = new Map();
@@ -195,8 +195,8 @@ test('markdown docs have unique headings and no file-title spliced into a body l
 });
 
 test('markdown tables keep a consistent column count (GLOSSARY corruption guard)', () => {
-  const strip = (line: any) => line.replace(/`[^`]*`/g, '');
-  const offenders: any[] = [];
+  const strip = (line: string) => line.replace(/`[^`]*`/g, '');
+  const offenders: string[] = [];
   for (const rel of docs) {
     const lines = readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/);
     let inFence = false;

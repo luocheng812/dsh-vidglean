@@ -4,9 +4,14 @@ import { join } from 'node:path';
 import * as store from '../../library/store.ts';
 import * as ops from '../../ops.ts';
 import { jobs, jobConflict, startJob, compactJob, clearFinishedJobs, listActiveOps } from '../../runtime/jobs.ts';
+import type { JobDispatch, JobExecutor, JobLog, JobParams, JobProgressSetter, RuntimeJob } from '../../runtime/jobs.ts';
 import { json, readBody } from '../http.ts';
+import type { RouteContext } from '../http.ts';
+import type { Settings, TaskContext } from '../../shared/types.ts';
 
-const JOB_HANDLERS: Record<string, any> = {
+type JobHandler = (params: JobParams, opts: ops.OpOptions) => Promise<unknown>;
+
+const JOB_HANDLERS: Record<string, JobHandler> = {
   ingest: ops.opIngest,
   summary: ops.opSummary,
   notes: ops.opNotes,
@@ -26,7 +31,7 @@ const JOB_HANDLERS: Record<string, any> = {
  * deliberately absent: it has no video id (no per-video snapshot) and its result carries the full sources list. */
 const SNAPSHOT_ACTIONS = new Set(['ingest', 'summary', 'notes', 'cards', 'quiz', 'learn']);
 /** Actions that need the LLM service; a boot-time resume may race with service injection. ask / ask-all are
- * user-initiated only (never auto-resumed) and may answer from retrieval without any LLM call, so they are
+ * user-initiated only (never auto-resumed) and may answer from retrieval without an LLM call, so they are
  * not listed here (waitForLlm would needlessly delay a no-match ask-all). */
 const LLM_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'learn']);
 
@@ -34,36 +39,38 @@ const LLM_ACTIONS = new Set(['summary', 'notes', 'cards', 'quiz', 'learn']);
  * Wait briefly for the async llm/agentDefaultModel injection at plugin boot before a
  * resumed AI job starts. Never throws: if it times out the operation reports its normal
  * NO_LLM / NO_MODEL error and the job settles to status "error".
- * @param {any} ctx
- * @param {AbortSignal | undefined} signal
- * @param {number} [ms]
  */
-async function waitForLlm(ctx: any, signal: any, ms: any = 8000) {
+async function waitForLlm(ctx: TaskContext | null | undefined, signal: AbortSignal | undefined, ms = 8000) {
   const deadline = Date.now() + ms;
   while (!ctx?.llm?.stream && Date.now() < deadline && !signal?.aborted) {
-    await new Promise((r: any) => setTimeout(r, 100));
+    await new Promise<void>((r) => setTimeout(r, 100));
   }
+}
+
+/** Dependencies of jobExecutor(): settings/context getters plus the job record being updated. */
+export interface JobExecutorDeps {
+  getSettings: () => Promise<Settings>;
+  getCtx: () => TaskContext | null | undefined;
+  getJob?: (() => RuntimeJob | null | undefined) | undefined;
 }
 
 /**
  * Build the executor for one job action. Shared by POST /jobs and boot-time resume so a
  * resumed job performs exactly what a fresh one would (including the exports snapshot).
  * Returns null for unknown actions (own-property lookup only; prototype members must not match).
- * @param {string} action
- * @param {any} params
- * @param {{ getSettings: () => Promise<any>, getCtx: () => any, getJob?: () => any }} deps
  */
-export function jobExecutor(action: any, params: any, { getSettings, getCtx, getJob }: any) {
+export function jobExecutor(action: string, params: JobParams, { getSettings, getCtx, getJob }: JobExecutorDeps): JobExecutor | null {
   const handler = Object.hasOwn(JOB_HANDLERS, action) ? JOB_HANDLERS[action] : null;
   if (!handler) return null;
-  return async (log: any, signal: any, setProgress: any) => {
+  return async (log: JobLog, signal: AbortSignal, setProgress: JobProgressSetter) => {
     if (LLM_ACTIONS.has(action)) await waitForLlm(getCtx(), signal);
     const ctx = getCtx();
     const settings = await getSettings();
     const result = await handler(params, { settings, log, ctx, signal, setProgress });
     if (SNAPSHOT_ACTIONS.has(action)) {
       try {
-        const snapId = params.id || result?.id || 'latest';
+        const resultObj = result && typeof result === 'object' ? (result as { id?: unknown }) : null;
+        const snapId = params.id || (typeof resultObj?.id === 'string' ? resultObj.id : '') || 'latest';
         await store.writeExportSnapshot(snapId, action, result);
         const job = getJob?.();
         if (job) job.resultRef = `exports/${store.safeId(snapId)}-${action}.json`;
@@ -73,52 +80,58 @@ export function jobExecutor(action: any, params: any, { getSettings, getCtx, get
   };
 }
 
+/** Dependencies for createResumeDispatch(): live context/settings getters. */
+export interface ResumeDispatchDeps {
+  getCtx: () => TaskContext | null | undefined;
+  getSettings: () => Promise<Settings>;
+}
+
 /**
  * Dispatch callback for recoverJobs/resumeJobs: maps an auto-resume whitelisted action to
  * an executor. getCtx is a live getter because the boot-time injected LLM proxy and the
  * bound DSH context are only valid once apply() finishes wiring them.
- * @param {{ getCtx: () => any, getSettings: () => Promise<any> }} deps
  */
-export function createResumeDispatch({ getCtx, getSettings }: any) {
-  return (action: any, params: any, rec: any = null) => jobExecutor(action, params, { getSettings, getCtx, getJob: () => rec });
+export function createResumeDispatch({ getCtx, getSettings }: ResumeDispatchDeps): JobDispatch {
+  return (action, params, rec) => jobExecutor(action, params, { getSettings, getCtx, getJob: () => rec });
 }
 
-export async function start({ req, res, url: _url, settings, ctx }: any) {
+export async function start({ req, res, settings, ctx }: RouteContext) {
   const body = await readBody(req);
+  const action = typeof body['action'] === 'string' ? body['action'] : '';
   // Own-property lookup only: 'toString'/'constructor' must not resolve to Object.prototype members.
-  const handler = Object.hasOwn(JOB_HANDLERS, body.action) ? JOB_HANDLERS[body.action] : null;
+  const handler = Object.hasOwn(JOB_HANDLERS, action) ? JOB_HANDLERS[action] : null;
   if (!handler) {
     json(res, 400, { ok: false, error: 'unknown action' });
     return;
   }
-  const params = { ...body };
+  const params: JobParams = { ...body };
   delete params.action;
-  const conflict = jobConflict(body.action, params);
+  const conflict = jobConflict(action, params);
   if (conflict) {
     json(res, 409, { ok: false, error: conflict, code: 'JOB_CONFLICT' });
     return;
   }
-  let jobRef: any = null;
-  const job = startJob(body.action, params, jobExecutor(body.action, params, { getSettings: async () => settings, getCtx: () => ctx, getJob: () => jobRef }));
+  let jobRef: RuntimeJob | null = null;
+  const job = startJob(action, params, jobExecutor(action, params, { getSettings: async () => settings, getCtx: () => ctx, getJob: () => jobRef })!);
   jobRef = job;
   json(res, 200, { ok: true, value: compactJob(job) });
 }
 
-export async function list({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function list({ res }: RouteContext) {
   // Tool-side active ops (vidglean tool learn/summary/...) are not persistent jobs but are running
   // work: include them as read-only synthetic rows so the task history / storage-clean refusal is visible.
-  const active = listActiveOps().map((op: any) => ({ ...op, synthetic: true }));
-  const sorted = [...active, ...jobs.values()].sort((a: any, b: any) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
-  json(res, 200, { ok: true, value: sorted.slice(0, 30).map((j: any) => (j.synthetic ? { ...compactJob(j), synthetic: true } : compactJob(j))) });
+  const active = listActiveOps().map((op) => ({ ...op, synthetic: true }));
+  const sorted = [...active, ...jobs.values()].sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
+  json(res, 200, { ok: true, value: sorted.slice(0, 30).map((j) => ('synthetic' in j ? { ...compactJob(j), synthetic: true } : compactJob(j))) });
 }
 
-export async function get({ req: _req, res, url, settings: _settings, ctx: _ctx }: any) {
+export async function get({ res, url }: RouteContext) {
   const job = jobs.get(url.searchParams.get('id') || '');
   if (!job) {
     json(res, 404, { ok: false, error: 'job not found' });
     return;
   }
-  let result = job.result;
+  let result: unknown = job.result;
   // After a restart only a small inline result survives; larger results live in the
   // exports/ snapshot (same id/action) and are read back on demand.
   if (result == null && job.resultRef) {
@@ -133,9 +146,9 @@ export async function get({ req: _req, res, url, settings: _settings, ctx: _ctx 
   json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result, resultRef: job.resultRef || null } });
 }
 
-export async function cancel({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function cancel({ req, res }: RouteContext) {
   const body = await readBody(req);
-  const job = jobs.get(String(body.id || ''));
+  const job = jobs.get(String(body['id'] || ''));
   if (!job) {
     json(res, 404, { ok: false, error: 'job not found' });
     return;
@@ -151,7 +164,7 @@ export async function cancel({ req, res, url: _url, settings: _settings, ctx: _c
   json(res, 200, { ok: true, value: { ...compactJob(job), cancelling: true } });
 }
 
-export async function clear({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function clear({ res }: RouteContext) {
   const removed = clearFinishedJobs();
   json(res, 200, { ok: true, value: { removed } });
 }

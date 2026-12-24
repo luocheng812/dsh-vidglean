@@ -7,18 +7,28 @@ import * as kb from './library/knowledge.ts';
 import { loadSettings, readSecrets } from './runtime/state.ts';
 import * as ops from './ops.ts';
 import { jobConflict, findRunningJobFor, beginActiveOp } from './runtime/jobs.ts';
+import type { JobParams } from './runtime/jobs.ts';
 import { environment } from './runtime/environment.ts';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.ts';
+import { errorLike } from './shared/errors.ts';
+import type { Citation, CrossSource, TaskContext } from './shared/types.ts';
+
+/** The slice of a cross-video answer the text renderer reads. */
+interface AskAllView {
+  text: string;
+  citations?: Citation[] | undefined;
+  sources?: CrossSource[] | undefined;
+}
 
 /** Render a cross-video answer: text, source-attributed citations, then the source video list. */
-function formatAskAll(question: any, res: any) {
-  const lines = [`问题：${question}`, '', res.text];
+function formatAskAll(question: unknown, res: AskAllView): string {
+  const lines = [`问题：${String(question)}`, '', res.text];
   const sources = Array.isArray(res.sources) ? res.sources : [];
   const citations = Array.isArray(res.citations) ? res.citations : [];
   if (citations.length) {
     lines.push('', '【依据】');
     for (const c of citations) {
-      const src = sources.find((s: any) => s.id === c.id);
+      const src = sources.find((s) => s.id === c.id);
       const label = c.label ?? src?.label;
       const prefix = label !== undefined ? `[#${label}] ` : '';
       if (c.t === null || c.t === undefined) lines.push(`- ${prefix}${c.title || c.id}（${c.id}）`);
@@ -32,18 +42,68 @@ function formatAskAll(question: any, res: any) {
   return lines.join('\n');
 }
 
-export function toolsFor(ctxRefArg: any, deps: any = {}) {
+/** Overrides used by tests to stub individual operations. */
+export interface ToolDeps {
+  opIngest?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opSummary?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opNotes?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opCards?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opQuiz?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opAsk?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opAskAll?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opExport?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opLearn?(params: ops.OpParams, opts: ops.OpOptions): Promise<unknown>;
+  opDelete?(params: ops.OpParams, opts?: ops.OpOptions): Promise<unknown>;
+  resolveIdFromUrl?: (url: string, opts: { cookie: string }) => Promise<string>;
+  buildKnowledgePack?: (ids: string[] | null, opts: PackOptions) => Promise<unknown>;
+  importKnowledgePack?: (dir: string, opts: kb.ImportKnowledgePackOptions) => Promise<unknown>;
+}
+export interface PackOptions {
+  includeTranscript?: boolean | undefined;
+  includeChat?: boolean | undefined;
+  [key: string]: unknown;
+}
+
+/** The declared vidglean tool parameter contract (what InferArgs infers from the schema). */
+interface ToolArgs {
+  action: string;
+  query?: string;
+  tags?: string;
+  tag?: string;
+  collection?: string;
+  platform?: string;
+  dir?: string;
+  overwrite?: boolean;
+  includeTranscript?: boolean;
+  includeChat?: boolean;
+  url?: string;
+  id?: string;
+  question?: string;
+  topK?: number;
+  perVideo?: number;
+  page?: number;
+  force?: boolean;
+  keepMedia?: boolean;
+  ids?: string[];
+}
+
+export function toolsFor(ctxRefArg: unknown, deps: ToolDeps = {}) {
   const resolveId = deps.resolveIdFromUrl || resolveIdFromUrl;
-  // toolsFor receives ctxRefRef from index.js; tolerate either the ref or a plain ctx in tests.
-  const getCtx = () => (ctxRefArg && typeof ctxRefArg === 'object' && 'current' in ctxRefArg ? ctxRefArg.current : ctxRefArg);
+  // toolsFor receives ctxRefRef from index.ts; tolerate either the ref or a plain ctx in tests.
+  const getCtx = (): TaskContext | null | undefined => {
+    if (ctxRefArg && typeof ctxRefArg === 'object' && 'current' in ctxRefArg) {
+      return (ctxRefArg as { current: TaskContext | null | undefined }).current;
+    }
+    return ctxRefArg as TaskContext | null | undefined;
+  };
   /** Resolve args.id, or derive the id from args.url (cookie read lazily from the credential store). */
-  const idOf = async (a: any) => {
+  const idOf = async (a: ToolArgs): Promise<string> => {
     if (a.id) return a.id;
     let cookie = '';
     try {
       cookie = (await readSecrets()).bilibili.cookie || '';
     } catch {}
-    return resolveId(a.url, { cookie });
+    return resolveId(a.url ?? '', { cookie });
   };
   const op = {
     ingest: deps.opIngest || ops.opIngest,
@@ -61,16 +121,13 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
    * User-facing refusal when a running job already targets this video/URL (same per-video mutex as
    * POST /jobs). Returns null when the action may proceed. `params` must mirror the job's own shape:
    * `{ id }` for id-based actions and `{ url }` for learn/ingest so jobTargetKey can normalise both.
-   * @param {string} action
-   * @param {any} params
-   * @returns {string | null}
    */
-  const conflictOf = (action: any, params: any) => {
+  const conflictOf = (action: string, params: JobParams): string | null => {
     const conflict = jobConflict(action, params);
     return conflict ? `无法执行 ${action}：${conflict}` : null;
   };
   /** Run a mutating/long op registered as an active tool-side operation (visible to jobConflict/storage clean). */
-  const tracked = async (action: any, params: any, fn: any) => {
+  const tracked = async <T>(action: string, params: JobParams, fn: () => Promise<T>): Promise<T> => {
     const release = beginActiveOp(action, params || {});
     try {
       return await fn();
@@ -118,13 +175,13 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
       keepMedia: { type: 'boolean', description: '是否保留 video.mp4 / audio.m4a（默认保留）' },
       ids: { type: 'array', items: { type: 'string' }, description: 'action=pack 时可选的视频 ID 列表；省略则打包整个资料库' },
     },
-    output: { schema: { type: 'string' }, render: (_a: any, v: any) => [{ type: 'text', text: String(v) }] },
+    output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] },
     timeoutMs: 3600000,
-    async execute(args: any, exec: any) {
-      const a = String(args?.action ?? '').trim();
+    async execute(args, exec) {
+      const a = String(args.action ?? '').trim();
       const settings = await loadSettings();
-      const logs: any[] = [];
-      const log = (m: any) => logs.push(m);
+      const logs: string[] = [];
+      const log = (m: string) => logs.push(m);
       const ctxRef = getCtx();
       const signal = exec?.signal; // caller-owned cancellation from DSH
       try {
@@ -134,7 +191,7 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           if (!list.length) return '资料库还是空的。发一个 B 站或 YouTube 链接并调用 vidglean action=learn 开始第一个视频。';
           return list
             .map(
-              (v: any) =>
+              (v) =>
                 `- ${v.id} [${labelOf(v.platform)}] · ${v.title}（${v.author || '未知作者'}，${store.clock(v.duration)}）· 转写:${v.transcriptSource || '无'} · 总结:${v.hasSummary ? '有' : '无'} · 笔记:${v.hasNotes ? '有' : '无'} · 卡片:${v.cardCount}`
             )
             .join('\n');
@@ -164,7 +221,7 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           if (!hits.length) return `资料库里没有匹配「${args.query || ''}」的视频。`;
           return hits
             .map(
-              (h: any) =>
+              (h) =>
                 `- ${h.id} [${labelOf(h.platform)}] ${h.title}（${h.author || ''}，${store.clock(h.duration)}）${
                   h.tags?.length ? ` 标签:${h.tags.join('/')}` : ''
                 }${h.snippet ? `\n   …${h.snippet}` : ''}`
@@ -181,7 +238,13 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
         }
         if (a === 'pack') {
           const ids = Array.isArray(args.ids) && args.ids.length ? args.ids.map(String) : null;
-          const r = await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, { includeTranscript: args.includeTranscript === true, includeChat: args.includeChat === true });
+          const r = (await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, {
+            includeTranscript: args.includeTranscript === true,
+            includeChat: args.includeChat === true,
+          })) as {
+            dir: string;
+            manifest: { count: number };
+          };
           return `已生成只读知识包：${r.dir}（${r.manifest.count} 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）`;
         }
         if (a === 'import-pack') {
@@ -191,23 +254,23 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           // Register the manifest's ids while the import runs: conflict checks (and findRunningJobFor,
           // which per-item isBusy uses) then see a running import for those videos. Check then track
           // is synchronous (no await between) so no other op can slip in between.
-          const opParams: any = { ids: await kb.readPackManifestIds(String(args.dir)) };
+          const opParams = { ids: await kb.readPackManifestIds(String(args.dir)) };
           const conflict = jobConflict('import-pack', opParams);
           if (conflict) return `无法执行 import-pack：${conflict}`;
-          const r = await tracked('import-pack', opParams, () =>
+          const r = (await tracked('import-pack', opParams, () =>
             (deps.importKnowledgePack || kb.importKnowledgePack)(String(args.dir), {
               overwrite: args.overwrite === true,
-              isBusy: (id: any) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
+              isBusy: (id: string) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
             })
-          );
-          const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e: any) => `${e.id}「${e.message}」`).join('；')}` : '';
+          )) as kb.ImportKnowledgePackResult;
+          const errs = r.errors.length ? `；失败 ${r.errors.length} 项：${r.errors.map((e) => `${e.id}「${e.message}」`).join('；')}` : '';
           return `已导入知识包：${r.dir}（共 ${r.total} 个，导入 ${r.imported.length} 个，跳过已存在 ${r.skipped.length} 个${errs ? errs : ''}）`;
         }
         if (a === 'delete') {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          await tracked('delete', { id }, () => op.delete({ id }));
+          await tracked('delete', { id }, () => op.delete({ id }, { settings, log }));
           return `已删除 ${id}`;
         }
         if (a === 'ask') {
@@ -215,52 +278,52 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           if (!args.id && !args.url) {
             const question = String(args.question ?? '').trim();
             if (!question) return '缺少 question：请提供要跨资料库提问的问题';
-            const res = await op.askAll(
+            const res = (await op.askAll(
               { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
               { settings, log, ctx: ctxRef, signal }
-            );
+            )) as AskAllView;
             return formatAskAll(args.question, res);
           }
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          const res = await tracked('ask', { id }, () => op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal }));
-          return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c: any) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
+          const res = (await tracked('ask', { id }, () => op.ask({ id, question: args.question }, { settings, log, ctx: ctxRef, signal }))) as ops.AskResult;
+          return `问题：${args.question}\n\n${res.text}\n\n【依据】\n${res.citations.map((c) => `- [${store.clock(c.t)}] ${c.text}`).join('\n')}`;
         }
         if (a === 'ask-all') {
           const question = String(args.question ?? '').trim();
           if (!question) return '缺少 question：请提供要跨资料库提问的问题';
-          const res = await tracked('ask-all', { question }, () =>
+          const res = (await tracked('ask-all', { question }, () =>
             op.askAll(
               { question, topK: args.topK, perVideo: args.perVideo, platform: args.platform || '', tag: args.tag || '', collection: args.collection || '' },
               { settings, log, ctx: ctxRef, signal }
             )
-          );
+          )) as AskAllView;
           return formatAskAll(args.question, res);
         }
         if (a === 'export') {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          const r = await tracked('export', { id }, () => op.export({ id }, { settings, log }));
+          const r = (await tracked('export', { id }, () => op.export({ id }, { settings, log }))) as ops.ExportResult;
           return `已导出 Markdown：${r.path}（${r.chars} 字）`;
         }
         if (a === 'learn') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
           const conflict = conflictOf(a, { url: args.url });
           if (conflict) return conflict;
-          const r = await tracked('learn', { url: args.url }, () =>
+          const r = (await tracked('learn', { url: args.url }, () =>
             op.learn({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal })
-          );
+          )) as ops.LearnResult;
           return formatLearnResult(r, logs);
         }
         if (a === 'ingest') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';
           const conflict = conflictOf(a, { url: args.url });
           if (conflict) return conflict;
-          const r = await tracked('ingest', { url: args.url }, () =>
+          const r = (await tracked('ingest', { url: args.url }, () =>
             op.ingest({ input: args.url, page: args.page, force: args.force, keepMedia: args.keepMedia }, { settings, log, ctx: ctxRef, signal })
-          );
+          )) as ops.IngestResult;
           return formatIngestResult(r.meta, logs);
         }
         if (a === 'summary' || a === 'notes' || a === 'cards' || a === 'quiz') {
@@ -270,24 +333,24 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           const data = await ops.loadVideo(id);
           if (!data) return `找不到视频 ${id}。先 action=ingest 准备素材。`;
           if (a === 'summary') {
-            const r = await tracked('summary', { id }, () => op.summary({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
+            const r = (await tracked('summary', { id }, () => op.summary({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }))) as ops.SummaryResult;
             return `【${data.meta.title}】\n${data.meta.url}\n\n${r.text}`;
           }
           if (a === 'notes') {
-            const r = await tracked('notes', { id }, () => op.notes({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
+            const r = (await tracked('notes', { id }, () => op.notes({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }))) as ops.NotesResult;
             return formatNotes(id, r.notes, data.meta);
           }
           if (a === 'cards') {
-            const r = await tracked('cards', { id }, () => op.cards({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
-            return r.cards.map((c: any, i: any) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ` [${store.clock(c.t)}]` : ''}`).join('\n');
+            const r = (await tracked('cards', { id }, () => op.cards({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }))) as ops.CardsResult;
+            return r.cards.map((c, i) => `${i + 1}. Q: ${c.q}\n   A: ${c.a}${c.t ? ` [${store.clock(c.t)}]` : ''}`).join('\n');
           }
           if (a === 'quiz') {
-            const r = await tracked('quiz', { id }, () => op.quiz({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }));
+            const r = (await tracked('quiz', { id }, () => op.quiz({ id, force: args.force === true }, { settings, log, ctx: ctxRef, signal }))) as ops.QuizResult;
             return r.quiz
               .map(
-                (q: any, i: any) =>
+                (q, i) =>
                   `${i + 1}. ${q.q}\n${(q.options || [])
-                    .map((o: any, j: any) => {
+                    .map((o, j) => {
                       const L = String.fromCharCode(65 + j);
                       const s = String(o);
                       return `   ${/^[A-D][.、)．]\s*/.test(s) ? s : `${L}. ${s}`}`;
@@ -298,11 +361,11 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           }
         }
         return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | ask-all | export | list | show | doctor | delete | search | tag | pack | import-pack`;
-      } catch (e: any) {
+      } catch (e: unknown) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
-        if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
+        if (errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED' || signal?.aborted) throw e;
         const tail = logs.length ? `\n过程日志：\n${logs.slice(-8).join('\n')}` : '';
-        return `VidGlean（观笺）出错（${e?.code || 'ERROR'}）：${e?.message || e}${tail}`;
+        return `VidGlean（观笺）出错（${errorLike(e).code || 'ERROR'}）：${errorLike(e).message || e}${tail}`;
       }
     },
   });

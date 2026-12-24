@@ -15,8 +15,9 @@ export { VERSION };
  * against a DSH plugin context. Every registration is effect-scoped and unwinds on unload.
  */
 export function apply(ctx) {
-  const prevRef = ctxRefRef.current;
-  ctxRefRef.current = ctx;
+  const ctxRef = ctxRefRef;
+  const prevRef = ctxRef.current;
+  ctxRef.current = ctx;
   const ai = { llm: null, agentDefaultModel: null };
   ctx.inject(['llm', 'agentDefaultModel'], (aiCtx) => {
     ai.llm = aiCtx.llm;
@@ -31,10 +32,10 @@ export function apply(ctx) {
     get(target, prop) {
       if (prop === 'llm') return ai.llm || target.llm;
       if (prop === 'agentDefaultModel') return ai.agentDefaultModel || target.agentDefaultModel;
-      return target[prop];
+      return Reflect.get(target, prop);
     },
   });
-  ctxRefRef.current = ctxProxy;
+  ctxRef.current = ctxProxy;
   ctx.inject(['tools'], (toolCtx) => {
     toolCtx.effect(() => {
       const disposers = toolsFor(ctxRefRef).map((tool) => toolCtx.tools.register(tool));
@@ -72,7 +73,7 @@ export function apply(ctx) {
     return () => {
       // Only drop the binding if nobody replaced it after us; the previous value is
       // `{current:null}` (or the prior proxy), never undefined.
-      if (ctxRefRef.current === ctxProxy) ctxRefRef.current = prevRef;
+      if (ctxRef.current === ctxProxy) ctxRef.current = prevRef;
     };
   }, 'dsh-vidglean: init');
 }

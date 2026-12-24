@@ -21,26 +21,42 @@ beforeEach(async () => {
   kb.clearSearchCache();
 });
 
-async function seedVideo(over: any = {}) {
+interface SeedOver {
+  id?: string;
+  platform?: string;
+  title?: string;
+  author?: string;
+  tags?: string[];
+  meta?: Record<string, unknown>;
+  notes?: unknown;
+  cards?: unknown;
+  quiz?: unknown;
+  summary?: unknown;
+  transcript?: unknown;
+}
+
+async function seedVideo(over: SeedOver = {}) {
+  const { platform, title, author, tags, meta: metaOver, ...files } = over;
   const id = over.id || `v${++seq}`;
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
   const meta = {
     id,
-    platform: over.platform || 'bilibili',
-    title: over.title ?? '默认标题',
-    author: over.author ?? '作者',
+    platform: platform || 'bilibili',
+    title: title ?? '默认标题',
+    author: author ?? '作者',
     duration: 600,
     url: `https://example.com/${id}`,
-    tags: over.tags || [],
+    tags: tags || [],
     collections: [],
     favorite: false,
     updatedAt: '2026-01-01T00:00:00.000Z',
-    ...(over.meta || {}),
+    ...(metaOver || {}),
   };
   await writeFile(join(dir, 'meta.json'), JSON.stringify(meta));
-  for (const name of ['notes', 'cards', 'quiz', 'summary', 'transcript']) {
-    if (over[name] !== undefined) await writeFile(join(dir, `${name}.json`), JSON.stringify(over[name]));
+  for (const name of ['notes', 'cards', 'quiz', 'summary', 'transcript'] as const) {
+    const value = files[name];
+    if (value !== undefined) await writeFile(join(dir, `${name}.json`), JSON.stringify(value));
   }
   return { id, dir };
 }
@@ -74,9 +90,9 @@ test('searchLibrary: CJK bigram query matches title/body, returns metaKnowledge 
   const { id } = await seedVideo({ title: '视频学习入门', summary: { text: '本课程讲解视频学习的步骤' }, meta: { summary: { chars: 13 } } });
   const hits = await kb.searchLibrary('视频学习');
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].id, id);
-  assert.equal(hits[0].hasSummary, true);
-  assert.deepEqual(Object.keys(hits[0]).sort(), [
+  assert.equal(hits[0]!.id, id);
+  assert.equal(hits[0]!.hasSummary, true);
+  assert.deepEqual(Object.keys(hits[0]!).sort(), [
     'author',
     'cardCount',
     'collections',
@@ -99,7 +115,7 @@ test('searchLibrary: CJK bigram query matches title/body, returns metaKnowledge 
     'updatedAt',
     'url',
   ]);
-  assert.ok(hits[0].snippet.includes('视频学习'));
+  assert.ok(hits[0]!.snippet.includes('视频学习'));
 });
 
 test('searchLibrary: AND semantics across query tokens and across languages', async () => {
@@ -131,8 +147,8 @@ test('searchLibrary: no silent truncation - summary tail and transcript tail are
   const { id } = await seedVideo({ title: '长内容', summary: { text: summaryText }, transcript: { segments: segs } });
   const s = await kb.searchLibrary(tailWord);
   assert.equal(s.length, 1);
-  assert.equal(s[0].id, id);
-  assert.ok(s[0].snippet.includes(tailWord));
+  assert.equal(s[0]!.id, id);
+  assert.ok(s[0]!.snippet.includes(tailWord));
   // tail word far beyond the old slice limits must still be indexed
   assert.equal((await kb.searchLibrary('zebraendword')).length, 1);
 });

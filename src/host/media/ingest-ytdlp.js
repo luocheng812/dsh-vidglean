@@ -5,10 +5,9 @@ import { join } from 'node:path';
 import * as yt from './youtube.js';
 import * as store from '../library/store.js';
 import { throwIfAborted } from '../shared/abort.js';
-import { StudyError } from '../shared/errors.js';
+import { StudyError, errorLike } from '../shared/errors.js';
 import { asrTranscribe, extractAudioWav } from './transcode.js';
 import { ffmpegLocation } from './exec.js';
-/* ------------------------------ YouTube ------------------------------ */
 function ytCaptionCandidates(meta, lang) {
   const manual = meta.subtitles || [];
   const auto = meta.automatic_captions || [];
@@ -25,9 +24,10 @@ function ytCaptionCandidates(meta, lang) {
   return out.filter((l) => manual.includes(l) || auto.includes(l));
 }
 /**
- * @param {string} input
- * @param {{ platform?: string, proxy?: string, cookies?: string, browser?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
- * @param {{ getMeta?: typeof yt.getMeta, getThumbnail?: typeof yt.getThumbnail, getCaptions?: typeof yt.getCaptions, download?: typeof yt.download, extractId?: typeof yt.extractId, extractUrlId?: typeof yt.extractUrlId, watchUrl?: typeof yt.watchUrl, normalizeGenericUrl?: typeof yt.normalizeGenericUrl, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, ffmpegLocation?: typeof ffmpegLocation }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
+ * Prepare a YouTube or generic yt-dlp video: metadata, subtitles or local ASR transcript, and optionally media files.
+ * @param input
+ * @param opts
+ * @param deps 测试可注入的依赖（缺省使用真实模块实现）
  */
 export async function prepareYtdlp(
   input,
@@ -51,7 +51,9 @@ export async function prepareYtdlp(
   const isYt = platform === 'youtube';
   // Browser cookie extraction only applies to YouTube; generic yt-dlp sites must never inherit it.
   const browserArg = isYt ? browser : '';
-  let vid, url, id;
+  let vid;
+  let url;
+  let id;
   if (isYt) {
     vid = ytDeps.extractId(input);
     if (!vid) throw new StudyError('BAD_INPUT', '不是可识别的 YouTube 链接或视频 ID');
@@ -165,8 +167,9 @@ export async function prepareYtdlp(
           captionOk = true;
         }
       } catch (e) {
-        if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-        log(`字幕获取失败：${e.message}`);
+        const err = errorLike(e);
+        if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+        log(`字幕获取失败：${err.message}`);
       }
     }
     if (!captionOk) {
@@ -178,10 +181,11 @@ export async function prepareYtdlp(
         { mode: 'audio', maxHeight, log, siteLabel, signal },
         { download: ytDeps.download, ffmpegLocation: ffmpegLocationFn }
       );
-      if (!media.audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
+      const audioPath = media.audioPath;
+      if (!audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
       meta.files = { ...(meta.files || {}), audio: media.audioPath || null };
       const wav = join(dir, 'audio.wav');
-      const wavReady = await extractWavFn(media.audioPath, wav, { signal });
+      const wavReady = await extractWavFn(audioPath, wav, { signal });
       if (!wavReady) throw new StudyError('ASR_FAILED', 'ffmpeg 抽取音频失败，无法转写（可检查 FFmpeg 安装或音频文件）');
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
@@ -228,13 +232,14 @@ export async function prepareYtdlp(
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
     } catch (e) {
-      if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-      log(`媒体下载跳过：${e.message}`);
+      const err = errorLike(e);
+      if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+      log(`媒体下载跳过：${err.message}`);
     }
   }
   return (await store.getVideo(id))?.meta || meta;
 }
-async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log, siteLabel = 'YouTube', signal }, deps = {}) {
+async function ensureYouTubeMedia(url, id, ytOpts, { mode, maxHeight, log = () => {}, siteLabel = 'YouTube', signal }, deps = {}) {
   throwIfAborted(signal);
   const dir = store.videoDir(id);
   const out = { audioPath: null, videoPath: null, mp4Path: null };

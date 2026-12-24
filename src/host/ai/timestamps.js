@@ -1,4 +1,3 @@
-/** Timestamp repair: snap model-produced timestamps/quotes back to transcript segments. */
 /* ------------------------------ timestamp repair ------------------------------ */
 function _norm(s) {
   return String(s ?? '')
@@ -18,7 +17,7 @@ function _contain(a, b) {
   if (!a.size || !b.size) return 0;
   let hit = 0;
   for (const [g, n] of a) {
-    if (b.has(g)) hit += Math.min(n, b.get(g));
+    if (b.has(g)) hit += Math.min(n, b.get(g) ?? 0);
   }
   // Dice coefficient over the (unique) bigram sets: 2*|A∩B|/(|A|+|B|), with multiset overlap in hit.
   return (2 * hit) / (a.size + b.size);

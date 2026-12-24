@@ -4,7 +4,7 @@
      * that used to be declared inside StudyApp.
      */
 /**
-     * @param {any} [ctx]
+     * @param {VgVideoActionsContext} ctx
      */
     function createVideoActions(ctx) {
       const {
@@ -27,7 +27,7 @@
       async function runKbSearch() {
         const q = libQuery.trim();
         if (!q) {
-          // Clearing the query also abandons any in-flight search.
+          // Clearing the query also abandons an in-flight search.
           searchSeqRef.current++;
           setKbSearchBusy(false);
           setKbSearchHits(null);
@@ -42,7 +42,7 @@
             'search?q=' + encodeURIComponent(q) + '&limit=20' + (libFilter && libFilter !== 'all' ? '&platform=' + encodeURIComponent(libFilter) : '') + (libTag ? '&tag=' + encodeURIComponent(libTag) : '') + (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')
           );
           if (seq !== searchSeqRef.current) return;
-          setKbSearchHits(hits);
+          setKbSearchHits(/** @type {VgLibrarySearchHit[]} */ (hits));
           setKbSearchQ(q);
         } catch (e) {
           if (seq !== searchSeqRef.current) return;
@@ -62,16 +62,16 @@
       // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
       // Enter and the button (or a double Enter) in the same tick must not double-POST.
 /**
-       * @param {any} [id]
-       * @param {any} [tags]
+       * @param {string} id
+       * @param {string} tags
        */
       async function saveTagsFor(id,tags) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
-          const r = await apiPost('video-tags', { id, tags });
-          setLibrary(/** @param {any} [ls] */ (ls)=> ls.map(/** @param {any} [v] */ (v)=> (v.id === id ? { ...v, tags: r.tags } : v)));
-          setCurrent(/** @param {any} [c] */ (c)=> (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id, tags }));
+          setLibrary((ls)=> ls.map((v)=> (v.id === id ? { ...v, tags: r.tags } : v)));
+          setCurrent((c)=> (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveTags', { message: errorText(e) }));
@@ -81,16 +81,16 @@
         }
       }
 /**
-       * @param {any} [id]
-       * @param {any} [collections]
+       * @param {string} id
+       * @param {string} collections
        */
       async function saveCollectionsFor(id,collections) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
-          const r = await apiPost('video-tags', { id, collections });
-          setLibrary(/** @param {any} [ls] */ (ls)=> ls.map(/** @param {any} [v] */ (v)=> (v.id === id ? { ...v, collections: r.collections } : v)));
-          setCurrent(/** @param {any} [c] */ (c)=> (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id, collections }));
+          setLibrary((ls)=> ls.map((v)=> (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c)=> (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveCollections', { message: errorText(e) }));
@@ -100,17 +100,17 @@
         }
       }
 /**
-       * @param {any} [state]
+       * @param {string} state
        */
       async function setReviewState(state) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
-          const r = await apiPost('video-review', { id: targetId, state });
+          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', { id: targetId, state }));
           const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
-          setCurrent(/** @param {any} [c] */ (c)=> (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary(/** @param {any} [ls] */ (ls)=> ls.map(/** @param {any} [v] */ (v)=> (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
+          setCurrent((c)=> (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls)=> ls.map((v)=> (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
@@ -126,8 +126,8 @@
         setFavBusy(true);
         const targetId = current.meta.id;
         try {
-          const r = await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite });
-          setCurrent(/** @param {any} [c] */ (c)=> (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite }));
+          setCurrent((c)=> (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
           setError(t('error.favorite', { message: errorText(e) }));
@@ -140,7 +140,7 @@
         setPackBusy(true);
         setPackMsg('');
         try {
-          const r = await apiPost('knowledge-pack', {});
+          const r = /** @type {VgKnowledgePackResult} */ (await apiPost('knowledge-pack', {}));
           setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
           setPackMsg(t('error.pack', { message: errorText(e) }));
@@ -163,8 +163,8 @@
       }
 
       /** Open a video from the home page and land on the requested study tab.
-       * @param {any} [id]
-       * @param {any} [toTab]
+       * @param {string} id
+       * @param {string} [toTab]
        */
       async function openFromHome(id,toTab) {
         const data = await openVideo(id);
@@ -173,13 +173,14 @@
       }
 
 /**
-       * @param {any} [id]
+       * @param {string} id
+       * @returns {Promise<VgVideo | null>}
        */
       async function openVideo(id) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
         const seq = ++openSeqRef.current;
         try {
-          const data = await apiGet('video?id=' + encodeURIComponent(id));
+          const data = /** @type {VgVideo} */ (await apiGet('video?id=' + encodeURIComponent(id)));
           if (seq !== openSeqRef.current) return null;
           currentRef.current = data;
           setCurrent(data);
@@ -201,18 +202,19 @@
       }
 
 /**
-       * @param {any} [jobId]
+       * @param {string} jobId
+       * @returns {Promise<VgJobDetail>}
        */
       function pollJob(jobId) {
         const started = Date.now();
-        return new Promise((resolve, reject) => {
+        return new Promise(/** @param {(job: VgJobDetail) => void} resolve @param {(reason: unknown) => void} reject */ (resolve, reject) => {
           const tick = async () => {
             if (!aliveRef.current) {
               reject(new Error(t('job.panelClosed')));
               return;
             }
             try {
-              const job = await apiGet('job?id=' + jobId);
+              const job = /** @type {VgJobDetail} */ (await apiGet('job?id=' + jobId));
               if (!aliveRef.current) {
                 reject(new Error(t('job.panelClosed')));
                 return;
@@ -226,7 +228,7 @@
                 return;
               }
               if (job.status === 'cancelled') {
-                const err = /** @type {any} */ (new Error(t('job.cancelled')));
+                const err = /** @type {VgError} */ (new Error(t('job.cancelled')));
                 err.code = 'CANCELLED';
                 reject(err);
                 return;
@@ -235,7 +237,7 @@
                 // An interrupted job (host restart) is terminal: treat it like an
                 // error instead of polling forever. Preserve the host error code so
                 // the UI can localize it.
-                const jerr = /** @type {any} */ (new Error((job.error && job.error.message) || t('job.failed')));
+                const jerr = /** @type {VgError} */ (new Error((job.error && job.error.message) || t('job.failed')));
                 if (job.error && job.error.code) jerr.code = job.error.code;
                 reject(jerr);
                 return;
@@ -254,9 +256,10 @@
       }
 
 /**
-       * @param {any} [action]
-       * @param {any} [params]
-       * @param {any} [label]
+       * @param {string} action
+       * @param {Record<string, unknown>} [params]
+       * @param {string} [label]
+       * @returns {Promise<VgJobDetail | null>}
        */
       async function runJob(action,params,label) {
         // Synchronous in-flight lock: state updates are async, so two clicks in
@@ -266,6 +269,7 @@
         // before another action started a job; jobRef covers the same-tick double
         // click where React state has not re-rendered yet.
         if (busyRef.current || jobRef.current) return null;
+        /** @type {VgJobToken} */
         const token = { action };
         jobRef.current = token;
         busyRef.current = label || action;
@@ -273,7 +277,7 @@
         setError('');
         setLogs([t('job.submitted')]);
         try {
-          const job = await apiPost('jobs', { action, ...params });
+          const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action, ...params }));
           // Only the owning job may adopt the id after the request resolves.
           if (jobRef.current !== token) return null;
           setActiveJobId(job.id);
@@ -281,7 +285,7 @@
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
+          if (/** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {
@@ -308,7 +312,7 @@
       }
 
 /**
-       * @param {any} [ingestOnly]
+       * @param {boolean} ingestOnly
        */
       async function doLearn(ingestOnly) {
         const link = url.trim();
@@ -320,18 +324,21 @@
         setTab('progress');
         const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
-          const id = done.result.id;
-          const fails = [
+          const result = /** @type {VgLearnResult} */ (done.result);
+          const id = /** @type {string} */ (result.id);
+          /** @type {Array<[string, string]>} */
+          const failDefs = [
             ['summaryError', t('fail.summary')],
             ['notesError', t('fail.notes')],
             ['cardsError', t('fail.cards')],
             ['quizError', t('fail.quiz')],
-          ].filter(([k]) => done.result[k]);
-          if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
+          ];
+          const fails = failDefs.filter(([k]) => result[k]);
+          if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(result[k]).slice(0, 200) })) });
           else setPartial(null);
           const data = await openVideo(id);
           if (data && currentRef.current?.meta?.id === id) {
-            setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
+            setTab(ingestOnly ? 'transcript' : result.notes ? 'summary' : result.summary ? 'summary' : 'overview');
             setUrl('');
           } else if (!currentRef.current) {
             setTab('overview');
@@ -346,7 +353,7 @@
       }
 
 /**
-       * @param {any} [action]
+       * @param {string} action
        */
       async function doTabAction(action) {
         // Read the live video id from the ref, not the render closure: by the
@@ -357,7 +364,9 @@
         // disturb the shared progress UI.
         if (busyRef.current || jobRef.current) return;
         const id = cur.meta.id;
-        const label = /** @type {any} */ ({ summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') })[action] || action;
+        /** @type {Record<string, string>} */
+        const jobLabels = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') };
+        const label = jobLabels[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -411,10 +420,11 @@
         setAskBusy(true);
         setError('');
         try {
-          const job = await apiPost('jobs', { action: 'ask', id: targetId, question: q });
+          const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action: 'ask', id: targetId, question: q }));
           const done = await pollJob(job.id);
-          setCurrent(/** @param {any} [c] */ (c)=>
-            c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] } : c
+          const result = /** @type {VgAskResult} */ (done.result);
+          setCurrent((c)=>
+            c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: result.text, citations: result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
           setError(t('error.ask', { message: errorText(e) }));

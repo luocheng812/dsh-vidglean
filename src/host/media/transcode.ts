@@ -1,24 +1,64 @@
 /** Audio/video transcoding helpers: Whisper ASR wrapper (sherpa-onnx worker), WAV extraction, muxing. */
 import { spawn } from 'node:child_process';
+import type { EventEmitter } from 'node:events';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import { abortError, throwIfAborted } from '../shared/abort.ts';
 import { StudyError } from '../shared/errors.ts';
+import type { TranscriptSegment } from '../shared/types.ts';
 import { ensureWhisperModel, sherpaAvailable } from './whisper.ts';
 import { findFfmpeg, run } from './exec.ts';
+
+export interface AsrOptions {
+  model?: string | undefined;
+  language?: string | undefined;
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+  proxy?: string | undefined;
+}
+
+export interface AsrResult {
+  language?: string | undefined;
+  duration?: number | undefined;
+  segments: TranscriptSegment[];
+}
+
+/** The subset of a child process that the ASR wrapper uses (keeps test fakes assignable). */
+interface WorkerChild extends EventEmitter {
+  stderr: EventEmitter | null | undefined;
+  kill(): void;
+}
+
+interface WorkerSpawnOptions {
+  windowsHide?: boolean;
+  stdio?: unknown;
+  env?: Record<string, string | undefined>;
+}
+
+export interface AsrTranscribeDeps {
+  sherpaAvailable?(...args: never[]): boolean;
+  ensureWhisperModel?(model: string, opts: { log?: ((m: string) => void) | undefined; signal?: AbortSignal | undefined; proxy?: string | undefined }): Promise<unknown> | unknown;
+  spawn?(cmd: string, args: string[], opts: WorkerSpawnOptions): WorkerChild;
+}
+
+function spawnWorker(cmd: string, args: string[], opts: WorkerSpawnOptions): WorkerChild {
+  const stdio: ['ignore', 'pipe', 'pipe'] = ['ignore', 'pipe', 'pipe'];
+  return spawn(cmd, args, { windowsHide: opts.windowsHide ?? true, stdio, env: opts.env });
+}
 
 /**
  * Transcribe a 16 kHz mono WAV with local Whisper in a dedicated child process.
  * The worker is killed on abort/timeout because native sherpa decode is synchronous.
- * @param {string} audioPath
- * @param {string} outJson
- * @param {{ model?: string, language?: string, log?: (m: string) => void, signal?: AbortSignal, proxy?: string }} [opts]
- * @param {{ sherpaAvailable?: typeof sherpaAvailable, ensureWhisperModel?: typeof ensureWhisperModel, spawn?: typeof spawn }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
  */
-export async function asrTranscribe(audioPath: any, outJson: any, { model = 'small', language = 'zh', log = () => {}, signal, proxy = '' }: any = {}, deps: any = {}) {
-  const sherpaReady = deps.sherpaAvailable || sherpaAvailable;
-  const ensureModel = deps.ensureWhisperModel || ensureWhisperModel;
-  const spawnChild = deps.spawn || spawn;
+export async function asrTranscribe(
+  audioPath: string,
+  outJson: string,
+  { model = 'small', language = 'zh', log = () => {}, signal, proxy = '' }: AsrOptions = {},
+  deps: AsrTranscribeDeps = {}
+): Promise<AsrResult> {
+  const sherpaReady = deps.sherpaAvailable ?? sherpaAvailable;
+  const ensureModel = deps.ensureWhisperModel ?? ensureWhisperModel;
+  const spawnChild = deps.spawn ?? spawnWorker;
   throwIfAborted(signal);
   if (!sherpaReady())
     throw new StudyError('ASR_UNAVAILABLE', '缺少 sherpa-onnx-node 原生模块（当前平台没有预编译构建）。请运行 pnpm install --frozen-lockfile 重新安装（本仓库强制 pnpm）。');
@@ -27,8 +67,7 @@ export async function asrTranscribe(audioPath: any, outJson: any, { model = 'sma
   const worker = join(import.meta.dirname, 'whisper-worker.js');
   log(`本地语音转写中（sherpa-onnx Whisper ${model} int8，CPU）...`);
   await fs.rm(outJson, { force: true }).catch(() => {});
-  /** @type {{ code: number, stderr: string }} */
-  const out = await new Promise<any>((resolve: any) => {
+  const out = await new Promise<{ code: number; stderr: string }>((resolve) => {
     // Under DSH Desktop process.execPath is the Electron binary; ELECTRON_RUN_AS_NODE makes it run as plain Node.
     const child = spawnChild(process.execPath, [worker, audioPath, outJson, model, language, '4'], {
       windowsHide: true,
@@ -47,13 +86,13 @@ export async function asrTranscribe(audioPath: any, outJson: any, { model = 'sma
       } catch {}
     };
     signal?.addEventListener('abort', onAbort, { once: true });
-    child.stderr.on('data', (d: any) => {
+    child.stderr?.on('data', (d: Buffer) => {
       stderr = (stderr + d.toString()).slice(-8000);
     });
-    child.on('error', (e: any) => {
-      stderr += `\n${String(e?.message || e)}`;
+    child.on('error', (e: Error) => {
+      stderr += `\n${String(e.message || e)}`;
     });
-    child.on('close', (c: any) => {
+    child.on('close', (c: number | null) => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       if (signal?.aborted) {
@@ -68,18 +107,37 @@ export async function asrTranscribe(audioPath: any, outJson: any, { model = 'sma
     const tail = out.stderr.split('\n').filter(Boolean).slice(-3).join(' | ').slice(0, 400);
     throw new StudyError('ASR_FAILED', `本地语音转写失败（退出码 ${out.code}）：${tail || '未知错误'}`);
   }
-  const data = JSON.parse(await fs.readFile(outJson, 'utf8'));
-  return data;
+  const data: unknown = JSON.parse(await fs.readFile(outJson, 'utf8'));
+  return data as AsrResult;
 }
 
-/**
- * @param {string} audioPath
- * @param {string} videoPath
- * @param {string} outPath
- * @param {{ log?: (m: string) => void, signal?: AbortSignal }} [opts]
- * @param {{ findFfmpeg?: typeof findFfmpeg, run?: typeof run }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
- */
-export async function muxAudioVideo(audioPath: any, videoPath: any, outPath: any, { log = () => {}, signal }: any = {}, deps: any = {}) {
+export interface MuxOptions {
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface TranscodeRunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+  aborted?: boolean;
+}
+
+export interface TranscodeDeps {
+  findFfmpeg?(): string;
+  run?(ff: string, args: string[], opts: { timeoutMs?: number; signal?: AbortSignal | undefined }): Promise<TranscodeRunResult>;
+}
+
+export type MuxResult = { ok: true } | { ok: false; error: string };
+
+/** Mux a separate audio track and video track into a copy-remuxed MP4. */
+export async function muxAudioVideo(
+  audioPath: string,
+  videoPath: string,
+  outPath: string,
+  { log = () => {}, signal }: MuxOptions = {},
+  deps: TranscodeDeps = {}
+): Promise<MuxResult> {
   throwIfAborted(signal);
   const ff = (deps.findFfmpeg || findFfmpeg)();
   log('ffmpeg 合并音视频为 mp4...');
@@ -92,13 +150,8 @@ export async function muxAudioVideo(audioPath: any, videoPath: any, outPath: any
   return { ok: true };
 }
 
-/**
- * @param {string} ffmpegIn
- * @param {string} outWav
- * @param {{ signal?: AbortSignal }} [opts]
- * @param {{ findFfmpeg?: typeof findFfmpeg, run?: typeof run }} [deps] 测试可注入的依赖（缺省使用真实模块实现）
- */
-export async function extractAudioWav(ffmpegIn: any, outWav: any, { signal }: any = {}, deps: any = {}) {
+/** Extract a 16 kHz mono s16le PCM WAV suitable for Whisper. */
+export async function extractAudioWav(ffmpegIn: string, outWav: string, { signal }: { signal?: AbortSignal | undefined } = {}, deps: TranscodeDeps = {}): Promise<boolean> {
   throwIfAborted(signal);
   const ff = (deps.findFfmpeg || findFfmpeg)();
   const r = await (deps.run || run)(ff, ['-y', '-i', ffmpegIn, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', outWav], { timeoutMs: 600000, signal });

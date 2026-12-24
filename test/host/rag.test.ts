@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { LlmStreamOptions, TranscriptSegment } from '../../src/host/shared/types.ts';
+import { errorLike } from '../../src/host/shared/errors.ts';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-rag-'));
 process.env['VIDGLEAN_HOME'] = HOME;
@@ -16,17 +18,31 @@ const prompts = await import('../../src/host/ai/prompts.ts');
 
 const ROUTE = { provider: 'p', model: 'm' };
 
-function seg(start: any, end: any, text: any) {
+function seg(start: number, end: number, text: string): TranscriptSegment {
   return { start, end, text };
 }
 
+type StreamOptions = LlmStreamOptions;
+
+type Responder = string | ((options: StreamOptions, index: number) => string);
+
+interface ChunkDigest {
+  summary: string;
+}
+
+interface ChunkCache {
+  promptVersion: string;
+  signature: string;
+  chunks: ChunkDigest[];
+}
+
 /** Fake ctx.llm.stream: records every request, yields the provided text in chunks. */
-function fakeCtx(responder: any) {
-  const calls: any[] = [];
+function fakeCtx(responder: Responder) {
+  const calls: StreamOptions[] = [];
   return {
     calls,
     llm: {
-      stream(options: any) {
+      stream(options: StreamOptions) {
         calls.push(options);
         const text = typeof responder === 'function' ? responder(options, calls.length - 1) : responder;
         return (async function* () {
@@ -71,7 +87,7 @@ test('rankSegments: BM25-lite prefers rare-term hit and normalises length; retur
     [0, 10],
     'top results come back chronologically'
   );
-  assert.ok(byLen.find((s) => s.start === 10).score > byLen.find((s) => s.start === 0).score, 'shorter segment with same term frequency should score higher');
+  assert.ok(byLen.find((s) => s.start === 10)!.score > byLen.find((s) => s.start === 0)!.score, 'shorter segment with same term frequency should score higher');
   // IDF: a rare term outranks a frequent one that appears many times in one long segment
   const byIdf = ask.rankSegments(
     [seg(0, 10, '矩阵 矩阵 矩阵 矩阵 矩阵 矩阵 矩阵'), seg(10, 20, '矩阵 梯度 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他'), seg(20, 30, '矩阵 其他 其他')],
@@ -83,13 +99,13 @@ test('rankSegments: BM25-lite prefers rare-term hit and normalises length; retur
     [0, 10, 20],
     'all matches sorted by time'
   );
-  assert.ok(byIdf.find((s) => s.start === 10).score > byIdf.find((s) => s.start === 0).score, 'rare-term segment should score highest');
+  assert.ok(byIdf.find((s) => s.start === 10)!.score > byIdf.find((s) => s.start === 0)!.score, 'rare-term segment should score highest');
   const byIdfTop = ask.rankSegments(
     [seg(0, 10, '矩阵 矩阵 矩阵 矩阵 矩阵 矩阵 矩阵'), seg(10, 20, '矩阵 梯度 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他 其他')],
     '矩阵 梯度',
     1
   );
-  assert.equal(byIdfTop[0].start, 10, 'limit=1 must keep the highest BM25 score, not the earliest segment');
+  assert.equal(byIdfTop[0]!.start, 10, 'limit=1 must keep the highest BM25 score, not the earliest segment');
 });
 
 test('rankSegments: zero match returns [] (no fallback to earliest segments); stopword-only returns []', () => {
@@ -103,14 +119,14 @@ test('rankSegments: zero match returns [] (no fallback to earliest segments); st
 test('rankSegments: numeric and explicit timecode bonuses', () => {
   const numeric = ask.rankSegments(TRANSCRIPT.segments, '2024 基准');
   assert.equal(numeric.length, 1);
-  assert.equal(numeric[0].start, 80);
+  assert.equal(numeric[0]!.start, 80);
   const byTime = ask.rankSegments(TRANSCRIPT.segments, '学习率 01:10');
   assert.ok(
     byTime.some((s) => s.start === 60),
     'explicit timecode 01:10 should hit the 60-80s segment'
   );
   const noTime = ask.rankSegments(TRANSCRIPT.segments, '学习率');
-  assert.ok(byTime.find((s) => s.start === 60).score > noTime.find((s) => s.start === 60).score);
+  assert.ok(byTime.find((s) => s.start === 60)!.score > noTime.find((s) => s.start === 60)!.score);
 });
 
 test('citationsFromAnswer: extracts only [mm:ss] actually in the answer and maps to segments', () => {
@@ -130,7 +146,7 @@ test('citationsFromAnswer: extracts only [mm:ss] actually in the answer and maps
   const longSegs = [seg(3660, 3690, '一小时零一分的内容')];
   const c2 = ask.citationsFromAnswer('看看 [1:01:05]', longSegs);
   assert.equal(c2.length, 1);
-  assert.equal(c2[0].t, 3660);
+  assert.equal(c2[0]!.t, 3660);
 });
 
 test('answerQuestion: zero hit never calls the LLM, returns honest text + empty citations/retrieved', async () => {
@@ -157,7 +173,7 @@ test('answerQuestion: retrieves BM25 top <=10, returns retrieved with score, cit
     res.retrieved.map((s) => s.start),
     [...res.retrieved.map((s) => s.start)].sort((a, b) => a - b)
   );
-  const prompt = ctx.calls[0].messages[0].content[0].text;
+  const prompt = ctx.calls[0]!.messages[0]!.content[0]!.text!;
   assert.ok(prompt.includes('[00:20]') && prompt.includes('[01:40]'));
   assert.ok(prompt.includes('矩阵乘法的定义'));
   assert.deepEqual(
@@ -182,7 +198,7 @@ test('answerQuestion: abort before retrieval throws AbortError without calling t
   const ctx = fakeCtx('x');
   await assert.rejects(
     () => ask.answerQuestion(ctx, ROUTE, { meta: META, transcript: TRANSCRIPT, question: '矩阵', signal: ac.signal }),
-    (e: any) => e.name === 'AbortError'
+    (e) => errorLike(e).name === 'AbortError'
   );
   assert.equal(ctx.calls.length, 0);
 });
@@ -190,7 +206,7 @@ test('answerQuestion: abort before retrieval throws AbortError without calling t
 /* -------------------------- chunking + long-video summary -------------------------- */
 
 function longTranscript(n = 60, textLen = 1000) {
-  const segments: any[] = [];
+  const segments: TranscriptSegment[] = [];
   for (let i = 0; i < n; i++) segments.push(seg(i * 10, i * 10 + 9, `第${i}段 ${'知'.repeat(textLen)}`));
   return { language: 'zh', duration: n * 10, segments };
 }
@@ -205,7 +221,7 @@ test('chunkTranscript: every chunk <= maxChars, keeps timestamps and time ranges
     assert.ok(c.end >= c.start);
   }
   assert.equal(cs[0]?.start, 0);
-  assert.equal(cs[cs.length - 1]?.end, tr.segments[tr.segments.length - 1].end);
+  assert.equal(cs[cs.length - 1]?.end, tr.segments[tr.segments.length - 1]!.end);
   assert.equal(
     cs.reduce((a, c) => a + c.segments, 0),
     tr.segments.length
@@ -226,32 +242,40 @@ test('summarize: short transcript keeps the single-call legacy path and uses SUM
   const out = await sum.summarize(ctx, ROUTE, { meta: { ...META, id: 'short1' }, transcript: tr, sessionId: 'vidglean-short1' });
   assert.equal(ctx.calls.length, 1);
   assert.equal(out, '## 一句话总结\n短');
-  assert.equal(ctx.calls[0].system, prompts.SUMMARY_SYSTEM);
-  assert.ok(ctx.calls[0].messages[0].content[0].text.includes('短转写内容'));
+  assert.equal(ctx.calls[0]!.system, prompts.SUMMARY_SYSTEM);
+  assert.ok(ctx.calls[0]!.messages[0]!.content[0]!.text!.includes('短转写内容'));
 });
 
 test('summarize: long transcript map-reduce calls chunks then reduce, progress reports {chunk,total}, cache reuses chunk summaries', async () => {
   const tr = longTranscript();
   const id = 'long1';
   const meta = { ...META, id };
-  const ctx = fakeCtx((options: any, i: any) => {
+  const ctx = fakeCtx((options, i) => {
     if (options.system === prompts.SUMMARY_CHUNK_SYSTEM) return `- [00:00] 分块摘要 ${i}`;
     return '## 一句话总结\n最终总结';
   });
-  const progress: any[] = [];
-  const logs: any[] = [];
-  const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}`, log: (m: any) => logs.push(m), onProgress: (p: any) => progress.push(p) });
+  const progress: Array<{ chunk: number; total: number }> = [];
+  const logs: string[] = [];
+  const out = await sum.summarize(ctx, ROUTE, {
+    meta,
+    transcript: tr,
+    sessionId: `vidglean-${id}`,
+    log: (m: string) => {
+      logs.push(m);
+    },
+    onProgress: (p: { chunk: number; total: number }) => progress.push(p),
+  });
   assert.equal(out, '## 一句话总结\n最终总结');
   const total = chunks.chunkTranscript(tr, { maxChars: CHUNK_MAX_CHARS_FOR_TEST() }).length;
   assert.ok(total >= 2);
   assert.equal(ctx.calls.length, total + 1);
   // first `total` calls are chunk summaries, the last is the reduce over all chunk digests
   for (let i = 0; i < total; i++) {
-    assert.equal(ctx.calls[i].system, prompts.SUMMARY_CHUNK_SYSTEM);
-    assert.equal(ctx.calls[i].maxTokens, 1600);
+    assert.equal(ctx.calls[i]!.system, prompts.SUMMARY_CHUNK_SYSTEM);
+    assert.equal(ctx.calls[i]!.maxTokens, 1600);
   }
-  assert.equal(ctx.calls[total].system, prompts.SUMMARY_REDUCE_SYSTEM);
-  const reducePrompt = ctx.calls[total].messages[0].content[0].text;
+  assert.equal(ctx.calls[total]!.system, prompts.SUMMARY_REDUCE_SYSTEM);
+  const reducePrompt = ctx.calls[total]!.messages[0]!.content[0]!.text!;
   assert.ok(reducePrompt.includes('分块摘要 0'));
   assert.ok(reducePrompt.includes(`共 ${tr.segments.length} 段`));
   assert.ok(reducePrompt.includes(`1 / ${total}`) || reducePrompt.includes(`第 1 / ${total}`));
@@ -263,19 +287,19 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   // cache written under <DATA_ROOT>/cache/<id>/chunk-summaries.json with signature + promptVersion
   const cacheFile = sum.chunkSummariesPath(id);
   assert.ok(cacheFile.includes(join('cache', id, 'chunk-summaries.json')));
-  const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
+  const cache = JSON.parse(await readFile(cacheFile, 'utf8')) as ChunkCache;
   assert.equal(cache.promptVersion, sum.PROMPT_VERSION);
   assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
   assert.equal(cache.chunks.length, total);
-  assert.ok(cache.chunks.every((c: any) => c.summary.startsWith('- [00:00] 分块摘要')));
+  assert.ok(cache.chunks.every((c) => c.summary.startsWith('- [00:00] 分块摘要')));
 
   // Second run: every chunk summary comes from cache; only the reduce call hits the LLM.
   const ctx2 = fakeCtx('## 一句话总结\n第二次总结');
   const out2 = await sum.summarize(ctx2, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}` });
   assert.equal(ctx2.calls.length, 1);
-  assert.equal(ctx2.calls[0].system, prompts.SUMMARY_REDUCE_SYSTEM);
+  assert.equal(ctx2.calls[0]!.system, prompts.SUMMARY_REDUCE_SYSTEM);
   assert.equal(out2, '## 一句话总结\n第二次总结');
-  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes('分块摘要 0'));
+  assert.ok(ctx2.calls[0]!.messages[0]!.content[0]!.text!.includes('分块摘要 0'));
 });
 
 function CHUNK_MAX_CHARS_FOR_TEST() {
@@ -289,15 +313,15 @@ test('summarize: corrupt chunk cache is tolerated and rebuilt', async () => {
   const cacheFile = sum.chunkSummariesPath(id);
   await mkdir(join(HOME, 'cache', id), { recursive: true });
   await writeFile(cacheFile, '{ not valid json !!!');
-  const ctx = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 新摘要' : '最终'));
+  const ctx = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 新摘要' : '最终'));
   const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: 's' });
   assert.equal(out, '最终');
   assert.ok(ctx.calls.length >= 3);
-  const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
+  const cache = JSON.parse(await readFile(cacheFile, 'utf8')) as ChunkCache;
   assert.ok(cache.chunks.length >= 2);
-  assert.ok(cache.chunks.every((c: any) => c.summary === '- [00:00] 新摘要'));
+  assert.ok(cache.chunks.every((c) => c.summary === '- [00:00] 新摘要'));
   // wrong promptVersion is also a miss
-  const ctx2 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 再摘要' : '最终2'));
+  const ctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 再摘要' : '最终2'));
   await writeFile(cacheFile, JSON.stringify({ ...cache, promptVersion: 'other-version' }));
   await sum.summarize(ctx2, ROUTE, { meta, transcript: tr, sessionId: 's' });
   assert.ok(ctx2.calls.length >= 3);
@@ -307,35 +331,35 @@ test('summarize: changed transcript signature invalidates chunk cache; partial c
   const tr = longTranscript();
   const id = 'invalidate1';
   const meta = { ...META, id };
-  const ctx = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 原摘要' : '最终'));
+  const ctx = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 原摘要' : '最终'));
   await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: 's' });
   const firstCalls = ctx.calls.length;
   assert.ok(firstCalls >= 3);
   // change a segment: signature differs -> every chunk is regenerated
   const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: `${s.text} 改` } : s)) };
-  const ctx2 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 改后摘要' : '最终改'));
+  const ctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 改后摘要' : '最终改'));
   await sum.summarize(ctx2, ROUTE, { meta, transcript: tr2, sessionId: 's' });
   assert.equal(ctx2.calls.length, firstCalls);
   // abort after the first chunk finished: that chunk is already cached, the rest do not run
   const id2 = 'abort1';
   const meta2 = { ...META, id: id2 };
   const ac = new AbortController();
-  const ctx3 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 第一块' : '最终'));
+  const ctx3 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 第一块' : '最终'));
   await assert.rejects(
-    () => sum.summarize(ctx3, ROUTE, { meta: meta2, transcript: tr, signal: ac.signal, sessionId: 's', onProgress: (p: any) => p.chunk === 1 && ac.abort() }),
-    (e: any) => e.name === 'AbortError' || e.code === 'ABORTED'
+    () => sum.summarize(ctx3, ROUTE, { meta: meta2, transcript: tr, signal: ac.signal, sessionId: 's', onProgress: (p: { chunk: number }) => p.chunk === 1 && ac.abort() }),
+    (e) => errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED'
   );
   assert.equal(ctx3.calls.length, 1, 'must not run remaining chunks after abort');
-  const partial = JSON.parse(await readFile(sum.chunkSummariesPath(id2), 'utf8'));
+  const partial = JSON.parse(await readFile(sum.chunkSummariesPath(id2), 'utf8')) as ChunkCache;
   assert.equal(partial.chunks.length, 1);
-  assert.equal(partial.chunks[0].summary, '- [00:00] 第一块');
+  assert.equal(partial.chunks[0]!.summary, '- [00:00] 第一块');
   // resume: only the remaining chunks are generated, cached first chunk is reused
-  const ctx4 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 续跑摘要' : '最终'));
+  const ctx4 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 续跑摘要' : '最终'));
   await sum.summarize(ctx4, ROUTE, { meta: meta2, transcript: tr, sessionId: 's' });
   assert.equal(ctx4.calls.length, firstCalls - 1, 'remaining chunks + reduce only');
-  const resumed = JSON.parse(await readFile(sum.chunkSummariesPath(id2), 'utf8'));
+  const resumed = JSON.parse(await readFile(sum.chunkSummariesPath(id2), 'utf8')) as ChunkCache;
   assert.equal(resumed.chunks.length, chunks.chunkTranscript(tr).length);
-  assert.equal(resumed.chunks[0].summary, '- [00:00] 第一块');
+  assert.equal(resumed.chunks[0]!.summary, '- [00:00] 第一块');
 });
 
 test('summarize: already-aborted signal makes no LLM call', async () => {
@@ -344,7 +368,7 @@ test('summarize: already-aborted signal makes no LLM call', async () => {
   const ctx = fakeCtx('x');
   await assert.rejects(
     () => sum.summarize(ctx, ROUTE, { meta: META, transcript: longTranscript(), signal: ac.signal }),
-    (e: any) => e.name === 'AbortError'
+    (e) => errorLike(e).name === 'AbortError'
   );
   assert.equal(ctx.calls.length, 0);
 });

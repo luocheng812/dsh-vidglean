@@ -23,24 +23,33 @@ try {
         stdio: ['ignore', 'pipe', 'pipe'],
       })
     : execFileSync(pnpm, ['pack', '--pack-destination', packDir, '--ignore-scripts', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-} catch (e: any) {
-  console.error('pnpm pack failed:', e.stderr?.toString?.() || e.message);
+} catch (e: unknown) {
+  const err = e as { stderr?: Buffer | string; message?: string };
+  console.error('pnpm pack failed:', err.stderr?.toString?.() || err.message);
   rmSync(packDir, { recursive: true, force: true });
   process.exit(1);
 }
-let parsed;
+interface PackFile {
+  path: string;
+  size?: number;
+}
+interface PackInfo {
+  files: PackFile[];
+  size?: number | string;
+}
+let parsed: unknown;
 try {
   parsed = JSON.parse(raw.trim().replace(/^\uFEFF/, ''));
 } catch {
   parsed = null;
 }
-const pack = Array.isArray(parsed) ? parsed[0] : parsed;
+const pack = (Array.isArray(parsed) ? parsed[0] : parsed) as PackInfo | null | undefined;
 if (!pack || !Array.isArray(pack.files)) {
   console.error('pnpm pack --json produced no usable file list');
   rmSync(packDir, { recursive: true, force: true });
   process.exit(1);
 }
-const paths: string[] = pack.files.map((f: any) => f.path).sort();
+const paths: string[] = pack.files.map((f) => f.path).sort();
 const tarball = readdirSync(packDir).find((n) => n.endsWith('.tgz'));
 const packedBytes = tarball ? statSync(join(packDir, tarball)).size : Number(pack.size) || 0;
 rmSync(packDir, { recursive: true, force: true });

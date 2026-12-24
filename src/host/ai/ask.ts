@@ -3,11 +3,13 @@ import { streamCompletion } from './llm.ts';
 import { metaBlock, ASK_SYSTEM } from './prompts.ts';
 import { clock } from '../shared/clock.ts';
 import { throwIfAborted } from '../shared/abort.ts';
+import { errorLike } from '../shared/errors.ts';
 import { tokenize, tokenizeIndex } from '../shared/text.ts';
 import * as store from '../library/store.ts';
 import { searchLibraryScored } from '../library/knowledge.ts';
 import { embeddingConfig } from './embeddings.ts';
-/** @typedef {import('./embeddings.ts').FetchLike} FetchLike */
+import type { EmbeddingSettings, FetchLike } from './embeddings.ts';
+import type { Citation, CrossSource, LlmRoute, TaskContext, TaskOpts, TranscriptSegment } from '../shared/types.ts';
 import { retrieveSemanticSources } from '../library/vector.ts';
 
 const BM25_K1 = 1.2;
@@ -15,16 +17,19 @@ const BM25_B = 0.75;
 /** Fallback answer when no transcript segment matches the question (no LLM call is made). */
 export const NO_MATCH_ANSWER = '视频里没有明显提到相关内容。可以换个问法，或查看完整转写稿后再试。';
 
+/** A transcript segment with a relevance score. */
+export type RankedSegment = TranscriptSegment & { score: number };
+
 /** Split a question into normalised numeric values (timecodes removed so 03:15 is not read as 3 and 15). */
-function numericQuery(question: any) {
+function numericQuery(question: unknown): string[] {
   const stripped = String(question ?? '').replace(/\d{1,3}:\d{2}(?::\d{2})?/g, ' ');
   const nums = stripped.match(/\d+(?:\.\d+)?/g) || [];
   return [...new Set(nums)];
 }
 
 /** Parse explicit mm:ss / h:mm:ss mentions in the question into seconds. */
-function timeRefs(question: any) {
-  const out: any[] = [];
+function timeRefs(question: unknown): number[] {
+  const out: number[] = [];
   for (const m of String(question ?? '').matchAll(/\b(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\b/g)) {
     const h = Number(m[1] || 0);
     const mm = Number(m[2]);
@@ -35,7 +40,7 @@ function timeRefs(question: any) {
 }
 
 /** Does `num` occur as a standalone number in `text` (e.g. 2024 does not match 12024 or 2024.5)? */
-function numericHit(text: any, num: any) {
+function numericHit(text: string, num: string): boolean {
   const esc = num.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`(?<![0-9.])${esc}(?![0-9.])`).test(text);
 }
@@ -44,34 +49,30 @@ function numericHit(text: any, num: any) {
  * Stopwords are dropped; every query term is a CJK bigram or an English/number word. Only segments
  * with a positive score are returned (no fallback to the earliest segments); the top `limit` are
  * returned in chronological order with a `score` field.
- * @param {Array<{ start?: number, end?: number, text?: string }>} segments
- * @param {string} question
- * @param {number} [limit]
  */
-export function rankSegments(segments: any, question: any, limit: any = 8) {
-  const segs = Array.isArray(segments) ? segments : [];
+export function rankSegments(segments: readonly TranscriptSegment[] | null | undefined, question: unknown, limit: number = 8): RankedSegment[] {
+  const segs: readonly TranscriptSegment[] = Array.isArray(segments) ? segments : [];
   // Time references are handled by the time bonus, not as numeric tokens (so 01:30 does not require literal "01"/"30").
   const terms = [...new Set(tokenize(String(question ?? '').replace(/\b(?:(?:\d{1,3}):)?\d{1,2}:\d{2}\b/g, ' ')))];
   if (!segs.length || !terms.length || limit <= 0) return [];
-  const docs = segs.map((s: any) => tokenizeIndex(String(s?.text ?? '').toLowerCase()));
+  const docs = segs.map((s) => tokenizeIndex(String(s?.text ?? '').toLowerCase()));
   const n = segs.length;
-  const avgdl = docs.reduce((a: any, d: any) => a + d.length, 0) / n || 1;
-  const df = new Map();
+  const avgdl = docs.reduce((a, d) => a + d.length, 0) / n || 1;
+  const df = new Map<string, number>();
   for (const d of docs) {
     for (const t of new Set(d)) df.set(t, (df.get(t) || 0) + 1);
   }
-  const idfOf = (t: any) => {
+  const idfOf = (t: string): number => {
     const f = df.get(t) || 0;
     return Math.log(1 + (n - f + 0.5) / (f + 0.5));
   };
   const qnums = numericQuery(question);
   const qt = timeRefs(question);
-  const scored: any[] = [];
+  const scored: Array<{ i: number; score: number }> = [];
   for (let i = 0; i < n; i++) {
     const doc = docs[i] || [];
     const dl = doc.length || 1;
-    /** @type {Map<string, number>} */
-    const tf = new Map();
+    const tf = new Map<string, number>();
     for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
     let score = 0;
     for (const t of terms) {
@@ -95,24 +96,22 @@ export function rankSegments(segments: any, question: any, limit: any = 8) {
     }
     if (score > 0) scored.push({ i, score });
   }
-  scored.sort((a: any, b: any) => b.score - a.score || a.i - b.i);
+  scored.sort((a, b) => b.score - a.score || a.i - b.i);
   const top = scored.slice(0, limit);
-  top.sort((a: any, b: any) => a.i - b.i);
-  return top.map(({ i, score }: any) => ({ ...segs[i], score: Math.round(score * 10000) / 10000 }));
+  top.sort((a, b) => a.i - b.i);
+  return top.map(({ i, score }) => ({ ...(segs[i] as TranscriptSegment), score: Math.round(score * 10000) / 10000 }));
 }
 
 /**
  * Extract [mm:ss] / [h:mm:ss] timestamps actually present in the model's answer and map each to
  * the transcript segment it points at. Deduplicated, chronological; keeps the legacy { t, end, text }
  * citation shape (UI clicks t). Timestamps that map to no segment are dropped.
- * @param {string} answer
- * @param {Array<{ start?: number, end?: number, text?: string }>} segments
  */
-export function citationsFromAnswer(answer: any, segments: any) {
-  const segs = Array.isArray(segments) ? segments : [];
+export function citationsFromAnswer(answer: unknown, segments: readonly TranscriptSegment[] | null | undefined): Citation[] {
+  const segs: readonly TranscriptSegment[] = Array.isArray(segments) ? segments : [];
   if (!segs.length) return [];
-  const seen = new Set();
-  const out: any[] = [];
+  const seen = new Set<number>();
+  const out: Citation[] = [];
   for (const m of String(answer ?? '').matchAll(/\[(?:(\d{1,3}):)?(\d{1,2}):(\d{2})\]/g)) {
     const t = Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
     let idx = -1;
@@ -144,12 +143,26 @@ export function citationsFromAnswer(answer: any, segments: any) {
     const rawEnd = Number(seg?.end);
     out.push({ t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 120) });
   }
-  out.sort((a: any, b: any) => a.t - b.t);
+  out.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   return out;
 }
 
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { question?: string, plan?: string }} [opts] */
-export async function answerQuestion(ctx: any, route: any, { meta, transcript, notes, question, signal, sessionId }: any = {}) {
+export interface AnswerQuestionOpts extends TaskOpts {
+  question?: string | undefined;
+  plan?: string | undefined;
+}
+
+export interface AnswerQuestionResult {
+  text: string;
+  citations: Citation[];
+  retrieved: RankedSegment[];
+}
+
+export async function answerQuestion(
+  ctx: TaskContext | null | undefined,
+  route: LlmRoute | null | undefined,
+  { meta, transcript, notes, question, signal, sessionId }: AnswerQuestionOpts = {}
+): Promise<AnswerQuestionResult> {
   throwIfAborted(signal);
   const segments = transcript?.segments || [];
   const ranked = rankSegments(segments, question, 10);
@@ -157,7 +170,7 @@ export async function answerQuestion(ctx: any, route: any, { meta, transcript, n
     // 零命中：不调用 LLM，也不把最早的片段硬塞给模型；如实告知并留空 citations/retrieved。
     return { text: NO_MATCH_ANSWER, citations: [], retrieved: [] };
   }
-  const context = ranked.map((s: any) => `[${clock(s.start)}] ${s.text}`).join('\n');
+  const context = ranked.map((s) => `[${clock(s.start)}] ${s.text}`).join('\n');
   const noteText = notes ? `\n【视频学习笔记（摘要）】\n${notes.overview}\n${(notes.takeaways || []).join('\n')}` : '';
   const prompt = [
     metaBlock(meta),
@@ -198,20 +211,55 @@ export const CROSS_ASK_SYSTEM =
   '5. 用用户提问的语言回答（默认中文）。';
 
 /** Format seconds as [mm:ss] / [h:mm:ss] for prompt lines. */
-function stamp(sec: any) {
+function stamp(sec: unknown): string {
   const total = Math.max(0, Math.round(Number(sec) || 0));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  const pad = (n: any) => String(n).padStart(2, '0');
+  const pad = (n: number): string => String(n).padStart(2, '0');
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 /** Parse a [mm:ss] / [h:mm:ss] literal into seconds (NaN when malformed). */
-function parseStamp(text: any) {
+function parseStamp(text: unknown): number {
   const m = /^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})$/.exec(String(text || ''));
   if (!m) return NaN;
   return Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+export interface CrossRetrieveOpts {
+  topK?: number | undefined;
+  perVideo?: number | undefined;
+  maxChars?: number | undefined;
+  platform?: string | undefined;
+  tag?: string | undefined;
+  collection?: string | undefined;
+  signal?: AbortSignal | undefined;
+  onProgress?: ((p: { current: number; total: number }) => void) | undefined;
+  settings?: EmbeddingSettings | null | undefined;
+  fetchImpl?: FetchLike | undefined;
+}
+
+export interface RetrievalInfo {
+  mode: string;
+  model?: string;
+}
+
+export interface CrossRetrieveResult {
+  sources: CrossSource[];
+  candidates: number;
+  retrieval?: RetrievalInfo;
+}
+
+/** Search-result candidate row used by lexical cross-video retrieval. */
+interface ScoredVideoCandidate {
+  id: string;
+  title?: string;
+  author?: string;
+  duration?: number;
+  platform?: string;
+  score?: number;
+  matchedTerms?: string[];
 }
 
 /**
@@ -225,12 +273,9 @@ function parseStamp(text: any) {
  * library read) so cancelling a cross-video ask job does not keep scanning videos. An optional
  * onProgress({ current, total }) callback reports how many ranked candidates were examined so a
  * job can show measured progress (and may itself abort the signal).
- * @param {string} question
- * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string, signal?: AbortSignal, onProgress?: (p: { current: number, total: number }) => void, settings?: any, fetchImpl?: FetchLike }} [opts]
- * @returns {Promise<{ sources: Array<any>, candidates: number }>} (a semantic retrieval also attaches `retrieval`)
  */
 export async function retrieveCrossSources(
-  question: any,
+  question: unknown,
   {
     topK = CROSS_TOP_K,
     perVideo = CROSS_SEGMENTS_PER_VIDEO,
@@ -242,8 +287,8 @@ export async function retrieveCrossSources(
     onProgress,
     settings,
     fetchImpl,
-  }: any = {}
-) {
+  }: CrossRetrieveOpts = {}
+): Promise<CrossRetrieveResult> {
   throwIfAborted(signal);
   const q = String(question ?? '').trim();
   if (!q) return { sources: [], candidates: 0 };
@@ -257,30 +302,33 @@ export async function retrieveCrossSources(
     try {
       const sem = await retrieveSemanticSources(q, { settings, topK: maxVideos, perVideo: per, maxChars, platform, tag, collection, signal, onProgress, fetchImpl });
       throwIfAborted(signal);
-      if (sem.sources.length) return Object.assign({ sources: sem.sources, candidates: sem.candidates }, { retrieval: { mode: 'semantic', model: semCfg.model } });
-    } catch (e: any) {
-      if (e?.name === 'AbortError' || signal?.aborted) throw e;
+      if (sem.sources.length) {
+        return { sources: sem.sources, candidates: sem.candidates, retrieval: { mode: 'semantic', model: semCfg.model } };
+      }
+    } catch (e) {
+      if (errorLike(e).name === 'AbortError' || signal?.aborted) throw e;
       // fall through to lexical retrieval
     }
   }
   // Pull a wider candidate list than topK: high-scoring videos whose transcript does not match are skipped.
-  const candidates = await searchLibraryScored(q, { limit: Math.max(20, maxVideos * 5), platform, tag, collection });
+  const candidates = (await searchLibraryScored(q, { limit: Math.max(20, maxVideos * 5), platform, tag, collection })) as ScoredVideoCandidate[];
   throwIfAborted(signal);
   if (!candidates.length) return { sources: [], candidates: 0 };
   let budget = Math.max(600, Math.trunc(Number(maxChars)) || CROSS_CONTEXT_CHARS);
-  const sources: any[] = [];
+  const sources: CrossSource[] = [];
   for (let i = 0; i < candidates.length; i++) {
     throwIfAborted(signal);
     if (sources.length >= maxVideos || budget <= 0) break;
     onProgress?.({ current: i + 1, total: candidates.length });
     throwIfAborted(signal);
     const c = candidates[i];
+    if (!c) continue;
     const data = await store.getVideo(c.id);
     throwIfAborted(signal);
-    const segs = data?.transcript?.segments || [];
+    const segs: TranscriptSegment[] = data?.transcript?.segments || [];
     const ranked = rankSegments(segs, q, per);
     if (!ranked.length) continue;
-    const picked: any[] = [];
+    const picked: Array<TranscriptSegment & { score: number }> = [];
     for (const s of ranked) {
       const text = String(s.text ?? '')
         .replace(/\s+/g, ' ')
@@ -295,7 +343,7 @@ export async function retrieveCrossSources(
       picked.push({ start, end: Number.isFinite(rawEnd) && rawEnd >= start ? rawEnd : start, text, score: s.score });
     }
     if (!picked.length) continue;
-    picked.sort((a: any, b: any) => a.start - b.start);
+    picked.sort((a, b) => a.start - b.start);
     sources.push({
       label: sources.length + 1,
       id: c.id,
@@ -312,20 +360,33 @@ export async function retrieveCrossSources(
   return { sources, candidates: candidates.length };
 }
 
+/** The subset of a cross-video source the prompt/citation builders need (partial test/fixture shapes accepted). */
+export interface CrossSourceInput {
+  label?: number | undefined;
+  id?: string | undefined;
+  title?: string | undefined;
+  author?: string | undefined;
+  duration?: number | undefined;
+  platform?: string | undefined;
+  url?: string | undefined;
+  score?: number | undefined;
+  matchedTerms?: string[] | undefined;
+  segments?: ReadonlyArray<{ start?: number | undefined; end?: number | undefined; text?: string | undefined; score?: number | undefined }> | undefined;
+}
+
 /**
  * Build the cross-video prompt: per-source header (#n, title, video id, author, duration) and its
  * chronological [mm:ss] lines, then the question and the [#n mm:ss] citation instruction.
- * @param {Array<any>} sources
- * @param {string} question
  */
-export function buildCrossPrompt(sources: any, question: any) {
-  const blocks = (Array.isArray(sources) ? sources : []).map((s: any) => {
+export function buildCrossPrompt(sources: readonly CrossSourceInput[] | null | undefined, question: unknown): string {
+  const list: readonly CrossSourceInput[] = Array.isArray(sources) ? sources : [];
+  const blocks = list.map((s) => {
     const header = [
       `【来源 #${s.label}】${s.title || ''}`,
       `视频 ID：${s.id}`,
       `作者：${s.author || '未知'}；时长：${stamp(s.duration)}（${s.duration || 0} 秒）；平台：${s.platform || 'bilibili'}`,
     ].join('\n');
-    return `${header}\n${(s.segments || []).map((seg: any) => `[${stamp(seg.start)}] ${seg.text}`).join('\n')}`;
+    return `${header}\n${(s.segments || []).map((seg) => `[${stamp(seg.start)}] ${seg.text}`).join('\n')}`;
   });
   return [
     `【跨视频检索到的资料片段（来源编号 #1..#${blocks.length}；每个片段的时间戳是该视频内的时间）】`,
@@ -337,20 +398,28 @@ export function buildCrossPrompt(sources: any, question: any) {
   ].join('\n');
 }
 
+/** A verified cross-video citation: always carries its source label/id/title and a real timestamp. */
+export interface CrossCitation extends Citation {
+  label: number;
+  id: string;
+  title: string;
+  t: number;
+  end: number;
+  text: string;
+}
+
 /**
  * Verify the model's cross-video citations against the RETRIEVED sources only: `[#n mm:ss]` maps to
  * a segment of source #n (timestamp inside that segment, or a small gap tolerance as single-video
  * citations); a label without a matching source is dropped. A bare `[mm:ss]` without a [#n] label is
  * NOT accepted for cross-video answers (it has no source attribution); a timestamp-less `[#n]` is
  * not a verifiable citation either and is dropped. Each citation carries its source id/title.
- * @param {string} answer
- * @param {Array<any>} sources
  */
-export function parseCrossCitations(answer: any, sources: any) {
-  const list = Array.isArray(sources) ? sources : [];
-  const byLabel = new Map(list.map((s: any, i: any) => [Number(s.label ?? i + 1), s]));
-  const seen = new Set();
-  const out: any[] = [];
+export function parseCrossCitations(answer: unknown, sources: readonly CrossSourceInput[] | null | undefined): CrossCitation[] {
+  const list: readonly CrossSourceInput[] = Array.isArray(sources) ? sources : [];
+  const byLabel = new Map<number, CrossSourceInput>(list.map((s, i) => [Number(s.label ?? i + 1), s]));
+  const seen = new Set<string>();
+  const out: CrossCitation[] = [];
   for (const m of String(answer ?? '').matchAll(/\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g)) {
     const label = Number(m[1]);
     const src = byLabel.get(label);
@@ -388,18 +457,27 @@ export function parseCrossCitations(answer: any, sources: any) {
     if (seen.has(key)) continue;
     seen.add(key);
     const rawEnd = Number(seg?.end);
-    out.push({ label, id: src.id, title: src.title || src.id, t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 160) });
+    out.push({ label, id: src.id ?? '', title: src.title || src.id || '', t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 160) });
   }
-  out.sort((a: any, b: any) => a.label - b.label || (a.t ?? -1) - (b.t ?? -1));
+  out.sort((a, b) => a.label - b.label || (a.t ?? -1) - (b.t ?? -1));
   return out;
+}
+
+export interface AnswerAcrossOpts {
+  question?: string | undefined;
+  sources?: readonly CrossSourceInput[] | undefined;
+  signal?: AbortSignal | undefined;
+  sessionId?: string | undefined;
 }
 
 /**
  * Answer a question across the retrieved sources with a timestamp + source-verified citation list.
- * @param {any} ctx @param {{ provider: string, model: string } | null} route
- * @param {{ question?: string, sources?: Array<any>, signal?: AbortSignal, sessionId?: string }} [opts]
  */
-export async function answerAcrossVideos(ctx: any, route: any, { question = '', sources = [], signal, sessionId }: any = {}) {
+export async function answerAcrossVideos(
+  ctx: TaskContext | null | undefined,
+  route: LlmRoute | null | undefined,
+  { question = '', sources = [], signal, sessionId }: AnswerAcrossOpts = {}
+): Promise<{ text: string; citations: CrossCitation[] }> {
   throwIfAborted(signal);
   const prompt = buildCrossPrompt(sources, question);
   const text = await streamCompletion(ctx, route, { system: CROSS_ASK_SYSTEM, prompt, maxTokens: 2048, signal, sessionId: sessionId || 'vidglean-ask-all' });

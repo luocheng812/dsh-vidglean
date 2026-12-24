@@ -1,44 +1,49 @@
     /* ---------------- knowledge home: stats, review queue, concepts, recent ---------------- */
     // Tolerate older hosts / partial payloads: every field is read through a tiny guard.
 /**
-     * @param {any} [v]
+     * @param {unknown} v
      */
     function homeCount(v) {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
     }
 /**
-     * @param {any} [v]
+     * @param {unknown} v
+     * @returns {Record<string, unknown>}
      */
     function homeObj(v) {
-      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+      return /** @type {Record<string, unknown>} */ (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     }
 /**
-     * @param {any} [v]
+     * @param {unknown} v
+     * @returns {unknown[]}
      */
     function homeList(v) {
       return Array.isArray(v) ? v : [];
     }
 /**
-     * @param {any} [state]
+     * @param {string | null | undefined} state
      */
     function homeStateText(state) {
-      return t('overview.reviewState.' + (REVIEW_STATES.includes(state) ? state : 'new'));
+      return t('overview.reviewState.' + (REVIEW_STATES.includes(/** @type {string} */ (state)) ? state : 'new'));
     }
 
     // The home page is the default view when no video is selected: it is the
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
 /**
-     * @param {any} [props]
+     * @param {VgViewHomeProps} props
      */
     function viewHome(props) {
       const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
-      const stats = homeObj(hh.stats);
-      const queue = homeList(hh.queue);
-      const concepts = homeList(hh.concepts);
-      const recent = homeList(hh.recent);
+      const stats = homeObj(hh['stats']);
+      /** @type {VgHomeQueueItem[]} */
+      const queue = /** @type {VgHomeQueueItem[]} */ (homeList(hh['queue']));
+      /** @type {VgHomeConcept[]} */
+      const concepts = /** @type {VgHomeConcept[]} */ (homeList(hh['concepts']));
+      /** @type {VgHomeRecentItem[]} */
+      const recent = /** @type {VgHomeRecentItem[]} */ (homeList(hh['recent']));
       const libCount = homeList(library).length;
       const statItems = /** @type {Array<[string, string, string]>} */ ([
         ['videos', 'home.stat.videos', '🎬'],
@@ -50,7 +55,7 @@
       ]);
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
 /**
-       * @param {any} [it]
+       * @param {VgHomeQueueItem} it
        */
       const goReview = (it) => {
         const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
@@ -59,13 +64,13 @@
       };
       // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
 /**
-       * @param {any} [c]
+       * @param {VgHomeConcept} c
        */
       const openConcept = (c) => {
         const sec = Math.max(0, Math.floor(Number(c.t) || 0));
         const p = openVideo(c.id);
         if (p && typeof p.then === 'function') {
-          return p.then(/** @param {any} [data] */ (data)=> {
+          return p.then(/** @param {VgVideo | null} data */ (data)=> {
             if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
             return data;
           });
@@ -94,9 +99,9 @@
             statItems.map(([k, lk, icon]) =>
               h(
                 'div',
-                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(/** @type {any} */ (stats)[k]) > 0 ? ' vg-stat-hot' : '') },
+                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(stats[k]) > 0 ? ' vg-stat-hot' : '') },
                 h('span', { className: 'vg-stat-ico', 'aria-hidden': 'true' }, icon),
-                h('div', { className: 'vg-stat-n' }, String(homeCount(/** @type {any} */ (stats)[k]))),
+                h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
             )

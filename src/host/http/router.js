@@ -1,7 +1,7 @@
-/** HTTP API router: maps METHOD + route to a handler module and renders JSON/413/500 responses. */
 import { API_PREFIX } from '../shared/constants.js';
 import { loadSettings } from '../runtime/state.js';
 import { json, BodyTooLargeError } from './http.js';
+import { errorLike } from '../shared/errors.js';
 import * as statusRoutes from './routes/status.js';
 import * as libraryRoutes from './routes/library.js';
 import * as storageRoutes from './routes/storage.js';
@@ -67,7 +67,7 @@ export function createApiHandler(getCtx) {
         json(res, 413, { ok: false, error: e.message, code: 'BODY_TOO_LARGE' });
         return;
       }
-      json(res, 500, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
+      json(res, 500, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR' });
     }
   };
 }

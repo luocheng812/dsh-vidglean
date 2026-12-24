@@ -1,7 +1,7 @@
     /* ---------------- markdown renderers ---------------- */
 /**
-     * @param {any} [text]
-     * @param {any} [meta]
+     * @param {string | number | null | undefined} text
+     * @param {VgMeta | null | undefined} meta
      */
     function renderInline(text,meta) {
       const parts = String(text).split(/(\[(?:\d{1,2}:)?\d{2}:\d{2}\]|`[^`]+`|\*\*[^*]+\*\*)/g);
@@ -17,12 +17,14 @@
       });
     }
 
-    /** @param {{ text: any, meta: any }} _p */
+    /** @param {VgMarkdownProps} _p */
     function Markdown({ text, meta }) {
       if (!text) return null;
       const lines = String(text).split(/\r?\n/);
+      /** @type {import('react').ReactElement[]} */
       const out = [];
-      let list = /** @type {any[]} */ ([]);
+      /** @type {string[]} */
+      let list = [];
       let ol = false;
       const flush = () => {
         if (!list.length) return;
@@ -61,14 +63,15 @@
         }
         if (/^\|/.test(line) && /^\|?\s*:?-{2,}/.test((lines[i + 1] || '').trim())) {
           flush();
-/**
-           * @param {any} [l]
+          /**
+           * @param {string} l
+           * @returns {string[]}
            */
           const cells = (l) =>
             l
               .replace(/^\||\|$/g, '')
               .split('|')
-              .map(/** @param {any} [c] */ (c)=> c.trim());
+              .map(/** @param {string} c */ (c)=> c.trim());
           const head = cells(line);
           const rows = [];
           i += 2;
@@ -77,12 +80,12 @@
             i++;
           }
           i--;
-          const th = head.map(/** @param {any} [c] @param {any} [j] */ (c,j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map(/** @param {string} c @param {number} j */ (c,j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map(/** @param {any} [c] @param {any} [j] */ (c,j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map(/** @param {string} c @param {number} j */ (c,j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
             )
           );
           out.push(

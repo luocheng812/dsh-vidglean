@@ -1,5 +1,5 @@
 /**
-     * @param {any} [props]
+     * @param {VgPanelIconProps} props
      */
     function PanelIcon(props) {
       const size = (props && props.size) || 18;
@@ -15,11 +15,13 @@
 
     return {
       inject: ['slots', 'locale'],
-      /** @param {any} [ctx] */
+      /** @param {VgPluginContext} ctx */
       apply(ctx) {
-        if (ctx.locale && typeof ctx.locale.register === 'function') {
+        const locale = ctx.locale;
+        if (locale && typeof locale.register === 'function') {
+          const register = locale.register;
           ctx.effect(function () {
-            return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });
+            return register.call(locale, I18N_NS, { zh: ZH, en: EN });
           }, 'dsh-vidglean: dictionaries');
         }
         bindLocale(ctx && ctx.locale);

@@ -8,11 +8,13 @@
 import { BUILTIN_ADAPTERS, getAdapter, getAdapterById } from './adapters.js';
 /** Built-in platform keys → UI labels (derived from the adapter table so they cannot drift). */
 export const PLATFORM_LABELS = Object.freeze(Object.fromEntries(BUILTIN_ADAPTERS.map((adapter) => [adapter.id, adapter.label])));
-/** @param {string} platform @returns {string} */
 export function labelOf(platform) {
   if (!platform) return '其他站点';
   const key = String(platform);
-  if (Object.hasOwn(PLATFORM_LABELS, key)) return PLATFORM_LABELS[key];
+  if (Object.hasOwn(PLATFORM_LABELS, key)) {
+    const label = PLATFORM_LABELS[key];
+    if (label) return label;
+  }
   const adapter = getAdapterById(key);
   return adapter ? adapter.label : key;
 }

@@ -1,13 +1,14 @@
 /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
 /**
- * @param {any} [props]
+ * @param {VgKbDataPaneProps} props
  */
 function kbDataPane(props) {
   const { status, loadStatus, reindexing, reindexLog, reindexErr, error, progress, logs, cancelReindex, draft, setDraft, saving, msg, saveEmbedding } = props;
   const lastLog = reindexLog || (Array.isArray(logs) && logs.length ? logs[logs.length - 1] : '');
-  const paths = (status && status.paths) || {};
+  const paths = /** @type {Partial<VgKbPaths>} */ ((status && status.paths) || {});
   const videos = (status && status.videos) || [];
-  const totals = (status && status.totals) || {};
+  const totals = (status && status.totals) || /** @type {VgKbTotals} */ ({});
+  /** @type {Array<[string, string | undefined]>} */
   const pathRows = [
     ['kb.data.pathRoot', paths.dataRoot],
     ['kb.data.pathLibrary', paths.library],
@@ -15,7 +16,7 @@ function kbDataPane(props) {
     ['kb.data.pathSearch', paths.searchIndex],
   ];
   const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
-  const covered = videos.filter(/** @param {any} [v] */ (v)=> v.indexed).length;
+  const covered = videos.filter(/** @param {VgKbVideo} v */ (v)=> v.indexed).length;
   return h(
     'div',
     { className: 'vg-kb-pane' },
@@ -46,7 +47,7 @@ function kbDataPane(props) {
         { className: 'vg-kb-pipeline' },
         pipeline.map((s, i) => h('li', { key: i }, h('span', { className: 'vg-kb-step-n' }, String(i + 1)), h('span', null, s)))
       ),
-      !(status && totals.chunks > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
+      !((totals.chunks || 0) > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
     ),
     h(
       'section',
@@ -86,7 +87,7 @@ function kbDataPane(props) {
               h(
                 'tbody',
                 null,
-                videos.map(/** @param {any} [v] */ (v)=>
+                videos.map(/** @param {VgKbVideo} v */ (v)=>
                   h(
                     'tr',
                     { key: v.id, className: v.indexed ? '' : 'vg-kb-row-warn' },
@@ -117,7 +118,7 @@ function kbDataPane(props) {
           h('span', { className: 'vg-kb-field-label' }, t('kb.data.provider')),
           h(
             'select',
-            { className: 'vg-input', value: draft.embeddingProvider, onChange: /** @param {any} [e] */ (e)=> setDraft(/** @param {any} [p] */ (p)=> ({ ...p, embeddingProvider: e.target.value })) },
+            { className: 'vg-input', value: draft.embeddingProvider, onChange: /** @param {VgValueEvent} e */ (e)=> setDraft((p)=> /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingProvider: e.target.value })) },
             h('option', { value: 'ollama' }, t('kb.data.providerOllama')),
             h('option', { value: 'off' }, t('kb.data.providerOff'))
           )
@@ -126,13 +127,13 @@ function kbDataPane(props) {
           'label',
           { className: 'vg-kb-field' },
           h('span', { className: 'vg-kb-field-label' }, t('kb.data.baseUrl')),
-          h('input', { className: 'vg-input', type: 'url', value: draft.embeddingBaseUrl, placeholder: 'http://127.0.0.1:11434', onChange: /** @param {any} [e] */ (e)=> setDraft(/** @param {any} [p] */ (p)=> ({ ...p, embeddingBaseUrl: e.target.value })) })
+          h('input', { className: 'vg-input', type: 'url', value: draft.embeddingBaseUrl, placeholder: 'http://127.0.0.1:11434', onChange: /** @param {VgValueEvent} e */ (e)=> setDraft((p)=> /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingBaseUrl: e.target.value })) })
         ),
         h(
           'label',
           { className: 'vg-kb-field' },
           h('span', { className: 'vg-kb-field-label' }, t('kb.data.model')),
-          h('input', { className: 'vg-input', type: 'text', value: draft.embeddingModel, placeholder: 'qwen3-embedding:0.6b', onChange: /** @param {any} [e] */ (e)=> setDraft(/** @param {any} [p] */ (p)=> ({ ...p, embeddingModel: e.target.value })) })
+          h('input', { className: 'vg-input', type: 'text', value: draft.embeddingModel, placeholder: 'qwen3-embedding:0.6b', onChange: /** @param {VgValueEvent} e */ (e)=> setDraft((p)=> /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingModel: e.target.value })) })
         ),
         h('div', { className: 'vg-kb-hint' }, t('kb.data.modelHint')),
         h(

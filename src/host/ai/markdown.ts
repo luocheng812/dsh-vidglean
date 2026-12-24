@@ -1,8 +1,16 @@
 /** Markdown export of notes + summary + cards + quiz + transcript. Pure (only depends on shared/clock). */
 import { clock } from '../shared/clock.ts';
+import type { Card, Notes, QuizItem, Transcript, VideoMeta } from '../shared/types.ts';
 
 /* ------------------------------ markdown export ------------------------------ */
-export function renderNotesMarkdown(meta: any, transcript: any, summaryText: any, notes: any, quiz: any, cards: any) {
+export function renderNotesMarkdown(
+  meta: VideoMeta,
+  transcript: Transcript | null | undefined,
+  summaryText: string | null | undefined,
+  notes: Notes | null | undefined,
+  quiz: QuizItem[] | null | undefined,
+  cards: Card[] | null | undefined
+): string {
   const lines: string[] = [];
   lines.push(`# ${meta.title}`, '');
   lines.push(
@@ -20,7 +28,7 @@ export function renderNotesMarkdown(meta: any, transcript: any, summaryText: any
     for (const c of notes.chapters || []) {
       lines.push(`### [${clock(c.start)}] ${c.title}`, '', c.summary, '');
       for (const p of c.points || []) {
-        lines.push(`- **${p.title}**：${p.detail}${p.evidence?.length ? ` ${p.evidence.map((e: any) => `[${clock(e.t)}]`).join(' ')}` : ''}`);
+        lines.push(`- **${p.title}**：${p.detail}${p.evidence?.length ? ` ${p.evidence.map((e) => `[${clock(e.t)}]`).join(' ')}` : ''}`);
       }
       lines.push('');
     }
@@ -30,30 +38,30 @@ export function renderNotesMarkdown(meta: any, transcript: any, summaryText: any
         '',
         '| 概念 | 解释 | 时间 |',
         '| --- | --- | --- |',
-        ...notes.concepts.map((c: any) => `| ${c.term} | ${String(c.meaning).replace(/\|/g, '/')} | ${clock(c.t)} |`),
+        ...notes.concepts.map((c) => `| ${c.term} | ${String(c.meaning).replace(/\|/g, '/')} | ${clock(c.t)} |`),
         ''
       );
     }
     if (notes.formulas?.length) {
-      lines.push('### 关键数字 / 公式 / 参数', '', ...notes.formulas.map((f: any) => `- **${f.name}**：${f.value}${f.note ? `（${f.note}）` : ''} [${clock(f.t)}]`), '');
+      lines.push('### 关键数字 / 公式 / 参数', '', ...notes.formulas.map((f) => `- **${f.name}**：${f.value}${f.note ? `（${f.note}）` : ''} [${clock(f.t)}]`), '');
     }
     if (notes.tips?.length) {
-      lines.push('### 易错点与提醒', '', ...notes.tips.map((t: any) => `- ${t}`), '');
+      lines.push('### 易错点与提醒', '', ...notes.tips.map((t) => `- ${t}`), '');
     }
     if (notes.takeaways?.length) {
-      lines.push('### 核心收获', '', ...notes.takeaways.map((t: any) => `- ${t}`), '');
+      lines.push('### 核心收获', '', ...notes.takeaways.map((t) => `- ${t}`), '');
     }
   }
   if (cards?.length) {
-    lines.push('## 三、复习闪卡（主动回忆）', '', ...cards.flatMap((c: any, i: any) => [`${i + 1}. **${c.q}**`, `   - 答案：${c.a}${c.t ? ` [${clock(c.t)}]` : ''}`]), '');
+    lines.push('## 三、复习闪卡（主动回忆）', '', ...cards.flatMap((c, i) => [`${i + 1}. **${c.q}**`, `   - 答案：${c.a}${c.t ? ` [${clock(c.t)}]` : ''}`]), '');
   }
   if (quiz?.length) {
     lines.push(
       '## 四、自测题',
       '',
-      ...quiz.flatMap((q: any, i: any) => [
+      ...quiz.flatMap((q, i) => [
         `**${i + 1}. ${q.q}**`,
-        ...(q.options || []).map((o: any, j: any) => `   ${String.fromCharCode(65 + j)}. ${o}`),
+        ...(q.options || []).map((o, j) => `   ${String.fromCharCode(65 + j)}. ${o}`),
         `   - 答案：${q.answer}`,
         `   - 解析：${q.explain}${q.t ? ` [${clock(q.t)}]` : ''}`,
         '',
@@ -62,6 +70,6 @@ export function renderNotesMarkdown(meta: any, transcript: any, summaryText: any
     );
   }
   const segs = transcript?.segments || [];
-  if (segs.length) lines.push('## 五、原文（带时间戳）', '', ...segs.map((s: any) => `- [${clock(s.start)}] ${s.text}`), '');
+  if (segs.length) lines.push('## 五、原文（带时间戳）', '', ...segs.map((s) => `- [${clock(s.start)}] ${s.text}`), '');
   return lines.join('\n');
 }

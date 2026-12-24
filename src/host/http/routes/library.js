@@ -6,9 +6,10 @@ import * as kb from '../../library/knowledge.js';
 import { loadVideo, opAskAll } from '../../ops.js';
 import { findRunningJobFor, beginActiveOp } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
-export async function videoTags({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
+import { errorLike } from '../../shared/errors.js';
+export async function videoTags({ req, res }) {
   const body = await readBody(req);
-  const id = String(body.id || '');
+  const id = String(body['id'] || '');
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
     return;
@@ -16,9 +17,9 @@ export async function videoTags({ req, res, url: _url, settings: _settings, ctx:
   // Read-modify-write under the per-video meta lock: never overwrite review/summary/tags
   // that another request or a running AI job just wrote from its own snapshot.
   const meta = await store.updateMeta(id, (m) => {
-    if ('tags' in body) m.tags = kb.normTags(body.tags);
-    if ('collections' in body) m.collections = kb.normTags(body.collections);
-    if ('favorite' in body) m.favorite = body.favorite === true;
+    if ('tags' in body) m.tags = kb.normTags(body['tags']);
+    if ('collections' in body) m.collections = kb.normTags(body['collections']);
+    if ('favorite' in body) m.favorite = body['favorite'] === true;
   });
   if (!meta) {
     json(res, 404, { ok: false, error: 'not found' });
@@ -31,10 +32,10 @@ export async function videoTags({ req, res, url: _url, settings: _settings, ctx:
  * state must be one of new | learning | reviewed | mastered. Every accepted call increments
  * review count by 1 and stamps lastReviewedAt; the response echoes the stored review record.
  */
-export async function videoReview({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function videoReview({ req, res }) {
   const body = await readBody(req);
-  const id = String(body.id || '');
-  const state = String(body.state || '');
+  const id = String(body['id'] || '');
+  const state = String(body['state'] || '');
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
     return;
@@ -56,9 +57,9 @@ export async function videoReview({ req, res, url: _url, settings: _settings, ct
   json(res, 200, { ok: true, value });
 }
 /** POST /knowledge-pack-import { dir, overwrite? } — import a portable knowledge pack directory. */
-export async function knowledgePackImport({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function knowledgePackImport({ req, res }) {
   const body = await readBody(req);
-  const dir = String(body?.dir || '').trim();
+  const dir = String(body?.['dir'] || '').trim();
   if (!dir) {
     json(res, 400, { ok: false, error: 'missing dir' });
     return;
@@ -70,7 +71,7 @@ export async function knowledgePackImport({ req, res, url: _url, settings: _sett
     const release = beginActiveOp('import-pack', opParams);
     try {
       const value = await kb.importKnowledgePack(dir, {
-        overwrite: body.overwrite === true,
+        overwrite: body['overwrite'] === true,
         isBusy: (id) => Boolean(findRunningJobFor(id, { excludeActions: ['import-pack'] })),
       });
       json(res, 200, { ok: true, value });
@@ -78,22 +79,22 @@ export async function knowledgePackImport({ req, res, url: _url, settings: _sett
       release();
     }
   } catch (e) {
-    json(res, 400, { ok: false, error: String(e?.message || e) });
+    json(res, 400, { ok: false, error: String(errorLike(e).message || e) });
   }
 }
-export async function knowledgePack({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function knowledgePack({ req, res }) {
   const body = await readBody(req);
   try {
-    const r = await kb.buildKnowledgePack(Array.isArray(body.ids) && body.ids.length ? body.ids : null, {
-      includeTranscript: body.includeTranscript === true,
-      includeChat: body.includeChat === true,
+    const r = await kb.buildKnowledgePack(Array.isArray(body['ids']) && body['ids'].length ? body['ids'].map(String) : null, {
+      includeTranscript: body['includeTranscript'] === true,
+      includeChat: body['includeChat'] === true,
     });
     json(res, 200, { ok: true, value: r });
   } catch (e) {
-    json(res, 500, { ok: false, error: String(e?.message || e) });
+    json(res, 500, { ok: false, error: String(errorLike(e).message || e) });
   }
 }
-export async function video({ req: _req, res, url, settings: _settings, ctx: _ctx }) {
+export async function video({ res, url }) {
   const id = url.searchParams.get('id') || '';
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
@@ -188,12 +189,12 @@ export async function fetchRemoteCover(url, { timeoutMs = COVER_FETCH_TIMEOUT_MS
 }
 /**
  * GET /cover?id= — SSRF-hardened cover endpoint.
- * Policy: the local library/<id>/cover.webp is always preferred (any platform). Remote URLs are
+ * Policy: the local library/<id>/cover.webp is always preferred (every platform). Remote URLs are
  * fetched only for bilibili metadata (its `pic` comes from the Bilibili API); for every other
  * platform an arbitrary http(s) meta.cover from a pack / yt-dlp is never fetched server-side —
  * the client falls back to its placeholder when there is no local file (404).
  */
-export async function cover({ req: _req, res, url, settings: _settings, ctx: _ctx }) {
+export async function cover({ res, url }) {
   const id = url.searchParams.get('id') || '';
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
@@ -226,7 +227,7 @@ export async function cover({ req: _req, res, url, settings: _settings, ctx: _ct
     res.writeHead(200, { 'content-type': contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600' });
     res.end(buf);
   } catch (e) {
-    json(res, 502, { ok: false, error: String(e?.message || e) });
+    json(res, 502, { ok: false, error: String(errorLike(e).message || e) });
   }
 }
 /** Media content types by file extension for the local stream endpoint. */
@@ -335,25 +336,26 @@ export async function media({ req, res, url }) {
   try {
     meta = JSON.parse(await fs.readFile(join(dir, 'meta.json'), 'utf8'));
   } catch {}
-  const files = meta && typeof meta === 'object' && meta.files && typeof meta.files === 'object' ? meta.files : {};
+  const metaObj = meta && typeof meta === 'object' ? meta : null;
+  const files = metaObj && metaObj.files && typeof metaObj.files === 'object' ? metaObj.files : {};
   const candidates = [];
   const pushPath = (v, fromMeta) => {
     if (typeof v !== 'string' || !v) return;
     candidates.push({ candidate: resolve(dir, v), fromMeta });
   };
   if (kind === 'video') {
-    pushPath(files.mp4, true);
-    pushPath(files.video, true);
+    pushPath(files['mp4'], true);
+    pushPath(files['video'], true);
     pushPath(join(dir, 'video.mp4'), false);
   } else {
-    pushPath(files.audio, true);
+    pushPath(files['audio'], true);
     pushPath(join(dir, 'audio.m4a'), false);
   }
   let found = null;
   let outside = false;
   for (const { candidate, fromMeta } of candidates) {
     const hit = await resolveCandidate(dir, candidate, { fromMeta });
-    if (hit?.outside) {
+    if (hit && 'outside' in hit) {
       outside = true;
       break;
     }
@@ -373,15 +375,15 @@ export async function media({ req, res, url }) {
   }
   const { file, size } = found;
   const contentType = mediaContentType(file);
-  const range = parseByteRange(req.headers?.range, size);
+  const range = parseByteRange(req.headers.range, size);
   const baseHeaders = { 'content-type': contentType, 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=0' };
-  if (range && range.invalid) {
+  if (range && 'invalid' in range) {
     res.writeHead(416, { ...baseHeaders, 'content-range': `bytes */${size}`, 'content-length': '0' });
     res.end();
     return;
   }
-  const start = range ? range.start : 0;
-  const end = range ? range.end : size - 1;
+  const start = range && !('invalid' in range) ? range.start : 0;
+  const end = range && !('invalid' in range) ? range.end : size - 1;
   const status = range ? 206 : 200;
   const headers = { ...baseHeaders, 'content-length': String(size === 0 ? 0 : end - start + 1) };
   if (range) headers['content-range'] = `bytes ${start}-${end}/${size}`;
@@ -432,7 +434,7 @@ export async function media({ req, res, url }) {
  * and its signal is forwarded to opAskAll (retrieval + LLM). res 'close' also fires after a normal
  * response, so we abort only while !res.writableEnded (and never after we ended the response).
  */
-export async function askAll({ req, res, url: _url, settings, ctx }) {
+export async function askAll({ req, res, settings, ctx }) {
   // Bind the abort listeners BEFORE reading the body: a client can disconnect while the body is
   // still being consumed (req 'aborted' may fire during readBody), and that must still cancel.
   const ac = new AbortController();
@@ -445,15 +447,24 @@ export async function askAll({ req, res, url: _url, settings, ctx }) {
   if (req?.aborted) ac.abort();
   try {
     const body = await readBody(req);
-    const question = String(body?.question ?? '').trim();
+    const question = String(body?.['question'] ?? '').trim();
     if (!question) {
       json(res, 400, { ok: false, error: 'missing question' });
       return;
     }
     const logs = [];
     try {
+      const topK = typeof body['topK'] === 'number' ? body['topK'] : undefined;
+      const perVideo = typeof body['perVideo'] === 'number' ? body['perVideo'] : undefined;
       const value = await opAskAll(
-        { question, topK: body.topK, platform: body.platform || '', tag: body.tag || '', collection: body.collection || '', perVideo: body.perVideo },
+        {
+          question,
+          topK,
+          platform: typeof body['platform'] === 'string' ? body['platform'] : '',
+          tag: typeof body['tag'] === 'string' ? body['tag'] : '',
+          collection: typeof body['collection'] === 'string' ? body['collection'] : '',
+          perVideo,
+        },
         { settings, log: (m) => logs.push(m), ctx, signal: ac.signal }
       );
       if (!res.writableEnded) json(res, 200, { ok: true, value, logs });
@@ -462,7 +473,7 @@ export async function askAll({ req, res, url: _url, settings, ctx }) {
       // Other errors still get the legacy 400 + message + logs while the response is open.
       if (!ac.signal.aborted && !res.writableEnded) {
         try {
-          json(res, 400, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR', logs });
+          json(res, 400, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR', logs });
         } catch {}
       }
     }

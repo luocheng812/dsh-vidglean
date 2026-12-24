@@ -3,15 +3,44 @@ import * as bili from '../media/bili.ts';
 import * as yt from '../media/youtube.ts';
 import { readSecrets } from './state.ts';
 import { ENV_TTL_MS } from '../shared/constants.ts';
+import type { Settings } from '../shared/types.ts';
 
-let biliLoginCache: { cookie: string; at: number; value: any } | null = null; // { cookie, at, value }
+/** The subset of settings the account snapshot reads. */
+export type AccountSettings = Partial<Pick<Settings, 'biliUid' | 'biliUname' | 'youtubeProxy' | 'youtubeMaxHeight' | 'youtubeBrowser'>>;
+
+/** Snapshot of the Bilibili login probe (nav endpoint) plus cached fallbacks. */
+export interface BiliLoginInfo {
+  loggedIn: boolean;
+  uname?: string;
+  mid?: number;
+  face?: string;
+  level?: number | null;
+  error?: string;
+  uid?: string;
+  saved?: boolean;
+  configured?: boolean;
+}
+
+export interface AccountInfoResult {
+  bilibili: BiliLoginInfo;
+  youtube: {
+    cookies: { configured: boolean; storage: string; bytes: number };
+    proxy: string;
+    maxHeight: number;
+    browser: string;
+  };
+  credentialsAvailable: boolean;
+  migration: string;
+}
+
+let biliLoginCache: { cookie: string; at: number; value: BiliLoginInfo } | null = null;
 export function invalidateBiliLoginCache() {
   biliLoginCache = null;
 }
 
-export async function accountInfo(settings: any, { fresh = false }: any = {}) {
+export async function accountInfo(settings: AccountSettings, { fresh = false }: { fresh?: boolean } = {}): Promise<AccountInfoResult> {
   const secrets = await readSecrets();
-  let biliInfo: any = { loggedIn: false };
+  let biliInfo: BiliLoginInfo = { loggedIn: false };
   if (secrets.bilibili.cookie) {
     if (!fresh && biliLoginCache && biliLoginCache.cookie === secrets.bilibili.cookie && Date.now() - biliLoginCache.at < ENV_TTL_MS) {
       biliInfo = biliLoginCache.value;

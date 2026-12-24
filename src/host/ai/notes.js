@@ -3,7 +3,7 @@ import { streamCompletion } from './llm.js';
 import { metaBlock, transcriptForPrompt, NOTES_SYSTEM, NOTES_CHUNK_SYSTEM } from './prompts.js';
 import { parseJsonLoose, normalizeNotes } from './json.js';
 import { repairNotesTimestamps } from './timestamps.js';
-import { StudyError } from '../shared/errors.js';
+import { errorLike, StudyError } from '../shared/errors.js';
 import { throwIfAborted } from '../shared/abort.js';
 import { clock } from '../shared/clock.js';
 import {
@@ -45,11 +45,9 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
 /**
  * Deterministic merge of per-chunk notes (also the fallback when the reduce LLM fails):
  * chapters in time order, concepts/formulas/tips/takeaways de-duplicated.
- * @param {Array<any>} parts parsed chunk notes in chunk order
- * @param {any} transcript
  */
 export function mergeChunkNotes(parts, transcript) {
-  const list = Array.isArray(parts) ? parts.filter(Boolean) : [];
+  const list = Array.isArray(parts) ? parts.filter((p) => Boolean(p)) : [];
   const chapters = [];
   for (const p of list)
     for (const c of p.chapters || []) chapters.push({ ...c, points: (c.points || []).map((pt) => ({ ...pt, evidence: (pt.evidence || []).map((e) => ({ ...e })) })) });
@@ -107,7 +105,7 @@ function reducePrompt(meta, chunks, parts, transcript) {
   ].join('\n');
   const footer =
     '\n\n请基于以上分块笔记，输出整期视频的完整学习笔记 JSON（结构与系统要求一致：title/overview 需综合全片，chapters 按时间顺序合并、不得重复，concepts/formulas/tips/takeaways 去重，覆盖视频开头到结尾；引用时间戳只能来自上述分块笔记）。';
-  const blockOf = (i) => `### 第 ${i + 1} / ${chunks.length} 块（${clock(chunks[i].start)}–${clock(chunks[i].end)}）\n${JSON.stringify(parts[i])}`;
+  const blockOf = (i) => `### 第 ${i + 1} / ${chunks.length} 块（${clock(chunks[i]?.start)}–${clock(chunks[i]?.end)}）\n${JSON.stringify(parts[i])}`;
   const blocks = chunks.map((_, i) => blockOf(i));
   const budget = NOTES_REDUCE_INPUT_BUDGET - header.length - footer.length - 1;
   let body = blocks.join('\n');
@@ -127,7 +125,7 @@ function reducePrompt(meta, chunks, parts, transcript) {
     const per = Math.max(MIN_PER_BLOCK, Math.floor((budget - picks.length * 2) / picks.length));
     body = picks
       .map((i) => {
-        const b = blocks[i];
+        const b = blocks[i] ?? '';
         if (b.length <= per) return b;
         const cut = Math.max(80, Math.floor(per * 0.8));
         const tailLen = Math.max(20, per - cut - 24);
@@ -139,7 +137,6 @@ function reducePrompt(meta, chunks, parts, transcript) {
   }
   return `${header}\n${body}${footer}`;
 }
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildNotes(ctx, route, { meta, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
@@ -205,10 +202,12 @@ export async function buildNotes(ctx, route, { meta, transcript, signal, session
     reduced = normalizeNotes(parseJsonLoose(text));
     if (reduced) repairNotesTimestamps(reduced, transcript);
   } catch (e) {
-    if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-    emitLog(`最终笔记成稿失败，改用分块合并结果：${e?.message || e}`);
+    const err = errorLike(e);
+    if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+    emitLog(`最终笔记成稿失败，改用分块合并结果：${err.message || String(e)}`);
     reduced = null;
   }
-  if (!reduced && !fallback) throw new StudyError('BAD_JSON', '模型返回的学习笔记无法解析，分块合并也未得到有效笔记');
-  return reduced || fallback;
+  if (reduced) return reduced;
+  if (fallback) return fallback;
+  throw new StudyError('BAD_JSON', '模型返回的学习笔记无法解析，分块合并也未得到有效笔记');
 }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { abortError, throwIfAborted } from '../../src/host/shared/abort.ts';
+import { errorLike } from '../../src/host/shared/errors.ts';
 
 test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () => {
   const e = abortError();
@@ -8,7 +9,7 @@ test('abort helpers expose the AbortError shape DSH classifies as ABORTED', () =
   assert.equal(e.code, 'ABORTED');
   assert.throws(
     () => throwIfAborted(AbortSignal.abort()),
-    (x) => (x as any).name === 'AbortError'
+    (x) => errorLike(x).name === 'AbortError'
   );
   throwIfAborted(undefined);
   throwIfAborted(new AbortController().signal);
@@ -36,8 +37,8 @@ test('exec.run: spawn error resolves with code -1 and message in stderr (no thro
 
 test('exec.run: streams stdout/stderr via onLine, collects stdout, and kills the child on timeout', async () => {
   const { run } = await import('../../src/host/media/exec.ts');
-  const seen: any[] = [];
-  const r = await run(process.execPath, ['-e', 'console.log("hello-out"); console.error("hello-err")'], { onLine: (s: any) => seen.push(s), timeoutMs: 10000 });
+  const seen: string[] = [];
+  const r = await run(process.execPath, ['-e', 'console.log("hello-out"); console.error("hello-err")'], { onLine: (s: string) => seen.push(s), timeoutMs: 10000 });
   assert.equal(r.code, 0);
   assert.ok(r.stdout.includes('hello-out'));
   assert.ok(r.stderr.includes('hello-err'));
@@ -55,8 +56,8 @@ test('pipeline.run with a pre-aborted signal never spawns and reports aborted', 
 
 test('asrTranscribe and extractAudioWav reject with AbortError for a pre-aborted signal', async () => {
   const { asrTranscribe, extractAudioWav } = await import('../../src/host/media/transcode.ts');
-  await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => (e as any).name === 'AbortError');
-  await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => (e as any).name === 'AbortError');
+  await assert.rejects(asrTranscribe('a.wav', 'out.json', { signal: AbortSignal.abort() }), (e) => errorLike(e).name === 'AbortError');
+  await assert.rejects(extractAudioWav('a.wav', 'b.wav', { signal: AbortSignal.abort() }), (e) => errorLike(e).name === 'AbortError');
 });
 
 test('streamCompletion classifies an aborted signal as AbortError rather than LLM_FAILED', async () => {
@@ -70,5 +71,5 @@ test('streamCompletion classifies an aborted signal as AbortError rather than LL
       },
     },
   };
-  await assert.rejects(streamCompletion(ctx, { provider: 'p', model: 'm' }, { system: 's', prompt: 'p', signal: ac.signal }), (e) => (e as any).name === 'AbortError');
+  await assert.rejects(streamCompletion(ctx, { provider: 'p', model: 'm' }, { system: 's', prompt: 'p', signal: ac.signal }), (e) => errorLike(e).name === 'AbortError');
 });

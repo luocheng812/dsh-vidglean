@@ -40,11 +40,6 @@ function reducePrompt(meta, chunks, summaries, transcript) {
     '请基于以上分块摘要，输出整期视频的结构化总结（仍按七个小节，引用时间戳只能来自上述分块摘要）。',
   ].join('\n');
 }
-/**
- * @param {any} ctx
- * @param {{ provider: string, model: string } | null} route
- * @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts]
- */
 export async function summarize(ctx, route, { meta, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};

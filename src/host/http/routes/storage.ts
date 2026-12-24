@@ -1,5 +1,6 @@
 /** Storage endpoints: disk usage, temp cleanup, and opening the data folder in the OS file manager. */
 import { promises as fs } from 'node:fs';
+import type { Dirent } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import * as store from '../../library/store.ts';
@@ -7,10 +8,12 @@ import * as kb from '../../library/knowledge.ts';
 import { hasRunningJobs } from '../../runtime/jobs.ts';
 import { dirStats, storageInfo } from '../../runtime/storage.ts';
 import { json, readBody } from '../http.ts';
+import type { RouteContext } from '../http.ts';
+import { errorLike } from '../../shared/errors.ts';
 
-export async function openFolder({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function openFolder({ req, res }: RouteContext) {
   const body = await readBody(req);
-  const which = String(body.which || 'dataRoot');
+  const which = String(body['which'] || 'dataRoot');
   const target = which === 'library' ? store.LIB_DIR : store.DATA_ROOT;
   try {
     await fs.mkdir(target, { recursive: true });
@@ -27,12 +30,12 @@ export async function openFolder({ req, res, url: _url, settings: _settings, ctx
     child.on('error', () => {});
     child.unref();
     json(res, 200, { ok: true, value: { opened: target } });
-  } catch (e: any) {
-    json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });
+  } catch (e: unknown) {
+    json(res, 200, { ok: false, error: `无法打开文件夹：${String(errorLike(e).message || e)}` });
   }
 }
 
-export async function storageClean({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function storageClean({ res }: RouteContext) {
   // Remove only known temp artifacts. Never touch library, models, venv, settings or cookies.
   // Re-checked after each async gap (TOCTOU): a job may start while we are scanning, and
   // deleting its in-flight download / ASR temp files would corrupt that job.
@@ -44,7 +47,7 @@ export async function storageClean({ req: _req, res, url: _url, settings: _setti
   let removed = 0;
   let freed = 0;
   const names: string[] = [];
-  let ents: any[] = [];
+  let ents: Dirent[] = [];
   try {
     ents = await fs.readdir(store.DATA_ROOT, { withFileTypes: true });
   } catch {}
@@ -128,7 +131,7 @@ export async function storageClean({ req: _req, res, url: _url, settings: _setti
   json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved, durlPartsRemoved, asrLeftoversRemoved } });
 }
 
-export async function storage({ req: _req, res, url: _url, settings, ctx: _ctx }: any) {
+export async function storage({ res, settings }: RouteContext) {
   // `search` exposes the persistent search cache diagnostics ({size,builds,loads,saves}) beside
   // the disk usage; it is read-only and does not load or rebuild the index.
   json(res, 200, { ok: true, value: { ...(await storageInfo(settings)), search: kb.searchCacheStats() } });

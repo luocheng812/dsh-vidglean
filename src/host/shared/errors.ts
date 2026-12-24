@@ -22,9 +22,9 @@ export interface ErrorLike {
   cause?: ErrorLike;
 }
 
-/** Normalize a caught value for reading name/message/code (throws nothing; unknown shapes read as empty). */
+/** Normalize a caught value for reading name/message/code (throws nothing; null/undefined read as empty). */
 export function errorLike(e: unknown): ErrorLike {
-  return e as ErrorLike;
+  return (e ?? {}) as ErrorLike;
 }
 
 /** The errno code of a caught filesystem/network error, or an empty string. */

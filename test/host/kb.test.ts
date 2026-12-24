@@ -11,11 +11,13 @@ import http from 'node:http';
 // Hermetic: set VIDGLEAN_HOME before importing any host module (store.js reads it at load).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-kb-'));
 process.env['VIDGLEAN_HOME'] = HOME;
+type JsonObject = Record<string, unknown>;
+
 const kb = await import('../../src/host/library/knowledge.ts');
 const store = await import('../../src/host/library/store.ts');
 
 /** Every pack dir handed out by mkPack(); removed with HOME in the file-level after hook. */
-const packDirs: any[] = [];
+const packDirs: string[] = [];
 const mkPack = async () => {
   const d = await mkdtemp(join(tmpdir(), 'vg-kb-pack-'));
   packDirs.push(d);
@@ -25,8 +27,8 @@ after(async () => {
   for (const d of packDirs) await rm(d, { recursive: true, force: true });
   await rm(HOME, { recursive: true, force: true });
 });
-const readJson = async (file: any) => JSON.parse(await readFile(file, 'utf8'));
-const fileExists = async (file: any) => {
+const readJson = async (file: string): Promise<JsonObject> => JSON.parse(await readFile(file, 'utf8')) as JsonObject;
+const fileExists = async (file: string) => {
   try {
     await readFile(file);
     return true;
@@ -35,10 +37,16 @@ const fileExists = async (file: any) => {
   }
 };
 
+interface WritePackOpts {
+  meta?: Record<string, unknown>;
+  item?: Record<string, unknown>;
+  manifest?: Record<string, unknown>;
+}
+
 /** Write a valid knowledge pack directory with one video id and optional file overrides. */
-async function writePack(ids: any[] = ['vid-a'], opts: any = {}) {
+async function writePack(ids: string[] = ['vid-a'], opts: WritePackOpts = {}) {
   const dir = await mkPack();
-  const items: any[] = [];
+  const items: Array<{ id: string; title: string } & Record<string, unknown>> = [];
   for (const id of ids) {
     const sub = join(dir, 'videos', id);
     await mkdir(sub, { recursive: true });
@@ -212,9 +220,9 @@ test("importKnowledgePack resets a new import's status to new while overwrite ke
 test('importKnowledgePack reports busy videos via isBusy in errors (not skipped) and leaves no directory', async () => {
   await cleanLibrary();
   const dir = await writePack(['busy-a', 'free-a']);
-  const seenLocks: any[] = [];
+  const seenLocks: Array<{ id: string; dir: boolean; lock: boolean }> = [];
   const r = await kb.importKnowledgePack(dir, {
-    isBusy: (id: any) => {
+    isBusy: (id: string) => {
       // The callback runs while the per-video lock is held: a fresh video directory must exist and carry .meta.lock.
       seenLocks.push({ id, dir: existsSync(store.videoDir(id)), lock: existsSync(join(store.videoDir(id), store.META_LOCK_FILE)) });
       return id === 'busy-a';
@@ -235,7 +243,7 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   await mkdir(store.videoDir('busy-b'), { recursive: true });
   await writeFile(join(store.videoDir('busy-b'), 'meta.json'), JSON.stringify({ id: 'busy-b', title: 'Local B', tags: ['keep'] }));
   const dir2 = await writePack(['busy-b'], { meta: { title: 'Pack B' } });
-  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id: any) => id === 'busy-b' });
+  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id: string) => id === 'busy-b' });
   assert.equal(r2.errors[0]!.id, 'busy-b');
   assert.equal((await store.getVideo('busy-b'))!.meta.title, 'Local B', 'busy overwrite does not touch local meta');
 });
@@ -342,7 +350,8 @@ test('importKnowledgePack overwrite replaces knowledge while preserving tags/col
   assert.equal(got!.quiz.length, 1);
   assert.equal(got!.quiz[0]!.q, '题目?', 'quiz replaced by pack');
   // Local transcript file is untouched by an overwrite.
-  assert.equal((await readJson(join(localDir, 'transcript.json'))).segments[0].text, 'keep me');
+  const transcript = (await readJson(join(localDir, 'transcript.json'))) as { segments: Array<{ text: string }> };
+  assert.equal(transcript.segments[0]!.text, 'keep me');
 });
 
 test('importKnowledgePack tolerates missing optional files, chat import and erroring items without aborting the batch', async () => {
@@ -435,8 +444,8 @@ test('importKnowledgePack is idempotent on schema-valid round trips and keeps th
   assert.deepEqual(r.imported, ['vid-rt']);
   const hits = await kb.searchLibrary('zebraimport');
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].id, 'vid-rt');
-  assert.equal(hits[0].state, 'new');
+  assert.equal(hits[0]!.id, 'vid-rt');
+  assert.equal(hits[0]!.state, 'new');
   // Exporting the imported video produces a pack that imports cleanly into an empty library.
   const out = await mkPack();
   await kb.buildKnowledgePack(['vid-rt'], { outDir: out });
@@ -450,7 +459,7 @@ test('importKnowledgePack is idempotent on schema-valid round trips and keeps th
 
 test('searchLibrary supports a backward-compatible collection filter', async () => {
   await cleanLibrary();
-  const mk = async (id: any, collections: any) => {
+  const mk = async (id: string, collections: string[]) => {
     await mkdir(join(store.LIB_DIR, id), { recursive: true });
     await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: `T ${id}`, tags: ['shared'], collections }));
   };
@@ -467,35 +476,70 @@ test('searchLibrary supports a backward-compatible collection filter', async () 
 
 /* ------------------------------ HTTP endpoints ------------------------------ */
 
-function fakeCreds(initial = {}) {
-  const map = new Map(Object.entries(initial));
+interface CredRecord {
+  kind: string;
+  payload: Record<string, unknown>;
+}
+
+type CredMutator = (current: CredRecord | undefined) => CredRecord | undefined | Promise<CredRecord | undefined>;
+
+function fakeCreds(initial: Record<string, CredRecord> = {}) {
+  const map = new Map<string, CredRecord>(Object.entries(initial));
   return {
     map,
-    readRecord: async (key: any) => map.get(key),
-    modifyRecord: async (key: any, mutate: any) => {
+    readRecord: async (key: string) => map.get(key),
+    modifyRecord: async (key: string, mutate: CredMutator) => {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    deleteRecord: async (key: any) => {
+    deleteRecord: async (key: string) => {
       map.delete(key);
     },
   };
 }
 
+interface VideoReviewValue {
+  id: string;
+  state: string;
+  count: number;
+  lastReviewedAt: string | null;
+}
+
+interface ImportValue {
+  total: number;
+  imported: string[];
+  skipped: string[];
+}
+
+interface KbApiJson {
+  ok: boolean;
+  allowed?: string[];
+  value: VideoReviewValue & ImportValue;
+}
+
+interface KbApiResponse {
+  status: number;
+  json: KbApiJson;
+}
+
 async function startServer() {
   const mod = await import('../../index.ts');
-  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
+  const state: {
+    tools: Array<{ name: string; parameters: { properties: Record<string, unknown> } }>;
+    handler: ((req: http.IncomingMessage, res: http.ServerResponse) => unknown) | null;
+    disposers: Array<() => void>;
+  } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t: any) => {
+      register: (t: { name: string; parameters: { properties: Record<string, unknown> } }) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts: any) => {
+      register: (opts: { handler: (req: http.IncomingMessage, res: http.ServerResponse) => unknown }) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -503,19 +547,20 @@ async function startServer() {
     llm: null,
     agentDefaultModel: null,
   };
-  const ctx = {
-    get: (name: any) => (name === 'credentials' ? fakeCreds() : ((services as any)[name] ?? undefined)),
+  const ctx: import('../../index.ts').HostContext = {
+    get: (name: string) => (name === 'credentials' ? fakeCreds() : (services[name as keyof typeof services] ?? undefined)),
     credentials: fakeCreds(),
-    inject(_names: any, cb: any) {
+    inject(_names, cb) {
       cb({
-        effect: (fn: any) => {
+        inject: ctx.inject,
+        effect: (fn) => {
           const d = fn();
           if (typeof d === 'function') state.disposers.push(d);
         },
         ...services,
       });
     },
-    effect(fn: any) {
+    effect(fn) {
       const d = fn();
       if (typeof d === 'function') state.disposers.push(d);
     },
@@ -525,9 +570,9 @@ async function startServer() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
-  const post = async (path: any, body: any) => {
+  const post = async (path: string, body: unknown): Promise<KbApiResponse> => {
     const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-    return { status: r.status, json: await r.json() };
+    return { status: r.status, json: (await r.json()) as KbApiJson };
   };
   return { state, server, base, post };
 }
@@ -598,28 +643,28 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
   await store.setReview('s-a', 'learning');
   const { server, base, post } = await startServer();
   try {
-    const lib = await (await fetch(`${base}/library`)).json();
+    const lib = (await (await fetch(`${base}/library`)).json()) as { ok: boolean; value: Array<{ id: string; state: string; reviewCount: number; lastReviewedAt: string | null }> };
     assert.equal(lib.ok, true);
-    const a = lib.value.find((v: any) => v.id === 's-a');
+    const a = lib.value.find((v) => v.id === 's-a')!;
     assert.equal(a.state, 'learning');
     assert.equal(a.reviewCount, 1);
     assert.ok(a.lastReviewedAt);
-    const b = lib.value.find((v: any) => v.id === 's-b');
+    const b = lib.value.find((v) => v.id === 's-b')!;
     assert.equal(b.state, 'new');
     assert.equal(b.reviewCount, 0);
     assert.equal(b.lastReviewedAt, null);
-    const col = await (await fetch(`${base}/search?collection=${encodeURIComponent('主题乙')}`)).json();
+    const col = (await (await fetch(`${base}/search?collection=${encodeURIComponent('主题乙')}`)).json()) as { ok: boolean; value: Array<{ id: string }> };
     assert.equal(col.ok, true);
     assert.deepEqual(
-      col.value.map((h: any) => h.id),
+      col.value.map((h) => h.id),
       ['s-b']
     );
-    const all = await (await fetch(`${base}/search?collection=`)).json();
+    const all = (await (await fetch(`${base}/search?collection=`)).json()) as { ok: boolean; value: unknown[] };
     assert.equal(all.value.length, 2);
     await post('/video-review', { id: 's-b', state: 'mastered' });
-    const lib2 = await (await fetch(`${base}/library`)).json();
-    assert.equal(lib2.value.find((v: any) => v.id === 's-b').state, 'mastered');
-    assert.equal(lib2.value.find((v: any) => v.id === 's-b').reviewCount, 1);
+    const lib2 = (await (await fetch(`${base}/library`)).json()) as { ok: boolean; value: Array<{ id: string; state: string; reviewCount: number }> };
+    assert.equal(lib2.value.find((v) => v.id === 's-b')!.state, 'mastered');
+    assert.equal(lib2.value.find((v) => v.id === 's-b')!.reviewCount, 1);
   } finally {
     server.close();
   }
@@ -627,8 +672,12 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
 
 test('tool action import-pack imports and reports, and search accepts the collection param', async () => {
   const { toolsFor } = await import('../../src/host/tools.ts');
-  const tool = toolsFor({ current: null }, {})[0] as any;
-  assert.ok(tool.parameters.properties.dir && tool.parameters.properties.overwrite && tool.parameters.properties.collection, 'new tool params are declared');
+  interface KbTool {
+    parameters: { properties: Record<string, unknown> };
+    execute(args: Record<string, unknown>): Promise<string>;
+  }
+  const tool = toolsFor({ current: null }, {})[0] as unknown as KbTool;
+  assert.ok(tool.parameters.properties['dir'] && tool.parameters.properties['overwrite'] && tool.parameters.properties['collection'], 'new tool params are declared');
   await cleanLibrary();
   const dir = await writePack(['tool-a']);
   const out = await tool.execute({ action: 'import-pack', dir });
@@ -651,7 +700,7 @@ test('listVideos: corrupt meta.json stays visible as an invalid placeholder and 
   const id = 'bad-meta-1';
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), '{not valid json');
-  const warnings: any[] = [];
+  const warnings: string[] = [];
   const origWarn = console.warn;
   console.warn = (...a) => warnings.push(a.join(' '));
   try {
@@ -706,7 +755,7 @@ test('listVideos: a directory without meta.json is still skipped silently (no pl
   await cleanLibrary();
   await mkdir(join(store.LIB_DIR, 'half-created'), { recursive: true });
   await writeFile(join(store.LIB_DIR, 'half-created', 'audio.m4a'), 'x');
-  const warnings: any[] = [];
+  const warnings: string[] = [];
   const origWarn = console.warn;
   console.warn = (...a) => warnings.push(a.join(' '));
   try {

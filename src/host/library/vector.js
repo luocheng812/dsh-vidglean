@@ -6,7 +6,6 @@
  * The embedding index is derived data: deleting it never loses a user artefact and the next
  * reindex rebuilds only chunks whose content hash changed.
  */
-/** @typedef {import('../ai/embeddings.ts').FetchLike} FetchLike */
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
@@ -15,7 +14,7 @@ import { metaKnowledge } from './knowledge.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
 import { throwIfAborted } from '../shared/abort.js';
 import { mapLimit } from '../shared/map-limit.js';
-import { StudyError } from '../shared/errors.js';
+import { StudyError, errorLike } from '../shared/errors.js';
 import { EMBEDDING_SCHEMA, embeddingConfig, embedTexts, encodeVector, decodeVector, normalizeVector, cosine, probeEmbedding } from '../ai/embeddings.js';
 export const EMBED_DIR = join(store.DATA_ROOT, 'cache', 'embeddings');
 export const EMBEDDING_INDEX_SCHEMA = EMBEDDING_SCHEMA;
@@ -23,7 +22,6 @@ export const EMBEDDING_INDEX_SCHEMA = EMBEDDING_SCHEMA;
 export const TRANSCRIPT_CHUNK_CHARS = 420;
 /** Hard cap for a single chunk text (cards/quiz/summary may be long). */
 export const CHUNK_TEXT_MAX = 800;
-/** Chunk kinds, used as UI labels and for the cross-video transcript filter. */
 export const CHUNK_KINDS = ['transcript', 'notes', 'concept', 'card', 'quiz', 'summary', 'meta'];
 function cleanText(s) {
   return String(s ?? '')
@@ -44,11 +42,9 @@ function secOf(v) {
 /**
  * Build the retrieval chunks of one loaded video. Deterministic ids (kind-index) make a
  * persisted index reusable: only chunks whose content hash changed are re-embedded.
- * @param {{ meta: any, transcript?: any, notes?: any, cards?: any[], quiz?: any[], summary?: any }} video
  */
 export function buildChunks(video) {
-  const meta = video?.meta || {};
-  /** @type {Array<{ id: string, kind: string, start: number, end: number, text: string, hash: string }>} */
+  const meta = video?.meta;
   const out = [];
   const add = (kind, start, end, text) => {
     const body = clampText(text);
@@ -59,7 +55,8 @@ export function buildChunks(video) {
   };
   // 1) Transcript windows: consecutive segments merged up to the char budget, keeping the
   //    first start and last end so a hit can jump to (and cite) the right moment.
-  const segs = Array.isArray(video?.transcript?.segments) ? video.transcript.segments : [];
+  const transcript = video?.transcript;
+  const segs = transcript && Array.isArray(transcript.segments) ? transcript.segments : [];
   let buf = '';
   let winStart = null;
   let winEnd = 0;
@@ -103,10 +100,12 @@ export function buildChunks(video) {
     if (Array.isArray(notes.takeaways) && notes.takeaways.length) add('notes', 0, 0, `核心收获：${notes.takeaways.join('；')}`);
   }
   // 3) Flashcards, quiz questions and the free-form AI summary.
-  for (const c of Array.isArray(video?.cards) ? video.cards : []) {
+  const cards = video?.cards;
+  for (const c of Array.isArray(cards) ? cards : []) {
     if (c?.q) add('card', c?.t, c?.t, `问：${c.q} 答：${c.a || ''}${c.tag ? `（${c.tag}）` : ''}`);
   }
-  for (const q of Array.isArray(video?.quiz) ? video.quiz : []) {
+  const quiz = video?.quiz;
+  for (const q of Array.isArray(quiz) ? quiz : []) {
     if (!q?.q) continue;
     const opts = Array.isArray(q.options) ? ` 选项：${q.options.join(' / ')}` : '';
     add('quiz', q?.t, q?.t, `题：${q.q}${opts} 答案：${q.answer || ''}${q.explain ? ` 解析：${q.explain}` : ''}`);
@@ -128,9 +127,9 @@ export function buildChunks(video) {
     flushSummary();
   }
   // 4) A small meta chunk: title / author / description / tags help topical queries.
-  const desc = cleanText(meta.desc);
-  const tags = Array.isArray(meta.tags) ? meta.tags.join('、') : '';
-  add('meta', 0, 0, `视频：${meta.title || meta.id || ''}${meta.author ? ` 作者：${meta.author}` : ''}${tags ? ` 标签：${tags}` : ''}${desc ? ` 简介：${desc}` : ''}`);
+  const desc = cleanText(meta?.desc);
+  const tags = Array.isArray(meta?.tags) ? meta.tags.join('、') : '';
+  add('meta', 0, 0, `视频：${meta?.title || meta?.id || ''}${meta?.author ? ` 作者：${meta.author}` : ''}${tags ? ` 标签：${tags}` : ''}${desc ? ` 简介：${desc}` : ''}`);
   // Hash the exact text that will be embedded (title + kind + content), so a title edit
   // invalidates the chunk's vector even though the body stayed the same.
   for (const c of out) c.hash = shortHash(embeddingInput(meta, c));
@@ -143,6 +142,12 @@ export function embeddingInput(meta, chunk) {
 /** Per-video embedding index path. */
 export function embeddingFile(id) {
   return join(EMBED_DIR, `${store.safeId(id)}.json`);
+}
+/** Accept only an object with the current schema and a chunks array (anything else is corrupt). */
+function asEmbeddingIndex(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const doc = raw;
+  return doc.schema === EMBEDDING_SCHEMA && Array.isArray(doc.chunks) ? raw : null;
 }
 /** Read one persisted embedding index (null when absent/corrupt/wrong schema). Uses the same stat-validated cache as the KB listings. */
 export async function loadEmbeddingIndex(id) {
@@ -158,7 +163,7 @@ export async function loadEmbeddingIndex(id) {
     }
     embedCacheLoads += 1;
     const doc = JSON.parse(await fs.readFile(file, 'utf8'));
-    const valid = doc && doc.schema === EMBEDDING_SCHEMA && Array.isArray(doc.chunks) ? doc : null;
+    const valid = asEmbeddingIndex(doc);
     bumpEmbedCache(name, valid ? { sig, doc: valid } : null);
     return valid;
   } catch {
@@ -218,7 +223,7 @@ async function listEmbeddingIndexes() {
       }
       embedCacheLoads += 1;
       const doc = JSON.parse(await fs.readFile(file, 'utf8'));
-      const valid = doc && doc.schema === EMBEDDING_SCHEMA && Array.isArray(doc.chunks) ? doc : null;
+      const valid = asEmbeddingIndex(doc);
       bumpEmbedCache(name, valid ? { sig, doc: valid } : null);
       return valid;
     } catch {
@@ -226,7 +231,7 @@ async function listEmbeddingIndexes() {
       return null;
     }
   });
-  return docs.filter(Boolean);
+  return docs.filter((d) => d !== null);
 }
 /** Remove the derived embedding index of one video (called when the video itself is deleted). */
 export async function removeEmbeddingIndex(id) {
@@ -299,7 +304,6 @@ export async function loadVideoForIndex(id) {
  * Embed any missing/changed chunks for the selected videos and persist per-video indexes.
  * `force` re-embeds every chunk (e.g. after switching embedding models). A model mismatch
  * invalidates the whole video's vectors regardless of hash.
- * @param {{ settings?: any, ids?: string[], force?: boolean, signal?: AbortSignal, log?: (m: string) => void, onProgress?: (p: any) => void, fetchImpl?: FetchLike, embedFn?: typeof embedTexts }} [opts]
  */
 export async function ensureEmbeddings(opts = {}) {
   const cfg = embeddingConfig(opts.settings);
@@ -326,7 +330,7 @@ export async function ensureEmbeddings(opts = {}) {
     const chunks = buildChunks(video);
     const prev = await loadEmbeddingIndex(summary.id);
     const sameModel = Boolean(prev && prev.model === cfg.model && prev.schema === EMBEDDING_SCHEMA);
-    const prevById = new Map(sameModel ? prev.chunks.filter((c) => c && c.id).map((c) => [c.id, c]) : []);
+    const prevById = new Map(sameModel && prev ? prev.chunks.filter((c) => c && c.id).map((c) => [c.id, c]) : []);
     const pending = [];
     const kept = new Map();
     for (const c of chunks) {
@@ -349,12 +353,15 @@ export async function ensureEmbeddings(opts = {}) {
       );
       throwIfAborted(opts.signal);
       for (let j = 0; j < pending.length; j++) {
-        if (!Array.isArray(vectors[j]) || !vectors[j].length) continue;
-        kept.set(pending[j].id, normalizeVector(vectors[j]));
+        const chunk = pending[j];
+        const vector = vectors[j];
+        if (!chunk || !Array.isArray(vector) || !vector.length) continue;
+        kept.set(chunk.id, normalizeVector(vector));
         embeddedHere++;
       }
     }
-    const dimHere = kept.size ? Array.from(kept.values())[0].length : Number(prev?.dim) || 0;
+    const firstKept = kept.size ? Array.from(kept.values())[0] : undefined;
+    const dimHere = firstKept ? firstKept.length : Number(prev?.dim) || 0;
     if (dimHere) dim = dimHere;
     const prevChunks = new Map((prev?.chunks || []).filter((c) => c && c.id).map((c) => [c.id, c]));
     const nextChunks = chunks.map((c) => {
@@ -414,7 +421,6 @@ export function rankChunksLexical(chunks, query) {
   return scored;
 }
 /** Semantic scores for every chunk of every index (filtered by the library metadata filters). */
-/** @param {string} query @param {any} cfg @param {{ signal?: AbortSignal, fetchImpl?: FetchLike, platform?: string, tag?: string, collection?: string }} [opts] */
 async function semanticChunkScores(query, cfg, { signal, fetchImpl, platform = '', tag = '', collection = '' } = {}) {
   const library = await store.listVideos();
   const metas = new Map(library.map((v) => [v.id, v]));
@@ -438,7 +444,7 @@ async function semanticChunkScores(query, cfg, { signal, fetchImpl, platform = '
       hits.push({ id: doc.id, kind: c.kind, start: c.start, end: c.end, text: c.text, semantic: score });
     }
   }
-  hits.sort((a, b) => b.semantic - a.semantic);
+  hits.sort((a, b) => (b.semantic ?? 0) - (a.semantic ?? 0));
   return { hits, metas, dim: qn.length, indexes: indexes.length };
 }
 /**
@@ -451,7 +457,7 @@ async function semanticChunkScores(query, cfg, { signal, fetchImpl, platform = '
 export async function hybridSearch(query, opts = {}) {
   const started = Date.now();
   const q = String(query ?? '').trim();
-  const requestedMode = ['auto', 'semantic', 'keyword'].includes(opts.mode) ? opts.mode : 'auto';
+  const requestedMode = opts.mode === 'auto' || opts.mode === 'semantic' || opts.mode === 'keyword' ? opts.mode : 'auto';
   const limit = Math.max(1, Math.min(100, Math.trunc(Number(opts.limit)) || 20));
   const cfg = embeddingConfig(opts.settings);
   if (!q) return { hits: [], mode: 'keyword', requestedMode, degraded: false, reason: 'empty', tookMs: 0, stats: await indexStats(cfg) };
@@ -480,7 +486,7 @@ export async function hybridSearch(query, opts = {}) {
     chunksScanned += chunks.length;
     for (const r of rankChunksLexical(chunks, q)) lexicalHits.push({ ...r.chunk, id, lexical: r.score });
   }
-  lexicalHits.sort((a, b) => b.lexical - a.lexical);
+  lexicalHits.sort((a, b) => (b.lexical ?? 0) - (a.lexical ?? 0));
   lexicalHits = lexicalHits.slice(0, Math.max(limit * 3, 60));
   let semanticHits = [];
   let mode = 'keyword';
@@ -493,15 +499,15 @@ export async function hybridSearch(query, opts = {}) {
       mode = requestedMode === 'semantic' ? 'semantic' : 'hybrid';
       chunksScanned = Math.max(chunksScanned, semanticHits.length);
     } catch (e) {
-      if (e?.name === 'AbortError' || opts.signal?.aborted) throw e;
+      if (errorLike(e).name === 'AbortError' || opts.signal?.aborted) throw e;
       degraded = true;
-      reason = String(e?.message || e);
+      reason = String(errorLike(e).message || e);
     }
   }
   // Fuse. Hybrid mode = cosine relevance + a bounded lexical bonus (8% max), then lexical-only
   // hits (semantic found nothing for them) appended with a small score so exact-term matches
   // still surface. Scores are comparable across modes; semantic/lexical keep their raw values.
-  const maxLex = lexicalHits.reduce((m, h) => Math.max(m, h.lexical), 0) || 1;
+  const maxLex = lexicalHits.reduce((m, h) => Math.max(m, h.lexical ?? 0), 0) || 1;
   const byKey = new Map();
   const keyOf = (h) => `${h.id}:${h.kind}:${h.start}:${h.text}`;
   const touch = (h) => {
@@ -515,21 +521,21 @@ export async function hybridSearch(query, opts = {}) {
   for (const h of lexicalHits) touch(h);
   const scored = [...byKey.values()]
     .map((h) => {
-      const sem = Number.isFinite(h.semantic) ? h.semantic : null;
-      const lexNorm = Number.isFinite(h.lexical) ? h.lexical / maxLex : null;
+      const sem = typeof h.semantic === 'number' && Number.isFinite(h.semantic) ? h.semantic : null;
+      const lexNorm = typeof h.lexical === 'number' && Number.isFinite(h.lexical) ? h.lexical / maxLex : null;
       let score;
       if (mode === 'keyword') score = lexNorm === null ? 0 : lexNorm;
       else if (mode === 'semantic') score = sem === null ? 0 : sem;
       else if (sem === null) score = 0.2 * (lexNorm || 0);
       else score = sem + 0.08 * (lexNorm || 0);
-      const meta = metas.get(h.id) || {};
+      const meta = metas.get(h.id);
       return {
         id: h.id,
-        title: meta.title || h.id,
-        platform: meta.platform || 'bilibili',
-        author: meta.author || '',
-        duration: meta.duration || 0,
-        url: meta.url || '',
+        title: meta?.title || h.id,
+        platform: meta?.platform || 'bilibili',
+        author: meta?.author || '',
+        duration: meta?.duration || 0,
+        url: meta?.url || '',
         kind: h.kind,
         start: h.start,
         end: h.end,
@@ -609,7 +615,7 @@ export async function retrieveSemanticSources(question, opts = {}) {
   for (const [id, hits] of ordered) {
     if (sources.length >= topK || budget <= 0) break;
     throwIfAborted(opts.signal);
-    const meta = metas.get(id) || {};
+    const meta = metas.get(id);
     const picked = [];
     for (const h of hits.slice(0, per)) {
       const text = String(h.text).replace(/\s+/g, ' ').trim().slice(0, 360);
@@ -621,20 +627,23 @@ export async function retrieveSemanticSources(question, opts = {}) {
     }
     if (!picked.length) continue;
     picked.sort((a, b) => a.start - b.start);
-    sources.push({
-      label: sources.length + 1,
-      id,
-      title: meta.title || id,
-      url: meta.url || '',
-      author: meta.author || '',
-      duration: meta.duration || 0,
-      platform: meta.platform || 'bilibili',
-      score: Math.round(Math.max(...hits.map((h) => h.score)) * 10000) / 10000,
-      matchedTerms: [],
-      segments: picked.map((p) => ({ start: p.start, end: p.end, text: p.text, score: p.score })),
-    });
+    sources.push(buildSemanticSource(sources.length + 1, id, meta, Math.round(Math.max(...hits.map((h) => h.score)) * 10000) / 10000, picked));
   }
   return { sources, candidates };
+}
+function buildSemanticSource(label, id, meta, score, picked) {
+  return {
+    label,
+    id,
+    title: meta?.title || id,
+    url: meta?.url || '',
+    author: meta?.author || '',
+    duration: meta?.duration || 0,
+    platform: meta?.platform || 'bilibili',
+    score,
+    matchedTerms: [],
+    segments: picked.map((p) => ({ start: p.start, end: p.end, text: p.text, score: p.score })),
+  };
 }
 /* ------------------------------ status for the knowledge-base UI ------------------------------ */
 /**
@@ -642,7 +651,6 @@ export async function retrieveSemanticSources(question, opts = {}) {
  * the configured Ollama endpoint is reachable and the model installed. Never throws on a
  * dead embedding service (the probe result is reported instead).
  */
-/** @param {{ settings?: any, probe?: boolean, fetchImpl?: FetchLike, signal?: AbortSignal }} [opts] */
 export async function kbStatus({ settings, probe = true, fetchImpl, signal } = {}) {
   const cfg = embeddingConfig(settings);
   const library = await store.listVideos();

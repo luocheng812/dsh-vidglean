@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from 'node:fs/promises'
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { errorLike } from '../../src/host/shared/errors.ts';
 
 // Hermetic: every test uses a temp data root; set VIDGLEAN_HOME before importing store-aware modules.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-media-'));
@@ -15,7 +16,7 @@ const { pickAsrLang, ensureMedia } = await import('../../src/host/media/ingest-b
 const store = await import('../../src/host/library/store.ts');
 
 /** Start a local HTTP server on an ephemeral port; handler gets (req, res, url). */
-async function withServer(handler: any) {
+async function withServer(handler: (req: http.IncomingMessage, res: http.ServerResponse) => void) {
   /** @type {http.IncomingMessage[]} */
   const seen: http.IncomingMessage[] = [];
   const server = http.createServer((req, res) => {
@@ -35,11 +36,7 @@ async function withServer(handler: any) {
   };
 }
 
-/** Cast a rejected value to a readable error shape (tsc treats catch params as unknown). */
-/** @param {unknown} e @returns {any} */
-const err = (e: unknown) => e as any;
-
-const tmpDir = async (name: any) => {
+const tmpDir = async (name: string) => {
   const d = join(HOME, 'tmp', `${name}-${Math.random().toString(36).slice(2, 8)}`);
   await mkdir(d, { recursive: true });
   return d;
@@ -97,15 +94,15 @@ test('isRetryableDownloadError: abort is never retryable; transient network erro
 
 test('downloadTo writes via .part and renames only after a complete 200 body', async () => {
   const body = Buffer.from('0123456789abcdef');
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     res.writeHead(200, { 'content-length': String(body.length), connection: 'close' });
     res.end(body);
   });
   try {
     const dir = await tmpDir('plain');
     const dest = join(dir, 'audio.m4a');
-    const progress: any[] = [];
-    const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0, onProgress: (p: any) => progress.push(p) });
+    const progress: Array<{ got: number; total: number }> = [];
+    const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0, onProgress: (p: { got: number; total: number }) => progress.push(p) });
     assert.equal(r.path, dest);
     assert.equal(r.bytes, body.length);
     assert.equal(r.resumed, false);
@@ -121,13 +118,13 @@ test('downloadTo writes via .part and renames only after a complete 200 body', a
 test('downloadTo resumes a .part with Range after an interrupted transfer, then verifies total size', async () => {
   const body = Buffer.alloc(1000, 7);
   let rangeRequests = 0;
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
     const range = req.headers.range;
     if (!range) {
       // chunked body: send 400 bytes, then drop the connection mid-transfer
       res.writeHead(200, { 'transfer-encoding': 'chunked', connection: 'close' });
       res.write(body.subarray(0, 400));
-      setTimeout(() => res.socket.destroy(), 100);
+      setTimeout(() => res.socket?.destroy(), 100);
       return;
     }
     rangeRequests += 1;
@@ -139,7 +136,7 @@ test('downloadTo resumes a .part with Range after an interrupted transfer, then 
     const dir = await tmpDir('resume');
     const dest = join(dir, 'audio.m4a');
     await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) =>
-      /DOWNLOAD_INTERRUPTED|DOWNLOAD_INCOMPLETE|DOWNLOAD_NETWORK/.test(String(err(e).code))
+      /DOWNLOAD_INTERRUPTED|DOWNLOAD_INCOMPLETE|DOWNLOAD_NETWORK/.test(String(errorLike(e).code))
     );
     assert.equal(existsSync(dest), false, 'dest must not appear on a failed download');
     assert.equal(existsSync(`${dest}.part`), true, '.part is kept for the next attempt');
@@ -157,7 +154,7 @@ test('downloadTo resumes a .part with Range after an interrupted transfer, then 
 
 test('downloadTo restarts when the server ignores Range and answers 200', async () => {
   const body = Buffer.from('abcdefghij');
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
     assert.equal(req.headers.range, 'bytes=5-');
     res.writeHead(200, { 'content-length': String(body.length), connection: 'close' });
     res.end(body);
@@ -177,7 +174,7 @@ test('downloadTo restarts when the server ignores Range and answers 200', async 
 });
 
 test('downloadTo rejects a 206 whose Content-Range does not match the .part and discards the .part', async () => {
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     res.writeHead(206, { 'content-range': 'bytes 500-999/1000', 'content-length': '500', connection: 'close' });
     res.end(Buffer.alloc(500));
   });
@@ -185,7 +182,7 @@ test('downloadTo rejects a 206 whose Content-Range does not match the .part and 
     const dir = await tmpDir('range-bad');
     const dest = join(dir, 'audio.m4a');
     await writeFile(`${dest}.part`, Buffer.alloc(100));
-    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD_RANGE');
+    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD_RANGE');
     assert.equal(existsSync(dest), false);
     assert.equal(existsSync(`${dest}.part`), false, 'mismatched partial data must be discarded');
   } finally {
@@ -194,7 +191,7 @@ test('downloadTo rejects a 206 whose Content-Range does not match the .part and 
 });
 
 test('downloadTo rejects a mismatched content-length (content-range slice differs)', async () => {
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     res.writeHead(206, { 'content-range': 'bytes 50-99/100', 'content-length': '30', connection: 'close' });
     res.end(Buffer.alloc(30));
   });
@@ -202,7 +199,7 @@ test('downloadTo rejects a mismatched content-length (content-range slice differ
     const dir = await tmpDir('len-bad');
     const dest = join(dir, 'audio.m4a');
     await writeFile(`${dest}.part`, Buffer.alloc(50));
-    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD_RANGE');
+    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD_RANGE');
     assert.equal(existsSync(dest), false);
   } finally {
     await srv.close();
@@ -210,7 +207,7 @@ test('downloadTo rejects a mismatched content-length (content-range slice differ
 });
 
 test('downloadTo never overwrites an existing complete dest when the download fails', async () => {
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     res.writeHead(500, { 'content-length': '5', connection: 'close' });
     res.end('error');
   });
@@ -218,7 +215,7 @@ test('downloadTo never overwrites an existing complete dest when the download fa
     const dir = await tmpDir('keep-dest');
     const dest = join(dir, 'audio.m4a');
     await writeFile(dest, 'GOOD-COMPLETE-FILE');
-    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD');
+    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD');
     assert.equal(await readFile(dest, 'utf8'), 'GOOD-COMPLETE-FILE');
     assert.equal(srv.seen.length, 1, 'HTTP 500 is retried only when retries > 0');
   } finally {
@@ -229,7 +226,7 @@ test('downloadTo never overwrites an existing complete dest when the download fa
 test('downloadTo retries transient failures with backoff (2 retries by default, bounded attempts)', async () => {
   const body = Buffer.from('recovered');
   let hits = 0;
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     hits += 1;
     if (hits === 1) {
       res.writeHead(503, { 'content-length': '0', connection: 'close' });
@@ -253,27 +250,27 @@ test('downloadTo retries transient failures with backoff (2 retries by default, 
 
 test('downloadTo stops after the configured retry budget and does not retry 404', async () => {
   let hits = 0;
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     hits += 1;
     res.writeHead(503, { 'content-length': '0', connection: 'close' });
     res.end();
   });
   try {
     const dir = await tmpDir('retry-budget');
-    await assert.rejects(bili.downloadTo(srv.url, join(dir, 'a.m4a'), { retries: 2, retryDelayMs: 1 }), (e) => err(e).code === 'DOWNLOAD');
+    await assert.rejects(bili.downloadTo(srv.url, join(dir, 'a.m4a'), { retries: 2, retryDelayMs: 1 }), (e) => errorLike(e).code === 'DOWNLOAD');
     assert.equal(hits, 3, '1 initial attempt + 2 retries');
   } finally {
     await srv.close();
   }
   let notFoundHits = 0;
-  const srv404 = await withServer((_req: any, res: any) => {
+  const srv404 = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     notFoundHits += 1;
     res.writeHead(404, { 'content-length': '0', connection: 'close' });
     res.end();
   });
   try {
     const dir = await tmpDir('retry-404');
-    await assert.rejects(bili.downloadTo(srv404.url, join(dir, 'a.m4a'), { retries: 3, retryDelayMs: 1 }), (e) => err(e).code === 'DOWNLOAD');
+    await assert.rejects(bili.downloadTo(srv404.url, join(dir, 'a.m4a'), { retries: 3, retryDelayMs: 1 }), (e) => errorLike(e).code === 'DOWNLOAD');
     assert.equal(notFoundHits, 1);
   } finally {
     await srv404.close();
@@ -284,13 +281,16 @@ test('downloadTo wraps synchronous connection failures as retryable DOWNLOAD_NET
   const dir = await tmpDir('refused');
   const dest = join(dir, 'audio.m4a');
   // port 1 on loopback is closed; fetch rejects without a server
-  await assert.rejects(bili.downloadTo('http://127.0.0.1:1/none', dest, { retries: 0, retryDelayMs: 0 }), (e) => err(e).code === 'DOWNLOAD_NETWORK' && err(e).retryable === true);
+  await assert.rejects(
+    bili.downloadTo('http://127.0.0.1:1/none', dest, { retries: 0, retryDelayMs: 0 }),
+    (e) => errorLike(e).code === 'DOWNLOAD_NETWORK' && errorLike(e).retryable === true
+  );
   assert.equal(existsSync(dest), false);
 });
 
 test('downloadTo abort keeps .part and does not retry', async () => {
   let hits = 0;
-  const srv = await withServer((_req: any, res: any) => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
     hits += 1;
     res.writeHead(200, { 'content-length': '100000', connection: 'close' });
     res.write(Buffer.alloc(2000, 1));
@@ -302,7 +302,7 @@ test('downloadTo abort keeps .part and does not retry', async () => {
     const ac = new AbortController();
     const p = bili.downloadTo(srv.url, dest, { signal: ac.signal, retries: 2, retryDelayMs: 5 });
     setTimeout(() => ac.abort(), 150);
-    await assert.rejects(p, (e) => err(e).name === 'AbortError' || err(e).code === 'ABORTED');
+    await assert.rejects(p, (e) => errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED');
     assert.equal(hits, 1, 'abort must not be retried');
     assert.equal(existsSync(dest), false);
     assert.equal(existsSync(`${dest}.part`), true, 'partial bytes are kept for a later resume');
@@ -314,12 +314,12 @@ test('downloadTo abort keeps .part and does not retry', async () => {
 test('downloadTo rejects a truncated Content-Length body as DOWNLOAD_INCOMPLETE and keeps .part for resume', async () => {
   const body = Buffer.alloc(50, 3);
   let rangeRequests = 0;
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
     if (!req.headers.range) {
       // declare 100 but only deliver 50, then drop the connection (truncated body)
       res.writeHead(200, { 'content-length': '100', connection: 'close' });
       res.write(body.subarray(0, 50));
-      setTimeout(() => res.socket.destroy(), 50);
+      setTimeout(() => res.socket?.destroy(), 50);
       return;
     }
     rangeRequests += 1;
@@ -332,7 +332,7 @@ test('downloadTo rejects a truncated Content-Length body as DOWNLOAD_INCOMPLETE 
     const dest = join(dir, 'audio.m4a');
     await assert.rejects(
       bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }),
-      (e) => err(e).code === 'DOWNLOAD_INCOMPLETE' || err(e).code === 'DOWNLOAD_INTERRUPTED' || err(e).code === 'DOWNLOAD_NETWORK'
+      (e) => errorLike(e).code === 'DOWNLOAD_INCOMPLETE' || errorLike(e).code === 'DOWNLOAD_INTERRUPTED' || errorLike(e).code === 'DOWNLOAD_NETWORK'
     );
     assert.equal(existsSync(dest), false);
     assert.equal((await stat(`${dest}.part`)).size, 50, 'the 50 received bytes survive the truncation');
@@ -348,7 +348,7 @@ test('downloadTo rejects a truncated Content-Length body as DOWNLOAD_INCOMPLETE 
 
 test('downloadTo treats 416 with matching .part size as already-complete', async () => {
   const body = Buffer.alloc(64, 9);
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
     assert.equal(req.headers.range, 'bytes=64-');
     res.writeHead(416, { 'content-range': 'bytes */64', connection: 'close' });
     res.end();
@@ -395,15 +395,15 @@ test('pickDurl falls back to backup_url when url is empty; no durl → NO_DURL',
   assert.deepEqual(out.parts, [{ url: 'https://b/1.mp4', backupUrls: ['https://c/1.mp4'], size: 7, length: 0 }]);
   assert.throws(
     () => bili.pickDurl({}),
-    (e) => err(e).code === 'NO_DURL'
+    (e) => errorLike(e).code === 'NO_DURL'
   );
   assert.throws(
     () => bili.pickDurl({ durl: [] }),
-    (e) => err(e).code === 'NO_DURL'
+    (e) => errorLike(e).code === 'NO_DURL'
   );
   assert.throws(
     () => bili.pickDurl({ durl: [{ url: '', backup_url: [] }] }),
-    (e) => err(e).code === 'NO_DURL'
+    (e) => errorLike(e).code === 'NO_DURL'
   );
 });
 
@@ -444,12 +444,12 @@ test('pickDurl returns every durl segment in order with per-part backupUrls, and
 test('pickDurl rejects a durl list with a missing segment instead of silently dropping it', () => {
   assert.throws(
     () => bili.pickDurl({ durl: [{ url: 'https://a/0.mp4' }, { url: '', backup_url: [] }, { url: 'https://a/2.mp4' }] }),
-    (e) => err(e).code === 'NO_DURL' && /第 2\/3 段/.test(err(e).message)
+    (e) => errorLike(e).code === 'NO_DURL' && /第 2\/3 段/.test(errorLike(e).message ?? '')
   );
   // 单段无地址保持原有的 NO_DURL 文案
   assert.throws(
     () => bili.pickDurl({ durl: [{ url: '' }] }),
-    (e) => err(e).code === 'NO_DURL' && /没有可用的单文件播放流/.test(err(e).message)
+    (e) => errorLike(e).code === 'NO_DURL' && /没有可用的单文件播放流/.test(errorLike(e).message ?? '')
   );
 });
 
@@ -470,7 +470,7 @@ test('getDurl maps every durl segment from the playurl response', async () => {
         },
       }),
       { status: 200, headers: { 'content-type': 'application/json' } }
-    )) as any;
+    )) as unknown as typeof fetch;
   try {
     const d = await bili.getDurl({ bvid: 'BV1testtest1', aid: 123 }, 456, {});
     assert.equal(d.parts.length, 2);
@@ -493,13 +493,13 @@ test('getDurl maps every durl segment from the playurl response', async () => {
 test('getDurl requests playurl with fnval=1 and maps the response', async () => {
   const realFetch = globalThis.fetch;
   let requested = '';
-  globalThis.fetch = (async (url: any) => {
+  globalThis.fetch = (async (url: string | URL | Request) => {
     requested = String(url);
     return new Response(
       JSON.stringify({ code: 0, data: { durl: [{ url: 'https://cdn.example/v.mp4', backup_url: [], size: 42 }], quality: 16, format: 'mp4', timelength: 30000 } }),
       { status: 200, headers: { 'content-type': 'application/json' } }
     );
-  }) as any;
+  }) as unknown as typeof fetch;
   try {
     const d = await bili.getDurl({ bvid: 'BV1testtest1', aid: 123 }, 456, { qn: 32 });
     assert.match(requested, /playurl\?/);
@@ -518,9 +518,9 @@ test('getDurl requests playurl with fnval=1 and maps the response', async () => 
 
 test('getDurl maps API error codes to PLAYURL', async () => {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(JSON.stringify({ code: -404, message: 'nope' }), { status: 200 }) as any;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ code: -404, message: 'nope' }), { status: 200 })) as unknown as typeof fetch;
   try {
-    await assert.rejects(bili.getDurl({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => err(e).code === 'PLAYURL');
+    await assert.rejects(bili.getDurl({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => errorLike(e).code === 'PLAYURL');
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -529,11 +529,13 @@ test('getDurl maps API error codes to PLAYURL', async () => {
 test('getDash throws PLAYURL when data.dash is missing and NO_AUDIO when it has no audio track', async () => {
   const realFetch = globalThis.fetch;
   try {
-    globalThis.fetch = async () => new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 }) as any;
-    await assert.rejects(bili.getDash({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => err(e).code === 'PLAYURL');
+    globalThis.fetch = (async () => new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 })) as unknown as typeof fetch;
+    await assert.rejects(bili.getDash({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => errorLike(e).code === 'PLAYURL');
     globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ code: 0, data: { dash: { video: [{ id: 80, baseUrl: 'https://v', codecs: 'avc1' }], audio: [] } } }), { status: 200 })) as any;
-    await assert.rejects(bili.getDash({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => err(e).code === 'NO_AUDIO');
+      new Response(JSON.stringify({ code: 0, data: { dash: { video: [{ id: 80, baseUrl: 'https://v', codecs: 'avc1' }], audio: [] } } }), {
+        status: 200,
+      })) as unknown as typeof fetch;
+    await assert.rejects(bili.getDash({ bvid: 'BV1testtest1', aid: 1 }, 2), (e) => errorLike(e).code === 'NO_AUDIO');
   } finally {
     globalThis.fetch = realFetch;
   }
@@ -562,7 +564,7 @@ test('ensureMedia falls back to durl when getDash fails and reuses the single fi
   const id = 'bv-fallback-1';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls = { dash: 0, durl: 0, downloads: [] as any[], mux: 0 };
+  const calls = { dash: 0, durl: 0, downloads: [] as string[], mux: 0 };
   const api = {
     async getDash() {
       calls.dash += 1;
@@ -573,19 +575,19 @@ test('ensureMedia falls back to durl when getDash fails and reuses the single fi
       calls.durl += 1;
       return { url: 'https://cdn/single.mp4', backupUrls: ['https://cdn/backup.mp4'], size: 6, duration: 12 };
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       calls.downloads.push(url);
       await writeFile(dest, 'SINGLE');
       return { path: dest, bytes: 6 };
     },
     partPath: bili.partPath,
   };
-  const logs: any[] = [];
+  const logs: string[] = [];
   const out = await ensureMedia(
     { bvid: 'BV1fallback1', aid: 1 },
     2,
     id,
-    { keepMedia: true, log: (m: any) => logs.push(m) },
+    { keepMedia: true, log: (m: string) => logs.push(m) },
     { api, mux: async () => ((calls.mux += 1), { ok: true }) }
   );
   assert.equal(calls.dash, 1);
@@ -604,7 +606,7 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
   const id = 'bv-dash-ok';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls = { durl: 0, downloads: [] as any[], mux: 0 };
+  const calls = { durl: 0, downloads: [] as string[], mux: 0 };
   const api = {
     async getDash() {
       return {
@@ -617,7 +619,7 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
       calls.durl += 1;
       throw new Error('should not be called');
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       calls.downloads.push(url);
       await writeFile(dest, url.includes('/a.') ? 'AUDIO' : 'VIDEO');
       return { path: dest, bytes: 5 };
@@ -631,7 +633,7 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
     { keepMedia: true, log: () => {} },
     {
       api,
-      mux: async (_a: any, _v: any, dest: any) => {
+      mux: async (_a: string, _v: string, dest: string) => {
         calls.mux += 1;
         await writeFile(dest, 'MUXED');
         return { ok: true };
@@ -650,7 +652,7 @@ test('ensureMedia uses a backup URL when the primary audio URL fails (DASH path)
   const id = 'bv-backup-url';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const downloads: any[] = [];
+  const downloads: string[] = [];
   const api = {
     async getDash() {
       return { audio: { url: 'https://cdn/a-primary', backupUrls: ['https://cdn/a-backup'] }, video: null, duration: 1 };
@@ -658,7 +660,7 @@ test('ensureMedia uses a backup URL when the primary audio URL fails (DASH path)
     async getDurl() {
       throw new Error('should not be called');
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       downloads.push(url);
       if (url.includes('primary')) throw new Error('primary failed');
       await writeFile(dest, 'FROM-BACKUP');
@@ -676,13 +678,13 @@ test('ensureMedia falls back to durl when the DASH audio download fails, and pre
   const id = 'bv-audio-fail';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls: any[] = [];
+  const calls: string[] = [];
   const api = {
     async getDash() {
       calls.push('dash');
       return { audio: { url: 'https://cdn/a', backupUrls: [] }, video: null, duration: 1 };
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       calls.push(`download:${url}`);
       if (url === 'https://cdn/a') throw new bili.BiliError('DOWNLOAD', '下载失败 HTTP 403');
       await writeFile(dest, 'DURL');
@@ -712,7 +714,7 @@ test('ensureMedia falls back to durl when the DASH audio download fails, and pre
     },
     partPath: bili.partPath,
   };
-  await assert.rejects(ensureMedia({ bvid: 'BV1bothfail', aid: 1 }, 2, id2, { keepMedia: false, log: () => {} }, { api: api2 }), (e) => err(e).code === 'NO_AUDIO');
+  await assert.rejects(ensureMedia({ bvid: 'BV1bothfail', aid: 1 }, 2, id2, { keepMedia: false, log: () => {} }, { api: api2 }), (e) => errorLike(e).code === 'NO_AUDIO');
 });
 
 test('ensureMedia serves complete cache without network and rejects a pre-aborted signal', async () => {
@@ -738,7 +740,7 @@ test('ensureMedia serves complete cache without network and rejects a pre-aborte
   assert.equal(out.mp4Path, join(dir, 'video.mp4'));
   await assert.rejects(
     ensureMedia({ bvid: 'BV1cache', aid: 1 }, 2, id, { keepMedia: true, log: () => {}, signal: AbortSignal.abort() }, { api }),
-    (e) => err(e).name === 'AbortError'
+    (e) => errorLike(e).name === 'AbortError'
   );
 });
 
@@ -755,14 +757,14 @@ test('ensureMedia does not fall back to durl when only the video track fails aft
       durlCalls += 1;
       throw new Error('unexpected');
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       if (url === 'https://cdn/v') throw new bili.BiliError('DOWNLOAD', 'video 403');
       await writeFile(dest, 'AUDIO-OK');
       return { path: dest, bytes: 8 };
     },
     partPath: bili.partPath,
   };
-  await assert.rejects(ensureMedia({ bvid: 'BV1videofail', aid: 1 }, 2, id, { keepMedia: true, log: () => {} }, { api }), (e) => err(e).code === 'DOWNLOAD');
+  await assert.rejects(ensureMedia({ bvid: 'BV1videofail', aid: 1 }, 2, id, { keepMedia: true, log: () => {} }, { api }), (e) => errorLike(e).code === 'DOWNLOAD');
   assert.equal(durlCalls, 0, 'existing audio must not be replaced by a durl fallback');
   assert.equal(await readFile(join(dir, 'audio.m4a'), 'utf8'), 'AUDIO-OK');
 });
@@ -779,7 +781,7 @@ test('ensureMedia removes a stale DASH .part before downloading the durl fallbac
     async getDurl() {
       return { url: 'https://cdn/durl', backupUrls: [] };
     },
-    async downloadTo(_url: any, dest: any) {
+    async downloadTo(_url: string, dest: string) {
       assert.equal(existsSync(`${dest}.part`), false, 'DASH .part must be discarded before durl download');
       await writeFile(dest, 'DURL-OK');
       return { path: dest, bytes: 7 };
@@ -802,7 +804,7 @@ test('ensureMedia reuses a durl single-file artifact from the ASR pass instead o
     async getDurl() {
       return { url: 'https://cdn/single', backupUrls: [] };
     },
-    async downloadTo(_url: any, dest: any) {
+    async downloadTo(_url: string, dest: string) {
       await writeFile(dest, 'COMBINED');
       return { path: dest, bytes: 8 };
     },
@@ -840,7 +842,7 @@ test('ensureMedia with existing DASH audio and keepMedia downloads the durl sing
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'audio.m4a'), 'DASH-AUDIO');
-  const downloads: any[] = [];
+  const downloads: string[] = [];
   const api = {
     async getDash() {
       throw new bili.BiliError('PLAYURL', 'dash missing');
@@ -848,7 +850,7 @@ test('ensureMedia with existing DASH audio and keepMedia downloads the durl sing
     async getDurl() {
       return { url: 'https://cdn/single.mp4', backupUrls: [] };
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(url: string, dest: string) {
       downloads.push(url);
       await writeFile(dest, 'SINGLE-WITH-VIDEO');
       return { path: dest, bytes: 18 };

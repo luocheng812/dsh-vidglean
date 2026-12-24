@@ -12,16 +12,33 @@ after(async () => {
 const { toolsFor } = await import('../../src/host/tools.ts');
 const kb = await import('../../src/host/library/knowledge.ts');
 const jm = await import('../../src/host/runtime/jobs.ts');
+import { errorLike } from '../../src/host/shared/errors.ts';
 
-function harness(overrides = {}) {
-  const calls: any[] = [];
+interface TestToolProperty {
+  type: string;
+  description?: string;
+  items?: { type: string };
+}
+
+interface TestTool {
+  parameters: { properties: Record<string, TestToolProperty>; required: string[] };
+  execute(args: Record<string, unknown>, exec?: { signal?: AbortSignal }): Promise<string>;
+}
+
+type OpOptions = import('../../src/host/ops.ts').OpOptions;
+type ToolDepsForTest = import('../../src/host/tools.ts').ToolDeps;
+type CallEntry = ['ingest' | 'learn' | 'summary' | 'notes' | 'cards' | 'quiz' | 'ask' | 'askAll' | 'export' | 'delete', Record<string, unknown>];
+type HarnessOverrides = Partial<ToolDepsForTest>;
+
+function harness(overrides: HarnessOverrides = {}) {
+  const calls: CallEntry[] = [];
   const meta = { id: 'yt-abc', title: 'T', author: 'A', duration: 65, url: 'https://example.test/v', transcriptSource: 'youtube-auto:en', transcriptChars: 10, files: {} };
   const deps = {
-    opIngest: async (p: any, _o: any) => {
+    opIngest: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['ingest', p]);
       return { id: 'yt-abc', meta };
     },
-    opLearn: async (p: any, _o: any) => {
+    opLearn: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['learn', p]);
       return {
         id: 'yt-abc',
@@ -32,56 +49,58 @@ function harness(overrides = {}) {
         quiz: { quiz: [{ q: 'Q', options: ['a'], answer: 'A', explain: 'E' }] },
       };
     },
-    opSummary: async (p: any, _o: any) => {
+    opSummary: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['summary', p]);
       return { text: 'S' };
     },
-    opNotes: async (p: any, _o: any) => {
+    opNotes: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['notes', p]);
       return { notes: { title: 'N', chapters: [] } };
     },
-    opCards: async (p: any, _o: any) => {
+    opCards: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['cards', p]);
       return { cards: [] };
     },
-    opQuiz: async (p: any, _o: any) => {
+    opQuiz: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['quiz', p]);
       return { quiz: [] };
     },
-    opAsk: async (p: any, _o: any) => {
+    opAsk: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['ask', p]);
       return { text: 'A', citations: [] };
     },
-    opExport: async (p: any, _o: any) => {
+    opExport: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['export', p]);
       return { path: '/tmp/notes.md', chars: 1 };
     },
-    opDelete: async (p: any, _o: any) => {
+    opDelete: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['delete', p]);
       return { deleted: true };
     },
     ...overrides,
   };
   // The tool surface is typed by defineTool for real DSH contexts; this lightweight harness passes a partial context.
-  return { tool: toolsFor({ current: null }, deps)[0] as any, calls, meta };
+  return { tool: toolsFor({ current: null }, deps)[0] as unknown as TestTool, calls, meta };
 }
 
 test('tool schema declares ids array for pack', () => {
   const { tool } = harness();
-  const ids = tool.parameters.properties.ids;
+  const ids = tool.parameters.properties['ids']!;
   assert.equal(ids.type, 'array');
-  assert.equal(ids.items.type, 'string');
+  assert.equal(ids.items?.type, 'string');
   assert.deepEqual(tool.parameters.required, ['action'], 'action stays required');
 });
 
 test('tool schema declares perVideo (integer, ask-all per-video segment cap) next to topK', () => {
   const { tool } = harness();
   const p = tool.parameters.properties;
-  assert.equal(p.topK.type, 'integer');
-  assert.equal(p.perVideo.type, 'integer');
-  assert.match(p.perVideo.description, /ask-all|ask 不带 id\/url/);
-  assert.match(p.perVideo.description, /每个视频/);
-  assert.match(p.perVideo.description, /默认 4/);
+  const topK = p['topK']!;
+  const perVideo = p['perVideo']!;
+  assert.equal(topK.type, 'integer');
+  assert.equal(perVideo.type, 'integer');
+  assert.match(perVideo.description ?? '', /ask-all|ask 不带 id\/url/);
+  assert.match(perVideo.description ?? '', /每个视频/);
+  assert.match(perVideo.description ?? '', /默认 4/);
   assert.deepEqual(tool.parameters.required, ['action'], 'perVideo is optional');
 });
 
@@ -108,7 +127,7 @@ test('learn routes to opLearn (which orchestrates ingest and the AI steps)', asy
 
 test('learn keeps other results when one step fails', async () => {
   const { tool, calls } = harness({
-    opLearn: async (p: any, _o: any) => {
+    opLearn: async (p: Record<string, unknown>, _o: OpOptions) => {
       calls.push(['learn', p]);
       const meta = { id: 'yt-abc', title: 'T', author: 'A', duration: 65, url: 'u', transcriptSource: 'x', transcriptChars: 1 };
       return { id: 'yt-abc', meta, summary: { text: 'S' }, notesError: 'notes failed' };
@@ -131,22 +150,22 @@ test('ask, export, delete route to their own ops', async () => {
     calls.map(([name]) => name),
     ['ask', 'export', 'delete']
   );
-  assert.equal(calls[0][1].question, 'why');
+  assert.equal(calls[0]![1]['question'], 'why');
 });
 
 test('pack passes ids through and defaults to null', async () => {
-  const seen: any[] = [];
+  const seen: Array<[string[] | null, Record<string, unknown>]> = [];
   const { tool } = harness({
-    buildKnowledgePack: async (ids: any, opts: any) => {
+    buildKnowledgePack: async (ids, opts) => {
       seen.push([ids, opts]);
       return { dir: '/tmp/pack', manifest: { count: 1 } };
     },
   });
   await tool.execute({ action: 'pack', ids: ['a', 'b'], includeTranscript: true });
   await tool.execute({ action: 'pack' });
-  assert.deepEqual(seen[0][0], ['a', 'b']);
-  assert.equal(seen[0][1].includeTranscript, true);
-  assert.equal(seen[1][0], null);
+  assert.deepEqual(seen[0]![0], ['a', 'b']);
+  assert.equal(seen[0]![1]['includeTranscript'], true);
+  assert.equal(seen[1]![0], null);
 });
 
 test('validation rejects a non-string action and accepts an unknown action gracefully', async () => {
@@ -164,9 +183,9 @@ test('unknown action and missing url return friendly errors', async () => {
 });
 
 test('execute forwards the caller-owned AbortSignal to operations and rethrows AbortError', async () => {
-  const seen: any[] = [];
+  const seen: Array<AbortSignal | undefined> = [];
   const { tool } = harness({
-    opAsk: async (_p: any, o: any) => {
+    opAsk: async (_p, o) => {
       seen.push(o.signal);
       return { text: 'A', citations: [] };
     },
@@ -183,14 +202,14 @@ test('execute forwards the caller-owned AbortSignal to operations and rethrows A
       throw e;
     },
   });
-  await assert.rejects(t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: new AbortController().signal }), (e) => (e as any).name === 'AbortError');
+  await assert.rejects(t2.execute({ action: 'ask', id: 'yt-abc', question: 'why' }, { signal: new AbortController().signal }), (e) => errorLike(e).name === 'AbortError');
 });
 
 test('execute turns a pre-aborted signal into a rejected AbortError, not an error string', async () => {
   const ac = new AbortController();
   ac.abort();
   const { tool } = harness({
-    opIngest: async (_p: any, o: any) => {
+    opIngest: async (_p, o) => {
       if (o.signal?.aborted) {
         const e = new Error('cancelled');
         e.name = 'AbortError';
@@ -199,12 +218,12 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
       return { id: 'x', meta: {} };
     },
   });
-  await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => (e as any).name === 'AbortError');
+  await assert.rejects(tool.execute({ action: 'ingest', url: 'https://example.test/v' }, { signal: ac.signal }), (e) => errorLike(e).name === 'AbortError');
 });
 
 /* ---------- jobConflict before tool actions (P2): the agent tool shares the per-video job mutex ---------- */
 
-const waitJobSettled = async (id: any, ms = 2000) => {
+const waitJobSettled = async (id: string, ms = 2000) => {
   const start = Date.now();
   while (Date.now() - start < ms) {
     const j = jm.jobs.get(id);
@@ -220,7 +239,7 @@ test('tool: running job blocks conflicting write actions before any op is called
   const blocker = jm.startJob(
     'summary',
     { id: 'yt-abcdefghijk' },
-    (_log: any, signal: any) =>
+    (_log: (m: string) => void, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
@@ -251,9 +270,9 @@ test('tool: running job blocks conflicting write actions before any op is called
     );
 
     // ask-all is read-only and never checks jobConflict.
-    const crossCalls: any[] = [];
+    const crossCalls: Array<[string, Record<string, unknown>]> = [];
     const askAll = harness({
-      opAskAll: async (p: any) => {
+      opAskAll: async (p) => {
         crossCalls.push(['askAll', p]);
         return { text: '跨视频答案', citations: [], sources: [], retrieved: 0 };
       },
@@ -265,7 +284,7 @@ test('tool: running job blocks conflicting write actions before any op is called
     await askAll.tool.execute({ action: 'ask', question: '学习率' });
     assert.equal(crossCalls.length, 2);
   } finally {
-    blocker.controller.abort();
+    blocker.controller!.abort();
     await waitJobSettled(blocker.id);
   }
   // Once the job settled, the same action is no longer refused (and reaches its op).
@@ -283,7 +302,7 @@ test('tool: url-started ingest job conflicts with same-video tool actions via no
   const blocker = jm.startJob(
     'ingest',
     { url: 'https://www.youtube.com/watch?v=abcdefghijk' },
-    (_log: any, signal: any) =>
+    (_log: (m: string) => void, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
@@ -303,7 +322,7 @@ test('tool: url-started ingest job conflicts with same-video tool actions via no
       ['ingest']
     );
   } finally {
-    blocker.controller.abort();
+    blocker.controller!.abort();
     await waitJobSettled(blocker.id);
   }
 });
@@ -314,7 +333,23 @@ const LIB = join(HOME, 'library');
 let seq = 0;
 
 /** Seed one video directory under the temp data root with the fields list/show/search read. */
-async function seedVideo(over: any = {}) {
+interface SeedOver {
+  id?: string;
+  title?: string;
+  author?: string;
+  duration?: number;
+  tags?: string[];
+  collections?: string[];
+  updatedAt?: string;
+  meta?: Record<string, unknown>;
+  summary?: unknown;
+  notes?: unknown;
+  cards?: unknown;
+  quiz?: unknown;
+  transcript?: unknown;
+}
+
+async function seedVideo(over: SeedOver = {}) {
   const id = over.id || `seed-${++seq}`;
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
@@ -486,7 +521,7 @@ test('summary / notes / cards / quiz return friendly not-found for unknown ids',
 test('summary / notes / cards / quiz render the op results once a video exists', async () => {
   await rm(LIB, { recursive: true, force: true });
   const { id } = await seedVideo({ id: 'op-a', title: '操作视频', meta: { url: 'https://example.test/op-a' } });
-  const seen: any[] = [];
+  const seen: string[] = [];
   const { tool } = harness({
     opSummary: async () => {
       seen.push('summary');
@@ -566,20 +601,17 @@ test('import-pack registers manifest ids for conflict checks during the import a
   await mkdir(join(pack, 'videos', 'tracked-a'), { recursive: true });
   await writeFile(join(pack, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'tracked-a', title: 'Tracked' }] }));
   await writeFile(join(pack, 'videos', 'tracked-a', 'meta.json'), JSON.stringify({ id: 'tracked-a', title: 'Tracked' }));
-  let seen: any = null;
+  const seen = { conflict: null as string | null, found: false, active: false };
   const { tool } = harness({
     importKnowledgePack: async () => {
-      seen = {
-        conflict: jm.jobConflict('summary', { id: 'tracked-a' }),
-        found: Boolean(jm.findRunningJobFor('tracked-a')),
-        active: jm.listActiveOps().some((op) => op.action === 'import-pack' && Array.isArray(op.params.ids) && op.params.ids.includes('tracked-a')),
-      };
+      seen.conflict = jm.jobConflict('summary', { id: 'tracked-a' });
+      seen.found = Boolean(jm.findRunningJobFor('tracked-a'));
+      seen.active = jm.listActiveOps().some((op) => op.action === 'import-pack' && Array.isArray(op.params.ids) && op.params.ids.includes('tracked-a'));
       throw new Error('probe stop');
     },
   });
   const out = String(await tool.execute({ action: 'import-pack', dir: pack }));
   assert.match(out, /出错|probe stop/);
-  assert.ok(seen, 'importKnowledgePack was called');
   assert.ok(seen.conflict, 'a per-video writer is blocked while import-pack runs');
   assert.equal(seen.found, true, 'findRunningJobFor sees the import target');
   assert.equal(seen.active, true, 'the active op carries the manifest ids');

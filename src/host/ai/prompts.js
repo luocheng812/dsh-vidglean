@@ -1,7 +1,7 @@
 /** Prompt building blocks shared by the AI tasks: video metadata block, transcript budgeter, and the 5 system prompts. */
 import { clock } from '../shared/clock.js';
 export function metaBlock(meta) {
-  return [`标题：${meta.title || ''}`, `作者：${meta.author || '未知'}`, `时长：${clock(meta.duration)}（${meta.duration || 0} 秒）`, meta.desc ? `简介：${meta.desc}` : '']
+  return [`标题：${meta?.title || ''}`, `作者：${meta?.author || '未知'}`, `时长：${clock(meta?.duration)}（${meta?.duration || 0} 秒）`, meta?.desc ? `简介：${meta.desc}` : '']
     .filter(Boolean)
     .join('\n');
 }
@@ -21,7 +21,9 @@ export function transcriptForPrompt(transcript, maxChars = 52000) {
     const marker = `\n...[后面 ${segs.length - used} 段因上下文限制被省略；以下是最后时间段]\n`;
     let tail = '';
     for (let i = segs.length - 1; i >= used; i--) {
-      const line = `[${clock(segs[i].start)}] ${String(segs[i].text || '').trim()}\n`;
+      const seg = segs[i];
+      if (!seg) continue;
+      const line = `[${clock(seg.start)}] ${String(seg.text || '').trim()}\n`;
       if (marker.length + tail.length + line.length > tailBudget) break;
       tail = line + tail;
     }

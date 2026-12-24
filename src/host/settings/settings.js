@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { TEMP_COOKIE_PREFIX } from './cookie-files.js';
 import { YOUTUBE_BROWSER_CHOICES } from './validate.js';
+import { errorLike } from '../shared/errors.js';
 export const SETTINGS_SCHEMA = 3;
 export const CREDENTIAL_KEYS = Object.freeze({
   bilibili: 'dsh-vidglean/bilibili',
@@ -79,9 +80,6 @@ function asYoutubeBrowser(v) {
  * Decide how YouTube requests authenticate: an explicitly imported cookies file is the most
  * deterministic source and always wins; otherwise use the configured browser cookie source;
  * otherwise run without login (most public videos still work).
- * @param {any} settings
- * @param {any} secrets
- * @returns {{ mode: 'cookies' | 'browser' | 'none', browser: string, cookiesContent: string }}
  */
 export function youtubeCookieSource(settings, secrets) {
   const browser = asYoutubeBrowser(settings?.youtubeBrowser || '');
@@ -89,53 +87,61 @@ export function youtubeCookieSource(settings, secrets) {
   const mode = cookiesContent ? 'cookies' : browser ? 'browser' : 'none';
   return { mode, browser, cookiesContent };
 }
+/** Coerce a parsed JSON value into a settings document shape. */
+function asSettingsDoc(raw) {
+  return raw && typeof raw === 'object' ? raw : {};
+}
 /** Normalize either the current schema 3 or legacy schema 2 document. */
 export function normalizeSettings(raw) {
   const d = DEFAULT_SETTINGS;
-  if (raw && raw.schema === SETTINGS_SCHEMA) {
+  const doc = asSettingsDoc(raw);
+  if (raw && doc.schema === SETTINGS_SCHEMA) {
     return {
-      asrModel: asString(raw.transcribe?.asrModel, d.asrModel),
-      language: asString(raw.transcribe?.language, d.language),
-      keepMedia: raw.transcribe?.keepMedia !== false,
-      provider: asString(raw.provider),
-      model: asString(raw.model),
-      youtubeProxy: asString(raw.youtube?.proxy),
-      youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
-      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
-      genericProxy: asString(raw.generic?.proxy),
-      genericMaxHeight: asNumber(raw.generic?.maxHeight, d.genericMaxHeight),
-      biliUid: asString(raw.bili?.uid),
-      biliUname: asString(raw.bili?.nickname),
-      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
-      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
-      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
+      asrModel: asString(doc.transcribe?.asrModel, d.asrModel),
+      language: asString(doc.transcribe?.language, d.language),
+      keepMedia: doc.transcribe?.keepMedia !== false,
+      provider: asString(doc.provider),
+      model: asString(doc.model),
+      youtubeProxy: asString(doc.youtube?.proxy),
+      youtubeMaxHeight: asNumber(doc.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(doc.youtube?.browser),
+      genericProxy: asString(doc.generic?.proxy),
+      genericMaxHeight: asNumber(doc.generic?.maxHeight, d.genericMaxHeight),
+      biliUid: asString(doc.bili?.uid),
+      biliUname: asString(doc.bili?.nickname),
+      embeddingProvider: doc.embedding?.provider === 'off' ? 'off' : doc.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(doc.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(doc.embedding?.model, d.embeddingModel),
     };
   }
-  if (raw && raw.schema === 2) {
+  if (raw && doc.schema === 2) {
     return {
-      asrModel: asString(raw.transcribe?.asrModel, d.asrModel),
-      language: asString(raw.transcribe?.language, d.language),
-      keepMedia: raw.transcribe?.keepMedia !== false,
-      provider: asString(raw.provider),
-      model: asString(raw.model),
-      youtubeProxy: asString(raw.youtube?.proxy),
-      youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
-      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
-      biliUid: asString(raw.bili?.uid),
-      biliUname: asString(raw.bili?.nickname),
-      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
-      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
-      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
+      asrModel: asString(doc.transcribe?.asrModel, d.asrModel),
+      language: asString(doc.transcribe?.language, d.language),
+      keepMedia: doc.transcribe?.keepMedia !== false,
+      provider: asString(doc.provider),
+      model: asString(doc.model),
+      youtubeProxy: asString(doc.youtube?.proxy),
+      youtubeMaxHeight: asNumber(doc.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(doc.youtube?.browser),
+      genericProxy: asString(doc.generic?.proxy),
+      genericMaxHeight: asNumber(doc.generic?.maxHeight, d.genericMaxHeight),
+      biliUid: asString(doc.bili?.uid),
+      biliUname: asString(doc.bili?.nickname),
+      embeddingProvider: doc.embedding?.provider === 'off' ? 'off' : doc.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(doc.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(doc.embedding?.model, d.embeddingModel),
     };
   }
   return { ...d };
 }
 /** The only secret fields a legacy schema 2 document could contain. */
 export function legacySecrets(raw) {
-  if (!raw || raw.schema !== 2) return { biliCookie: '', youtubeCookiesPath: '' };
+  const doc = asSettingsDoc(raw);
+  if (!raw || doc.schema !== 2) return { biliCookie: '', youtubeCookiesPath: '' };
   return {
-    biliCookie: asString(raw.bili?.cookie).trim(),
-    youtubeCookiesPath: asString(raw.youtube?.cookiesPath).trim(),
+    biliCookie: asString(doc.bili?.cookie).trim(),
+    youtubeCookiesPath: asString(doc.youtube?.cookiesPath).trim(),
   };
 }
 function toV3(s, raw) {
@@ -180,9 +186,7 @@ function toLegacyV2(s, raw) {
 export function createSettingsStore({ dataRoot, getCredentials, now = () => new Date().toISOString() }) {
   const file = join(dataRoot, 'settings.json');
   const legacyYoutubeFile = join(dataRoot, 'youtube-cookies.txt');
-  /** @type {Promise<any>} */
   let writeChain = Promise.resolve();
-  /** @param {() => Promise<any>} task */
   function queue(task) {
     const run = writeChain.then(task);
     writeChain = run.catch(() => {});
@@ -190,7 +194,8 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   }
   async function readRaw() {
     try {
-      return JSON.parse(String(await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+      const parsed = JSON.parse(String(await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+      return parsed && typeof parsed === 'object' ? parsed : null;
     } catch {
       return null;
     }
@@ -210,7 +215,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
         await fs.rename(tmp, file);
         break;
       } catch (e) {
-        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i >= 5) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(String(errorLike(e).code)) || i >= 5) {
           await fs.rm(tmp, { force: true }).catch(() => {});
           throw e;
         }
@@ -243,7 +248,8 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
         if (legacy.biliCookie) {
           await creds.modifyRecord(
             CREDENTIAL_KEYS.bilibili,
-            (current) => current || { kind: 'grant', payload: { version: 1, cookie: legacy.biliCookie, uid: raw.bili?.uid || '', uname: raw.bili?.nickname || '', savedAt: now() } }
+            (current) =>
+              current || { kind: 'grant', payload: { version: 1, cookie: legacy.biliCookie, uid: asString(raw.bili?.uid), uname: asString(raw.bili?.nickname), savedAt: now() } }
           );
           migratedBili = true;
         }
@@ -265,7 +271,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
         }
         return { status: 'migrated', migrated: true, migratedBili, migratedYoutube };
       } catch (e) {
-        return { status: 'blocked', migrated: false, error: String(e?.message || e) };
+        return { status: 'blocked', migrated: false, error: String(errorLike(e).message || e) };
       }
     });
   }
@@ -274,7 +280,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       queue(async () => {
         const raw = await readRaw();
         const next = normalizeSettings(raw);
-        for (const k of SETTINGS_KEYS) if (patch && Object.hasOwn(patch, k)) next[k] = patch[k];
+        for (const k of SETTINGS_KEYS) if (patch && Object.hasOwn(patch, k)) Reflect.set(next, k, Reflect.get(patch, k));
         const legacy = legacySecrets(raw);
         const legacyStillPending = raw?.schema === 2 && Boolean(legacy.biliCookie || legacy.youtubeCookiesPath);
         // Never strip legacy secrets from settings.json while there is no credential record to hold them.
@@ -286,11 +292,11 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   }
   /** Read credentials (never mutate); falls back to legacy plaintext only when migration is blocked. */
   async function readSecrets() {
-    let migration = { status: 'clean' };
+    let migration = { status: 'clean', migrated: false };
     try {
       migration = await ensureMigrated();
     } catch (e) {
-      migration = { status: 'blocked', error: String(e?.message || e) };
+      migration = { status: 'blocked', migrated: false, error: String(errorLike(e).message || e) };
     }
     const creds = getCredentials();
     const bili = { cookie: '', uid: '', uname: '' };
@@ -363,7 +369,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     if (!creds) {
       if (legacy.youtubeCookiesPath) {
         // Without a credential service the legacy field is the only holder: strip just that field.
-        const cleared = { ...rawBefore, youtube: { ...(rawBefore.youtube || {}), cookiesPath: '' } };
+        const cleared = { ...(rawBefore ?? {}), youtube: { ...(rawBefore?.youtube ?? {}), cookiesPath: '' } };
         await persist(cleared);
         return { deleted: true };
       }

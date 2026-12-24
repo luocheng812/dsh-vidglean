@@ -4,7 +4,7 @@ import { settingsStore } from '../../runtime/state.js';
 import { invalidateEnvironmentCache } from '../../runtime/environment.js';
 import { json } from '../http.js';
 let instance = null;
-/** @param {any} [overrides] test hook: swap the Chrome login implementation and reset lazily. */
+/** Test hook: swap the Chrome login implementation and reset lazily. */
 export function setChromeLogin(overrides) {
   instance = overrides === undefined ? null : overrides;
 }
@@ -16,21 +16,22 @@ function login() {
   }
   return instance;
 }
-export async function ytLoginStart({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function ytLoginStart({ res }) {
   json(res, 200, { ok: true, value: await login().start() });
 }
-export async function ytLoginStatus({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function ytLoginStatus({ res }) {
   json(res, 200, { ok: true, value: await login().status() });
 }
-export async function ytLoginFinish({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function ytLoginFinish({ res }) {
   const r = await login().finish();
   if (!r || !r.ok) {
-    json(res, 200, { ok: false, code: (r && r.code) || 'YT_LOGIN_FAILED', error: (r && r.error) || '保存 YouTube 登录失败', phase: r && r.phase });
+    const fail = r || {};
+    json(res, 200, { ok: false, code: fail.code || 'YT_LOGIN_FAILED', error: fail.error || '保存 YouTube 登录失败', phase: fail.phase });
     return;
   }
   invalidateEnvironmentCache();
   json(res, 200, { ok: true, value: r.value });
 }
-export async function ytLoginCancel({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
+export async function ytLoginCancel({ res }) {
   json(res, 200, { ok: true, value: await login().cancel() });
 }

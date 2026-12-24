@@ -3,15 +3,24 @@ import { promises as fs } from 'node:fs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yt from './youtube.ts';
+import type { CaptionResult, DownloadOptions, YtInfo, YtSourceOptions } from './youtube.ts';
 import * as store from '../library/store.ts';
+import type { VideoMeta } from '../shared/types.ts';
 import { throwIfAborted } from '../shared/abort.ts';
-import { StudyError } from '../shared/errors.ts';
+import { StudyError, errorLike } from '../shared/errors.ts';
 import { asrTranscribe, extractAudioWav } from './transcode.ts';
+import type { AsrOptions, AsrResult } from './transcode.ts';
 import { ffmpegLocation } from './exec.ts';
 
 /* ------------------------------ YouTube ------------------------------ */
 
-function ytCaptionCandidates(meta: any, lang: any) {
+/** The metadata subset used to rank caption language candidates. */
+export interface CaptionInfo {
+  subtitles?: string[] | undefined;
+  automatic_captions?: string[] | undefined;
+}
+
+function ytCaptionCandidates(meta: CaptionInfo, lang: string): string[] {
   const manual = meta.subtitles || [];
   const auto = meta.automatic_captions || [];
   const wantEn = String(lang || '')
@@ -24,16 +33,59 @@ function ytCaptionCandidates(meta: any, lang: any) {
     if (l && !out.includes(l)) out.push(l);
   }
   // Only attempt languages that actually exist in one of the tracks.
-  return out.filter((l: any) => manual.includes(l) || auto.includes(l));
+  return out.filter((l) => manual.includes(l) || auto.includes(l));
+}
+
+/** Options accepted by prepareYtdlp (an index signature routes unknown pipeline options through). */
+export interface PrepareYtdlpOptions {
+  platform?: string | undefined;
+  proxy?: string | undefined;
+  cookies?: string | undefined;
+  browser?: string | undefined;
+  force?: boolean | undefined;
+  keepMedia?: boolean | undefined;
+  asrModel?: string | undefined;
+  lang?: string | undefined;
+  log?: ((m: string) => void) | undefined;
+  maxHeight?: number | undefined;
+  signal?: AbortSignal | undefined;
+  [key: string]: unknown;
+}
+
+/** Injectable yt-dlp/ASR dependencies (all optional; production defaults come from ./youtube.ts). */
+export interface PrepareYtdlpDeps {
+  extractId?(input: string): string | null;
+  extractUrlId?(input: string): string | null;
+  watchUrl?(id: string): string;
+  normalizeGenericUrl?(input: string): string | null;
+  getMeta?(url: string, opts: YtSourceOptions): Promise<YtInfo>;
+  getThumbnail?(url: string, opts: YtSourceOptions): Promise<string | null>;
+  getCaptions?(url: string, opts: YtSourceOptions): Promise<CaptionResult>;
+  download?(url: string, opts: DownloadOptions): Promise<string>;
+  asrTranscribe?(wav: string, outJson: string, opts: AsrOptions): Promise<AsrResult>;
+  extractAudioWav?(audioPath: string, wavPath: string, opts: { signal?: AbortSignal | undefined }): Promise<boolean>;
+  ffmpegLocation?(): string;
+}
+
+interface ResolvedYtDeps {
+  extractId(input: string): string | null;
+  extractUrlId(input: string): string | null;
+  watchUrl(id: string): string;
+  normalizeGenericUrl(input: string): string | null;
+  getMeta(url: string, opts: YtSourceOptions): Promise<YtInfo>;
+  getThumbnail(url: string, opts: YtSourceOptions): Promise<string | null>;
+  getCaptions(url: string, opts: YtSourceOptions): Promise<CaptionResult>;
+  download(url: string, opts: DownloadOptions): Promise<string>;
 }
 
 /**
- * @param {string} input
- * @param {{ platform?: string, proxy?: string, cookies?: string, browser?: string, force?: boolean, keepMedia?: boolean, asrModel?: string, lang?: string, log?: (m: string) => void, maxHeight?: number, signal?: AbortSignal }} [opts]
- * @param {{ getMeta?: typeof yt.getMeta, getThumbnail?: typeof yt.getThumbnail, getCaptions?: typeof yt.getCaptions, download?: typeof yt.download, extractId?: typeof yt.extractId, extractUrlId?: typeof yt.extractUrlId, watchUrl?: typeof yt.watchUrl, normalizeGenericUrl?: typeof yt.normalizeGenericUrl, asrTranscribe?: typeof asrTranscribe, extractAudioWav?: typeof extractAudioWav, ffmpegLocation?: typeof ffmpegLocation }} [deps] 测试可注入的依赖（缺省使用真实模块实现），缺省时行为与原来一致
+ * Prepare a YouTube or generic yt-dlp video: metadata, subtitles or local ASR transcript, and optionally media files.
+ * @param input
+ * @param opts
+ * @param deps 测试可注入的依赖（缺省使用真实模块实现）
  */
 export async function prepareYtdlp(
-  input: any,
+  input: string,
   {
     platform = 'youtube',
     proxy = '',
@@ -46,11 +98,11 @@ export async function prepareYtdlp(
     log = () => {},
     maxHeight = 720,
     signal,
-  }: any = {},
-  deps: any = {}
-) {
+  }: PrepareYtdlpOptions = {},
+  deps: PrepareYtdlpDeps = {}
+): Promise<VideoMeta> {
   throwIfAborted(signal);
-  const ytDeps = {
+  const ytDeps: ResolvedYtDeps = {
     extractId: deps.extractId || yt.extractId,
     extractUrlId: deps.extractUrlId || yt.extractUrlId,
     watchUrl: deps.watchUrl || yt.watchUrl,
@@ -66,7 +118,9 @@ export async function prepareYtdlp(
   const isYt = platform === 'youtube';
   // Browser cookie extraction only applies to YouTube; generic yt-dlp sites must never inherit it.
   const browserArg = isYt ? browser : '';
-  let vid, url, id;
+  let vid: string | null;
+  let url: string;
+  let id: string;
   if (isYt) {
     vid = ytDeps.extractId(input);
     if (!vid) throw new StudyError('BAD_INPUT', '不是可识别的 YouTube 链接或视频 ID');
@@ -87,14 +141,14 @@ export async function prepareYtdlp(
   // (bot check / network) attempt leaves no empty library entry behind.
   const tmpDir = join(store.DATA_ROOT, `.yt-tmp-${vid}`);
   await fs.mkdir(tmpDir, { recursive: true });
-  const ytOpts = { proxy, cookies, browser: browserArg, outDir: tmpDir, signal };
+  const ytOpts: YtSourceOptions = { proxy, cookies, browser: browserArg, outDir: tmpDir, signal };
 
   log(`获取 ${siteLabel} 视频信息（yt-dlp）...`);
-  let info;
+  let info: YtInfo;
   try {
     info = await ytDeps.getMeta(url, ytOpts);
     if (info.is_live) throw new StudyError(isYt ? 'YOUTUBE_LIVE' : 'SITE_LIVE', '这是正在直播的视频，暂不支持直播录制；请等直播结束后用录播链接。');
-  } catch (e: any) {
+  } catch (e) {
     try {
       await fs.rm(tmpDir, { recursive: true, force: true });
     } catch {}
@@ -103,11 +157,11 @@ export async function prepareYtdlp(
   throwIfAborted(signal);
   await fs.mkdir(dir, { recursive: true });
   // media/cover/captions all go to the real library dir from here on
-  const libOpts = { proxy, cookies, browser: browserArg, outDir: dir, signal };
+  const libOpts: YtSourceOptions = { proxy, cookies, browser: browserArg, outDir: dir, signal };
   try {
     await fs.rm(tmpDir, { recursive: true, force: true });
   } catch {}
-  let coverFile = null;
+  let coverFile: string | null = null;
   try {
     coverFile = await ytDeps.getThumbnail(url, libOpts);
   } catch {}
@@ -179,13 +233,14 @@ export async function prepareYtdlp(
         if (cap.segments.length) {
           const isAuto = !(info.subtitles || []).includes(cap.lang);
           meta.transcriptSource = `${isYt ? 'youtube' : info.extractor || platform}-${isAuto ? 'auto' : 'sub'}:${cap.lang}`;
-          meta.transcriptChars = cap.segments.reduce((n: any, x: any) => n + x.text.length, 0);
+          meta.transcriptChars = cap.segments.reduce((n, x) => n + x.text.length, 0);
           await store.saveTranscript(id, { source: meta.transcriptSource, language: cap.lang, duration: meta.duration, segments: cap.segments });
           captionOk = true;
         }
-      } catch (e: any) {
-        if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-        log(`字幕获取失败：${e.message}`);
+      } catch (e) {
+        const err = errorLike(e);
+        if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+        log(`字幕获取失败：${err.message}`);
       }
     }
 
@@ -198,10 +253,11 @@ export async function prepareYtdlp(
         { mode: 'audio', maxHeight, log, siteLabel, signal },
         { download: ytDeps.download, ffmpegLocation: ffmpegLocationFn }
       );
-      if (!media.audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
+      const audioPath = media.audioPath;
+      if (!audioPath) throw new StudyError('NO_AUDIO', '没有字幕，也没能下载到音频');
       meta.files = { ...(meta.files || {}), audio: media.audioPath || null };
       const wav = join(dir, 'audio.wav');
-      const wavReady = await extractWavFn(media.audioPath, wav, { signal });
+      const wavReady = await extractWavFn(audioPath, wav, { signal });
       if (!wavReady) throw new StudyError('ASR_FAILED', 'ffmpeg 抽取音频失败，无法转写（可检查 FFmpeg 安装或音频文件）');
       const inputAudio = wav;
       const outJson = join(dir, '.asr.json');
@@ -209,14 +265,14 @@ export async function prepareYtdlp(
         // For YouTube, the default UI language (zh) is a preference for captions, not a
         // command to force Chinese transcription of non-Chinese audio. Fall back to auto
         // language detection when the video has no Chinese captions and no explicit choice.
-        const hasZhCaption = (info.subtitles || []).some((l: any) => /^zh/i.test(l)) || (info.automatic_captions || []).some((l: any) => /^zh/i.test(l));
+        const hasZhCaption = (info.subtitles || []).some((l) => /^zh/i.test(l)) || (info.automatic_captions || []).some((l) => /^zh/i.test(l));
         const asrLang = lang === 'zh' && !hasZhCaption ? 'auto' : lang;
         const data = await asrFn(inputAudio, outJson, { model: asrModel, language: asrLang, log, signal, proxy });
         if (!data.segments || !data.segments.length) {
           throw new StudyError('ASR_EMPTY', '本机语音转写没有返回任何文字（音频可能无语音、格式异常或过长）。已保留下载媒体，可换更小模型/手动导入字幕后重试。');
         }
         meta.transcriptSource = 'local-whisper';
-        meta.transcriptChars = data.segments.reduce((n: any, x: any) => n + x.text.length, 0);
+        meta.transcriptChars = data.segments.reduce((n, x) => n + x.text.length, 0);
         await store.saveTranscript(id, { source: 'local-whisper', language: data.language || lang, duration: data.duration || meta.duration, segments: data.segments });
       } finally {
         try {
@@ -229,7 +285,7 @@ export async function prepareYtdlp(
         }
       }
     }
-    await store.updateMeta(id, (m: any) => {
+    await store.updateMeta(id, (m) => {
       m.status = 'transcribed';
       m.transcriptSource = meta.transcriptSource;
       m.transcriptChars = meta.transcriptChars;
@@ -248,18 +304,44 @@ export async function prepareYtdlp(
       );
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
-    } catch (e: any) {
-      if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
-      log(`媒体下载跳过：${e.message}`);
+    } catch (e) {
+      const err = errorLike(e);
+      if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw e;
+      log(`媒体下载跳过：${err.message}`);
     }
   }
   return (await store.getVideo(id))?.meta || meta;
 }
 
-async function ensureYouTubeMedia(url: any, id: any, ytOpts: any, { mode, maxHeight, log, siteLabel = 'YouTube', signal }: any, deps: any = {}) {
+export interface YouTubeMediaOptions {
+  mode?: string | undefined;
+  maxHeight?: number | undefined;
+  log?: ((m: string) => void) | undefined;
+  siteLabel?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface YouTubeMediaDeps {
+  download?: (url: string, opts: DownloadOptions) => Promise<string>;
+  ffmpegLocation?: () => string;
+}
+
+export interface YouTubeMediaPaths {
+  audioPath: string | null;
+  videoPath: string | null;
+  mp4Path: string | null;
+}
+
+async function ensureYouTubeMedia(
+  url: string,
+  id: string,
+  ytOpts: YtSourceOptions,
+  { mode, maxHeight, log = () => {}, siteLabel = 'YouTube', signal }: YouTubeMediaOptions,
+  deps: YouTubeMediaDeps = {}
+): Promise<YouTubeMediaPaths> {
   throwIfAborted(signal);
   const dir = store.videoDir(id);
-  const out: { audioPath: string | null; videoPath: string | null; mp4Path: string | null } = { audioPath: null, videoPath: null, mp4Path: null };
+  const out: YouTubeMediaPaths = { audioPath: null, videoPath: null, mp4Path: null };
   const downloadFn = deps.download || yt.download;
   const ffmpegLoc = () => (deps.ffmpegLocation || ffmpegLocation)();
   for (const name of ['audio.m4a', 'audio.webm', 'audio.mp3', 'audio.opus']) {
@@ -272,7 +354,7 @@ async function ensureYouTubeMedia(url: any, id: any, ytOpts: any, { mode, maxHei
   if (!out.audioPath) {
     // generic sites may return e.g. audio.mp4 / audio.ogg / audio.mkv (video+audio in one file)
     try {
-      const f = (await fs.readdir(dir)).find((n: any) => /^audio\.(mp4|mkv|ogg|flac|aac|wav|mov)$/i.test(n));
+      const f = (await fs.readdir(dir)).find((n) => /^audio\.(mp4|mkv|ogg|flac|aac|wav|mov)$/i.test(n));
       if (f) out.audioPath = join(dir, f);
     } catch {}
   }

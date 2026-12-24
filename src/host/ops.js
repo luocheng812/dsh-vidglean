@@ -20,15 +20,10 @@ import { readSecrets } from './runtime/state.js';
 import { findRunningJobFor } from './runtime/jobs.js';
 import * as vector from './library/vector.js';
 import { embeddingConfig } from './ai/embeddings.js';
+import { errorLike } from './shared/errors.js';
 import { loadVideo } from './library/store.js';
 export { loadVideo };
-/**
- * Map human log lines to a coarse progress phase for the UI job progress bar.
- * Each row is [log pattern, host phase label, i18n key]. `phase` stays the Chinese
- * label for backward compatibility (ops tests and older clients read it); the client
- * prefers `phaseKey` so the English UI can translate the progress phase.
- * @type {Array<[RegExp, string, string]>}
- */
+/** Map human log lines to a coarse progress phase for the UI job progress bar. */
 const STAGE_PATTERNS = [
   [/获取.*视频信息|解析链接|B 站视频信息/, '获取视频信息', 'progress.phase.fetchInfo'],
   [/获取.*字幕|尝试获取.*字幕|字幕/, '获取字幕', 'progress.phase.fetchSubtitle'],
@@ -70,10 +65,6 @@ async function syncNotesMarkdown(id) {
  * The adapter actually chosen for `input` (getAdapter(input).id) always wins; an explicit
  * `platform` hint is only a fallback when the input cannot be recognized. HTTP callers can send a
  * stale/guessed platform with a URL of another site — settings must follow the real adapter, not the hint.
- * @param {any} settings
- * @param {string} [platform] adapter id hint (used only when detection yields no adapter)
- * @param {string} [input]
- * @returns {{ platform: string, proxy: string|undefined, useGenericProxy: boolean, maxHeight: number }}
  */
 export function ingestSiteSettings(settings, platform, input) {
   const detected = input ? getAdapter(input)?.id || '' : '';
@@ -109,7 +100,7 @@ export async function opIngest(params, { settings, log, ctx: _ctx, signal, setPr
   const ytBrowser = ytSource.browser;
   try {
     return await withTempYoutubeCookies(store.DATA_ROOT, ytCookies, async (cookiesFile) => {
-      const meta = await pipeline.prepare(input, {
+      const meta = await pipeline.prepare(input ?? '', {
         cookie: secrets.bilibili.cookie,
         page: params.page,
         force: Boolean(params.force),
@@ -123,7 +114,7 @@ export async function opIngest(params, { settings, log, ctx: _ctx, signal, setPr
         maxHeight,
         signal,
       });
-      return { id: meta.id, meta };
+      return { id: String(meta.id ?? ''), meta };
     });
   } finally {
     // The temp cookie file is always removed by withTempYoutubeCookies.
@@ -131,7 +122,7 @@ export async function opIngest(params, { settings, log, ctx: _ctx, signal, setPr
 }
 export async function opSummary(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成 AI 总结...');
@@ -154,16 +145,16 @@ export async function opSummary(params, { settings, log, ctx, signal, setProgres
       }),
   });
   const summary = { chars: text.length, createdAt: new Date().toISOString() };
-  await store.saveSummary(params.id, { text, lang: 'zh', createdAt: new Date().toISOString() });
+  await store.saveSummary(params.id ?? '', { text, lang: 'zh', createdAt: new Date().toISOString() });
   // Field-level patch under the per-video lock: do not write back the stale meta snapshot
   // loaded before the LLM call (that would erase tags/review edits made while it ran).
-  await store.patchMeta(params.id, { summary });
-  await syncNotesMarkdown(params.id);
-  return { id: params.id, text, summary };
+  await store.patchMeta(params.id ?? '', { summary });
+  await syncNotesMarkdown(params.id ?? '');
+  return { id: params.id ?? '', text, summary };
 }
 export async function opNotes(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('提取知识点结构...');
@@ -186,14 +177,14 @@ export async function opNotes(params, { settings, log, ctx, signal, setProgress 
       }),
   });
   notes.createdAt = new Date().toISOString();
-  await store.saveNotes(params.id, notes);
-  await store.patchMeta(params.id, { notes: { title: notes.title, chapters: notes.chapters.length } });
-  await syncNotesMarkdown(params.id);
-  return { id: params.id, notes };
+  await store.saveNotes(params.id ?? '', notes);
+  await store.patchMeta(params.id ?? '', { notes: { title: notes.title, chapters: notes.chapters.length } });
+  await syncNotesMarkdown(params.id ?? '');
+  return { id: params.id ?? '', notes };
 }
 export async function opCards(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成复习闪卡...');
@@ -216,14 +207,14 @@ export async function opCards(params, { settings, log, ctx, signal, setProgress 
         total,
       }),
   });
-  await store.saveCards(params.id, cards);
-  await store.patchMeta(params.id, { cardCount: cards.length });
-  await syncNotesMarkdown(params.id);
-  return { id: params.id, cards };
+  await store.saveCards(params.id ?? '', cards);
+  await store.patchMeta(params.id ?? '', { cardCount: cards.length });
+  await syncNotesMarkdown(params.id ?? '');
+  return { id: params.id ?? '', cards };
 }
 export async function opQuiz(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('生成自测题...');
@@ -246,13 +237,13 @@ export async function opQuiz(params, { settings, log, ctx, signal, setProgress }
         total,
       }),
   });
-  await store.writeQuiz(params.id, quiz);
-  await syncNotesMarkdown(params.id);
-  return { id: params.id, quiz };
+  await store.writeQuiz(params.id ?? '', quiz);
+  await syncNotesMarkdown(params.id ?? '');
+  return { id: params.id ?? '', quiz };
 }
 export async function opAsk(params, { settings, log, ctx, signal }) {
   throwIfAborted(signal);
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const route = currentRoute(ctx, settings);
   log('检索转写稿并回答...');
@@ -264,8 +255,8 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
     sessionId: `vidglean-${params.id}`,
     signal,
   });
-  await store.appendChat(params.id, { q: params.question, a: res.text, citations: res.citations, at: new Date().toISOString() }, 100);
-  return { id: params.id, ...res };
+  await store.appendChat(params.id ?? '', { q: params.question ?? '', a: res.text, citations: res.citations, at: new Date().toISOString() }, 100);
+  return { id: params.id ?? '', ...res };
 }
 /**
  * Cross-video Q&A: retrieve evidence from several videos in the library, answer with citations that
@@ -273,8 +264,6 @@ export async function opAsk(params, { settings, log, ctx, signal }) {
  * Unlike opAsk, no per-video chat entry is written (the answer spans several videos).
  * Process: a job passes setProgress, so the retrieval loop reports measured progress
  * (candidate i / total) and the LLM answer switches to the indeterminate "检索与回答" phase.
- * @param {{ question?: string, topK?: number, perVideo?: number, platform?: string, tag?: string, collection?: string }} params
- * @param {{ settings: any, log: (m: string) => void, ctx: any, signal?: AbortSignal, setProgress?: (p: any) => void }} deps
  */
 export async function opAskAll(params, { settings, log, ctx, signal, setProgress }) {
   throwIfAborted(signal);
@@ -353,46 +342,46 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
   const out = { id, meta: ing.meta };
   // A cancelled step must abort the whole learn run, not be recorded as a step error.
   const rethrowIfAborted = (e) => {
-    if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
+    if (errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED' || signal?.aborted) throw e;
   };
   try {
     out.summary = await opSummary({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log(`总结失败：${e.message}`);
-    out.summaryError = e.message;
+    log(`总结失败：${errorLike(e).message}`);
+    out.summaryError = errorLike(e).message;
   }
   try {
     out.notes = await opNotes({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log(`知识点提取失败：${e.message}`);
-    out.notesError = e.message;
+    log(`知识点提取失败：${errorLike(e).message}`);
+    out.notesError = errorLike(e).message;
   }
   try {
     out.cards = await opCards({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log(`闪卡失败：${e.message}`);
-    out.cardsError = e.message;
+    log(`闪卡失败：${errorLike(e).message}`);
+    out.cardsError = errorLike(e).message;
   }
   try {
     out.quiz = await opQuiz({ id, force: params?.force === true }, { settings, log, ctx, signal, setProgress });
   } catch (e) {
     rethrowIfAborted(e);
-    log(`出题失败：${e.message}`);
-    out.quizError = e.message;
+    log(`出题失败：${errorLike(e).message}`);
+    out.quizError = errorLike(e).message;
   }
   return out;
 }
 export async function opExport(params, { settings: _settings, log: _log }) {
-  const data = await loadVideo(params.id);
+  const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
-  const file = await store.writeVideoNotes(params.id, md);
-  return { id: params.id, path: file, chars: md.length };
+  const file = await store.writeVideoNotes(params.id ?? '', md);
+  return { id: params.id ?? '', path: file, chars: md.length };
 }
-export async function opDelete(params) {
+export async function opDelete(params, _opts) {
   if (!params?.id) throw new Error('缺少 id');
   // Never pull a video out from under a running job (ingest / summary / ask / export).
   const busy = findRunningJobFor(params.id, { excludeActions: ['delete'] });
@@ -407,7 +396,7 @@ export async function opDelete(params) {
   // video directory (writeJson does mkdir -p). Waiting writers then see no meta and return null.
   await store.withMetaLock(params.id, async () => {
     await fs.rm(dir, { recursive: true, force: true });
-    await store.cleanExportSnapshots(params.id);
+    await store.cleanExportSnapshots(params.id ?? '');
     // Long-video chunk caches are derived data keyed by video id; drop them with the video.
     try {
       await fs.rm(join(store.DATA_ROOT, 'cache', store.safeId(params.id)), { recursive: true, force: true });

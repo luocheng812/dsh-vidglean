@@ -16,12 +16,31 @@ after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
 
+import { errorLike } from '../../src/host/shared/errors.ts';
+import type { TaskContext } from '../../src/host/shared/types.ts';
+
 const store = await import('../../src/host/library/store.ts');
 const ops = await import('../../src/host/ops.ts');
 
-const readMeta = async (id: any) => JSON.parse(await readFile(join(store.LIB_DIR, id, 'meta.json'), 'utf8'));
+interface StoredMeta {
+  id: string;
+  title?: string;
+  tags: string[];
+  collections: string[];
+  favorite?: boolean;
+  review: { state: string; count: number; lastReviewedAt: string | null };
+  summary?: { chars?: number };
+  cardCount?: number;
+  n?: number;
+  stale?: string;
+  x?: number;
+  timeoutPatch?: boolean;
+  [key: string]: unknown;
+}
 
-async function seed(id: any, extra = {}) {
+const readMeta = async (id: string): Promise<StoredMeta> => JSON.parse(await readFile(join(store.LIB_DIR, id, 'meta.json'), 'utf8')) as StoredMeta;
+
+async function seed(id: string, extra: Record<string, unknown> = {}) {
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   const meta = { id, platform: 'bilibili', title: `Lock test ${id}`, tags: ['base'], createdAt: '2026-01-01T00:00:00.000Z', ...extra };
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify(meta, null, 2));
@@ -60,14 +79,14 @@ test('a stale snapshot write must not erase a concurrent review (the P1 race)', 
   await store.patchMeta(id, { summary: { chars: 42, createdAt: new Date().toISOString() } });
   const meta = await readMeta(id);
   assert.equal(meta.review.count, 2);
-  assert.equal(meta.summary.chars, 42);
+  assert.equal(meta.summary!.chars, 42);
   assert.equal(stale.meta.review, undefined, 'the stale snapshot really predates the review');
 });
 
 test('withMetaLock serializes tasks and a failing task does not poison the queue', async () => {
   const id = 'ml-lock';
   await seed(id);
-  const order: any[] = [];
+  const order: string[] = [];
   const p1 = store.withMetaLock(id, async () => {
     order.push('start-1');
     await new Promise((r) => setTimeout(r, 20));
@@ -89,8 +108,8 @@ test('withMetaLock serializes tasks and a failing task does not poison the queue
 
 test('updateMeta returns null for an unknown video and does not create one', async () => {
   assert.equal(
-    await store.updateMeta('ml-ghost', (m: any) => {
-      m.x = 1;
+    await store.updateMeta('ml-ghost', (m) => {
+      m['x'] = 1;
     }),
     null
   );
@@ -111,19 +130,20 @@ test('mergeIngestMeta keeps user state and AI artifacts that are newer than the 
   assert.equal(meta.favorite, true);
   assert.equal(meta.review.count, 4);
   assert.equal(meta.review.state, 'mastered');
-  assert.equal(meta.summary.chars, 9, 'AI summary survives re-ingest');
+  assert.equal(meta.summary!.chars, 9, 'AI summary survives re-ingest');
   assert.equal(meta.cardCount, 5);
 });
 
 test('concurrent updateMeta callbacks run one after another (no interleaved read-modify-write)', async () => {
   const id = 'ml-serial';
   await seed(id);
-  const seen: any[] = [];
+  const seen: number[] = [];
   await Promise.all(
     Array.from({ length: 20 }, (_, _i) =>
-      store.updateMeta(id, async (m: any) => {
-        m.n = (m.n || 0) + 1;
-        seen.push(m.n);
+      store.updateMeta(id, async (m) => {
+        const next = (Number(m['n']) || 0) + 1;
+        Object.assign(m, { n: next });
+        seen.push(next);
         await new Promise((r) => setTimeout(r, 1));
       })
     )
@@ -138,16 +158,20 @@ test('concurrent updateMeta callbacks run one after another (no interleaved read
 
 /** Minimal plugin harness from api.test.ts, just for the HTTP routes. */
 function fakeCtx() {
-  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
+  const state: {
+    tools: Array<{ name: string }>;
+    handler: ((req: http.IncomingMessage, res: http.ServerResponse) => unknown) | null;
+    disposers: Array<() => void>;
+  } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t: any) => {
+      register: (t: { name: string }) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts: any) => {
+      register: (opts: { handler: (req: http.IncomingMessage, res: http.ServerResponse) => unknown }) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -155,29 +179,32 @@ function fakeCtx() {
     llm: null,
     agentDefaultModel: null,
   };
-  return {
-    state,
-    ctx: {
-      get: (name: any) => (services as any)[name],
-      inject(_names: any, cb: any) {
-        cb({
-          effect: (fn: any) => {
-            const d = fn();
-            if (typeof d === 'function') state.disposers.push(d);
-          },
-          ...services,
-        });
-      },
-      effect(fn: any) {
-        const d = fn();
-        if (typeof d === 'function') state.disposers.push(d);
-      },
+  const ctx: import('../../index.ts').HostContext = {
+    get: (name: string) => services[name as keyof typeof services],
+    inject(_names, cb) {
+      cb({
+        inject: ctx.inject,
+        effect: (fn) => {
+          const d = fn();
+          if (typeof d === 'function') state.disposers.push(d);
+        },
+        ...services,
+      });
+    },
+    effect(fn) {
+      const d = fn();
+      if (typeof d === 'function') state.disposers.push(d);
     },
   };
+  return { state, ctx };
 }
-const post = async (base: any, path: any, body: any) => {
+interface PostResult {
+  status: number;
+  json: { ok?: boolean };
+}
+const post = async (base: string, path: string, body: unknown): Promise<PostResult> => {
   const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-  return { status: r.status, json: await r.json() };
+  return { status: r.status, json: (await r.json()) as { ok?: boolean } };
 };
 
 test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost update)', async () => {
@@ -191,7 +218,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
   try {
-    const posts: any[] = [];
+    const posts: Array<Promise<PostResult>> = [];
     for (let i = 0; i < 5; i++) posts.push(post(base, '/video-review', { id, state: 'learning' }));
     posts.push(post(base, '/video-tags', { id, tags: ['x', 'y'], collections: ['col'], favorite: true }));
     const results = await Promise.all(posts);
@@ -215,10 +242,10 @@ test('opSummary writes only summary fields: tags/review present at start survive
   await seed(id, { tags: ['keepme'], review: { state: 'reviewed', count: 7, lastReviewedAt: '2026-01-02T00:00:00.000Z' } });
   await writeFile(join(store.LIB_DIR, id, 'transcript.json'), JSON.stringify({ language: 'zh', duration: 60, segments: [{ start: 0, end: 10, text: '梯度下降 学习率' }] }));
   const summaryText = '## 概览\n概述\n\n## 章节\n- 章节\n\n## 关键概念\n- 概念\n\n## 公式\n- 公式\n\n## 易错点\n- 点\n\n## 要点\n- 一\n\n## 结论\n- 结';
-  const calls: any[] = [];
-  const ctx = {
+  const calls: unknown[] = [];
+  const ctx: TaskContext = {
     llm: {
-      stream(options: any) {
+      stream(options) {
         calls.push(options);
         return (async function* () {
           yield { type: 'text-delta', text: summaryText };
@@ -229,8 +256,8 @@ test('opSummary writes only summary fields: tags/review present at start survive
   };
   const settings = { provider: 'p', model: 'm' };
   // Mutate tags/review while the LLM call is in flight (after opSummary loaded meta, before it writes).
-  const origStream = ctx.llm.stream;
-  ctx.llm.stream = (options) => {
+  const origStream = ctx.llm!.stream!.bind(ctx.llm!);
+  ctx.llm!.stream = (options) => {
     const gen = origStream(options);
     return (async function* () {
       for await (const c of gen) yield c;
@@ -239,12 +266,12 @@ test('opSummary writes only summary fields: tags/review present at start survive
     })();
   };
   const res = await ops.opSummary({ id }, { settings, log: () => {}, ctx, signal: undefined, setProgress: () => {} });
-  assert.ok(res.text.length > 0);
+  assert.ok(res.text!.length > 0);
   const meta = await readMeta(id);
   assert.deepEqual(meta.tags, ['changed-in-flight']);
   assert.equal(meta.review.count, 8);
   assert.equal(meta.review.state, 'mastered');
-  assert.ok(meta.summary.chars > 0);
+  assert.ok(meta.summary!.chars! > 0);
   assert.equal(calls.length, 1);
 });
 
@@ -258,9 +285,7 @@ test('atomicWrite/renameWithRetry: transient Windows EPERM on rename is retried 
   fsp.rename = async (a, b) => {
     calls++;
     if (calls <= 2) {
-      const e: any = new Error('EPERM: operation not permitted');
-      e.code = 'EPERM';
-      throw e;
+      throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
     }
     return realRename(a, b);
   };
@@ -277,9 +302,7 @@ test('atomicWrite/renameWithRetry: transient Windows EPERM on rename is retried 
   const dst2 = join(HOME, 'rw-dst2.json');
   await writeFile(src2, 'v2');
   fsp.rename = async () => {
-    const e: any = new Error('EPERM: operation not permitted');
-    e.code = 'EPERM';
-    throw e;
+    throw Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
   };
   try {
     await assert.rejects(() => store.renameWithRetry(src2, dst2), /EPERM/);
@@ -301,8 +324,8 @@ async function liveChild() {
   return child;
 }
 
-const lockFileOf = (id: any) => join(store.LIB_DIR, id, store.META_LOCK_FILE);
-const sleep = (ms: any) => new Promise((r) => setTimeout(r, ms));
+const lockFileOf = (id: string) => join(store.LIB_DIR, id, store.META_LOCK_FILE);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test('cross-process file lock: a lock held by another live pid blocks meta writes until released', async () => {
   const id = 'ml-file-wait';
@@ -373,7 +396,7 @@ test('a lock that stays held until the wait budget throws META_LOCK_TIMEOUT with
     await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'held' }), 'utf8');
     await assert.rejects(
       () => store.patchMeta(id, { timeoutPatch: true }),
-      (e) => (e as any)?.code === 'META_LOCK_TIMEOUT'
+      (e) => errorLike(e).code === 'META_LOCK_TIMEOUT'
     );
     const meta = await readMeta(id);
     assert.equal(meta.timeoutPatch, undefined, 'no write happens while the lock is held');
@@ -406,8 +429,9 @@ test('two OS processes patching the same meta do not lose updates (real child pr
   const exited = new Promise((resolveExit) => child.once('exit', (code) => resolveExit(code)));
   const parentWork = Promise.all(
     Array.from({ length: 15 }, () =>
-      store.updateMeta(id, (m: any) => {
-        m.n = (m.n || 0) + 1;
+      store.updateMeta(id, (m) => {
+        const next = (Number(m['n']) || 0) + 1;
+        Object.assign(m, { n: next });
       })
     )
   );
@@ -419,8 +443,8 @@ test('two OS processes patching the same meta do not lose updates (real child pr
 });
 
 test('unknown video: updateMeta creates no directory and no lock file', async () => {
-  await store.updateMeta('ml-file-ghost', (m: any) => {
-    m.x = 1;
+  await store.updateMeta('ml-file-ghost', (m) => {
+    m['x'] = 1;
   });
   assert.equal(existsSyncCompatLocal(join(store.LIB_DIR, 'ml-file-ghost')), false);
 });
@@ -463,7 +487,7 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
     await writeFile(lock, '', 'utf8');
     await assert.rejects(
       () => store.patchMeta(id, { freshBroken: true }),
-      (e) => (e as any)?.code === 'META_LOCK_TIMEOUT'
+      (e) => errorLike(e).code === 'META_LOCK_TIMEOUT'
     );
   } finally {
     for (const [k, v] of [
@@ -485,7 +509,7 @@ test('concurrent appendChat calls never lose a chat entry', async () => {
   await Promise.all(writes);
   const { chat } = (await store.loadVideo(id))!;
   assert.equal(chat.length, 20, 'all 20 chat entries survive');
-  assert.deepEqual(chat.map((c: any) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
+  assert.deepEqual(chat.map((c) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
 });
 
 test('a video directory deleted while a writer waits for .meta.lock does not surface raw ENOENT', async () => {

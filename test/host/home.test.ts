@@ -22,7 +22,7 @@ beforeEach(async () => {
 });
 
 /** Write one video dir: meta.json (merged with the id) plus optional artifact files. */
-async function seedVideo(id: any, meta = {}, files = {}) {
+async function seedVideo(id: string, meta: Record<string, unknown> = {}, files: Record<string, unknown> = {}) {
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
   const doc = { id, title: `Title ${id}`, platform: 'bilibili', duration: 60, ...meta };
@@ -34,7 +34,7 @@ async function seedVideo(id: any, meta = {}, files = {}) {
   return dir;
 }
 
-const reviewOf = (state: any, lastReviewedAt: any, count = 1) => ({ review: { state, count, lastReviewedAt } });
+const reviewOf = (state: string, lastReviewedAt: string | null, count = 1) => ({ review: { state, count, lastReviewedAt } });
 
 test('empty library returns zeroed stats and empty queue/concepts/recent', async () => {
   const out = await knowledgeHome({ now: NOW });
@@ -147,7 +147,7 @@ test('queue reason: learning=due, new=new, reviewed older than 7d=stale, otherwi
 });
 
 test('queue orders learning/new first, then never-reviewed then oldest review, then cardCount desc and id asc; caps at 8', async () => {
-  const seed = (id: any, state: any, lastReviewedAt: any, cardCount: any) => seedVideo(id, { cardCount, ...reviewOf(state, lastReviewedAt) });
+  const seed = (id: string, state: string, lastReviewedAt: string | null, cardCount: number) => seedVideo(id, { cardCount, ...reviewOf(state, lastReviewedAt) });
   // Deliberately seeded out of order. Group 0 (learning/new): 5 never-reviewed + 3 with dates.
   await seed('v-new-null-high', 'new', null, 8);
   await seed('v-learning-null', 'learning', null, 5);
@@ -184,7 +184,7 @@ test('queue orders learning/new first, then never-reviewed then oldest review, t
 });
 
 test('queue places reviewed/mastered after learning/new and orders that group by null, date, cardCount, id', async () => {
-  const seed = (id: any, state: any, lastReviewedAt: any, cardCount: any) => seedVideo(id, { cardCount, ...reviewOf(state, lastReviewedAt) });
+  const seed = (id: string, state: string, lastReviewedAt: string | null, cardCount: number) => seedVideo(id, { cardCount, ...reviewOf(state, lastReviewedAt) });
   await seed('r-reviewed-null', 'reviewed', null, 1);
   await seed('r-mastered-null', 'mastered', null, 9);
   await seed('r-reviewed-tie-b', 'reviewed', null, 1);
@@ -199,10 +199,10 @@ test('queue places reviewed/mastered after learning/new and orders that group by
     out.queue.map((x) => x.id),
     ['r-new-null', 'r-mastered-null', 'r-reviewed-null', 'r-reviewed-tie-a', 'r-reviewed-tie-b', 'r-mastered-old', 'r-reviewed-stale', 'r-reviewed-recent']
   );
-  assert.equal(out.queue[0].reason, 'new');
-  assert.equal(out.queue.find((x) => x.id === 'r-reviewed-stale').reason, 'stale');
-  assert.equal(out.queue.find((x) => x.id === 'r-mastered-old').reason, 'due');
-  assert.equal(out.queue.find((x) => x.id === 'r-reviewed-recent').reason, 'due');
+  assert.equal(out.queue[0]!.reason, 'new');
+  assert.equal(out.queue.find((x) => x.id === 'r-reviewed-stale')!.reason, 'stale');
+  assert.equal(out.queue.find((x) => x.id === 'r-mastered-old')!.reason, 'due');
+  assert.equal(out.queue.find((x) => x.id === 'r-reviewed-recent')!.reason, 'due');
 });
 
 test('queue excludes videos without cards/quiz, error entries and invalid meta; quiz-only stays eligible', async () => {
@@ -234,8 +234,8 @@ test('queue excludes videos without cards/quiz, error entries and invalid meta; 
     quiz: 0,
     reason: 'new',
   });
-  assert.equal(out.queue[1].cardCount, 0);
-  assert.equal(out.queue[1].quiz, 1);
+  assert.equal(out.queue[1]!.cardCount, 0);
+  assert.equal(out.queue[1]!.quiz, 1);
   assert.equal(
     out.concepts.some((c) => c.term === 'Ghost'),
     false

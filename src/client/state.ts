@@ -5,20 +5,20 @@
      * the current render values through one object and return the handlers.
      */
     function useStudyState() {
-      const [status, setStatus] = useState(/** @type {any} */ (null));
-      const [library, setLibrary] = useState(/** @type {any[]} */ ([]));
-      const [current, setCurrent] = useState(/** @type {any} */ (null));
+      const [status, setStatus] = useState(/** @type {VgStatus | null} */ (null));
+      const [library, setLibrary] = useState(/** @type {VgLibraryItem[]} */ ([]));
+      const [current, setCurrent] = useState(/** @type {VgVideo | null} */ (null));
       const [tab, setTab] = useState('overview');
       const [url, setUrl] = useState('');
       const [busy, setBusy] = useState('');
       const [activeJobId, setActiveJobId] = useState('');
-      const [logs, setLogs] = useState(/** @type {any[]} */ ([]));
+      const [logs, setLogs] = useState(/** @type {string[]} */ ([]));
       const [error, setError] = useState('');
-      const [flashOpen, setFlashOpen] = useState({});
-      const [quizShow, setQuizShow] = useState({});
+      const [flashOpen, setFlashOpen] = useState(/** @type {VgFlashOpen} */ ({}));
+      const [quizShow, setQuizShow] = useState(/** @type {VgQuizShow} */ ({}));
       const [question, setQuestion] = useState('');
       const [askBusy, setAskBusy] = useState(false);
-      const [settings, setSettings] = useState({
+      const [settings, setSettings] = useState(/** @type {VgSettings} */ ({
         hasCookie: false,
         hasYoutubeCookies: false,
         youtubeProxy: '',
@@ -30,11 +30,11 @@
         language: 'zh',
         keepMedia: true,
         cookie: '',
-      });
+      }));
       const [settingsMsg, setSettingsMsg] = useState('');
       const [settingsTab, setSettingsTab] = useState('bili');
-      const [account, setAccount] = useState(/** @type {any} */ (null));
-      const [storage, setStorage] = useState(/** @type {any} */ (null));
+      const [account, setAccount] = useState(/** @type {VgAccount | null} */ (null));
+      const [storage, setStorage] = useState(/** @type {VgStorage | null} */ (null));
       const [ytCookieText, setYtCookieText] = useState('');
       const [ytTestMsg, setYtTestMsg] = useState('');
       const [ytTestBusy, setYtTestBusy] = useState(false);
@@ -47,7 +47,7 @@
       const [libTag, setLibTag] = useState('');
       const [libCollection, setLibCollection] = useState('');
       const [libReview, setLibReview] = useState('any');
-      const [kbSearchHits, setKbSearchHits] = useState(/** @type {any} */ (null));
+      const [kbSearchHits, setKbSearchHits] = useState(/** @type {VgLibrarySearchHit[] | null} */ (null));
       const [kbSearchQ, setKbSearchQ] = useState('');
       const [kbSearchBusy, setKbSearchBusy] = useState(false);
       const [tagEdit, setTagEdit] = useState('');
@@ -56,40 +56,40 @@
       const [favBusy, setFavBusy] = useState(false);
       const [packBusy, setPackBusy] = useState(false);
       const [packMsg, setPackMsg] = useState('');
-      const [partial, setPartial] = useState(/** @type {any} */ (null));
+      const [partial, setPartial] = useState(/** @type {VgPartial | null} */ (null));
       const [libQuery, setLibQuery] = useState('');
-      const [qr, setQr] = useState(/** @type {any} */ (null));
+      const [qr, setQr] = useState(/** @type {VgQrResponse | null} */ (null));
       const [qrMsg, setQrMsg] = useState('');
       const [qrLeft, setQrLeft] = useState(0);
-      const [jobProgress, setJobProgress] = useState(/** @type {any} */ (null));
-      const [dialog, setDialog] = useState(/** @type {any} */ (null));
-      const [home, setHome] = useState(/** @type {any} */ (null));
-      const [seek, setSeek] = useState(/** @type {any} */ (null));
+      const [jobProgress, setJobProgress] = useState(/** @type {VgProgress | null} */ (null));
+      const [dialog, setDialog] = useState(/** @type {VgDialogState | null} */ (null));
+      const [home, setHome] = useState(/** @type {VgHomeData | null} */ (null));
+      const [seek, setSeek] = useState(/** @type {VgSeek | null} */ (null));
       const [homeAll, setHomeAll] = useState(false);
-      const [ytLogin, setYtLogin] = useState(/** @type {any} */ (null));
+      const [ytLogin, setYtLogin] = useState(/** @type {VgYtLoginState | null} */ (null));
       const [ytLoginMsg, setYtLoginMsg] = useState('');
       const [ytLoginBusy, setYtLoginBusy] = useState(false);
       // Task history shown on the progress tab (GET /jobs?list=1, cleared via POST /jobs/clear).
-      const [jobHistory, setJobHistory] = useState(/** @type {any[]} */ ([]));
+      const [jobHistory, setJobHistory] = useState(/** @type {VgJobInfo[]} */ ([]));
       const [jobHistoryBusy, setJobHistoryBusy] = useState(false);
       const [jobHistoryMsg, setJobHistoryMsg] = useState('');
       const [jobHistoryErr, setJobHistoryErr] = useState('');
-      const qrTimer = useRef(/** @type {any} */ (null));
-      const qrTick = useRef(/** @type {any} */ (null));
-      const pollRef = useRef(/** @type {any} */ (null));
+      const qrTimer = useRef(/** @type {number | null} */ (null));
+      const qrTick = useRef(/** @type {number | null} */ (null));
+      const pollRef = useRef(/** @type {number | null} */ (null));
       const aliveRef = useRef(true);
-      const ytFileRef = useRef(/** @type {any} */ (null));
-      const ytLoginTimerRef = useRef(/** @type {any} */ (null));
+      const ytFileRef = useRef(/** @type {{ click: () => void } | null} */ (null));
+      const ytLoginTimerRef = useRef(/** @type {number | null} */ (null));
       // Each Chrome sign-in window gets a session token: a stale poll/finish response must not resurrect state after cancel/reopen.
       const ytLoginSessionRef = useRef(0);
-      const mediaRef = useRef(/** @type {any} */ (null));
-      const dialogResolveRef = useRef(/** @type {any} */ (null));
+      const mediaRef = useRef(/** @type {HTMLMediaElement | null} */ (null));
+      const dialogResolveRef = useRef(/** @type {VgResolveDialog | null} */ (null));
       // Latest-value refs for async callbacks: a closure from an earlier render
       // must not act on a video the user has already moved away from.
-      const currentRef = useRef(/** @type {any} */ (null));
+      const currentRef = useRef(/** @type {VgVideo | null} */ (null));
       // Synchronous in-flight lock + job token for runJob; askRef locks Q&A submits.
       const busyRef = useRef('');
-      const jobRef = useRef(/** @type {any} */ (null));
+      const jobRef = useRef(/** @type {VgJobToken | null} */ (null));
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
@@ -106,7 +106,7 @@
       const tagSaveRef = useRef(false);
       currentRef.current = current;
       // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
-      activePlayer = current && current.meta ? { id: current.meta.id, seek: /** @param {any} [sec] */ (sec)=> setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
+      activePlayer = current && current.meta ? { id: current.meta.id, seek: /** @param {number | null | undefined} [sec] */ (sec)=> setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) } : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
       busyRef.current = busy;
@@ -115,22 +115,22 @@
       const loadHome = useCallback(async () => {
         try {
           const data = await apiGet('knowledge-home');
-          setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+          setHome(data && typeof data === 'object' && !Array.isArray(data) ? /** @type {VgHomeData} */ (data) : {});
         } catch (e) {
           // Older hosts without /knowledge-home still show the library fallback home.
-          setHome(/** @param {any} [prev] */ (prev)=> (prev && typeof prev === 'object' ? prev : {}));
+          setHome(/** @param {VgHomeData | null} [prev] */ (prev)=> (prev && typeof prev === 'object' ? prev : {}));
         }
       }, []);
       const refreshLibrary = useCallback(async () => {
         try {
-          setLibrary(await apiGet('library'));
+          setLibrary(/** @type {VgLibraryItem[]} */ (await apiGet('library')));
         } catch (e) {}
         loadHome();
       }, []);
-      const loadStatus = useCallback(async (opts = {}) => {
+      const loadStatus = useCallback(/** @param {VgLoadStatusOptions} [opts] */ async (opts = {}) => {
         try {
           // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
-          const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
+          const s = /** @type {VgStatus} */ (await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : '')));
           setStatus(s);
           setSettings((p) => {
             // Credentials flags always follow the host. Each draft field is only
@@ -155,40 +155,44 @@
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
+      /** @type {string[]} */
       const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
-      const editSettings = useCallback((updater) => {
+      const editSettings = useCallback(/** @param {VgSettingsUpdater} updater */ (updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;
         if (next) {
           const dirty = settingsDirtyRef.current;
-          for (const k of DRAFT_FIELDS) if (/** @type {any} */ (next)[k] !== /** @type {any} */ (prev)[k]) /** @type {any} */ (dirty)[k] = true;
+          const before = /** @type {Record<string, unknown>} */ (prev);
+          const after = /** @type {Record<string, unknown>} */ (next);
+          for (const k of DRAFT_FIELDS) if (after[k] !== before[k]) dirty[k] = true;
         }
         setSettings(updater);
       }, []);
       const loadAccount = useCallback(async () => {
         try {
-          setAccount(await apiGet('account'));
+          setAccount(/** @type {VgAccount} */ (await apiGet('account')));
         } catch (e) {}
       }, []);
       const loadStorage = useCallback(async () => {
         try {
-          setStorage(await apiGet('storage'));
+          setStorage(/** @type {VgStorage} */ (await apiGet('storage')));
         } catch (e) {}
       }, []);
       const prevTabRef = useRef('overview');
       // Where the in-app knowledge-base view returns to ("← Back to video learning").
       const kbReturnRef = useRef('overview');
       // Finished cross-video answer handed to KbApp after a mount-time job resume.
-      const kbAskSeedRef = useRef(/** @type {any} */ (null));
+      const kbAskSeedRef = useRef(/** @type {VgAskSeed | null} */ (null));
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
 /**
-       * @param {any} [opts]
+       * @param {VgConfirmOptions} [opts]
+       * @returns {Promise<boolean>}
        */
       function confirmDialog(opts) {
         const o = opts || {};
-        return new Promise((resolve) => {
+        return new Promise(/** @param {VgResolveDialog} resolve */ (resolve) => {
           const previous = dialogResolveRef.current;
           if (previous) {
             dialogResolveRef.current = null;
@@ -208,7 +212,7 @@
         });
       }
 /**
-       * @param {any} [ok]
+       * @param {boolean} [ok]
        */
       function closeDialog(ok) {
         if (!dialog) return;
@@ -228,7 +232,7 @@
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
           if (ytLoginTimerRef.current) clearInterval(ytLoginTimerRef.current);
-          // Invalidate any in-flight QR request/poll so late responses do not set state.
+          // Invalidate in-flight QR requests/polls so late responses do not set state.
           qrSessionRef.current++;
         };
       }, []);
@@ -276,15 +280,16 @@
        * These compose the job closures above with the shared busy/logs/progress state, so
        * they live here beside that state (video-actions.js is at its fragment line budget).
        */
+      /** @type {Record<string, string>} */
       const ASK_ALL_BUSY_KEYS = {
         summary: 'job.label.summary', notes: 'job.label.notes', cards: 'job.label.cards', quiz: 'job.label.quiz',
         export: 'job.label.export', delete: 'job.label.delete', ingest: 'job.ingestBusy', learn: 'job.learnBusy',
         ask: 'ask.thinking', 'ask-all': 'kb.ask.busy', reindex: 'progress.phase.reindex',
       };
 /**
-       * @param {any} [action]
+       * @param {string | undefined} [action]
        */
-      const busyLabelFor = (action) => t(/** @type {any} */ (ASK_ALL_BUSY_KEYS)[action] || 'progress.defaultPhase');
+      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action || ''] || 'progress.defaultPhase');
 
       /**
        * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still
@@ -300,7 +305,7 @@
         setJobHistoryErr('');
         try {
           const listed = await apiGet('jobs?list=1');
-          if (aliveRef.current && Array.isArray(listed)) setJobHistory(listed);
+          if (aliveRef.current && Array.isArray(listed)) setJobHistory(/** @type {VgJobInfo[]} */ (listed));
         } catch (e) {
           if (aliveRef.current) setJobHistoryErr(errorText(e));
         } finally {
@@ -324,7 +329,7 @@
         setJobHistoryMsg('');
         setJobHistoryErr('');
         try {
-          const r = await apiPost('jobs/clear', {});
+          const r = /** @type {VgClearJobsResult | null | undefined} */ (await apiPost('jobs/clear', {}));
           if (aliveRef.current) setJobHistoryMsg(t('jobs.cleared', { n: (r && r.removed) || 0 }));
           await loadJobHistory();
         } catch (e) {
@@ -338,11 +343,12 @@
         try {
           const listed = await apiGet('jobs?list=1');
           if (!aliveRef.current || !Array.isArray(listed)) return;
-          setJobHistory(listed);
+          const jobs = /** @type {VgJobInfo[]} */ (listed);
+          setJobHistory(jobs);
           if (busyRef.current || jobRef.current) return;
           // synthetic rows are tool-side active ops (not persisted jobs), never poll them here
-          const running = listed.find((j) => j && j.id && j.status === 'running' && !j.synthetic);
-          const interrupted = listed.find((j) => j && j.status === 'interrupted');
+          const running = jobs.find((j) => j && j.id && j.status === 'running' && !j.synthetic);
+          const interrupted = jobs.find((j) => j && j.status === 'interrupted');
           if (interrupted && !running && !jobNoticeRef.current) {
             jobNoticeRef.current = true;
             setError(t('jobs.interrupted'));
@@ -360,12 +366,12 @@
             if (done && running.action === 'ask-all' && done.result) {
               // The knowledge-base Q&A view owns the answer: hand the finished result over,
               // switch to the KB and let KbApp pick the seed up when it mounts.
-              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: done.result };
+              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: /** @type {VgAskAllResult} */ (done.result) };
               if (aliveRef.current) setTab('kb');
             }
             await refreshLibrary();
           } catch (e) {
-            if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
+            if (/** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setError(errorText(e));
           } finally {
             if (jobRef.current === token) {
               jobRef.current = null;

@@ -1,7 +1,10 @@
 /** HTTP API router: maps METHOD + route to a handler module and renders JSON/413/500 responses. */
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { API_PREFIX } from '../shared/constants.ts';
 import { loadSettings } from '../runtime/state.ts';
 import { json, BodyTooLargeError } from './http.ts';
+import type { RouteContext } from './http.ts';
+import { errorLike } from '../shared/errors.ts';
 import * as statusRoutes from './routes/status.ts';
 import * as libraryRoutes from './routes/library.ts';
 import * as storageRoutes from './routes/storage.ts';
@@ -12,7 +15,9 @@ import * as homeRoutes from './routes/home.ts';
 import * as ytLoginRoutes from './routes/yt-login.ts';
 import * as kbRoutes from './routes/kb.ts';
 
-const ROUTES: Record<string, (arg: any) => any> = {
+type RouteHandler = (ctx: RouteContext) => Promise<void>;
+
+const ROUTES: Record<string, RouteHandler> = {
   'GET /': statusRoutes.status,
   'GET /status': statusRoutes.status,
   'GET /library': statusRoutes.library,
@@ -51,8 +56,8 @@ const ROUTES: Record<string, (arg: any) => any> = {
 };
 
 /** Build the Node http request handler. `getCtx` returns the live (proxied) DSH context. */
-export function createApiHandler(getCtx: any) {
-  return async (req: any, res: any) => {
+export function createApiHandler(getCtx: () => RouteContext['ctx']): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
+  return async (req, res) => {
     try {
       const url = new URL(req.url ?? '/', 'http://127.0.0.1');
       const route = url.pathname.startsWith(API_PREFIX) ? url.pathname.slice(API_PREFIX.length) || '/' : url.pathname;
@@ -64,12 +69,12 @@ export function createApiHandler(getCtx: any) {
         return;
       }
       json(res, 404, { ok: false, error: 'not found' });
-    } catch (e: any) {
+    } catch (e: unknown) {
       if (e instanceof BodyTooLargeError) {
         json(res, 413, { ok: false, error: e.message, code: 'BODY_TOO_LARGE' });
         return;
       }
-      json(res, 500, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
+      json(res, 500, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR' });
     }
   };
 }

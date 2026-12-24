@@ -4,6 +4,8 @@ import { spawn } from 'node:child_process';
 import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { HostContext } from '../../index.ts';
+import type { JobDispatch, JobLog, JobParams, JobProgressSetter, RuntimeJob } from '../../src/host/runtime/jobs.ts';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
 process.env['VIDGLEAN_HOME'] = HOME;
@@ -16,7 +18,7 @@ after(async () => {
 });
 
 const tick = (ms = 10) => new Promise((r) => setTimeout(r, ms));
-async function waitSettled(id: any, ms = 2000) {
+async function waitSettled(id: string, ms = 2000): Promise<RuntimeJob | undefined> {
   const start = Date.now();
   while (Date.now() - start < ms) {
     const j = jm.jobs.get(id);
@@ -90,18 +92,18 @@ test('beginActiveOp: tool-side ops are visible to hasRunningJobs, jobConflict an
   assert.equal(jm.jobConflict('summary', { id: 'v-tool-active' }), null);
 });
 test('startJob records progress and settles to done; job file is persisted', async () => {
-  const job = jm.startJob('summary', { id: 'v-progress' }, async (log: any, signal: any, setProgress: any) => {
+  const job = jm.startJob('summary', { id: 'v-progress' }, async (log: JobLog, signal: AbortSignal, setProgress: JobProgressSetter) => {
     log('生成 AI 总结...');
     setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
     assert.equal(typeof signal.aborted, 'boolean');
     return { ok: true };
   });
   await waitSettled(job.id);
-  const settled = jm.jobs.get(job.id);
+  const settled = jm.jobs.get(job.id)!;
   assert.equal(settled.status, 'done');
-  assert.equal(settled.progress.mode, 'measured');
-  assert.equal(settled.progress.current, 1);
-  assert.equal(settled.progress.total, 2);
+  assert.equal(settled.progress!.mode, 'measured');
+  assert.equal(settled.progress!.current, 1);
+  assert.equal(settled.progress!.total, 2);
   assert.ok(settled.finishedAt);
   await jm.persistJob(settled);
   const rec = JSON.parse(await readFile(jm.jobFile(job.id), 'utf8'));
@@ -114,28 +116,26 @@ test('startJob records progress and settles to done; job file is persisted', asy
 
 test('unknown/failed job settles to error with message and code', async () => {
   const job = jm.startJob('summary', { id: 'v-fail' }, async () => {
-    const e = new Error('boom') as any;
-    e.code = 'X_FAIL';
-    throw e;
+    throw Object.assign(new Error('boom'), { code: 'X_FAIL' });
   });
   await waitSettled(job.id);
-  assert.equal(jm.jobs.get(job.id).status, 'error');
-  assert.equal(jm.jobs.get(job.id).error.message, 'boom');
-  assert.equal(jm.jobs.get(job.id).error.code, 'X_FAIL');
+  assert.equal(jm.jobs.get(job.id)!.status, 'error');
+  assert.equal(jm.jobs.get(job.id)!.error!.message, 'boom');
+  assert.equal(jm.jobs.get(job.id)!.error!.code, 'X_FAIL');
 });
 
 test('cancelling a running job sets status cancelled', async () => {
-  const job = jm.startJob('ingest', { id: 'v-cancel' }, async (_log: any, signal: any) => {
+  const job = jm.startJob('ingest', { id: 'v-cancel' }, async (_log: JobLog, signal: AbortSignal) => {
     await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
     return 'never';
   });
-  assert.equal(jm.jobs.get(job.id).status, 'running');
+  assert.equal(jm.jobs.get(job.id)!.status, 'running');
   await tick(5);
-  job.controller.abort();
+  job.controller!.abort();
   await waitSettled(job.id);
-  assert.equal(jm.jobs.get(job.id).status, 'cancelled');
+  assert.equal(jm.jobs.get(job.id)!.status, 'cancelled');
 });
 
 test('recoverJobs turns persisted running jobs into interrupted and keeps finished ones', async () => {
@@ -159,10 +159,10 @@ test('recoverJobs turns persisted running jobs into interrupted and keeps finish
   await writeFile(join(jm.JOBS_DIR, 'job-corrupt.json'), '{not json');
   const changed = await jm.recoverJobs();
   assert.equal(changed, 1);
-  const rec = jm.jobs.get('job-recover-running');
+  const rec = jm.jobs.get('job-recover-running')!;
   assert.equal(rec.status, 'interrupted');
-  assert.equal(rec.error.code, 'JOB_INTERRUPTED');
-  assert.equal(jm.jobs.get('job-recover-done').status, 'done');
+  assert.equal(rec.error!.code, 'JOB_INTERRUPTED');
+  assert.equal(jm.jobs.get('job-recover-done')!.status, 'done');
   const onDisk = JSON.parse(await readFile(join(jm.JOBS_DIR, 'job-recover-running.json'), 'utf8'));
   assert.equal(onDisk.status, 'interrupted');
   assert.equal(jm.hasRunningJobs(), false);
@@ -171,7 +171,7 @@ test('recoverJobs turns persisted running jobs into interrupted and keeps finish
 test('clearFinishedJobs removes only settled jobs and their files', async () => {
   const done = jm.startJob('summary', { id: 'v-clear-done' }, async () => ({ ok: 1 }));
   await waitSettled(done.id);
-  const running = jm.startJob('ingest', { id: 'v-clear-run' }, async (_log: any, signal: any) => {
+  const running = jm.startJob('ingest', { id: 'v-clear-run' }, async (_log: JobLog, signal: AbortSignal) => {
     await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
@@ -181,18 +181,18 @@ test('clearFinishedJobs removes only settled jobs and their files', async () => 
   assert.ok(removed >= 1);
   assert.ok(!jm.jobs.has(done.id));
   assert.ok(jm.jobs.has(running.id));
-  running.controller.abort();
+  running.controller!.abort();
   // Let the cancelled promise settle before the test ends.
   await waitSettled(running.id);
 });
 
 test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running jobs', async () => {
-  const blocker = jm.startJob('ingest', { id: 'v-blocker' }, async (_log: any, signal: any) => {
+  const blocker = jm.startJob('ingest', { id: 'v-blocker' }, async (_log: JobLog, signal: AbortSignal) => {
     await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
   });
-  const ids: any[] = [];
+  const ids: string[] = [];
   for (let i = 0; i < 55; i++) {
     const j = jm.startJob('summary', { id: `v-prune-${i}` }, async () => ({ n: i }));
     ids.push(j.id);
@@ -206,12 +206,12 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
   assert.ok(jm.jobs.has(blocker.id), 'running job must never be evicted');
   const files = (await readdir(jm.JOBS_DIR)).filter((f) => f.startsWith('job-')).length;
   assert.ok(files <= 55, `pruned files=${files}`);
-  blocker.controller.abort();
+  blocker.controller!.abort();
   await waitSettled(blocker.id);
 });
 
 test('jobConflict still serializes per-video writes', async () => {
-  const j = jm.startJob('summary', { id: 'v-conflict' }, async (_log: any, signal: any) => {
+  const j = jm.startJob('summary', { id: 'v-conflict' }, async (_log: JobLog, signal: AbortSignal) => {
     await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
@@ -219,7 +219,7 @@ test('jobConflict still serializes per-video writes', async () => {
   assert.match(jm.jobConflict('summary', { id: 'v-conflict' }) || '', /正在运行|已有任务/);
   assert.equal(jm.jobConflict('summary', { id: 'v-other' }), null);
   await tick(5); // let the executor register its abort listener
-  j.controller.abort();
+  j.controller!.abort();
   await waitSettled(j.id);
 });
 
@@ -230,13 +230,13 @@ test('ask-all job is read-only: it never conflicts with per-video writes and a r
   const askAll = jm.startJob(
     'ask-all',
     { question: '学习率' },
-    (_log: any, signal: any) =>
+    (_log: JobLog, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   const write = jm.startJob(
     'summary',
     { id: 'v-askall-conflict' },
-    (_log: any, signal: any) =>
+    (_log: JobLog, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
@@ -249,12 +249,12 @@ test('ask-all job is read-only: it never conflicts with per-video writes and a r
   } finally {
     // Let both executors enter their abort listener before cancelling (same as a real cancel request).
     await tick(5);
-    askAll.controller.abort();
-    write.controller.abort();
+    askAll.controller!.abort();
+    write.controller!.abort();
     await waitSettled(askAll.id);
     await waitSettled(write.id);
   }
-  assert.equal(jm.jobs.get(askAll.id).status, 'cancelled');
+  assert.equal(jm.jobs.get(askAll.id)!.status, 'cancelled');
 });
 
 /* ---------- reindex as a global write lock (P2-2): exclusive with writers, read-only ask-all still runs ---------- */
@@ -263,7 +263,7 @@ test('reindex job holds a global write lock: conflicts with writers and other re
   const reindex = jm.startJob(
     'reindex',
     { force: true },
-    (_log: any, signal: any) =>
+    (_log: JobLog, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
@@ -276,10 +276,10 @@ test('reindex job holds a global write lock: conflicts with writers and other re
     assert.equal(jm.findRunningJobFor('v-any'), null, 'a global reindex does not masquerade as a per-video job');
   } finally {
     await tick(5);
-    reindex.controller.abort();
+    reindex.controller!.abort();
     await waitSettled(reindex.id);
   }
-  assert.equal(jm.jobs.get(reindex.id).status, 'cancelled');
+  assert.equal(jm.jobs.get(reindex.id)!.status, 'cancelled');
   // Once settled the lock is released.
   assert.equal(jm.jobConflict('reindex', { force: true }), null);
   assert.equal(jm.jobConflict('summary', { id: 'v-any' }), null);
@@ -289,7 +289,7 @@ test('a running writer blocks starting a reindex (reindex needs exclusive writes
   const write = jm.startJob(
     'summary',
     { id: 'v-reindex-lock' },
-    (_log: any, signal: any) =>
+    (_log: JobLog, signal: AbortSignal) =>
       new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
@@ -297,22 +297,22 @@ test('a running writer blocks starting a reindex (reindex needs exclusive writes
     assert.equal(jm.jobConflict('reindex', { force: true, ids: ['v-other'] }), jm.jobConflict('reindex', { force: true }), 'ids does not narrow the global lock');
   } finally {
     await tick(5);
-    write.controller.abort();
+    write.controller!.abort();
     await waitSettled(write.id);
   }
   assert.equal(jm.jobConflict('reindex', { force: true }), null, 'lock released after the writer settles');
 });
 
 test('ask-all job can be cancelled cooperatively and does not auto-resume after a restart', async () => {
-  const job = jm.startJob('ask-all', { question: '学习率' }, async (log: any, signal: any) => {
+  const job = jm.startJob('ask-all', { question: '学习率' }, async (log: JobLog, signal: AbortSignal) => {
     log('检索全库并筛选相关视频片段...');
     await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
     return 'never';
   });
   assert.equal(job.status, 'running');
   await tick(5);
-  job.controller.abort();
-  const settled = await waitSettled(job.id);
+  job.controller!.abort();
+  const settled = (await waitSettled(job.id))!;
   assert.equal(settled.status, 'cancelled');
   // Not in AUTO_RESUME_ACTIONS: a persisted running ask-all record must stay interrupted.
   assert.equal(jm.AUTO_RESUME_ACTIONS.has('ask-all'), false);
@@ -375,9 +375,9 @@ test('pruneJobs MAX_JOBS branch also removes on-disk job files (no orphans) (0.4
   // Not practical to create 100 real jobs here; assert dropJob is the single teardown path by
   // checking that file removal is queued through the write chain after the cap prune.
   const before = (await readdir(jm.JOBS_DIR).catch(() => [])).length;
-  const blockers: any[] = [];
+  const blockers: Array<{ status: string; finishedAt: string | null }> = [];
   for (let i = 0; i < 50; i++) blockers.push(jm.startJob('summary', { id: `block-${i}` }, () => new Promise(() => {})));
-  const quick: any[] = [];
+  const quick: Array<{ id: string }> = [];
   for (let i = 0; i < 56; i++) quick.push(jm.startJob('summary', { id: `quick-${i}` }, async () => ({ ok: i })));
   await Promise.all(quick.map((j) => waitSettled(j.id)));
   await jm.flushJobWrites();
@@ -396,7 +396,7 @@ test('pruneJobs MAX_JOBS branch also removes on-disk job files (no orphans) (0.4
 /* ---------- restart auto-resume (0.6.0): whitelisted safe jobs re-enqueue under the same id ---------- */
 
 /** Persist a `status: running` job record in JOBS_DIR (as left by a crashed host). */
-async function runningFixture(id: any, action: any, params: any, extra = {}) {
+async function runningFixture(id: string, action: string, params: JobParams | null, extra: Record<string, unknown> = {}) {
   await mkdir(jm.JOBS_DIR, { recursive: true });
   const rec = {
     schema: 1,
@@ -418,7 +418,7 @@ async function runningFixture(id: any, action: any, params: any, extra = {}) {
   return rec;
 }
 
-async function cleanupJobs(ids: any) {
+async function cleanupJobs(ids: string[]) {
   await jm.flushJobWrites();
   for (const id of ids) {
     const j = jm.jobs.get(id);
@@ -429,19 +429,19 @@ async function cleanupJobs(ids: any) {
 }
 
 test('resumeJobs auto-resumes all whitelisted actions under their original id and logs the resume', async () => {
-  const ids: any[] = [];
+  const ids: string[] = [];
   const actions = ['summary', 'notes', 'cards', 'quiz', 'export'];
   let dispatchCalls = 0;
-  const seen: any[] = [];
+  const seen: Array<{ action: string; params: JobParams; rec: Record<string, unknown> }> = [];
   for (const action of actions) {
     const id = `job-resume-ok-${action}`;
     ids.push(id);
     await runningFixture(id, action, { id: `v-${action}` });
   }
-  const dispatch = (action: any, params: any, rec: any) => {
+  const dispatch: JobDispatch = (action, params, rec) => {
     dispatchCalls++;
     seen.push({ action, params, rec });
-    return async (log: any) => {
+    return async (log: JobLog) => {
       log('resumed body');
       await tick(5);
       return { id: params.id, action };
@@ -459,14 +459,14 @@ test('resumeJobs auto-resumes all whitelisted actions under their original id an
       assert.equal(j.params.id, `v-${action}`);
       assert.equal(j.startedAt, '2026-01-01T00:00:00.000Z', 'original startedAt is preserved');
       assert.ok(
-        j.logs.some((l: any) => l.includes('重启后自动恢复')),
+        j.logs.some((l: string) => l.includes('重启后自动恢复')),
         'resume marker appended to logs'
       );
       assert.ok(j.logs.includes('old line'), 'old logs kept');
     }
     for (const action of actions) {
       const id = `job-resume-ok-${action}`;
-      const settled = await waitSettled(id);
+      const settled = (await waitSettled(id))!;
       assert.equal(settled.status, 'done');
       assert.equal(settled.error, null);
       assert.deepEqual(settled.result, { id: `v-${action}`, action });
@@ -476,8 +476,8 @@ test('resumeJobs auto-resumes all whitelisted actions under their original id an
     const onDisk = JSON.parse(await readFile(jm.jobFile('job-resume-ok-summary'), 'utf8'));
     assert.equal(onDisk.status, 'done');
     assert.equal(onDisk.result.action, 'summary');
-    assert.ok(onDisk.logs.some((l: any) => l.includes('重启后自动恢复')));
-    assert.ok(onDisk.logs.some((l: any) => l.includes('resumed body')));
+    assert.ok(onDisk.logs.some((l: string) => l.includes('重启后自动恢复')));
+    assert.ok(onDisk.logs.some((l: string) => l.includes('resumed body')));
   } finally {
     await cleanupJobs(ids);
   }
@@ -491,7 +491,7 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
   let calls = 0;
   const dispatch = () => {
     calls++;
-    return async (_log: any, _signal: any, progress: any) => {
+    return async (_log: JobLog, _signal: AbortSignal, progress: JobProgressSetter) => {
       progress({ mode: 'measured', current: 1, total: 2 });
       await gate;
       return { id: 'v-gated', ok: true };
@@ -499,7 +499,7 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
   };
   try {
     await jm.resumeJobs({ dispatch });
-    const j = jm.jobs.get(id);
+    const j = jm.jobs.get(id)!;
     assert.equal(j.status, 'running');
     assert.equal(j.params.id, 'v-gated');
     assert.equal(j.error, null);
@@ -511,7 +511,7 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
     assert.equal(runningRec.status, 'running', 'running state persisted so a second crash can resume again');
     assert.equal(runningRec.ownerPid, process.pid);
     release();
-    const settled = await waitSettled(id);
+    const settled = (await waitSettled(id))!;
     assert.equal(settled.status, 'done');
     assert.equal(calls, 1);
   } finally {
@@ -521,8 +521,7 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
 });
 
 test('resumeJobs does not auto-resume ask / ingest / learn / delete: they stay interrupted', async () => {
-  /** @type {Array<[string, string, any]>} */
-  const fixtures: Array<[string, string, any]> = [
+  const fixtures: Array<[string, string, JobParams]> = [
     ['job-resume-ask', 'ask', { id: 'v-ask', question: 'q?' }],
     ['job-resume-ingest', 'ingest', { id: 'v-ingest', input: 'https://example.com/v' }],
     ['job-resume-learn', 'learn', { id: 'v-learn' }],
@@ -539,9 +538,9 @@ test('resumeJobs does not auto-resume ask / ingest / learn / delete: they stay i
     await jm.resumeJobs({ dispatch });
     assert.equal(dispatchCalls, 0, 'no unsafe action is dispatched');
     for (const [id] of fixtures) {
-      const j = jm.jobs.get(id);
+      const j = jm.jobs.get(id)!;
       assert.equal(j.status, 'interrupted', `${id} must stay interrupted`);
-      assert.equal(j.error.code, 'JOB_INTERRUPTED');
+      assert.equal(j.error!.code, 'JOB_INTERRUPTED');
       assert.ok(j.finishedAt);
       assert.equal(j.progress, null);
     }
@@ -563,9 +562,9 @@ test('resumeJobs leaves cancelled/done records alone (no resurrection)', async (
   try {
     await jm.resumeJobs({ dispatch: () => (dispatchCalls++, async () => 'nope') });
     assert.equal(dispatchCalls, 0);
-    assert.equal(jm.jobs.get(cancelledId).status, 'cancelled');
-    assert.equal(jm.jobs.get(doneId).status, 'done');
-    assert.ok(jm.jobs.get(doneId).finishedAt);
+    assert.equal(jm.jobs.get(cancelledId)!.status, 'cancelled');
+    assert.equal(jm.jobs.get(doneId)!.status, 'done');
+    assert.ok(jm.jobs.get(doneId)!.finishedAt);
   } finally {
     await cleanupJobs([cancelledId, doneId]);
   }
@@ -574,7 +573,7 @@ test('resumeJobs leaves cancelled/done records alone (no resurrection)', async (
 test('resumeJobs rejects malformed persisted records (missing id params / missing executor) with a clear error message', async () => {
   const ids = ['job-resume-badparams', 'job-resume-badparams2', 'job-resume-noexec'];
   let dispatchCalls = 0;
-  const dispatch = (action: any) => {
+  const dispatch: JobDispatch = (action) => {
     dispatchCalls++;
     return action === 'notes' ? null : async () => 'nope';
   };
@@ -585,13 +584,13 @@ test('resumeJobs rejects malformed persisted records (missing id params / missin
     await jm.resumeJobs({ dispatch });
     assert.equal(dispatchCalls, 1, 'only the valid-params notes job reaches the dispatcher');
     for (const id of ids) {
-      const j = jm.jobs.get(id);
+      const j = jm.jobs.get(id)!;
       assert.equal(j.status, 'interrupted');
-      assert.equal(j.error.code, 'JOB_INTERRUPTED');
-      assert.ok(j.error.message.length > 0);
+      assert.equal(j.error!.code, 'JOB_INTERRUPTED');
+      assert.ok(j.error!.message.length > 0);
     }
-    assert.match(jm.jobs.get('job-resume-badparams').error.message, /参数/);
-    assert.match(jm.jobs.get('job-resume-noexec').error.message, /执行器/);
+    assert.match(jm.jobs.get('job-resume-badparams')!.error!.message, /参数/);
+    assert.match(jm.jobs.get('job-resume-noexec')!.error!.message, /执行器/);
   } finally {
     await cleanupJobs(ids);
   }
@@ -619,7 +618,7 @@ test('resumeJobs called twice does not duplicate a running resumed job; a done o
     await waitSettled(id);
     await jm.resumeJobs({ dispatch });
     assert.equal(calls, 1, 'a done job is never dispatched again');
-    assert.equal(jm.jobs.get(id).status, 'done');
+    assert.equal(jm.jobs.get(id)!.status, 'done');
   } finally {
     release();
     await cleanupJobs([id]);
@@ -635,10 +634,10 @@ test('a resumed job that throws settles to error with its message/code (like a f
         throw Object.assign(new Error('resume boom'), { code: 'RESUME_FAIL' });
       },
     });
-    const settled = await waitSettled(id);
+    const settled = (await waitSettled(id))!;
     assert.equal(settled.status, 'error');
-    assert.equal(settled.error.message, 'resume boom');
-    assert.equal(settled.error.code, 'RESUME_FAIL');
+    assert.equal(settled.error!.message, 'resume boom');
+    assert.equal(settled.error!.code, 'RESUME_FAIL');
     assert.ok(settled.finishedAt);
   } finally {
     await cleanupJobs([id]);
@@ -647,7 +646,7 @@ test('a resumed job that throws settles to error with its message/code (like a f
 
 /* ---------- cross-process job ownership (P2): a live owner in another process is not a crash ---------- */
 
-const sleep = (ms: any) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Spawn a real, idle child process; its pid is the ownerPid of a running job in the tests below. */
 function spawnLiveHolder() {
@@ -657,7 +656,7 @@ function spawnLiveHolder() {
 }
 
 /** Read the raw bytes of a job file (for the "disk left exactly as-is" assertion). */
-const jobBytes = (id: any) => readFile(jm.jobFile(id), 'utf8');
+const jobBytes = (id: string) => readFile(jm.jobFile(id), 'utf8');
 
 test('recoverJobs skips running records owned by another live process: no resume, no interrupt, no map entry, file untouched', async () => {
   const holder = spawnLiveHolder();
@@ -665,7 +664,7 @@ test('recoverJobs skips running records owned by another live process: no resume
   const liveAsk = 'job-owner-live-ask';
   const ids = [liveSummary, liveAsk];
   let dispatchCalls = 0;
-  const dispatch = (action: any, params: any) => {
+  const dispatch: JobDispatch = (action, params) => {
     dispatchCalls++;
     return async () => ({ id: params.id, action });
   };
@@ -711,11 +710,11 @@ test('recoverJobs skips running records owned by another live process: no resume
     const resumed = jm.jobs.get(liveSummary);
     assert.ok(resumed, 'dead owner -> summary is resumed in this process');
     assert.equal(resumed.ownerPid, process.pid, 'markResumed reassigns ownership to this process');
-    const settled = await waitSettled(liveSummary);
+    const settled = (await waitSettled(liveSummary))!;
     assert.equal(settled.status, 'done');
-    const interrupted = jm.jobs.get(liveAsk);
+    const interrupted = jm.jobs.get(liveAsk)!;
     assert.equal(interrupted.status, 'interrupted', 'dead owner -> non-whitelisted action is interrupted');
-    assert.equal(interrupted.error.code, 'JOB_INTERRUPTED');
+    assert.equal(interrupted.error!.code, 'JOB_INTERRUPTED');
   } finally {
     try {
       holder.child.kill();
@@ -744,9 +743,9 @@ test('two-process: a job started by a live sibling process is left alone, then r
   child.stdout.on('data', (d) => (stdout += d));
   child.stderr.on('data', (d) => (stderr += d));
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  let jobId: any = null;
+  let jobId = '';
   let dispatchCalls = 0;
-  const dispatch = (action: any, params: any) => {
+  const dispatch: JobDispatch = (action, params) => {
     dispatchCalls++;
     return async () => ({ id: params.id, action });
   };
@@ -754,7 +753,7 @@ test('two-process: a job started by a live sibling process is left alone, then r
     for (let i = 0; i < 1000 && !/^READY /m.test(stdout); i++) await sleep(10);
     const ready = /^READY (\S+) (\d+)/m.exec(stdout);
     assert.ok(ready, `child did not report READY (stderr=${stderr})`);
-    jobId = ready[1];
+    jobId = ready[1]!;
     const childPid = Number(ready[2]);
     assert.equal(childPid, child.pid);
     const onDisk = JSON.parse(await jobBytes(jobId));
@@ -784,9 +783,9 @@ test('two-process: a job started by a live sibling process is left alone, then r
     assert.equal(recovered, 1);
     assert.equal(dispatchCalls, 1);
     assert.equal(jm.jobs.get(jobId)?.ownerPid, process.pid, 'resume reassigns ownership to the recovering process');
-    const settled = await waitSettled(jobId);
+    const settled = (await waitSettled(jobId))!;
     assert.equal(settled.status, 'done');
-    assert.ok(settled.logs.some((l: any) => l.includes('重启后自动恢复')));
+    assert.ok(settled.logs.some((l: string) => l.includes('重启后自动恢复')));
   } finally {
     try {
       child.kill();
@@ -798,7 +797,7 @@ test('two-process: a job started by a live sibling process is left alone, then r
 test('a record whose ownerPid is this process (pid reused after a crash) or missing is still recovered as before', async () => {
   const ids = ['job-owner-self-summary', 'job-owner-self-ask', 'job-owner-legacy-summary'];
   let dispatchCalls = 0;
-  const dispatch = (action: any, params: any) => {
+  const dispatch: JobDispatch = (action, params) => {
     dispatchCalls++;
     return async () => ({ id: params.id, action });
   };
@@ -812,11 +811,11 @@ test('a record whose ownerPid is this process (pid reused after a crash) or miss
     const changed = await jm.resumeJobs({ dispatch });
     assert.equal(changed, 3);
     assert.equal(dispatchCalls, 2, 'own-pid and legacy summary records are resumed; own-pid ask is interrupted');
-    assert.equal(jm.jobs.get('job-owner-self-summary').ownerPid, process.pid);
-    assert.equal((await waitSettled('job-owner-self-summary')).status, 'done');
-    assert.equal((await waitSettled('job-owner-legacy-summary')).status, 'done');
-    assert.equal(jm.jobs.get('job-owner-self-ask').status, 'interrupted');
-    assert.equal(jm.jobs.get('job-owner-self-ask').error.code, 'JOB_INTERRUPTED');
+    assert.equal(jm.jobs.get('job-owner-self-summary')!.ownerPid, process.pid);
+    assert.equal((await waitSettled('job-owner-self-summary'))!.status, 'done');
+    assert.equal((await waitSettled('job-owner-legacy-summary'))!.status, 'done');
+    assert.equal(jm.jobs.get('job-owner-self-ask')!.status, 'interrupted');
+    assert.equal(jm.jobs.get('job-owner-self-ask')!.error!.code, 'JOB_INTERRUPTED');
   } finally {
     await cleanupJobs(ids);
   }
@@ -825,7 +824,7 @@ test('a record whose ownerPid is this process (pid reused after a crash) or miss
 test('jobRecord carries ownerPid (null when unknown); startJob records this process as the owner', async () => {
   const job = jm.startJob('summary', { id: 'v-owner-record' }, async () => ({ ok: true }));
   assert.equal(job.ownerPid, process.pid);
-  const done = await waitSettled(job.id);
+  const done = (await waitSettled(job.id))!;
   assert.equal(done.ownerPid, process.pid);
   assert.equal(jm.jobRecord({ ...done, ownerPid: undefined }).ownerPid, null, 'legacy jobs without ownerPid serialize null');
   await cleanupJobs([job.id]);
@@ -842,20 +841,21 @@ test('index.js boot wiring: apply() resumes a persisted export job end-to-end an
   const id = 'job-boot-export';
   await runningFixture(id, 'export', { id: vid });
   const mod = await import('../../index.ts');
-  const ctx = {
+  const ctx: HostContext = {
     get: () => undefined,
-    inject(_names: any, cb: any) {
+    inject(_names, cb) {
       cb({
-        effect(fn: any) {
+        effect(fn) {
           fn();
         },
+        inject: ctx.inject,
         tools: { register: () => () => {} },
         webServer: { register: () => () => {} },
         llm: null,
         agentDefaultModel: null,
       });
     },
-    effect(fn: any) {
+    effect(fn) {
       fn();
     },
   };
@@ -865,9 +865,9 @@ test('index.js boot wiring: apply() resumes a persisted export job end-to-end an
     // (waitSettled falls back to the map; the record must be in jobs before any new startJob).
     for (let i = 0; i < 100 && !jm.jobs.has(id); i++) await tick(10);
     assert.ok(jm.jobs.has(id), 'boot resume registered the persisted export job');
-    const settled = await waitSettled(id, 5000);
+    const settled = (await waitSettled(id, 5000))!;
     assert.equal(settled.status, 'done', JSON.stringify(settled.error));
-    assert.ok(settled.logs.some((l: any) => l.includes('重启后自动恢复')));
+    assert.ok(settled.logs.some((l: string) => l.includes('重启后自动恢复')));
     const md = await readFile(join(storeMod.LIB_DIR, vid, 'notes.md'), 'utf8');
     assert.ok(md.includes('Boot export'));
     await jm.flushJobWrites();

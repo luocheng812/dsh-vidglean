@@ -4,6 +4,7 @@ import { mkdtemp, writeFile, readFile, readdir, mkdir, rm } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import http from 'node:http';
+import type { HostContext } from '../../index.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
 process.env['VIDGLEAN_HOME'] = dir;
@@ -20,34 +21,88 @@ test.after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-function fakeCreds(initial: any = {}) {
-  const map = new Map<string, any>(Object.entries(initial));
+interface CredRecord {
+  kind: string;
+  payload: {
+    version?: number;
+    cookie?: string;
+    uid?: string;
+    uname?: string;
+    content?: string;
+    savedAt?: string;
+  };
+}
+
+type CredMutator = (current: CredRecord | undefined) => CredRecord | undefined | Promise<CredRecord | undefined>;
+
+function fakeCreds(initial: Record<string, CredRecord> = {}) {
+  const map = new Map<string, CredRecord>(Object.entries(initial));
   return {
     map,
-    readRecord: async (key: any) => map.get(key),
-    modifyRecord: async (key: any, mutate: any) => {
+    readRecord: async (key: string) => map.get(key),
+    modifyRecord: async (key: string, mutate: CredMutator) => {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    deleteRecord: async (key: any) => {
+    deleteRecord: async (key: string) => {
       map.delete(key);
     },
   };
 }
 
-async function startServer(creds: any) {
-  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
+/** Loose JSON shape of the local HTTP API used by these tests. */
+interface ApiValue {
+  id: string;
+  status: string;
+  progress: { mode?: string; current?: number; total?: number };
+  result: { id?: string; text?: string };
+  resultRef: string;
+  youtubeProxy: string;
+  youtubeBrowser: string;
+  hasCookie: boolean;
+  hasYoutubeCookies: boolean;
+  configured: boolean;
+  storage: string;
+  path?: string;
+  deleted: boolean;
+  youtube: { cookies: { configured: boolean } };
+  youtubeCookiesFile: { configured: boolean };
+  removed: number;
+  youtubeMaxHeight: number;
+  keepMedia: boolean;
+}
+
+interface ApiJson {
+  ok?: boolean;
+  code?: string;
+  error?: string;
+  value: ApiValue;
+}
+
+interface ToolRegistration {
+  name: string;
+  parameters: { properties: Record<string, { type: string }> };
+}
+
+interface ApiState {
+  tools: ToolRegistration[];
+  handler: ((req: http.IncomingMessage, res: http.ServerResponse) => unknown) | null;
+  disposers: Array<() => void>;
+}
+
+async function startServer(creds: ReturnType<typeof fakeCreds>) {
+  const state: ApiState = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t: any) => {
+      register: (t: ToolRegistration) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts: any) => {
+      register: (opts: { handler: (req: http.IncomingMessage, res: http.ServerResponse) => unknown }) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -55,12 +110,13 @@ async function startServer(creds: any) {
     llm: null,
     agentDefaultModel: null,
   };
-  const ctx = {
-    get: (name: any) => (name === 'credentials' ? creds : ((services as any)[name] ?? undefined)),
+  const ctx: HostContext = {
+    get: (name) => (name === 'credentials' ? creds : services[name as keyof typeof services]),
     credentials: creds,
-    inject(names: any, cb: any) {
-      const child = {
-        effect(fn: any) {
+    inject(names, cb) {
+      const child: HostContext = {
+        inject: ctx.inject,
+        effect(fn) {
           const d = fn();
           if (typeof d === 'function') state.disposers.push(d);
         },
@@ -72,7 +128,7 @@ async function startServer(creds: any) {
       if (names.includes('tools') || names.includes('webServer')) cb(child);
       else cb(child);
     },
-    effect(fn: any) {
+    effect(fn) {
       const d = fn();
       if (typeof d === 'function') state.disposers.push(d);
     },
@@ -85,13 +141,17 @@ async function startServer(creds: any) {
   const base = `http://127.0.0.1:${port}/api/vidglean`;
   return { state, server, base };
 }
-const post = async (base: any, path: any, body: any) => {
+interface ApiResponse {
+  status: number;
+  json: ApiJson;
+}
+const post = async (base: string, path: string, body: unknown): Promise<ApiResponse> => {
   const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
-  return { status: r.status, json: await r.json() };
+  return { status: r.status, json: (await r.json()) as ApiJson };
 };
-const get = async (base: any, path: any) => {
+const get = async (base: string, path: string): Promise<ApiResponse> => {
   const r = await fetch(base + path);
-  return { status: r.status, json: await r.json() };
+  return { status: r.status, json: (await r.json()) as ApiJson };
 };
 
 test('apply registers vidglean and the HTTP handler in a temp VIDGLEAN_HOME', async () => {
@@ -99,9 +159,10 @@ test('apply registers vidglean and the HTTP handler in a temp VIDGLEAN_HOME', as
   const { state, server } = await startServer(creds);
   try {
     assert.equal(state.tools.length, 1);
-    assert.equal(state.tools[0].name, 'vidglean');
-    assert.ok(state.tools[0].parameters.properties.ids, 'ids is declared in the tool schema');
-    assert.equal(state.tools[0].parameters.properties.ids.type, 'array');
+    const tool = state.tools[0]!;
+    assert.equal(tool.name, 'vidglean');
+    assert.ok(tool.parameters.properties['ids'], 'ids is declared in the tool schema');
+    assert.equal(tool.parameters.properties['ids'].type, 'array');
     assert.equal(typeof state.handler, 'function');
   } finally {
     server.close();
@@ -148,7 +209,7 @@ test('YouTube cookies are validated, stored in credentials only, exposed as bool
     assert.equal(saved.json.value.configured, true);
     assert.equal(saved.json.value.storage, 'dsh-credentials');
     assert.equal(saved.json.value.path, undefined, 'no filesystem path is returned');
-    assert.equal(creds.map.get(CREDENTIAL_KEYS.youtubeCookies).payload.content, content);
+    assert.equal(creds.map.get(CREDENTIAL_KEYS.youtubeCookies)!.payload.content, content);
     const settingsRaw = await readFile(join(dir, 'settings.json'), 'utf8');
     assert.equal(settingsRaw.includes('super-secret-row'), false);
     const names = await readdir(dir);
@@ -179,7 +240,7 @@ test('bili-sessdata validates before persisting and bili-logout removes the cred
     assert.equal((await post(base, '/bili-sessdata', { cookie: '' })).status, 400);
     assert.equal((await post(base, '/bili-sessdata', { cookie: 'a; b' })).status, 400);
     assert.equal((await post(base, '/bili-sessdata', { cookie: 'not-sessdata' })).status, 400);
-    assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili).payload.cookie, 'SESSDATA=x', 'a rejected cookie must not overwrite the stored one');
+    assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili)!.payload.cookie, 'SESSDATA=x', 'a rejected cookie must not overwrite the stored one');
     const out = await post(base, '/bili-logout', {});
     assert.equal(out.status, 200);
     assert.equal(creds.map.has(CREDENTIAL_KEYS.bilibili), false);
@@ -285,7 +346,7 @@ test('oversized JSON request bodies are rejected with 413', async () => {
   }
 });
 
-async function waitJob(base: any, id: any) {
+async function waitJob(base: string, id: string) {
   for (let i = 0; i < 100; i++) {
     const j = await get(base, `/job?id=${encodeURIComponent(id)}`);
     if (j.status === 404) return j;
@@ -349,7 +410,7 @@ test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job
 });
 
 test('jobConflict serializes mutating jobs per video and blocks delete while a job runs', async () => {
-  const fake = {
+  const fake: import('../../src/host/shared/types.ts').Job = {
     id: 'job-fake-1',
     action: 'summary',
     params: { id: 'vid-A' },
@@ -362,7 +423,7 @@ test('jobConflict serializes mutating jobs per video and blocks delete while a j
     progress: null,
     controller: new AbortController(),
   };
-  jobs.set(fake.id, fake);
+  jobs.set(fake.id, fake as unknown as import('../../src/host/runtime/jobs.ts').RuntimeJob);
   try {
     assert.match(jobConflict('summary', { id: 'vid-A' }) ?? '', /正在运行|已有任务/);
     assert.match(jobConflict('delete', { id: 'vid-A' }) ?? '', /正在运行/);
@@ -400,7 +461,7 @@ test('environmentCached reuses one probe unless fresh is requested', async () =>
 
 test('GET /job exposes job progress and reads a persisted resultRef after restart', async () => {
   const { startJob } = await import('../../src/host/runtime/jobs.ts');
-  const job = startJob('summary', { id: 'vid-ref' }, async (_log: any, _signal: any, setProgress: any) => {
+  const job = startJob('summary', { id: 'vid-ref' }, async (_log, _signal, setProgress) => {
     setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
     return { id: 'vid-ref', text: 'x' };
   });
@@ -414,8 +475,8 @@ test('GET /job exposes job progress and reads a persisted resultRef after restar
     assert.equal(r.json.value.progress.mode, 'measured');
     assert.equal(r.json.value.progress.current, 1);
     // Simulate a restart record that only kept resultRef: no inline result.
-    jobs.get(job.id).result = null;
-    jobs.get(job.id).resultRef = 'exports/vid-ref-summary.json';
+    jobs.get(job.id)!.result = null;
+    jobs.get(job.id)!.resultRef = 'exports/vid-ref-summary.json';
     await writeFile(join(dir, 'exports', 'vid-ref-summary.json'), JSON.stringify({ id: 'vid-ref', text: 'persisted' }));
     const r2 = await get(base, `/job?id=${encodeURIComponent(job.id)}`);
     assert.equal(r2.json.value.resultRef, 'exports/vid-ref-summary.json');

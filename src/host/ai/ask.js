@@ -3,11 +3,11 @@ import { streamCompletion } from './llm.js';
 import { metaBlock, ASK_SYSTEM } from './prompts.js';
 import { clock } from '../shared/clock.js';
 import { throwIfAborted } from '../shared/abort.js';
+import { errorLike } from '../shared/errors.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
 import * as store from '../library/store.js';
 import { searchLibraryScored } from '../library/knowledge.js';
 import { embeddingConfig } from './embeddings.js';
-/** @typedef {import('./embeddings.ts').FetchLike} FetchLike */
 import { retrieveSemanticSources } from '../library/vector.js';
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
@@ -40,9 +40,6 @@ function numericHit(text, num) {
  * Stopwords are dropped; every query term is a CJK bigram or an English/number word. Only segments
  * with a positive score are returned (no fallback to the earliest segments); the top `limit` are
  * returned in chronological order with a `score` field.
- * @param {Array<{ start?: number, end?: number, text?: string }>} segments
- * @param {string} question
- * @param {number} [limit]
  */
 export function rankSegments(segments, question, limit = 8) {
   const segs = Array.isArray(segments) ? segments : [];
@@ -66,7 +63,6 @@ export function rankSegments(segments, question, limit = 8) {
   for (let i = 0; i < n; i++) {
     const doc = docs[i] || [];
     const dl = doc.length || 1;
-    /** @type {Map<string, number>} */
     const tf = new Map();
     for (const t of doc) tf.set(t, (tf.get(t) || 0) + 1);
     let score = 0;
@@ -100,8 +96,6 @@ export function rankSegments(segments, question, limit = 8) {
  * Extract [mm:ss] / [h:mm:ss] timestamps actually present in the model's answer and map each to
  * the transcript segment it points at. Deduplicated, chronological; keeps the legacy { t, end, text }
  * citation shape (UI clicks t). Timestamps that map to no segment are dropped.
- * @param {string} answer
- * @param {Array<{ start?: number, end?: number, text?: string }>} segments
  */
 export function citationsFromAnswer(answer, segments) {
   const segs = Array.isArray(segments) ? segments : [];
@@ -139,10 +133,9 @@ export function citationsFromAnswer(answer, segments) {
     const rawEnd = Number(seg?.end);
     out.push({ t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 120) });
   }
-  out.sort((a, b) => a.t - b.t);
+  out.sort((a, b) => (a.t ?? 0) - (b.t ?? 0));
   return out;
 }
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { question?: string, plan?: string }} [opts] */
 export async function answerQuestion(ctx, route, { meta, transcript, notes, question, signal, sessionId } = {}) {
   throwIfAborted(signal);
   const segments = transcript?.segments || [];
@@ -212,9 +205,6 @@ function parseStamp(text) {
  * library read) so cancelling a cross-video ask job does not keep scanning videos. An optional
  * onProgress({ current, total }) callback reports how many ranked candidates were examined so a
  * job can show measured progress (and may itself abort the signal).
- * @param {string} question
- * @param {{ topK?: number, perVideo?: number, maxChars?: number, platform?: string, tag?: string, collection?: string, signal?: AbortSignal, onProgress?: (p: { current: number, total: number }) => void, settings?: any, fetchImpl?: FetchLike }} [opts]
- * @returns {Promise<{ sources: Array<any>, candidates: number }>} (a semantic retrieval also attaches `retrieval`)
  */
 export async function retrieveCrossSources(
   question,
@@ -244,9 +234,11 @@ export async function retrieveCrossSources(
     try {
       const sem = await retrieveSemanticSources(q, { settings, topK: maxVideos, perVideo: per, maxChars, platform, tag, collection, signal, onProgress, fetchImpl });
       throwIfAborted(signal);
-      if (sem.sources.length) return Object.assign({ sources: sem.sources, candidates: sem.candidates }, { retrieval: { mode: 'semantic', model: semCfg.model } });
+      if (sem.sources.length) {
+        return { sources: sem.sources, candidates: sem.candidates, retrieval: { mode: 'semantic', model: semCfg.model } };
+      }
     } catch (e) {
-      if (e?.name === 'AbortError' || signal?.aborted) throw e;
+      if (errorLike(e).name === 'AbortError' || signal?.aborted) throw e;
       // fall through to lexical retrieval
     }
   }
@@ -262,6 +254,7 @@ export async function retrieveCrossSources(
     onProgress?.({ current: i + 1, total: candidates.length });
     throwIfAborted(signal);
     const c = candidates[i];
+    if (!c) continue;
     const data = await store.getVideo(c.id);
     throwIfAborted(signal);
     const segs = data?.transcript?.segments || [];
@@ -301,11 +294,10 @@ export async function retrieveCrossSources(
 /**
  * Build the cross-video prompt: per-source header (#n, title, video id, author, duration) and its
  * chronological [mm:ss] lines, then the question and the [#n mm:ss] citation instruction.
- * @param {Array<any>} sources
- * @param {string} question
  */
 export function buildCrossPrompt(sources, question) {
-  const blocks = (Array.isArray(sources) ? sources : []).map((s) => {
+  const list = Array.isArray(sources) ? sources : [];
+  const blocks = list.map((s) => {
     const header = [
       `【来源 #${s.label}】${s.title || ''}`,
       `视频 ID：${s.id}`,
@@ -328,8 +320,6 @@ export function buildCrossPrompt(sources, question) {
  * citations); a label without a matching source is dropped. A bare `[mm:ss]` without a [#n] label is
  * NOT accepted for cross-video answers (it has no source attribution); a timestamp-less `[#n]` is
  * not a verifiable citation either and is dropped. Each citation carries its source id/title.
- * @param {string} answer
- * @param {Array<any>} sources
  */
 export function parseCrossCitations(answer, sources) {
   const list = Array.isArray(sources) ? sources : [];
@@ -373,15 +363,13 @@ export function parseCrossCitations(answer, sources) {
     if (seen.has(key)) continue;
     seen.add(key);
     const rawEnd = Number(seg?.end);
-    out.push({ label, id: src.id, title: src.title || src.id, t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 160) });
+    out.push({ label, id: src.id ?? '', title: src.title || src.id || '', t: st, end: Number.isFinite(rawEnd) ? rawEnd : st, text: String(seg?.text ?? '').slice(0, 160) });
   }
   out.sort((a, b) => a.label - b.label || (a.t ?? -1) - (b.t ?? -1));
   return out;
 }
 /**
  * Answer a question across the retrieved sources with a timestamp + source-verified citation list.
- * @param {any} ctx @param {{ provider: string, model: string } | null} route
- * @param {{ question?: string, sources?: Array<any>, signal?: AbortSignal, sessionId?: string }} [opts]
  */
 export async function answerAcrossVideos(ctx, route, { question = '', sources = [], signal, sessionId } = {}) {
   throwIfAborted(signal);

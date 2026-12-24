@@ -4,12 +4,25 @@ import { join } from 'node:path';
 import * as store from '../library/store.ts';
 import { settingsStore, readSecrets } from './state.ts';
 import { VERSION } from '../shared/version.ts';
+import type { Settings } from '../shared/types.ts';
 
-export async function dirStats(root: any) {
+/** Byte/file totals for one directory tree. */
+export interface DirStats {
+  files: number;
+  bytes: number;
+}
+
+/** One storage root row (library, models, …). */
+export interface StoragePart extends DirStats {
+  path: string;
+  exists: boolean;
+}
+
+export async function dirStats(root: string): Promise<DirStats> {
   let files = 0;
   let bytes = 0;
-  async function walk(p: any) {
-    let ents: any[] = [];
+  async function walk(p: string): Promise<void> {
+    let ents: import('node:fs').Dirent[] = [];
     try {
       ents = await fs.readdir(p, { withFileTypes: true });
     } catch {
@@ -31,8 +44,8 @@ export async function dirStats(root: any) {
   return { files, bytes };
 }
 
-export async function storageInfo(_settings: any) {
-  const parts: Record<string, any> = {};
+export async function storageInfo(_settings: Partial<Settings>) {
+  const parts: Record<string, StoragePart> = {};
   const roots: [string, string][] = [
     ['library', store.LIB_DIR],
     ['models', join(store.DATA_ROOT, 'models')],
@@ -51,7 +64,7 @@ export async function storageInfo(_settings: any) {
     settingsBytes = (await fs.stat(settingsStore.file)).size;
   } catch {}
   let totalBytes = 0;
-  for (const k of Object.keys(parts)) totalBytes += parts[k].bytes;
+  for (const k of Object.keys(parts)) totalBytes += parts[k]!.bytes;
   let libCount = 0;
   try {
     libCount = (await fs.readdir(store.LIB_DIR)).length;

@@ -18,10 +18,10 @@ function walkFiles(dir: string, out: string[] = []): string[] {
 }
 
 test('no legacy name in shipped runtime files', () => {
-  const files: any[] = [];
+  const files: string[] = [];
   for (const dir of ['src/host', 'src/client', 'test', 'locale', 'docs']) walkFiles(join(ROOT, dir), files);
   files.push(join(ROOT, 'index.ts'), join(ROOT, 'index.js'), join(ROOT, 'client.js'), join(ROOT, 'README.md'), join(ROOT, 'package.json'), join(ROOT, 'cordis.patch.yml'));
-  const hits: any[] = [];
+  const hits: string[] = [];
   for (const f of files) {
     if (f === fileURLToPath(import.meta.url)) continue; // the test itself must name the forbidden pattern
     const text = readFileSync(f, 'utf8');

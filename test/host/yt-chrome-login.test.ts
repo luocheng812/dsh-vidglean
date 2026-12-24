@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createChromeLogin, findChrome, toNetscapeCookies, summarizeCookies } from '../../src/host/media/chrome-login.ts';
+import type { RouteContext } from '../../src/host/http/http.ts';
 
 const AUTH = [
   { name: 'SID', value: 'sid-v', domain: '.youtube.com', path: '/', secure: true, httpOnly: true, expires: 1900000000, hostOnly: false },
@@ -15,8 +16,45 @@ const OTHER = [
   { name: 'x', value: 'y', domain: '.example.com' },
 ];
 
-function fakeChild() {
-  const c = new EventEmitter() as any;
+interface CookieRow {
+  name: string;
+  value: string;
+  domain: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  expires?: number;
+  hostOnly?: boolean;
+}
+
+interface FakeChild extends EventEmitter {
+  exitCode: number | null;
+  killed: boolean;
+  kill: () => void;
+}
+
+interface SpawnArgs {
+  bin: string;
+  args: string[];
+}
+
+interface FakeDeps {
+  env: Record<string, string>;
+  platform: string;
+  existsSync: (p: string) => boolean;
+  getFreePort: () => Promise<number>;
+  mkdtemp: (prefix: string) => Promise<string>;
+  rmrf: (dir: string) => Promise<void>;
+  spawn: (bin: string, args: string[]) => FakeChild;
+  fetchJson: (url: string) => Promise<{ webSocketDebuggerUrl: string }>;
+  request: (ws: string, method: string) => Promise<Record<string, unknown>>;
+  saveCookies: (content: string) => Promise<void>;
+  now: () => number;
+  sleep: (ms: number) => Promise<void>;
+}
+
+function fakeChild(): FakeChild {
+  const c = new EventEmitter() as FakeChild;
   c.exitCode = null;
   c.killed = false;
   c.kill = () => {
@@ -26,8 +64,8 @@ function fakeChild() {
 }
 
 /** Build a fake login environment whose CDP cookie jar is `state.jar` and whose browser is 'alive'. */
-function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
-  const state: { jar: any[]; alive: boolean; closed: number; removed: any[]; saved: string | null; spawnArgs: any; t: number } = {
+function harness({ jar = [], browser: _browser = 'chrome' }: { jar?: CookieRow[]; browser?: string } = {}) {
+  const state: { jar: CookieRow[]; alive: boolean; closed: number; removed: string[]; saved: string | null; spawnArgs: SpawnArgs | null; t: number } = {
     jar,
     alive: true,
     closed: 0,
@@ -37,16 +75,16 @@ function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
     t: 1000,
   };
   const child = fakeChild();
-  const deps = {
+  const deps: FakeDeps = {
     env: { VIDGLEAN_CHROME_BIN: 'C:/fake/chrome.exe' },
     platform: 'win32',
-    existsSync: (p: any) => p === 'C:/fake/chrome.exe',
+    existsSync: (p) => p === 'C:/fake/chrome.exe',
     getFreePort: async () => 9333,
-    mkdtemp: async (prefix: any) => `${prefix}TEST`,
-    rmrf: async (dir: string) => {
+    mkdtemp: async (prefix) => `${prefix}TEST`,
+    rmrf: async (dir) => {
       state.removed.push(dir);
     },
-    spawn: (bin: string, args: any) => {
+    spawn: (bin, args) => {
       state.spawnArgs = { bin, args };
       return child;
     },
@@ -54,7 +92,7 @@ function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
       if (!state.alive) throw new Error('ECONNREFUSED');
       return { webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/x' };
     },
-    request: async (_ws: any, method: any) => {
+    request: async (_ws, method) => {
       if (method === 'Storage.getCookies') return { cookies: state.jar };
       if (method === 'Browser.close') {
         state.closed++;
@@ -63,11 +101,11 @@ function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
       }
       return {};
     },
-    saveCookies: async (content: string) => {
+    saveCookies: async (content) => {
       state.saved = content;
     },
     now: () => state.t,
-    sleep: async (ms: any) => {
+    sleep: async (ms) => {
       state.t += ms;
     },
   };
@@ -76,16 +114,16 @@ function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
 }
 
 test('findChrome picks an installed browser from env override and returns null when none exists', () => {
-  assert.deepEqual(findChrome({ env: { VIDGLEAN_CHROME_BIN: 'C:/x/chrome.exe' }, platform: 'win32', existsSync: (p: any) => p === 'C:/x/chrome.exe' }), {
+  assert.deepEqual(findChrome({ env: { VIDGLEAN_CHROME_BIN: 'C:/x/chrome.exe' }, platform: 'win32', existsSync: (p: string) => p === 'C:/x/chrome.exe' }), {
     bin: 'C:/x/chrome.exe',
     browser: 'chrome',
   });
   assert.equal(findChrome({ env: {}, platform: 'win32', existsSync: () => false }), null);
-  const edge = findChrome({ env: {}, platform: 'win32', existsSync: (p: any) => String(p).includes('msedge.exe') });
+  const edge = findChrome({ env: {}, platform: 'win32', existsSync: (p: string) => String(p).includes('msedge.exe') });
   assert.ok(edge && edge.browser === 'edge', 'falls back to Edge when Chrome is absent');
-  const linux = findChrome({ env: { PATH: '/usr/bin' }, platform: 'linux', existsSync: (p: any) => p === '/usr/bin/google-chrome' });
+  const linux = findChrome({ env: { PATH: '/usr/bin' }, platform: 'linux', existsSync: (p: string) => p === '/usr/bin/google-chrome' });
   assert.ok(linux && String(linux.bin).endsWith('google-chrome'));
-  const mac = findChrome({ env: {}, platform: 'darwin', existsSync: (p: any) => String(p).includes('Google Chrome') });
+  const mac = findChrome({ env: {}, platform: 'darwin', existsSync: (p: string) => String(p).includes('Google Chrome') });
   assert.ok(mac && mac.browser === 'chrome');
 });
 
@@ -126,21 +164,21 @@ test('chrome login session: start opens a temp profile window, waits, then finis
   assert.equal(s.phase, 'waiting');
   assert.equal(s.browser, 'chrome');
   assert.equal(s.loggedIn, false);
-  const args = state.spawnArgs.args;
+  const args = state.spawnArgs!.args;
   assert.ok(
-    args.some((a: any) => a.startsWith('--user-data-dir=') && a.includes('vg-yt-login-')),
+    args.some((a: string) => a.startsWith('--user-data-dir=') && a.includes('vg-yt-login-')),
     'uses a throwaway profile'
   );
   assert.ok(
-    args.some((a: any) => a.startsWith('--remote-debugging-port=')),
+    args.some((a: string) => a.startsWith('--remote-debugging-port=')),
     'exposes a CDP port'
   );
   assert.ok(
-    args.some((a: any) => a.includes('accounts.google.com')),
+    args.some((a: string) => a.includes('accounts.google.com')),
     'opens the Google sign-in page'
   );
   assert.equal(args.includes('--profile-directory=Default'), false, 'never points at the default profile');
-  assert.equal(state.spawnArgs.bin, 'C:/fake/chrome.exe');
+  assert.equal(state.spawnArgs!.bin, 'C:/fake/chrome.exe');
   // Still waiting: finish refuses without saving anything.
   let r = await login.finish();
   assert.equal(r.ok, false);
@@ -315,7 +353,7 @@ test('chrome login session: a synchronous spawn failure removes the just-created
 
 test('chrome login routes: start/status/finish/cancel are wired and never echo cookie values', async () => {
   const routes = await import('../../src/host/http/routes/yt-login.ts');
-  const calls: any[] = [];
+  const calls: Array<{ route: string; payload: unknown }> = [];
   const fake = {
     start: async () => ({ active: true, phase: 'waiting', loggedIn: false }),
     status: async () => ({ active: true, phase: 'waiting', loggedIn: false }),
@@ -323,39 +361,45 @@ test('chrome login routes: start/status/finish/cancel are wired and never echo c
     cancel: async () => ({ active: false, phase: 'idle' }),
   };
   routes.setChromeLogin(fake);
-  const res = () => {
+  interface FakeRes {
+    out: { status: number; body: string };
+    writeHead(s: number): void;
+    end(b: string): void;
+  }
+  const res = (): FakeRes => {
     const out = { status: 0, body: '' };
     return {
       out,
-      writeHead(s: any) {
+      writeHead(s: number) {
         out.status = s;
       },
-      end(b: any) {
+      end(b: string) {
         out.body = b;
       },
     };
   };
+  const routeCtx = (fakeRes: FakeRes) => ({ req: {}, res: fakeRes, url: new URL('http://x/'), settings: {}, ctx: null }) as unknown as RouteContext;
   try {
     let r = res();
-    await routes.ytLoginStart({ req: {}, res: r, url: new URL('http://x/'), settings: {}, ctx: null });
+    await routes.ytLoginStart(routeCtx(r));
     assert.equal(r.out.status, 200);
     assert.equal(JSON.parse(r.out.body).value.phase, 'waiting');
     r = res();
-    await routes.ytLoginStatus({ req: {}, res: r, url: new URL('http://x/'), settings: {}, ctx: null });
+    await routes.ytLoginStatus(routeCtx(r));
     assert.equal(JSON.parse(r.out.body).value.loggedIn, false);
     r = res();
-    await routes.ytLoginFinish({ req: {}, res: r, url: new URL('http://x/'), settings: {}, ctx: null });
+    await routes.ytLoginFinish(routeCtx(r));
     const ok = JSON.parse(r.out.body);
     assert.equal(ok.ok, true);
     assert.equal(ok.value.ytCookieCount, 4);
     assert.equal(r.out.body.includes('sid-v'), false, 'cookie values are never returned to the client');
     r = res();
-    await routes.ytLoginCancel({ req: {}, res: r, url: new URL('http://x/'), settings: {}, ctx: null });
+    await routes.ytLoginCancel(routeCtx(r));
     assert.equal(JSON.parse(r.out.body).value.active, false);
     // Failure result is rendered as { ok:false, code } with HTTP 200 so the UI can localize it.
     routes.setChromeLogin({ ...fake, finish: async () => ({ ok: false, code: 'YT_LOGIN_NOT_READY', error: 'wait' }) });
     r = res();
-    await routes.ytLoginFinish({ req: {}, res: r, url: new URL('http://x/'), settings: {}, ctx: null });
+    await routes.ytLoginFinish(routeCtx(r));
     const bad = JSON.parse(r.out.body);
     assert.equal(bad.ok, false);
     assert.equal(bad.code, 'YT_LOGIN_NOT_READY');

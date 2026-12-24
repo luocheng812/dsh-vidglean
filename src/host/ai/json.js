@@ -1,4 +1,6 @@
-/** Tolerant JSON parsing and normalization for model output. */
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 export function parseJsonLoose(text) {
   let s = String(text ?? '').trim();
   s = s
@@ -35,35 +37,35 @@ export function parseJsonLoose(text) {
   return null;
 }
 export function normalizeNotes(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (!isRecord(raw)) return null;
   const arr = (x) => (Array.isArray(x) ? x : []);
   const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
   const str = (x) => String(x ?? '').trim();
   /** Keep only plain-object elements so LLM output such as [null] cannot throw mid-normalization. */
-  const objs = (x) => arr(x).filter((v) => v && typeof v === 'object' && !Array.isArray(v));
+  const objs = (x) => arr(x).filter(isRecord);
   const out = {
-    title: str(raw.title).slice(0, 80),
-    overview: str(raw.overview),
-    chapters: objs(raw.chapters)
+    title: str(raw['title']).slice(0, 80),
+    overview: str(raw['overview']),
+    chapters: objs(raw['chapters'])
       .map((c) => ({
-        start: num(c.start),
-        title: str(c.title).slice(0, 60),
-        summary: str(c.summary),
-        points: objs(c.points).map((p) => ({
-          title: str(p.title).slice(0, 80),
-          detail: str(p.detail),
-          evidence: objs(p.evidence).map((e) => ({ t: num(e.t), quote: str(e.quote).slice(0, 120) })),
+        start: num(c['start']),
+        title: str(c['title']).slice(0, 60),
+        summary: str(c['summary']),
+        points: objs(c['points']).map((p) => ({
+          title: str(p['title']).slice(0, 80),
+          detail: str(p['detail']),
+          evidence: objs(p['evidence']).map((e) => ({ t: num(e['t']), quote: str(e['quote']).slice(0, 120) })),
         })),
       }))
       .filter((c) => c.title || c.points.length),
-    concepts: objs(raw.concepts)
-      .map((c) => ({ term: str(c.term).slice(0, 60), meaning: str(c.meaning), t: num(c.t) }))
+    concepts: objs(raw['concepts'])
+      .map((c) => ({ term: str(c['term']).slice(0, 60), meaning: str(c['meaning']), t: num(c['t']) }))
       .filter((c) => c.term),
-    formulas: objs(raw.formulas)
-      .map((f) => ({ name: str(f.name).slice(0, 80), value: str(f.value), note: str(f.note), t: num(f.t) }))
+    formulas: objs(raw['formulas'])
+      .map((f) => ({ name: str(f['name']).slice(0, 80), value: str(f['value']), note: str(f['note']), t: num(f['t']) }))
       .filter((f) => f.name || f.value),
-    tips: arr(raw.tips).map(str).filter(Boolean),
-    takeaways: arr(raw.takeaways).map(str).filter(Boolean),
+    tips: arr(raw['tips']).map(str).filter(Boolean),
+    takeaways: arr(raw['takeaways']).map(str).filter(Boolean),
   };
   return out.chapters.length || out.title || out.overview ? out : null;
 }

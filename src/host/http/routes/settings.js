@@ -10,10 +10,11 @@ import { invalidateEnvironmentCache } from '../../runtime/environment.js';
 import { invalidateBiliLoginCache } from '../../runtime/account.js';
 import { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } from '../../settings/validate.js';
 import { json, readBody } from '../http.js';
-export async function ytTest({ req, res, url: _url, settings: currentSettings, ctx: _ctx }) {
+import { errorLike } from '../../shared/errors.js';
+export async function ytTest({ req, res, settings: currentSettings }) {
   const body = await readBody(req);
   // Explicit body.browser wins for this probe; otherwise use the saved choice. Invalid → 400.
-  const requestedBrowser = body.browser !== undefined && body.browser !== null ? body.browser : currentSettings.youtubeBrowser || '';
+  const requestedBrowser = body['browser'] !== undefined && body['browser'] !== null ? body['browser'] : currentSettings.youtubeBrowser || '';
   if (typeof requestedBrowser !== 'string' || (requestedBrowser !== '' && !YOUTUBE_BROWSER_CHOICES.includes(requestedBrowser))) {
     json(res, 400, { ok: false, error: `youtubeBrowser 不支持：${String(requestedBrowser)}`, code: 'BAD_SETTING' });
     return;
@@ -22,13 +23,12 @@ export async function ytTest({ req, res, url: _url, settings: currentSettings, c
   // Explicit body.proxy always wins. Otherwise a probe for other sites (platform: 'generic') uses
   // genericProxy → youtubeProxy → auto-detection, matching ingestSiteSettings(); a plain YouTube
   // probe keeps youtubeProxy → auto-detection (and never sends the generic-specific proxy).
-  const explicit = String(body.proxy ?? '').trim();
-  const isGeneric = body.platform === 'generic';
+  const explicit = String(body['proxy'] ?? '').trim();
+  const isGeneric = body['platform'] === 'generic';
   const configured = isGeneric
     ? String(currentSettings.genericProxy || '').trim() || currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings))
     : currentSettings.youtubeProxy || (await yt.resolveProxy(currentSettings));
   const proxy = explicit || configured;
-  /** @type {'cookies' | 'browser' | 'none'} */
   let mode = browser ? 'browser' : 'none';
   try {
     const v = await yt.ytdlpVersion(proxy);
@@ -52,10 +52,10 @@ export async function ytTest({ req, res, url: _url, settings: currentSettings, c
       value: { ok: true, proxy, browser, mode, ms: Date.now() - t0, title: info.title, duration: info.duration },
     });
   } catch (e) {
-    json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
+    json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: String(errorLike(e).message || e).slice(0, 400), code: errorLike(e).code || 'ERROR' } });
   }
 }
-export async function settings({ req, res, url: _url, settings: _currentSettings, ctx: _ctx }) {
+export async function settings({ req, res }) {
   const body = await readBody(req);
   const rejected = Object.keys(body).filter((k) => !HTTP_WRITABLE_SETTINGS.includes(k));
   if (rejected.length) {

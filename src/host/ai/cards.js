@@ -25,13 +25,21 @@ export const MAX_CARDS = 40;
 export function cardsChunksPath(id) {
   return chunkCachePath(id, 'cards');
 }
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 /** Normalise one chunk's flashcards array; returns null when the model did not return a JSON array. */
 function parseCardList(text) {
   const parsed = parseJsonLoose(text);
-  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.cards) ? parsed.cards : null;
+  let list = null;
+  if (Array.isArray(parsed)) list = parsed;
+  else if (isRecord(parsed) && Array.isArray(parsed['cards'])) list = parsed['cards'];
   if (!list) return null;
   return list
-    .map((c) => ({ q: String(c?.q ?? '').trim(), a: String(c?.a ?? '').trim(), t: Number(c?.t ?? c?.time ?? 0) || 0, tag: String(c?.tag ?? '').trim() }))
+    .map((item) => {
+      const c = isRecord(item) ? item : {};
+      return { q: String(c['q'] ?? '').trim(), a: String(c['a'] ?? '').trim(), t: Number(c['t'] ?? c['time'] ?? 0) || 0, tag: String(c['tag'] ?? '').trim() };
+    })
     .filter((c) => c.q && c.a);
 }
 /** Parse callback for the chunk cache: invalid JSON/shape is a cache miss (returns null). */
@@ -64,7 +72,6 @@ function chunkPrompt(meta, chunk, total, segmentCount) {
     '请只针对本块输出 flashcards JSON 数组。',
   ].join('\n');
 }
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildCards(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};

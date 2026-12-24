@@ -68,7 +68,7 @@ test('knowledge pack: default omits transcript/chat, projects meta, records only
   assert.equal(r.manifest.includes.transcript, false);
   assert.equal(r.manifest.includes.chat, false);
   assert.equal(r.manifest.includes.cookies, false);
-  const item = r.manifest.items[0];
+  const item = r.manifest.items[0]!;
   assert.ok(item.files.includes('meta.json'));
   assert.ok(item.files.includes('notes.md'));
   assert.ok(!item.files.includes('transcript.json'));
@@ -77,8 +77,8 @@ test('knowledge pack: default omits transcript/chat, projects meta, records only
   const metaProj = JSON.parse(await readFile(join(out, 'videos', VIDEO_ID, 'meta.json'), 'utf8'));
   assert.equal(metaProj.files, undefined);
   assert.equal(metaProj.cover, undefined);
-  const all: any[] = [];
-  const walk = async (d: any) => {
+  const all: string[] = [];
+  const walk = async (d: string) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) await walk(p);
@@ -99,8 +99,8 @@ test('knowledge pack: includeTranscript/includeChat opt in explicitly', async ()
   const r = await kb.buildKnowledgePack([VIDEO_ID], { outDir: out, includeTranscript: true, includeChat: true });
   assert.equal(r.manifest.includes.transcript, true);
   assert.equal(r.manifest.includes.chat, true);
-  assert.ok(r.manifest.items[0].files.includes('transcript.json'));
-  assert.ok(r.manifest.items[0].files.includes('chat.json'));
+  assert.ok(r.manifest.items[0]!.files.includes('transcript.json'));
+  assert.ok(r.manifest.items[0]!.files.includes('chat.json'));
   const notes = await readFile(join(out, 'videos', VIDEO_ID, 'notes.md'), 'utf8');
   assert.match(notes, /secrettext/);
 });
@@ -118,7 +118,7 @@ test('searchLibrary finds body text and filters by platform/tag', async () => {
   await seed();
   const hits = await kb.searchLibrary('secrettext');
   assert.equal(hits.length, 1);
-  assert.equal(hits[0].id, VIDEO_ID);
+  assert.equal(hits[0]!.id, VIDEO_ID);
   assert.equal((await kb.searchLibrary('secrettext', { platform: 'bilibili' })).length, 0);
   assert.equal((await kb.searchLibrary('', { tag: 'alpha' })).length, 1);
   assert.equal((await kb.searchLibrary('', { limit: 1 })).length, 1);

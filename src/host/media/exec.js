@@ -15,12 +15,7 @@ function ffmpegLocation() {
   const ff = findFfmpeg();
   return existsSync(ff) ? ff : '';
 }
-/**
- * @param {string} cmd
- * @param {string[]} args
- * @param {{ onLine?: (chunk: string) => void, timeoutMs?: number, cwd?: string, signal?: AbortSignal }} [opts]
- * @returns {Promise<{ code: number, stdout: string, stderr: string, aborted?: boolean }>}
- */
+/** Run a command to completion, capturing stdout/stderr and optionally streaming both. */
 export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}) {
   return new Promise((resolve) => {
     if (signal?.aborted) {
@@ -31,13 +26,12 @@ export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}
     try {
       child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     } catch (e) {
-      resolve({ code: -1, stdout: '', stderr: String(e?.message || e) });
+      resolve({ code: -1, stdout: '', stderr: String(e instanceof Error ? e.message : e) });
       return;
     }
     let stdout = '';
     let stderr = '';
     let settled = false;
-    /** @param {{ code: number, stdout: string, stderr: string, aborted?: boolean }} r */
     const finish = (r) => {
       if (settled) return;
       settled = true;
@@ -69,7 +63,7 @@ export function run(cmd, args, { onLine, timeoutMs = 1800000, cwd, signal } = {}
       onLine?.(s);
     });
     child.on('error', (e) => {
-      finish({ code: -1, stdout, stderr: String(e?.message || e), aborted: Boolean(signal?.aborted) });
+      finish({ code: -1, stdout, stderr: String(e.message || e), aborted: Boolean(signal?.aborted) });
     });
     child.on('close', (code) => {
       finish({ code: code ?? -1, stdout, stderr, aborted: Boolean(signal?.aborted) });

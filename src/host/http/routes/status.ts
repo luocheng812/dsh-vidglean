@@ -7,8 +7,9 @@ import { environmentCached } from '../../runtime/environment.ts';
 import { accountInfo } from '../../runtime/account.ts';
 import { readSecrets } from '../../runtime/state.ts';
 import { json } from '../http.ts';
+import type { RouteContext } from '../http.ts';
 
-export async function status({ req: _req, res, url, settings, ctx }: any) {
+export async function status({ res, url, settings, ctx }: RouteContext) {
   const fresh = url.searchParams.get('fresh') === '1';
   let envNow;
   try {
@@ -69,11 +70,11 @@ export async function status({ req: _req, res, url, settings, ctx }: any) {
   });
 }
 
-export async function library({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function library({ res }: RouteContext) {
   json(res, 200, { ok: true, value: await store.listVideos() });
 }
 
-export async function search({ req: _req, res, url, settings: _settings, ctx: _ctx }: any) {
+export async function search({ res, url }: RouteContext) {
   const q = url.searchParams.get('q') || '';
   const platform = url.searchParams.get('platform') || '';
   const tag = url.searchParams.get('tag') || '';

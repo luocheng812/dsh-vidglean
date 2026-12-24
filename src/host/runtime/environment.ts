@@ -5,6 +5,32 @@ import * as yt from '../media/youtube.ts';
 import { sherpaAvailable, whisperModelReady } from '../media/whisper.ts';
 import { readSecrets } from './state.ts';
 import { ENV_TTL_MS } from '../shared/constants.ts';
+import type { Settings } from '../shared/types.ts';
+
+/** The subset of settings the environment probe reads. */
+export type EnvironmentSettings = Partial<Pick<Settings, 'asrModel' | 'youtubeProxy' | 'youtubeMaxHeight' | 'youtubeBrowser' | 'genericProxy' | 'genericMaxHeight'>>;
+
+/** Snapshot returned by environment(). */
+export interface Environment {
+  ffmpeg: { ok: boolean; bin: string; version: string };
+  asr: { ok: boolean; engine: string; model: string; modelReady: boolean; native: boolean };
+  ytDlp: { ok: boolean; version: string; bin: string; error?: string | undefined };
+  qrcode: { ok: boolean; engine: string };
+  youtube: {
+    proxy: string;
+    proxyConfigured: boolean;
+    cookies: boolean;
+    maxHeight: number;
+    browser: string;
+    genericProxy: string;
+    genericProxyConfigured: boolean;
+    genericMaxHeight: number;
+  };
+  cookie: boolean;
+  credentialsAvailable: boolean;
+  dataRoot: string;
+  library: string;
+}
 
 /**
  * Environment probing spawns FFmpeg and checks model files, so /status must not run it
@@ -12,8 +38,8 @@ import { ENV_TTL_MS } from '../shared/constants.ts';
  * for a fresh one (`?fresh=1`, used by the explicit "刷新" button); concurrent requests share
  * the in-flight probe instead of stacking processes.
  */
-let envCache: { at: number; value: any } | null = null; // { at, value }
-let envInflight: Promise<any> | null = null;
+let envCache: { at: number; value: Environment } | null = null;
+let envInflight: Promise<Environment> | null = null;
 let envGeneration = 0; // bumped on invalidation so a stale in-flight probe cannot repopulate the cache
 export function invalidateEnvironmentCache() {
   envGeneration++;
@@ -21,12 +47,12 @@ export function invalidateEnvironmentCache() {
   envInflight = null;
 }
 
-export async function environmentCached(settings: any, { fresh = false }: any = {}) {
+export async function environmentCached(settings: EnvironmentSettings, { fresh = false }: { fresh?: boolean } = {}): Promise<Environment> {
   if (!fresh && envCache && Date.now() - envCache.at < ENV_TTL_MS) return envCache.value;
   if (!envInflight) {
     const gen = envGeneration;
     envInflight = environment(settings)
-      .then((value: any) => {
+      .then((value) => {
         if (gen === envGeneration) envCache = { at: Date.now(), value };
         return value;
       })
@@ -37,7 +63,7 @@ export async function environmentCached(settings: any, { fresh = false }: any = 
   return envInflight;
 }
 
-export async function environment(settings: any) {
+export async function environment(settings: EnvironmentSettings): Promise<Environment> {
   const ff = findFfmpeg();
   let ffOk = false;
   let ffVersion = '';

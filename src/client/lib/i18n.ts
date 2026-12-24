@@ -8,39 +8,46 @@
     const I18N_NS = 'dsh-vidglean';
 
 /**
-     * @param {any} [text]
-     * @param {any} [params]
+     * @param {unknown} [text]
+     * @param {VgI18nParams} [params]
+     * @returns {unknown}
      */
     function interpolate(text,params) {
       if (text === null || text === undefined) return text;
       const s = String(text);
       if (!params) return s;
-      return s.replace(/\{(\w+)\}/g, (m, name) => (params[name] === undefined || params[name] === null ? m : String(params[name])));
+      return s.replace(/\{(\w+)\}/g, (m, name) => {
+        const v = params[name];
+        return v === undefined || v === null ? m : String(v);
+      });
     }
 
     /** Translate with the zh dictionary only (no locale service).
-     * @param {any} [key]
-     * @param {any} [params]
+     * @param {string} key
+     * @param {VgI18nParams} [params]
+     * @returns {string}
      */
     function fallbackT(key,params) {
-      const s = /** @type {any} */ (ZH)[key];
-      return interpolate(typeof s === 'string' ? s : key, params);
+      const s = /** @type {Record<string, string | undefined>} */ (ZH)[key];
+      return /** @type {string} */ (interpolate(typeof s === 'string' ? s : key, params));
     }
 
+    /** @type {VgTranslate} */
     let t = fallbackT;
 
 /**
-     * @param {any} [fn]
+     * @param {((key: string, params?: VgI18nParams) => unknown) | null} [fn]
      */
     function setTranslator(fn) {
-      t = typeof fn === 'function' ? fn : fallbackT;
+      t = typeof fn === 'function' ? /** @type {VgTranslate} */ (fn) : fallbackT;
     }
 
     /** Bind the active translator to the DSH Client locale service (or fall back to zh).
-     * @param {any} [locale]
+     * @param {VgLocale | null | undefined} locale
      */
     function bindLocale(locale) {
-      let bound = /** @type {any} */ (null);
+      /** @type {VgBoundTranslate | null | undefined} */
+      let bound = null;
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
       } catch (e) {
@@ -50,10 +57,11 @@
         setTranslator(null);
         return;
       }
-      setTranslator(/** @param {any} [key] @param {any} [params] */ (key,params) => {
+      const reader = /** @type {VgBoundTranslate} */ (bound);
+      setTranslator(/** @param {string} key @param {VgI18nParams} [params] */ (key,params) => {
         let s;
         try {
-          s = bound(key, params);
+          s = reader(key, params);
         } catch (e) {
           s = undefined;
         }
@@ -61,4 +69,3 @@
         return s;
       });
     }
-

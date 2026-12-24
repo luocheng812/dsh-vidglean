@@ -3,7 +3,7 @@ import * as bili from '../media/bili.js';
 import * as yt from '../media/youtube.js';
 import { readSecrets } from './state.js';
 import { ENV_TTL_MS } from '../shared/constants.js';
-let biliLoginCache = null; // { cookie, at, value }
+let biliLoginCache = null;
 export function invalidateBiliLoginCache() {
   biliLoginCache = null;
 }

@@ -1,5 +1,5 @@
     /* ---------------- stateful container ----------------
-     * StudyApp owns no markup of its own any more: useStudyState() provides the
+     * StudyApp owns no markup of its own: useStudyState() provides the
      * state bag (state, setters, loaders, actions), this function derives the
      * filter/tab view data and wires explicit props into the extracted views.
      */
@@ -28,6 +28,7 @@
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
 
+      /** @type {Array<[string, string]>} */
       const tabs = [
         ['overview', t('tabs.overview')],
         ['summary', t('tabs.summary')],
@@ -42,22 +43,22 @@
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
 /**
-       * @param {any} [k]
+       * @param {string} k
        */
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
       // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
       // study view that matches the hit kind, then seek the timestamp (no panel switch).
 /**
-       * @param {any} [hit]
+       * @param {VgKbHitRef} hit
        */
       const openKbHit = (hit) => {
         if (!hit || !hit.id) return Promise.resolve(null);
         const kindTab = hit.kind === 'transcript' ? 'transcript' : hit.kind === 'card' ? 'cards' : hit.kind === 'quiz' ? 'quiz' : hit.kind === 'notes' ? 'notes' : hit.kind === 'meta' ? 'overview' : 'summary';
         const sec = Math.max(0, Math.floor(Number(hit.start) || 0));
-        return openVideo(hit.id).then((data) => {
+        return openVideo(/** @type {string} */ (hit.id)).then((data) => {
           if (data) {
             setTab(kindTab);
-            if (sec > 0) setSeek({ id: hit.id, sec });
+            if (sec > 0) setSeek({ id: /** @type {string} */ (hit.id), sec });
           }
           return data;
         });
@@ -70,10 +71,11 @@
       const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
       // The knowledge-base view and the sidebar library share one filter set (P2-12):
       // platform/tag/collection chosen in either place is reflected in the other.
+      /** @type {VgKbFilters} */
       const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
 /**
-       * @param {any} [key]
-       * @param {any} [value]
+       * @param {string} key
+       * @param {string} value
        */
       const setKbFilter = (key,value) => {
         if (key === 'platform') setLibFilter(value);
@@ -81,7 +83,7 @@
         else if (key === 'collection') setLibCollection(value);
       };
 /**
-       * @param {any} [v]
+       * @param {VgLibraryItem} v
        */
       const statusOf = (v) => {
         if (v.error) return 'failed';

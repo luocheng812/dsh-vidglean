@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, writeFile, readFile, readdir, stat, rm } from 'node:fs/
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { HostContext } from '../../index.ts';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-clean-'));
 process.env['VIDGLEAN_HOME'] = dir;
@@ -40,7 +41,7 @@ test('genericIdCandidates returns normalized first and legacy id only when they 
   assert.deepEqual(genericIdCandidates(url), [norm, legacy]);
   assert.deepEqual(genericIdCandidates('https://vimeo.com/76979871'), [norm]);
 
-  const adapter = getAdapter(url);
+  const adapter = getAdapter(url)!;
   assert.equal(adapter.id, 'generic');
   assert.equal(await adapter.resolveId(url), norm, 'no existing dir -> normalized id');
 
@@ -50,7 +51,7 @@ test('genericIdCandidates returns normalized first and legacy id only when they 
   assert.equal(await adapter.resolveId(url), legacy, 'existing legacy dir wins (lazy alias)');
   // another URL (no existing dir) still maps to normalized
   assert.equal(await adapter.resolveId('https://vimeo.com/76979872?utm_source=x'), extractUrlId('https://vimeo.com/76979872'));
-  assert.equal(BUILTIN_ADAPTERS[2].id, 'generic');
+  assert.equal(BUILTIN_ADAPTERS[2]!.id, 'generic');
 });
 
 test('opDelete removes the per-video cache dir (chunk summaries) as well as the library dir', async () => {
@@ -90,7 +91,7 @@ test('opDelete serializes with an in-flight updateMeta: no resurrected half-empt
   const gate = new Promise<void>((r) => {
     release = r;
   });
-  const upd = store.updateMeta(id, async (m: any) => {
+  const upd = store.updateMeta(id, async (m) => {
     entered();
     await gate;
     m.title = 'updated';
@@ -119,31 +120,39 @@ test('storageClean also removes stale .part downloads but never completed media 
   await mkdir(join(vdir, '.durl-parts'), { recursive: true });
   await writeFile(join(vdir, '.durl-parts', 'part1.m4s'), 'x');
   await writeFile(join(vdir, '.durl-parts', 'merged.mp4'), 'y');
-  const state: { handler: ((req: any, res: any) => void) | null } = { handler: null };
-  const ctx = {
-    get: (name: any) => (name === 'credentials' ? undefined : undefined),
-    inject(_names: any, cb: any) {
-      const child = {
-        effect(fn: any) {
+  const state: { handler: ((req: http.IncomingMessage, res: http.ServerResponse) => unknown) | null } = { handler: null };
+  const ctx: HostContext = {
+    get: (name) => (name === 'credentials' ? undefined : undefined),
+    inject(_names, cb) {
+      const child: HostContext = {
+        inject: ctx.inject,
+        effect(fn) {
           fn();
         },
         tools: { register: () => () => {} },
-        webServer: { register: (o: any) => ((state.handler = o.handler), () => {}) },
+        webServer: {
+          register: (o) => {
+            state.handler = o.handler as (req: http.IncomingMessage, res: http.ServerResponse) => unknown;
+            return () => {};
+          },
+        },
       };
       cb(child);
     },
-    effect(fn: any) {
+    effect(fn) {
       fn();
     },
   };
   mod.apply(ctx);
-  const server = http.createServer((req, res) => state.handler?.(req, res));
+  const server = http.createServer((req, res) => {
+    state.handler?.(req, res);
+  });
   await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/vidglean/storage/clean`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
-    const out = await r.json();
+    const out = (await r.json()) as { ok: boolean; value: { partRemoved: number; captionRemoved: number; durlPartsRemoved: number } };
     assert.equal(out.ok, true);
     assert.ok(out.value.partRemoved >= 1, `partRemoved=${out.value.partRemoved}`);
     assert.ok(out.value.captionRemoved >= 2, `captionRemoved=${out.value.captionRemoved}`);

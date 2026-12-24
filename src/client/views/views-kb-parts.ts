@@ -1,11 +1,12 @@
 /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
 /** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency).
- * @param {any} [name]
- * @param {any} [size]
+ * @param {string} name
+ * @param {number} [size]
  */
 function kbIcon(name,size) {
   const s = size || 16;
   const p = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
+  /** @type {import('react').ReactNode[]} */
   let kids;
   if (name === 'search') kids = [h('circle', { key: 0, cx: 11, cy: 11, r: 7, ...p }), h('path', { key: 1, d: 'M20.2 20.2 16 16', ...p })];
   else if (name === 'video') kids = [h('rect', { key: 0, x: 3, y: 5, width: 18, height: 14, rx: 3.5, ...p }), h('path', { key: 1, d: 'M10 9.3 15.4 12 10 14.7z', ...p })];
@@ -23,7 +24,7 @@ function kbIcon(name,size) {
 }
 
 /** Hero: one status pill + model facts read from GET /kb/status.
- * @param {any} [status]
+ * @param {VgKbStatus | null} status
  */
 function kbStatusPill(status) {
   if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
@@ -36,13 +37,14 @@ function kbStatusPill(status) {
 }
 
 /**
- * @param {any} [status]
+ * @param {VgKbStatus | null} status
  */
 function kbStatCards(status) {
   const totals = (status && status.totals) || {};
   const chunks = Number(totals.chunks) || 0;
   const embedded = Number(totals.embedded) || 0;
   const pct = chunks > 0 ? Math.max(0, Math.min(100, Math.round((embedded / chunks) * 100))) : 0;
+  /** @type {Array<[string, string, string, string]>} */
   const items = [
     ['videos', 'video', t('kb.stat.videos'), String(totals.videos || 0)],
     ['chunks', 'chunk', t('kb.stat.chunks'), String(totals.chunks || 0)],
@@ -77,9 +79,9 @@ function kbStatCards(status) {
 }
 
 /**
- * @param {any} [hit]
- * @param {any} [i]
- * @param {any} [open]
+ * @param {VgKbHit} hit
+ * @param {number} i
+ * @param {(hit: VgKbHitRef) => void} open
  */
 function kbHitCard(hit,i,open) {
   const sem = hit.semantic !== null && hit.semantic !== undefined ? Number(hit.semantic) : null;
@@ -112,15 +114,16 @@ function kbHitCard(hit,i,open) {
 }
 
 /** Render an answer with its [#n mm:ss] citations turned into clickable chips.
- * @param {any} [text]
- * @param {any} [cites]
- * @param {any} [openCite]
+ * @param {string} text
+ * @param {VgCitation[]} cites
+ * @param {(cite: VgCitation) => void} openCite
  */
 function kbAnswerBody(text,cites,openCite) {
 /**
-   * @param {any} [line]
+   * @param {string} line
    */
   const inline = (line) => {
+    /** @type {import('react').ReactNode[]} */
     const out = [];
     const re = /\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g;
     let last = 0;
@@ -131,7 +134,7 @@ function kbAnswerBody(text,cites,openCite) {
       const raw = m[0];
       const label = Number(m[1]);
       if (from > last) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last, from)));
-      const cite = cites.find(/** @param {any} [c] */ (c)=> Number(c.label) === label);
+      const cite = cites.find(/** @param {VgCitation} c */ (c)=> Number(c.label) === label);
       if (cite) out.push(h('button', { key: 'c' + k++, type: 'button', className: 'vg-kb-cite vg-kb-cite-inline', onClick: () => openCite(cite), title: t('kb.result.openTitle') }, '#' + cite.label + (cite.t !== undefined ? ' ' + clock(cite.t) : '')));
       else out.push(h(React.Fragment, { key: 'x' + k++ }, raw));
       last = re.lastIndex;
@@ -147,13 +150,14 @@ function kbAnswerBody(text,cites,openCite) {
 }
 
 /** Filters shared by the KB search and ask panes: platform chips + tag / collection selects.
- * @param {any} [props]
+ * @param {VgKbFilterBarProps} props
  */
 function kbFilterBar(props) {
   const { library, filters, setFilter, disabled } = props;
   const lib = Array.isArray(library) ? library : [];
   const f = filters || { platform: 'all', tag: '', collection: '' };
   const hasGeneric = lib.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+  /** @type {Array<[string, string]>} */
   const platforms = [
     ['all', t('library.filter.all')],
     ['bilibili', t('library.filter.bilibili')],
@@ -196,7 +200,7 @@ function kbFilterBar(props) {
         'aria-label': t('kb.filter.tagAria'),
         value: f.tag,
         disabled,
-        onChange: /** @param {any} [e] */ (e)=> setFilter('tag', e.target.value),
+        onChange: /** @param {VgValueEvent} e */ (e)=> setFilter('tag', e.target.value),
       },
       [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
     ),
@@ -207,7 +211,7 @@ function kbFilterBar(props) {
         'aria-label': t('library.collectionFilterAria'),
         value: f.collection,
         disabled,
-        onChange: /** @param {any} [e] */ (e)=> setFilter('collection', e.target.value),
+        onChange: /** @param {VgValueEvent} e */ (e)=> setFilter('collection', e.target.value),
       },
       [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
     ),
@@ -216,7 +220,7 @@ function kbFilterBar(props) {
 }
 
 /**
- * @param {any} [props]
+ * @param {VgKbAskPaneProps} props
  */
 function kbAskPane(props) {
   const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
@@ -225,7 +229,7 @@ function kbAskPane(props) {
   const retrieval = askRes && askRes.retrieval;
   const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
 /**
-   * @param {any} [c]
+   * @param {VgCitation} c
    */
   const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
   const askSamples = h(
@@ -252,8 +256,8 @@ function kbAskPane(props) {
           placeholder: t('kb.ask.placeholder'),
           'aria-label': t('kb.ask.aria'),
           disabled: askBusy,
-          onChange: /** @param {any} [e] */ (e)=> setAskQ(e.target.value),
-          onKeyDown: /** @param {any} [e] */ (e)=> {
+          onChange: /** @param {VgValueEvent} e */ (e)=> setAskQ(e.target.value),
+          onKeyDown: /** @param {VgKeyEvent} e */ (e)=> {
             if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
           },
         })
@@ -288,7 +292,7 @@ function kbAskPane(props) {
                 'div',
                 { className: 'vg-kb-cites' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
-                cites.map(/** @param {any} [c] @param {any} [i] */ (c,i) =>
+                cites.map(/** @param {VgCitation} c @param {number} i */ (c,i) =>
                   h(
                     'button',
                     { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
@@ -304,7 +308,7 @@ function kbAskPane(props) {
                 'div',
                 { className: 'vg-kb-sources' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
-                sources.map(/** @param {any} [s] */ (s)=>
+                sources.map(/** @param {VgCrossSource} s */ (s)=>
                   h(
                     'div',
                     { key: s.id, className: 'vg-kb-source' },

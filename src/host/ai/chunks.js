@@ -43,8 +43,6 @@ export const CHUNK_CACHE_SCHEMAS = {
  * True when transcriptForPrompt() would silently drop middle segments at this budget.
  * Mirrors its head-budget loop exactly (same budget split and formatted line) rather than sniffing
  * its omission marker, which a transcript could theoretically contain.
- * @param {{ segments?: Array<{ start?: number, end?: number, text?: string }> } | null | undefined} transcript
- * @param {number} [maxChars]
  */
 export function transcriptNeedsChunking(transcript, maxChars = SUMMARY_INPUT_BUDGET) {
   const segs = transcript?.segments || [];
@@ -63,9 +61,6 @@ export function transcriptNeedsChunking(transcript, maxChars = SUMMARY_INPUT_BUD
  * Split transcript segments into chronological chunks whose formatted text is ≤ maxChars.
  * Each line keeps its [mm:ss] timestamp and each chunk records its start/end time range.
  * A single over-long segment is split into repeated time ranges rather than overflowing a chunk.
- * @param {{ segments?: Array<{ start?: number, end?: number, text?: string }> } | null | undefined} transcript
- * @param {{ maxChars?: number }} [opts]
- * @returns {TranscriptChunk[]}
  */
 export function chunkTranscript(transcript, { maxChars = CHUNK_MAX_CHARS } = {}) {
   const limit = Math.max(16, Math.trunc(Number(maxChars)) || CHUNK_MAX_CHARS);
@@ -82,7 +77,6 @@ export function chunkTranscript(transcript, { maxChars = CHUNK_MAX_CHARS } = {})
     chars = 0;
     count = 0;
   };
-  /** @param {string} line @param {number} s @param {number} e */
   const add = (line, s, e) => {
     if (lines.length && chars + 1 + line.length > limit) flush();
     if (!lines.length) {
@@ -133,7 +127,6 @@ export function chunkHash(text) {
  * Position is part of the key because an over-long single segment is split into several
  * chunks whose fixed-size prefixes can be byte-identical (same hash); keying by hash alone
  * made the second chunk reuse the first chunk's value and silently drop its content.
- * @param {{ index?: number, text?: string }} chunk
  */
 export function chunkKey(chunk) {
   return `${String(chunk?.index ?? 0)}:${chunkHash(chunk?.text)}`;
@@ -146,14 +139,9 @@ export function dedupeKey(text) {
 }
 /**
  * Keep the first item for each non-empty key (then drop key-less items). Pure, order-preserving.
- * @template T
- * @param {T[]} list
- * @param {(item: T) => string} keyFn
- * @returns {T[]}
  */
 export function dedupeBy(list, keyFn) {
   const seen = new Set();
-  /** @type {T[]} */
   const out = [];
   for (const item of list || []) {
     const key = keyFn(item);
@@ -166,10 +154,6 @@ export function dedupeBy(list, keyFn) {
 /**
  * Down-sample to at most `max` items with evenly spaced indices (always keeps first and last),
  * so a capped merged list still covers the whole video instead of only its beginning.
- * @template T
- * @param {T[]} list
- * @param {number} max
- * @returns {T[]}
  */
 export function capEvenly(list, max) {
   const items = list || [];
@@ -194,11 +178,7 @@ export const CHUNK_CACHE_FILES = {
   cards: 'cards-chunks.json',
   quiz: 'quiz-chunks.json',
 };
-/**
- * Path of a task's per-chunk cache file: <DATA_ROOT>/cache/<safeId(id)>/<file>.
- * @param {string} id
- * @param {'summary'|'notes'|'cards'|'quiz'} [kind]
- */
+/** Path of a task's per-chunk cache file: <DATA_ROOT>/cache/<safeId(id)>/<file>. */
 export function chunkCachePath(id, kind = 'summary') {
   const file = CHUNK_CACHE_FILES[kind] || CHUNK_CACHE_FILES.summary;
   return join(store.DATA_ROOT, 'cache', store.safeId(id), file);
@@ -206,46 +186,36 @@ export function chunkCachePath(id, kind = 'summary') {
 /**
  * Read a per-chunk cache as raw strings keyed by chunk hash.
  * Anything unreadable, corrupt, wrong-schema or keyed to another transcript / prompt version / chunk size is a miss.
- * @param {string} file
- * @param {{ schema: string, promptVersion: string, signature: string, chunkChars: number, field?: string }} key
- * @returns {Promise<Map<string, string>>}
  */
 export async function readChunkCache(file, { schema, promptVersion: pv, signature, chunkChars, field = 'value' }) {
+  const empty = () => new Map();
   try {
     const raw = JSON.parse(await fs.readFile(file, 'utf8'));
-    if (!raw || typeof raw !== 'object') return new Map();
-    if (raw.schema !== schema) return new Map();
-    const storedSignature = raw.signature ?? raw.transcriptSignature;
+    if (!raw || typeof raw !== 'object') return empty();
+    const cache = raw;
+    if (cache.schema !== schema) return empty();
+    const storedSignature = cache.signature ?? cache.transcriptSignature;
     // 缓存 key：transcript 签名 + promptVersion + schema（+ 分块上限，改上限也会让块边界变化）。
-    if (storedSignature !== signature || raw.promptVersion !== pv || raw.chunkChars !== chunkChars) return new Map();
+    if (storedSignature !== signature || cache.promptVersion !== pv || cache.chunkChars !== chunkChars) return empty();
     const map = new Map();
-    if (Array.isArray(raw.chunks)) {
-      for (const c of raw.chunks) {
-        const value = c && c[field];
-        if (c && typeof value === 'string' && value.trim()) {
-          // 0.4.1+ stores `key` (index:hash); older caches only have `hash` and get one rebuild.
-          const key = typeof c.key === 'string' ? c.key : typeof c.hash === 'string' ? c.hash : '';
-          if (key) map.set(key, value);
-        }
+    const list = Array.isArray(cache.chunks) ? cache.chunks : [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const c = item;
+      const value = c[field];
+      if (typeof value === 'string' && value.trim()) {
+        // 0.4.1+ stores `key` (index:hash); older caches only have `hash` and get one rebuild.
+        const key = typeof c['key'] === 'string' ? c['key'] : typeof c['hash'] === 'string' ? c['hash'] : '';
+        if (key) map.set(key, value);
       }
     }
     return map;
   } catch {
-    return new Map();
+    return empty();
   }
 }
 /**
  * Best-effort atomic write of a per-chunk cache; failures never fail the task itself.
- * @param {string} file
- * @param {object} opts
- * @param {string} opts.schema
- * @param {string} opts.promptVersion
- * @param {string} opts.signature
- * @param {number} opts.chunkChars
- * @param {string} [opts.field]
- * @param {TranscriptChunk[]} opts.chunks
- * @param {Map<string, string>} opts.values raw model answers keyed by chunk hash
- * @param {boolean} [opts.transcriptSignatureAlias] also write `transcriptSignature` (new task caches do)
  */
 export async function writeChunkCache(file, { schema, promptVersion: pv, signature, chunkChars, field = 'value', chunks, values, transcriptSignatureAlias = false }) {
   try {
@@ -272,31 +242,6 @@ export async function writeChunkCache(file, { schema, promptVersion: pv, signatu
  * Map phase shared by the long-video tasks: one LLM call per transcript chunk, parsed with
  * `parse(raw, chunk)`, cached atomically after every completed chunk (so an abort/failure keeps
  * the finished chunks for the next run), and skipped on a later run when the cache still matches.
- *
- * @param {object} opts
- * @param {any} opts.ctx
- * @param {{ provider: string, model: string } | null} opts.route
- * @param {any} opts.meta
- * @param {any} opts.transcript
- * @param {TranscriptChunk[]} opts.chunks
- * @param {'summary'|'notes'|'cards'|'quiz'} opts.kind
- * @param {string} opts.promptVersion
- * @param {number} opts.chunkChars
- * @param {string} opts.system
- * @param {number} opts.maxTokens
- * @param {string} [opts.cacheField] payload key in cache chunks (default 'value'; summary keeps 'summary')
- * @param {boolean} [opts.writeSignatureAlias] also persist `transcriptSignature` next to `signature`
- * @param {string} [opts.signatureExtra] extra input that affects the map output (e.g. quiz notes digest); folded into the cache signature
- * @param {boolean} [opts.force] ignore the on-disk chunk cache and regenerate every chunk
- * @param {(chunk: TranscriptChunk, total: number) => string} opts.promptForChunk
- * @param {(raw: string, chunk: TranscriptChunk) => any | null} opts.parse returns null when the raw answer is unusable
- * @param {string} [opts.label] human-readable artifact name used in logs/errors (e.g. 分块笔记)
- * @param {string} [opts.cacheId] cache namespace; defaults to meta.id || sessionId || 'unknown'
- * @param {string} [opts.sessionId]
- * @param {AbortSignal} [opts.signal]
- * @param {(m: string) => void} [opts.log]
- * @param {(p: { chunk: number, total: number }) => void} [opts.onProgress]
- * @returns {Promise<{ chunks: TranscriptChunk[], values: Map<string, any>, cacheFile: string }>}
  */
 export async function runChunkMap({
   ctx,
@@ -330,9 +275,7 @@ export async function runChunkMap({
   const cacheFile = chunkCachePath(id, kind);
   const signature = transcriptSignature(transcript) + (signatureExtra ? `+${chunkHash(signatureExtra)}` : '');
   const cached = force ? new Map() : await readChunkCache(cacheFile, { schema, promptVersion: pv, signature, chunkChars, field: cacheField });
-  /** @type {Map<string, any>} */
   const values = new Map();
-  /** @type {Map<string, string>} */
   const rawTexts = new Map();
   // 先验证可复用的缓存：解析不了的条目当 miss，下次重新生成并覆盖。
   for (const chunk of chunks) {
@@ -368,7 +311,6 @@ export async function runChunkMap({
     }
     // 每完成一块就落盘：后续块失败/取消时，已完成的块下次可直接复用。
     const doneChunks = chunks.filter((c) => values.has(chunkKey(c)));
-    /** @type {Map<string, string>} */
     const rawValues = new Map(doneChunks.map((c) => [chunkKey(c), rawTexts.get(chunkKey(c)) || '']));
     await writeChunkCache(cacheFile, {
       schema,

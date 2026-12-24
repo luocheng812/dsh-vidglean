@@ -3,16 +3,18 @@ import * as bili from '../../media/bili.ts';
 import { renderQr } from '../../media/qr.ts';
 import { accountInfo, invalidateBiliLoginCache } from '../../runtime/account.ts';
 import { settingsStore, saveSettings } from '../../runtime/state.ts';
+import { errorLike } from '../../shared/errors.ts';
 import { json, readBody } from '../http.ts';
+import type { RouteContext } from '../http.ts';
 
-export async function account({ req: _req, res, url: _url, settings, ctx: _ctx }: any) {
+export async function account({ res, settings }: RouteContext) {
   json(res, 200, { ok: true, value: await accountInfo(settings) });
 }
 
-export async function youtubeCookies({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function youtubeCookies({ req, res }: RouteContext) {
   const body = await readBody(req);
-  const content = String(body.content ?? '');
-  const clearFirst = Boolean(body.clear);
+  const content = String(body['content'] ?? '');
+  const clearFirst = Boolean(body['clear']);
   if (clearFirst) {
     const r = await settingsStore.clearYoutubeCookies();
     json(res, 200, { ok: true, value: { configured: false, deleted: r.deleted } });
@@ -31,9 +33,9 @@ export async function youtubeCookies({ req, res, url: _url, settings: _settings,
   }
   const cookieRows = content
     .split(/\r?\n/)
-    .filter((l: any) => l && !l.startsWith('#') && l.includes('\t'))
-    .map((l: any) => l.split('\t'));
-  const validRows = cookieRows.filter((c: any) => c.length >= 7 && /(^|\.)(youtube\.com|google\.com)$/.test(c[0]));
+    .filter((l) => l && !l.startsWith('#') && l.includes('\t'))
+    .map((l) => l.split('\t'));
+  const validRows = cookieRows.filter((c) => c.length >= 7 && /(^|\.)(youtube\.com|google\.com)$/.test(c[0] ?? ''));
   if (!validRows.length) {
     json(res, 400, {
       ok: false,
@@ -45,16 +47,16 @@ export async function youtubeCookies({ req, res, url: _url, settings: _settings,
   json(res, 200, { ok: true, value: { configured: true, storage: 'dsh-credentials', bytes: Buffer.byteLength(content, 'utf8') } });
 }
 
-export async function biliLogout({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function biliLogout({ res }: RouteContext) {
   await settingsStore.clearBilibiliCookie();
   await saveSettings({ biliUid: '', biliUname: '' });
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: false } });
 }
 
-export async function biliSessdata({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function biliSessdata({ req, res }: RouteContext) {
   const body = await readBody(req);
-  const raw = String(body.cookie ?? '').trim();
+  const raw = String(body['cookie'] ?? '').trim();
   if (!raw) {
     json(res, 400, { ok: false, error: 'SESSDATA 不能为空' });
     return;
@@ -64,7 +66,7 @@ export async function biliSessdata({ req, res, url: _url, settings: _settings, c
     return;
   }
   const cookie = raw.includes('=') ? raw : `SESSDATA=${raw}`;
-  let info: any = null;
+  let info: Awaited<ReturnType<typeof bili.getLoginInfo>> | null = null;
   try {
     info = await bili.getLoginInfo(cookie);
   } catch {}
@@ -78,39 +80,39 @@ export async function biliSessdata({ req, res, url: _url, settings: _settings, c
   json(res, 200, { ok: true, value: { hasCookie: true, verified: Boolean(info && info.loggedIn), uname: info?.uname || '' } });
 }
 
-export async function biliQr({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function biliQr({ res }: RouteContext) {
   try {
     const q = await bili.qrGenerate();
     // Pure-JS QR rendering (uqr) — no Python / qrcode package required.
     const { dataUrl, ascii } = renderQr(q.url);
     json(res, 200, { ok: true, value: { key: q.key, url: q.url, dataUrl, ascii } });
-  } catch (e: any) {
-    json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
+  } catch (e: unknown) {
+    json(res, 200, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR' });
   }
 }
 
-export async function biliQrPoll({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
+export async function biliQrPoll({ req, res }: RouteContext) {
   const body = await readBody(req);
   try {
-    const r = await bili.qrPoll(body.key || '');
+    const r = await bili.qrPoll(String(body['key'] ?? ''));
     if (r.state === 'ok') {
       let uid = r.userId || '';
       let uname = '';
       try {
-        const info = await bili.getLoginInfo(r.cookie);
+        const info = await bili.getLoginInfo(r.cookie || '');
         if (info.loggedIn) {
           uid = String(info.mid || uid);
           uname = info.uname || '';
         }
       } catch {}
-      await settingsStore.setBilibiliCookie(r.cookie, { uid, uname });
+      await settingsStore.setBilibiliCookie(r.cookie || '', { uid, uname });
       await saveSettings({ biliUid: uid, biliUname: uname });
       invalidateBiliLoginCache();
       json(res, 200, { ok: true, value: { state: 'ok', userId: r.userId || '' } });
     } else {
-      json(res, 200, { ok: true, value: { state: r.state, message: r.message || '' } });
+      json(res, 200, { ok: true, value: { state: r.state, message: 'message' in r ? r.message || '' : '' } });
     }
-  } catch (e: any) {
-    json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
+  } catch (e: unknown) {
+    json(res, 200, { ok: false, error: String(errorLike(e).message || e), code: errorLike(e).code || 'ERROR' });
   }
 }

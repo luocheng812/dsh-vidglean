@@ -1,8 +1,5 @@
 /** Local embedding provider (Ollama) used by the knowledge-base semantic index. */
-import { StudyError } from '../shared/errors.js';
-/** Minimal fetch signature accepted by the embedding helpers (lets tests inject a fake).
- * @typedef {(url: string, init?: any) => Promise<any>} FetchLike
- */
+import { errorLike, StudyError } from '../shared/errors.js';
 /** On-disk embedding index schema (one JSON file per video under cache/embeddings/). */
 export const EMBEDDING_SCHEMA = 'dsh-vidglean/embeddings@1';
 /** Providers supported by the settings UI. `off` keeps search purely keyword-based (BM25). */
@@ -19,7 +16,6 @@ export const PROBE_TIMEOUT_MS = 1500;
  * Normalize the embedding-related settings fields. A settings object without an explicit
  * `embeddingProvider` is treated as disabled — callers such as tests or old hosts pass partial
  * objects, while normalizeSettings() always materializes the default provider.
- * @param {any} settings
  */
 export function embeddingConfig(settings) {
   const raw = settings && typeof settings === 'object' ? settings : {};
@@ -55,16 +51,14 @@ function isCallerAbort(signal) {
 }
 /** Wrap a low-level failure in the stable EMBED_UNAVAILABLE code the UI can localize. */
 function embeddingError(message, cause) {
-  const e = /** @type {any} */ new StudyError('EMBED_UNAVAILABLE', message);
-  if (cause && cause.code) e.detailCode = cause.code;
+  const e = new StudyError('EMBED_UNAVAILABLE', message);
+  const code = cause == null ? null : errorLike(cause).code;
+  if (code) e.detailCode = String(code);
   return e;
 }
 /**
  * Embed a batch of texts through Ollama's native POST /api/embed endpoint.
  * Returns plain number[][] in the same order as `texts`.
- * @param {string[]} texts
- * @param {{ baseUrl?: string, model?: string, signal?: AbortSignal, timeoutMs?: number, fetchImpl?: FetchLike, batchSize?: number }} [opts]
- * @returns {Promise<number[][]>}
  */
 export async function embedTexts(texts, opts = {}) {
   const list = Array.isArray(texts) ? texts.map((x) => String(x ?? '')) : [];
@@ -78,8 +72,8 @@ export async function embedTexts(texts, opts = {}) {
   for (let start = 0; start < list.length; start += batchSize) {
     const input = list.slice(start, start + batchSize);
     const timed = timeoutSignal(timeoutMs, opts.signal);
-    let res;
-    let payload;
+    let res = null;
+    let payload = null;
     try {
       res = await doFetch(`${baseUrl}/api/embed`, {
         method: 'POST',
@@ -90,15 +84,17 @@ export async function embedTexts(texts, opts = {}) {
       payload = await res.json().catch(() => null);
     } catch (e) {
       timed.cleanup();
-      if (isCallerAbort(opts.signal)) throw e?.name === 'AbortError' ? e : Object.assign(new Error('操作已取消'), { name: 'AbortError', code: 'ABORTED' });
-      throw embeddingError(`无法连接本地 embedding 服务（${baseUrl}）：${String(e?.message || e)}`);
+      if (isCallerAbort(opts.signal)) throw errorLike(e).name === 'AbortError' ? e : Object.assign(new Error('操作已取消'), { name: 'AbortError', code: 'ABORTED' });
+      throw embeddingError(`无法连接本地 embedding 服务（${baseUrl}）：${String(errorLike(e).message || e)}`);
     }
     timed.cleanup();
     if (!res || !res.ok) {
-      const detail = payload && (payload.error || payload.message) ? String(payload.error || payload.message) : `HTTP ${res ? res.status : '?'}`;
+      const body = payload && typeof payload === 'object' ? payload : null;
+      const detail = body && (body.error || body.message) ? String(body.error || body.message) : `HTTP ${res ? res.status : '?'}`;
       throw embeddingError(`embedding 服务返回错误：${detail}`);
     }
-    const vectors = payload && Array.isArray(payload.embeddings) ? payload.embeddings : null;
+    const body = payload && typeof payload === 'object' ? payload : null;
+    const vectors = body && Array.isArray(body.embeddings) ? body.embeddings : null;
     if (!vectors || vectors.length !== input.length) {
       throw embeddingError('embedding 服务返回的向量数量与输入不一致');
     }
@@ -151,7 +147,6 @@ export function decodeVector(text) {
   }
 }
 /** Quick reachability probe: GET /api/tags reports whether Ollama is up and the model is installed. */
-/** @param {any} config @param {{ signal?: AbortSignal, timeoutMs?: number, fetchImpl?: FetchLike }} [opts] */
 export async function probeEmbedding(config, { signal, timeoutMs, fetchImpl } = {}) {
   const cfg = config || embeddingConfig({});
   const started = Date.now();
@@ -162,11 +157,16 @@ export async function probeEmbedding(config, { signal, timeoutMs, fetchImpl } = 
     const res = await doFetch(`${cfg.baseUrl}/api/tags`, { method: 'GET', signal: timed.signal });
     const payload = await res.json().catch(() => null);
     if (!res.ok) return { ok: false, reachable: false, modelInstalled: false, error: `HTTP ${res.status}`, ms: Date.now() - started };
-    const names = (payload && Array.isArray(payload.models) ? payload.models : []).map((m) => String(m?.name || m?.model || ''));
+    const body = payload && typeof payload === 'object' ? payload : null;
+    const rawModels = body && Array.isArray(body.models) ? body.models : [];
+    const names = rawModels.map((entry) => {
+      const m = entry && typeof entry === 'object' ? entry : null;
+      return String(m?.name || m?.model || '');
+    });
     const modelInstalled = names.includes(cfg.model) || names.some((n) => n === `${cfg.model}:latest` || n.split(':')[0] === cfg.model);
     return { ok: true, reachable: true, modelInstalled, models: names, error: '', ms: Date.now() - started };
   } catch (e) {
-    return { ok: false, reachable: false, modelInstalled: false, error: String(e?.message || e), ms: Date.now() - started };
+    return { ok: false, reachable: false, modelInstalled: false, error: String(errorLike(e).message || e), ms: Date.now() - started };
   } finally {
     timed.cleanup();
   }

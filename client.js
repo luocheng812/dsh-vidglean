@@ -1753,39 +1753,46 @@ window.__ModuleLoader__.load({
     const I18N_NS = 'dsh-vidglean';
 
     /**
-     * @param {any} [text]
-     * @param {any} [params]
+     * @param {unknown} [text]
+     * @param {VgI18nParams} [params]
+     * @returns {unknown}
      */
     function interpolate(text, params) {
       if (text === null || text === undefined) return text;
       const s = String(text);
       if (!params) return s;
-      return s.replace(/\{(\w+)\}/g, (m, name) => (params[name] === undefined || params[name] === null ? m : String(params[name])));
+      return s.replace(/\{(\w+)\}/g, (m, name) => {
+        const v = params[name];
+        return v === undefined || v === null ? m : String(v);
+      });
     }
 
     /** Translate with the zh dictionary only (no locale service).
-     * @param {any} [key]
-     * @param {any} [params]
+     * @param {string} key
+     * @param {VgI18nParams} [params]
+     * @returns {string}
      */
     function fallbackT(key, params) {
-      const s = /** @type {any} */ (ZH)[key];
-      return interpolate(typeof s === 'string' ? s : key, params);
+      const s = /** @type {Record<string, string | undefined>} */ (ZH)[key];
+      return /** @type {string} */ (interpolate(typeof s === 'string' ? s : key, params));
     }
 
+    /** @type {VgTranslate} */
     let t = fallbackT;
 
     /**
-     * @param {any} [fn]
+     * @param {((key: string, params?: VgI18nParams) => unknown) | null} [fn]
      */
     function setTranslator(fn) {
-      t = typeof fn === 'function' ? fn : fallbackT;
+      t = typeof fn === 'function' ? /** @type {VgTranslate} */ (fn) : fallbackT;
     }
 
     /** Bind the active translator to the DSH Client locale service (or fall back to zh).
-     * @param {any} [locale]
+     * @param {VgLocale | null | undefined} locale
      */
     function bindLocale(locale) {
-      let bound = /** @type {any} */ (null);
+      /** @type {VgBoundTranslate | null | undefined} */
+      let bound = null;
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
       } catch (e) {
@@ -1795,11 +1802,12 @@ window.__ModuleLoader__.load({
         setTranslator(null);
         return;
       }
+      const reader = /** @type {VgBoundTranslate} */ (bound);
       setTranslator(
-        /** @param {any} [key] @param {any} [params] */ (key, params) => {
+        /** @param {string} key @param {VgI18nParams} [params] */ (key, params) => {
           let s;
           try {
-            s = bound(key, params);
+            s = reader(key, params);
           } catch (e) {
             s = undefined;
           }
@@ -1813,36 +1821,40 @@ window.__ModuleLoader__.load({
     // Host errors carry a stable machine-readable `code` (e.g. JOB_CONFLICT). Keep it on the
     // thrown Error so the UI can localize the message instead of showing the host's Chinese text.
     /**
-     * @param {any} [json]
-     * @param {any} [res]
+     * @param {VgApiEnvelope | null | undefined} json
+     * @param {Pick<Response, 'status'>} res
+     * @returns {VgError}
      */
     function apiFailure(json, res) {
-      const err = /** @type {any} */ (new Error((json && json.error) || 'HTTP ' + res.status));
+      const err = /** @type {VgError} */ (new Error((json && json.error) || 'HTTP ' + res.status));
       if (json && json.code) err.code = json.code;
       err.status = res.status;
       return err;
     }
     /**
-     * @param {any} [path]
+     * @param {string} path
+     * @returns {Promise<unknown>}
      */
     async function apiGet(path) {
       const res = await fetch(API + '/' + path, { headers: { accept: 'application/json' } });
-      const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
+      const json = /** @type {VgApiEnvelope} */ (await res.json().catch(() => ({ ok: false, error: 'bad json' })));
       if (!json.ok) throw apiFailure(json, res);
       return json.value;
     }
     /**
-     * @param {any} [path]
-     * @param {any} [body]
+     * @param {string} path
+     * @param {Record<string, unknown>} [body]
+     * @returns {Promise<unknown>}
      */
     async function apiPost(path, body) {
       const res = await fetch(API + '/' + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
-      const json = await res.json().catch(() => ({ ok: false, error: 'bad json' }));
+      const json = /** @type {VgApiEnvelope} */ (await res.json().catch(() => ({ ok: false, error: 'bad json' })));
       if (!json.ok) throw apiFailure(json, res);
       return json.value;
     }
     // Stable host error codes the client renders in the active UI locale. Anything else
     // falls back to the host's own message (usually already user-readable).
+    /** @type {Record<VgHostErrorCode, string>} */
     const HOST_ERROR_KEYS = {
       JOB_CONFLICT: 'error.code.jobConflict',
       META_LOCK_TIMEOUT: 'error.code.metaLockTimeout',
@@ -1859,25 +1871,26 @@ window.__ModuleLoader__.load({
       YOUTUBE_MEMBERS: 'error.code.youtubeMembers',
     };
     /** Localize a caught error: known host error codes use the dictionary; otherwise keep the message.
-     * @param {any} [e]
+     * @param {unknown} [e]
      */
     function errorText(e) {
-      const code = e && typeof e === 'object' ? e.code : '';
-      if (code && Object.hasOwn(HOST_ERROR_KEYS, code)) return t(/** @type {any} */ (HOST_ERROR_KEYS)[code]);
-      return String((e && e.message) || e || '');
+      const err = /** @type {VgErrorLike | null | undefined} */ (e && typeof e === 'object' ? e : null);
+      const code = err ? err.code : '';
+      if (code && Object.hasOwn(HOST_ERROR_KEYS, code)) return t(HOST_ERROR_KEYS[/** @type {VgHostErrorCode} */ (code)]);
+      return String((err && err.message) || e || '');
     }
 
     /* ---------------- shared formatting helpers ---------------- */
     /**
-     * @param {any} [p]
+     * @param {string | null | undefined} p
      */
     const platformLabel = (p) => (p === 'youtube' ? t('platform.youtube') : p === 'bilibili' ? t('platform.bilibili') : p ? t('platform.otherSite') : t('platform.other'));
     /**
-     * @param {any} [p]
+     * @param {string | null | undefined} p
      */
     const platformClass = (p) => (p === 'youtube' ? 'yt' : p === 'bilibili' ? 'bili' : 'gen');
     /**
-     * @param {any} [s]
+     * @param {number | string | null | undefined} s
      */
     const clock = (s) => {
       s = Math.max(0, Math.round(Number(s) || 0));
@@ -1887,41 +1900,44 @@ window.__ModuleLoader__.load({
       return (h ? h + ':' : '') + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0');
     };
     /**
-     * @param {any} [t]
+     * @param {string} t
      */
     const tsToSec = (t) => {
       const p = t.split(':').map(Number);
-      return p.length === 3 ? p[0] * 3600 + p[1] * 60 + p[2] : p[0] * 60 + p[1];
+      const a = /** @type {number} */ (p[0]),
+        b = /** @type {number} */ (p[1]),
+        c = /** @type {number} */ (p[2]);
+      return p.length === 3 ? a * 3600 + b * 60 + c : a * 60 + b;
     };
     /** Only plain http(s) URLs may become clickable/openable targets (no javascript:/data:).
-     * @param {any} [u]
+     * @param {unknown} u
      */
     const isHttpUrl = (u) => typeof u === 'string' && /^https?:\/\//i.test(u.trim());
     /** True while an IME (e.g. Chinese composition) is active: Enter confirms the candidate, not the form.
-     * @param {any} [e]
+     * @param {{ isComposing?: boolean | undefined, nativeEvent?: { isComposing?: boolean | undefined } | null | undefined } | null | undefined} e
      */
     const isImeComposing = (e) => Boolean(e && (e.isComposing || (e.nativeEvent && e.nativeEvent.isComposing)));
     /** Keyboard activation helper for role=button elements: Enter or Space.
-     * @param {any} [e]
+     * @param {{ key?: string | undefined } | null | undefined} e
      */
     const isActivationKey = (e) => Boolean(e && (e.key === 'Enter' || e.key === ' '));
     /* ---- shared ARIA tab machinery: ids, selected state and arrow/Home/End keys ---- */
     /**
-     * @param {any} [group]
-     * @param {any} [key]
+     * @param {string} group
+     * @param {string} key
      */
     const tabId = (group, key) => 'vg-' + group + '-tab-' + key;
     /**
-     * @param {any} [group]
+     * @param {string} group
      */
     const tabPanelId = (group) => 'vg-' + group + '-panel';
     /** Text keys for an ARIA tab button: roving tabindex + selection + controls + keyboard.
-     * @param {any} [group]
-     * @param {any} [key]
-     * @param {any} [selected]
-     * @param {any} [keys]
-     * @param {any} [activate]
-     * @param {any} [extra]
+     * @param {string} group
+     * @param {string} key
+     * @param {boolean} selected
+     * @param {string[]} keys
+     * @param {(key: string) => void} activate
+     * @param {Record<string, unknown>} [extra]
      */
     function tabButtonProps(group, key, selected, keys, activate, extra) {
       return {
@@ -1932,16 +1948,16 @@ window.__ModuleLoader__.load({
         'aria-controls': tabPanelId(group),
         tabIndex: selected ? 0 : -1,
         onClick: () => activate(key),
-        onKeyDown: /** @param {any} [ev] */ (ev) => tabKeyDown(ev, group, keys, key, activate),
+        onKeyDown: /** @param {VgKeyEvent} [ev] */ (ev) => tabKeyDown(ev, group, keys, key, activate),
         ...extra,
       };
     }
     /** ArrowLeft/ArrowRight wrap, Home/End jump: activate the tab and move focus to it.
-     * @param {any} [ev]
-     * @param {any} [group]
-     * @param {any} [keys]
-     * @param {any} [activeKey]
-     * @param {any} [activate]
+     * @param {VgKeyEvent | null | undefined} ev
+     * @param {string} group
+     * @param {string[]} keys
+     * @param {string} activeKey
+     * @param {(key: string) => void} activate
      */
     function tabKeyDown(ev, group, keys, activeKey, activate) {
       if (!ev || !keys || !keys.length) return false;
@@ -1953,7 +1969,7 @@ window.__ModuleLoader__.load({
       else if (ev.key === 'End') next = keys.length - 1;
       else return false;
       if (typeof ev.preventDefault === 'function') ev.preventDefault();
-      const key = keys[next];
+      const key = /** @type {string} */ (keys[next]);
       activate(key);
       try {
         if (typeof document !== 'undefined' && document && typeof document.getElementById === 'function') {
@@ -1966,20 +1982,21 @@ window.__ModuleLoader__.load({
     /* The study view mounts an in-page player when the current video has local media.
      * state.js registers the active player here on every render so timestamp chips can
      * seek it; a player-less video (imported pack, media removed) still opens the source URL. */
-    let activePlayer = /** @type {any} */ (null);
+    /** @type {VgActivePlayer | null} */
+    let activePlayer = null;
 
     /**
-     * @param {any} [meta]
-     * @param {any} [sec]
+     * @param {VgMeta | null | undefined} meta
+     * @param {number | null | undefined} [sec]
      */
     function openAt(meta, sec) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
       const hasMedia = Boolean(f && (f.mp4 || f.video || f.audio));
-      if (hasMedia && activePlayer && activePlayer.id && activePlayer.id === meta.id) {
+      if (hasMedia && activePlayer && activePlayer.id && meta && activePlayer.id === meta.id) {
         activePlayer.seek(sec);
         return;
       }
-      if (!meta || !isHttpUrl(meta.url)) return;
+      if (!meta || typeof meta.url !== 'string' || !isHttpUrl(meta.url)) return;
       const url = meta.url.trim() + (meta.url.includes('?') ? '&' : '?') + 't=' + Math.floor(sec || 0);
       try {
         window.open(url, '_blank', 'noopener');
@@ -1987,10 +2004,10 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [n]
+     * @param {number | string | null | undefined} n
      */
     function fmtBytes(n) {
-      n = Number(n) || 0;
+      n = /** @type {number} */ (Number(n) || 0);
       if (n >= 1073741824) return (n / 1073741824).toFixed(2) + ' GB';
       if (n >= 1048576) return (n / 1048576).toFixed(1) + ' MB';
       if (n >= 1024) return Math.round(n / 1024) + ' KB';
@@ -1998,21 +2015,24 @@ window.__ModuleLoader__.load({
     }
 
     /* review states: canonical order shared by the overview control and library filter */
+    /** @type {string[]} */
     const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
 
     /** Normalize a meta.review record (legacy metas have none) -> { state, count, lastReviewedAt }.
      * Also accepts a library summary (state / reviewCount / lastReviewedAt).
-     * @param {any} [raw]
+     * @param {VgReviewSource | null | undefined} [raw]
+     * @returns {VgReviewRecord}
      */
     function reviewOf(raw) {
-      const r = raw && typeof raw === 'object' ? raw : {};
-      const state = REVIEW_STATES.includes(r.state) ? r.state : 'new';
+      const r = /** @type {VgReviewSource} */ (raw && typeof raw === 'object' ? raw : {});
+      const state = typeof r.state === 'string' && REVIEW_STATES.includes(r.state) ? r.state : 'new';
       const rawCount = r.count !== undefined ? r.count : r.reviewCount;
       const count = Number(rawCount) > 0 ? Math.trunc(Number(rawCount)) : 0;
       return { state, count, lastReviewedAt: typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null };
     }
 
     /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
+    /** @type {Array<[string, string]>} */
     const SETTINGS_TABS = [
       ['bili', 'settings.tab.bili'],
       ['youtube', 'settings.tab.youtube'],
@@ -2022,8 +2042,8 @@ window.__ModuleLoader__.load({
 
     /* ---------------- markdown renderers ---------------- */
     /**
-     * @param {any} [text]
-     * @param {any} [meta]
+     * @param {string | number | null | undefined} text
+     * @param {VgMeta | null | undefined} meta
      */
     function renderInline(text, meta) {
       const parts = String(text).split(/(\[(?:\d{1,2}:)?\d{2}:\d{2}\]|`[^`]+`|\*\*[^*]+\*\*)/g);
@@ -2039,12 +2059,14 @@ window.__ModuleLoader__.load({
       });
     }
 
-    /** @param {{ text: any, meta: any }} _p */
+    /** @param {VgMarkdownProps} _p */
     function Markdown({ text, meta }) {
       if (!text) return null;
       const lines = String(text).split(/\r?\n/);
+      /** @type {import('react').ReactElement[]} */
       const out = [];
-      let list = /** @type {any[]} */ ([]);
+      /** @type {string[]} */
+      let list = [];
       let ol = false;
       const flush = () => {
         if (!list.length) return;
@@ -2084,13 +2106,14 @@ window.__ModuleLoader__.load({
         if (/^\|/.test(line) && /^\|?\s*:?-{2,}/.test((lines[i + 1] || '').trim())) {
           flush();
           /**
-           * @param {any} [l]
+           * @param {string} l
+           * @returns {string[]}
            */
           const cells = (l) =>
             l
               .replace(/^\||\|$/g, '')
               .split('|')
-              .map(/** @param {any} [c] */ (c) => c.trim());
+              .map(/** @param {string} c */ (c) => c.trim());
           const head = cells(line);
           const rows = [];
           i += 2;
@@ -2100,7 +2123,7 @@ window.__ModuleLoader__.load({
           }
           i--;
           const th = head.map(
-            /** @param {any} [c] @param {any} [j] */ (c, j) =>
+            /** @param {string} c @param {number} j */ (c, j) =>
               h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c)
           );
           const trs = rows.map((r, ri) =>
@@ -2108,7 +2131,7 @@ window.__ModuleLoader__.load({
               'tr',
               { key: ri },
               r.map(
-                /** @param {any} [c] @param {any} [j] */ (c, j) =>
+                /** @param {string} c @param {number} j */ (c, j) =>
                   h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta))
               )
             )
@@ -2136,36 +2159,38 @@ window.__ModuleLoader__.load({
      * the current render values through one object and return the handlers.
      */
     function useStudyState() {
-      const [status, setStatus] = useState(/** @type {any} */ (null));
-      const [library, setLibrary] = useState(/** @type {any[]} */ ([]));
-      const [current, setCurrent] = useState(/** @type {any} */ (null));
+      const [status, setStatus] = useState(/** @type {VgStatus | null} */ (null));
+      const [library, setLibrary] = useState(/** @type {VgLibraryItem[]} */ ([]));
+      const [current, setCurrent] = useState(/** @type {VgVideo | null} */ (null));
       const [tab, setTab] = useState('overview');
       const [url, setUrl] = useState('');
       const [busy, setBusy] = useState('');
       const [activeJobId, setActiveJobId] = useState('');
-      const [logs, setLogs] = useState(/** @type {any[]} */ ([]));
+      const [logs, setLogs] = useState(/** @type {string[]} */ ([]));
       const [error, setError] = useState('');
-      const [flashOpen, setFlashOpen] = useState({});
-      const [quizShow, setQuizShow] = useState({});
+      const [flashOpen, setFlashOpen] = useState(/** @type {VgFlashOpen} */ ({}));
+      const [quizShow, setQuizShow] = useState(/** @type {VgQuizShow} */ ({}));
       const [question, setQuestion] = useState('');
       const [askBusy, setAskBusy] = useState(false);
-      const [settings, setSettings] = useState({
-        hasCookie: false,
-        hasYoutubeCookies: false,
-        youtubeProxy: '',
-        youtubeMaxHeight: 720,
-        genericProxy: '',
-        genericMaxHeight: 720,
-        youtubeBrowser: '',
-        asrModel: 'small',
-        language: 'zh',
-        keepMedia: true,
-        cookie: '',
-      });
+      const [settings, setSettings] = useState(
+        /** @type {VgSettings} */ ({
+          hasCookie: false,
+          hasYoutubeCookies: false,
+          youtubeProxy: '',
+          youtubeMaxHeight: 720,
+          genericProxy: '',
+          genericMaxHeight: 720,
+          youtubeBrowser: '',
+          asrModel: 'small',
+          language: 'zh',
+          keepMedia: true,
+          cookie: '',
+        })
+      );
       const [settingsMsg, setSettingsMsg] = useState('');
       const [settingsTab, setSettingsTab] = useState('bili');
-      const [account, setAccount] = useState(/** @type {any} */ (null));
-      const [storage, setStorage] = useState(/** @type {any} */ (null));
+      const [account, setAccount] = useState(/** @type {VgAccount | null} */ (null));
+      const [storage, setStorage] = useState(/** @type {VgStorage | null} */ (null));
       const [ytCookieText, setYtCookieText] = useState('');
       const [ytTestMsg, setYtTestMsg] = useState('');
       const [ytTestBusy, setYtTestBusy] = useState(false);
@@ -2178,7 +2203,7 @@ window.__ModuleLoader__.load({
       const [libTag, setLibTag] = useState('');
       const [libCollection, setLibCollection] = useState('');
       const [libReview, setLibReview] = useState('any');
-      const [kbSearchHits, setKbSearchHits] = useState(/** @type {any} */ (null));
+      const [kbSearchHits, setKbSearchHits] = useState(/** @type {VgLibrarySearchHit[] | null} */ (null));
       const [kbSearchQ, setKbSearchQ] = useState('');
       const [kbSearchBusy, setKbSearchBusy] = useState(false);
       const [tagEdit, setTagEdit] = useState('');
@@ -2187,40 +2212,40 @@ window.__ModuleLoader__.load({
       const [favBusy, setFavBusy] = useState(false);
       const [packBusy, setPackBusy] = useState(false);
       const [packMsg, setPackMsg] = useState('');
-      const [partial, setPartial] = useState(/** @type {any} */ (null));
+      const [partial, setPartial] = useState(/** @type {VgPartial | null} */ (null));
       const [libQuery, setLibQuery] = useState('');
-      const [qr, setQr] = useState(/** @type {any} */ (null));
+      const [qr, setQr] = useState(/** @type {VgQrResponse | null} */ (null));
       const [qrMsg, setQrMsg] = useState('');
       const [qrLeft, setQrLeft] = useState(0);
-      const [jobProgress, setJobProgress] = useState(/** @type {any} */ (null));
-      const [dialog, setDialog] = useState(/** @type {any} */ (null));
-      const [home, setHome] = useState(/** @type {any} */ (null));
-      const [seek, setSeek] = useState(/** @type {any} */ (null));
+      const [jobProgress, setJobProgress] = useState(/** @type {VgProgress | null} */ (null));
+      const [dialog, setDialog] = useState(/** @type {VgDialogState | null} */ (null));
+      const [home, setHome] = useState(/** @type {VgHomeData | null} */ (null));
+      const [seek, setSeek] = useState(/** @type {VgSeek | null} */ (null));
       const [homeAll, setHomeAll] = useState(false);
-      const [ytLogin, setYtLogin] = useState(/** @type {any} */ (null));
+      const [ytLogin, setYtLogin] = useState(/** @type {VgYtLoginState | null} */ (null));
       const [ytLoginMsg, setYtLoginMsg] = useState('');
       const [ytLoginBusy, setYtLoginBusy] = useState(false);
       // Task history shown on the progress tab (GET /jobs?list=1, cleared via POST /jobs/clear).
-      const [jobHistory, setJobHistory] = useState(/** @type {any[]} */ ([]));
+      const [jobHistory, setJobHistory] = useState(/** @type {VgJobInfo[]} */ ([]));
       const [jobHistoryBusy, setJobHistoryBusy] = useState(false);
       const [jobHistoryMsg, setJobHistoryMsg] = useState('');
       const [jobHistoryErr, setJobHistoryErr] = useState('');
-      const qrTimer = useRef(/** @type {any} */ (null));
-      const qrTick = useRef(/** @type {any} */ (null));
-      const pollRef = useRef(/** @type {any} */ (null));
+      const qrTimer = useRef(/** @type {number | null} */ (null));
+      const qrTick = useRef(/** @type {number | null} */ (null));
+      const pollRef = useRef(/** @type {number | null} */ (null));
       const aliveRef = useRef(true);
-      const ytFileRef = useRef(/** @type {any} */ (null));
-      const ytLoginTimerRef = useRef(/** @type {any} */ (null));
+      const ytFileRef = useRef(/** @type {{ click: () => void } | null} */ (null));
+      const ytLoginTimerRef = useRef(/** @type {number | null} */ (null));
       // Each Chrome sign-in window gets a session token: a stale poll/finish response must not resurrect state after cancel/reopen.
       const ytLoginSessionRef = useRef(0);
-      const mediaRef = useRef(/** @type {any} */ (null));
-      const dialogResolveRef = useRef(/** @type {any} */ (null));
+      const mediaRef = useRef(/** @type {HTMLMediaElement | null} */ (null));
+      const dialogResolveRef = useRef(/** @type {VgResolveDialog | null} */ (null));
       // Latest-value refs for async callbacks: a closure from an earlier render
       // must not act on a video the user has already moved away from.
-      const currentRef = useRef(/** @type {any} */ (null));
+      const currentRef = useRef(/** @type {VgVideo | null} */ (null));
       // Synchronous in-flight lock + job token for runJob; askRef locks Q&A submits.
       const busyRef = useRef('');
-      const jobRef = useRef(/** @type {any} */ (null));
+      const jobRef = useRef(/** @type {VgJobToken | null} */ (null));
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
@@ -2239,7 +2264,7 @@ window.__ModuleLoader__.load({
       // The in-page player registers itself here so timestamp chips can seek it (openAt in format.js).
       activePlayer =
         current && current.meta
-          ? { id: current.meta.id, seek: /** @param {any} [sec] */ (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) }
+          ? { id: current.meta.id, seek: /** @param {number | null | undefined} [sec] */ (sec) => setSeek({ id: current.meta.id, sec: Math.max(0, Math.floor(Number(sec) || 0)) }) }
           : null;
       // Tracks the busy state across renders so a closure captured before another
       // action started still sees that a job is in flight.
@@ -2249,100 +2274,112 @@ window.__ModuleLoader__.load({
       const loadHome = useCallback(async () => {
         try {
           const data = await apiGet('knowledge-home');
-          setHome(data && typeof data === 'object' && !Array.isArray(data) ? data : {});
+          setHome(data && typeof data === 'object' && !Array.isArray(data) ? /** @type {VgHomeData} */ (data) : {});
         } catch (e) {
           // Older hosts without /knowledge-home still show the library fallback home.
-          setHome(/** @param {any} [prev] */ (prev) => (prev && typeof prev === 'object' ? prev : {}));
+          setHome(/** @param {VgHomeData | null} [prev] */ (prev) => (prev && typeof prev === 'object' ? prev : {}));
         }
       }, []);
       const refreshLibrary = useCallback(async () => {
         try {
-          setLibrary(await apiGet('library'));
+          setLibrary(/** @type {VgLibraryItem[]} */ (await apiGet('library')));
         } catch (e) {}
         loadHome();
       }, []);
-      const loadStatus = useCallback(async (opts = {}) => {
-        try {
-          // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
-          const s = await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : ''));
-          setStatus(s);
-          setSettings((p) => {
-            // Credentials flags always follow the host. Each draft field is only
-            // adopted when the user has no unsaved edit for it (editing the YouTube
-            // proxy and then saving SESSDATA must not reset the proxy).
-            const dirty = settingsDirtyRef.current;
-            const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
-            if (!dirty['youtubeProxy']) next.youtubeProxy = s.settings.youtubeProxy || '';
-            if (!dirty['youtubeMaxHeight']) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
-            if (!dirty['genericProxy']) next.genericProxy = s.settings.genericProxy || '';
-            if (!dirty['genericMaxHeight']) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
-            if (!dirty['youtubeBrowser']) next.youtubeBrowser = s.settings.youtubeBrowser || '';
-            if (!dirty['asrModel']) next.asrModel = s.settings.asrModel;
-            if (!dirty['language']) next.language = s.settings.language;
-            if (!dirty['keepMedia']) next.keepMedia = s.settings.keepMedia;
-            return next;
-          });
-        } catch (e) {
-          setError(errorText(e));
-        }
-      }, []);
+      const loadStatus = useCallback(
+        /** @param {VgLoadStatusOptions} [opts] */ async (opts = {}) => {
+          try {
+            // Environment probing is cached on the host for 60s; explicit refresh asks for a fresh probe.
+            const s = /** @type {VgStatus} */ (await apiGet('status' + (opts && opts.fresh ? '?fresh=1' : '')));
+            setStatus(s);
+            setSettings((p) => {
+              // Credentials flags always follow the host. Each draft field is only
+              // adopted when the user has no unsaved edit for it (editing the YouTube
+              // proxy and then saving SESSDATA must not reset the proxy).
+              const dirty = settingsDirtyRef.current;
+              const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
+              if (!dirty['youtubeProxy']) next.youtubeProxy = s.settings.youtubeProxy || '';
+              if (!dirty['youtubeMaxHeight']) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+              if (!dirty['genericProxy']) next.genericProxy = s.settings.genericProxy || '';
+              if (!dirty['genericMaxHeight']) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
+              if (!dirty['youtubeBrowser']) next.youtubeBrowser = s.settings.youtubeBrowser || '';
+              if (!dirty['asrModel']) next.asrModel = s.settings.asrModel;
+              if (!dirty['language']) next.language = s.settings.language;
+              if (!dirty['keepMedia']) next.keepMedia = s.settings.keepMedia;
+              return next;
+            });
+          } catch (e) {
+            setError(errorText(e));
+          }
+        },
+        []
+      );
       // Settings-view setter: marks the draft dirty when a draft field changes, so a
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
+      /** @type {string[]} */
       const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
-      const editSettings = useCallback((updater) => {
-        const prev = settingsRef.current || {};
-        const next = typeof updater === 'function' ? updater(prev) : updater;
-        if (next) {
-          const dirty = settingsDirtyRef.current;
-          for (const k of DRAFT_FIELDS) if (/** @type {any} */ (next)[k] !== /** @type {any} */ (prev)[k]) /** @type {any} */ (dirty)[k] = true;
-        }
-        setSettings(updater);
-      }, []);
+      const editSettings = useCallback(
+        /** @param {VgSettingsUpdater} updater */ (updater) => {
+          const prev = settingsRef.current || {};
+          const next = typeof updater === 'function' ? updater(prev) : updater;
+          if (next) {
+            const dirty = settingsDirtyRef.current;
+            const before = /** @type {Record<string, unknown>} */ (prev);
+            const after = /** @type {Record<string, unknown>} */ (next);
+            for (const k of DRAFT_FIELDS) if (after[k] !== before[k]) dirty[k] = true;
+          }
+          setSettings(updater);
+        },
+        []
+      );
       const loadAccount = useCallback(async () => {
         try {
-          setAccount(await apiGet('account'));
+          setAccount(/** @type {VgAccount} */ (await apiGet('account')));
         } catch (e) {}
       }, []);
       const loadStorage = useCallback(async () => {
         try {
-          setStorage(await apiGet('storage'));
+          setStorage(/** @type {VgStorage} */ (await apiGet('storage')));
         } catch (e) {}
       }, []);
       const prevTabRef = useRef('overview');
       // Where the in-app knowledge-base view returns to ("← Back to video learning").
       const kbReturnRef = useRef('overview');
       // Finished cross-video answer handed to KbApp after a mount-time job resume.
-      const kbAskSeedRef = useRef(/** @type {any} */ (null));
+      const kbAskSeedRef = useRef(/** @type {VgAskSeed | null} */ (null));
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).
       /**
-       * @param {any} [opts]
+       * @param {VgConfirmOptions} [opts]
+       * @returns {Promise<boolean>}
        */
       function confirmDialog(opts) {
         const o = opts || {};
-        return new Promise((resolve) => {
-          const previous = dialogResolveRef.current;
-          if (previous) {
-            dialogResolveRef.current = null;
-            try {
-              previous(false);
-            } catch (e) {}
+        return new Promise(
+          /** @param {VgResolveDialog} resolve */ (resolve) => {
+            const previous = dialogResolveRef.current;
+            if (previous) {
+              dialogResolveRef.current = null;
+              try {
+                previous(false);
+              } catch (e) {}
+            }
+            dialogResolveRef.current = resolve;
+            setDialog({
+              title: o.title || t('dialog.defaultTitle'),
+              description: o.description || '',
+              confirmLabel: o.confirmLabel || t('dialog.defaultConfirm'),
+              cancelLabel: o.cancelLabel || t('dialog.defaultCancel'),
+              tone: o.tone || 'default',
+              resolve,
+            });
           }
-          dialogResolveRef.current = resolve;
-          setDialog({
-            title: o.title || t('dialog.defaultTitle'),
-            description: o.description || '',
-            confirmLabel: o.confirmLabel || t('dialog.defaultConfirm'),
-            cancelLabel: o.cancelLabel || t('dialog.defaultCancel'),
-            tone: o.tone || 'default',
-            resolve,
-          });
-        });
+        );
       }
       /**
-       * @param {any} [ok]
+       * @param {boolean} [ok]
        */
       function closeDialog(ok) {
         if (!dialog) return;
@@ -2362,7 +2399,7 @@ window.__ModuleLoader__.load({
           if (qrTimer.current) clearInterval(qrTimer.current);
           if (qrTick.current) clearInterval(qrTick.current);
           if (ytLoginTimerRef.current) clearInterval(ytLoginTimerRef.current);
-          // Invalidate any in-flight QR request/poll so late responses do not set state.
+          // Invalidate in-flight QR requests/polls so late responses do not set state.
           qrSessionRef.current++;
         };
       }, []);
@@ -2484,6 +2521,7 @@ window.__ModuleLoader__.load({
        * These compose the job closures above with the shared busy/logs/progress state, so
        * they live here beside that state (video-actions.js is at its fragment line budget).
        */
+      /** @type {Record<string, string>} */
       const ASK_ALL_BUSY_KEYS = {
         summary: 'job.label.summary',
         notes: 'job.label.notes',
@@ -2498,9 +2536,9 @@ window.__ModuleLoader__.load({
         reindex: 'progress.phase.reindex',
       };
       /**
-       * @param {any} [action]
+       * @param {string | undefined} [action]
        */
-      const busyLabelFor = (action) => t(/** @type {any} */ (ASK_ALL_BUSY_KEYS)[action] || 'progress.defaultPhase');
+      const busyLabelFor = (action) => t(ASK_ALL_BUSY_KEYS[action || ''] || 'progress.defaultPhase');
 
       /**
        * Mount-time re-attach: GET /jobs returns compact jobs (newest first). If one is still
@@ -2516,7 +2554,7 @@ window.__ModuleLoader__.load({
         setJobHistoryErr('');
         try {
           const listed = await apiGet('jobs?list=1');
-          if (aliveRef.current && Array.isArray(listed)) setJobHistory(listed);
+          if (aliveRef.current && Array.isArray(listed)) setJobHistory(/** @type {VgJobInfo[]} */ (listed));
         } catch (e) {
           if (aliveRef.current) setJobHistoryErr(errorText(e));
         } finally {
@@ -2540,7 +2578,7 @@ window.__ModuleLoader__.load({
         setJobHistoryMsg('');
         setJobHistoryErr('');
         try {
-          const r = await apiPost('jobs/clear', {});
+          const r = /** @type {VgClearJobsResult | null | undefined} */ (await apiPost('jobs/clear', {}));
           if (aliveRef.current) setJobHistoryMsg(t('jobs.cleared', { n: (r && r.removed) || 0 }));
           await loadJobHistory();
         } catch (e) {
@@ -2554,11 +2592,12 @@ window.__ModuleLoader__.load({
         try {
           const listed = await apiGet('jobs?list=1');
           if (!aliveRef.current || !Array.isArray(listed)) return;
-          setJobHistory(listed);
+          const jobs = /** @type {VgJobInfo[]} */ (listed);
+          setJobHistory(jobs);
           if (busyRef.current || jobRef.current) return;
           // synthetic rows are tool-side active ops (not persisted jobs), never poll them here
-          const running = listed.find((j) => j && j.id && j.status === 'running' && !j.synthetic);
-          const interrupted = listed.find((j) => j && j.status === 'interrupted');
+          const running = jobs.find((j) => j && j.id && j.status === 'running' && !j.synthetic);
+          const interrupted = jobs.find((j) => j && j.status === 'interrupted');
           if (interrupted && !running && !jobNoticeRef.current) {
             jobNoticeRef.current = true;
             setError(t('jobs.interrupted'));
@@ -2576,12 +2615,12 @@ window.__ModuleLoader__.load({
             if (done && running.action === 'ask-all' && done.result) {
               // The knowledge-base Q&A view owns the answer: hand the finished result over,
               // switch to the KB and let KbApp pick the seed up when it mounts.
-              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: done.result };
+              kbAskSeedRef.current = { question: (done.params && done.params.question) || '', result: /** @type {VgAskAllResult} */ (done.result) };
               if (aliveRef.current) setTab('kb');
             }
             await refreshLibrary();
           } catch (e) {
-            if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
+            if (/** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setError(errorText(e));
           } finally {
             if (jobRef.current === token) {
               jobRef.current = null;
@@ -2718,7 +2757,7 @@ window.__ModuleLoader__.load({
      * that used to be declared inside StudyApp.
      */
     /**
-     * @param {any} [ctx]
+     * @param {VgVideoActionsContext} ctx
      */
     function createVideoActions(ctx) {
       const {
@@ -2788,7 +2827,7 @@ window.__ModuleLoader__.load({
       async function runKbSearch() {
         const q = libQuery.trim();
         if (!q) {
-          // Clearing the query also abandons any in-flight search.
+          // Clearing the query also abandons an in-flight search.
           searchSeqRef.current++;
           setKbSearchBusy(false);
           setKbSearchHits(null);
@@ -2808,7 +2847,7 @@ window.__ModuleLoader__.load({
               (libCollection ? '&collection=' + encodeURIComponent(libCollection) : '')
           );
           if (seq !== searchSeqRef.current) return;
-          setKbSearchHits(hits);
+          setKbSearchHits(/** @type {VgLibrarySearchHit[]} */ (hits));
           setKbSearchQ(q);
         } catch (e) {
           if (seq !== searchSeqRef.current) return;
@@ -2828,16 +2867,16 @@ window.__ModuleLoader__.load({
       // tagSaveRef is a synchronous in-flight lock shared by tags and collections:
       // Enter and the button (or a double Enter) in the same tick must not double-POST.
       /**
-       * @param {any} [id]
-       * @param {any} [tags]
+       * @param {string} id
+       * @param {string} tags
        */
       async function saveTagsFor(id, tags) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
-          const r = await apiPost('video-tags', { id, tags });
-          setLibrary(/** @param {any} [ls] */ (ls) => ls.map(/** @param {any} [v] */ (v) => (v.id === id ? { ...v, tags: r.tags } : v)));
-          setCurrent(/** @param {any} [c] */ (c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id, tags }));
+          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, tags: r.tags } : v)));
+          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, tags: r.tags } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveTags', { message: errorText(e) }));
@@ -2847,16 +2886,16 @@ window.__ModuleLoader__.load({
         }
       }
       /**
-       * @param {any} [id]
-       * @param {any} [collections]
+       * @param {string} id
+       * @param {string} collections
        */
       async function saveCollectionsFor(id, collections) {
         if (tagSaveRef.current) return false;
         tagSaveRef.current = true;
         try {
-          const r = await apiPost('video-tags', { id, collections });
-          setLibrary(/** @param {any} [ls] */ (ls) => ls.map(/** @param {any} [v] */ (v) => (v.id === id ? { ...v, collections: r.collections } : v)));
-          setCurrent(/** @param {any} [c] */ (c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id, collections }));
+          setLibrary((ls) => ls.map((v) => (v.id === id ? { ...v, collections: r.collections } : v)));
+          setCurrent((c) => (c && c.meta.id === id ? { ...c, meta: { ...c.meta, collections: r.collections } } : c));
           return true;
         } catch (e) {
           setError(t('error.saveCollections', { message: errorText(e) }));
@@ -2866,20 +2905,17 @@ window.__ModuleLoader__.load({
         }
       }
       /**
-       * @param {any} [state]
+       * @param {string} state
        */
       async function setReviewState(state) {
         if (!current || reviewBusy) return;
         const targetId = current.meta.id;
         setReviewBusy(true);
         try {
-          const r = await apiPost('video-review', { id: targetId, state });
+          const r = /** @type {VgReviewResponse} */ (await apiPost('video-review', { id: targetId, state }));
           const review = { state: r.state, count: r.count, lastReviewedAt: r.lastReviewedAt };
-          setCurrent(/** @param {any} [c] */ (c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
-          setLibrary(
-            /** @param {any} [ls] */ (ls) =>
-              ls.map(/** @param {any} [v] */ (v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v))
-          );
+          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, review } } : c));
+          setLibrary((ls) => ls.map((v) => (v.id === targetId ? { ...v, state: r.state, reviewCount: r.count, lastReviewedAt: r.lastReviewedAt } : v)));
           setError('');
           setPackMsg(t('overview.reviewSaved', { state: t('overview.reviewState.' + r.state), n: r.count }));
           // Keep the knowledge home numbers (review count / queue) in sync with the new review record.
@@ -2895,8 +2931,8 @@ window.__ModuleLoader__.load({
         setFavBusy(true);
         const targetId = current.meta.id;
         try {
-          const r = await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite });
-          setCurrent(/** @param {any} [c] */ (c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
+          const r = /** @type {VgVideoTagsResponse} */ (await apiPost('video-tags', { id: targetId, favorite: !current.meta.favorite }));
+          setCurrent((c) => (c && c.meta.id === targetId ? { ...c, meta: { ...c.meta, favorite: r.favorite } } : c));
           await refreshLibrary();
         } catch (e) {
           setError(t('error.favorite', { message: errorText(e) }));
@@ -2909,7 +2945,7 @@ window.__ModuleLoader__.load({
         setPackBusy(true);
         setPackMsg('');
         try {
-          const r = await apiPost('knowledge-pack', {});
+          const r = /** @type {VgKnowledgePackResult} */ (await apiPost('knowledge-pack', {}));
           setPackMsg(t('pack.generated', { dir: r.dir, count: r.manifest.count }));
         } catch (e) {
           setPackMsg(t('error.pack', { message: errorText(e) }));
@@ -2932,8 +2968,8 @@ window.__ModuleLoader__.load({
       }
 
       /** Open a video from the home page and land on the requested study tab.
-       * @param {any} [id]
-       * @param {any} [toTab]
+       * @param {string} id
+       * @param {string} [toTab]
        */
       async function openFromHome(id, toTab) {
         const data = await openVideo(id);
@@ -2942,13 +2978,14 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [id]
+       * @param {string} id
+       * @returns {Promise<VgVideo | null>}
        */
       async function openVideo(id) {
         // Clicking v1 then v2 quickly must never let v1's slower response win.
         const seq = ++openSeqRef.current;
         try {
-          const data = await apiGet('video?id=' + encodeURIComponent(id));
+          const data = /** @type {VgVideo} */ (await apiGet('video?id=' + encodeURIComponent(id)));
           if (seq !== openSeqRef.current) return null;
           currentRef.current = data;
           setCurrent(data);
@@ -2970,62 +3007,66 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [jobId]
+       * @param {string} jobId
+       * @returns {Promise<VgJobDetail>}
        */
       function pollJob(jobId) {
         const started = Date.now();
-        return new Promise((resolve, reject) => {
-          const tick = async () => {
-            if (!aliveRef.current) {
-              reject(new Error(t('job.panelClosed')));
-              return;
-            }
-            try {
-              const job = await apiGet('job?id=' + jobId);
+        return new Promise(
+          /** @param {(job: VgJobDetail) => void} resolve @param {(reason: unknown) => void} reject */ (resolve, reject) => {
+            const tick = async () => {
               if (!aliveRef.current) {
                 reject(new Error(t('job.panelClosed')));
                 return;
               }
-              setLogs(job.logs || []);
-              // Surface the host-reported progress while the job is running; a
-              // terminal status clears it (the finally block also resets it).
-              setJobProgress(job.status === 'running' ? job.progress || null : null);
-              if (job.status === 'done') {
-                resolve(job);
-                return;
+              try {
+                const job = /** @type {VgJobDetail} */ (await apiGet('job?id=' + jobId));
+                if (!aliveRef.current) {
+                  reject(new Error(t('job.panelClosed')));
+                  return;
+                }
+                setLogs(job.logs || []);
+                // Surface the host-reported progress while the job is running; a
+                // terminal status clears it (the finally block also resets it).
+                setJobProgress(job.status === 'running' ? job.progress || null : null);
+                if (job.status === 'done') {
+                  resolve(job);
+                  return;
+                }
+                if (job.status === 'cancelled') {
+                  const err = /** @type {VgError} */ (new Error(t('job.cancelled')));
+                  err.code = 'CANCELLED';
+                  reject(err);
+                  return;
+                }
+                if (job.status === 'error' || job.status === 'interrupted') {
+                  // An interrupted job (host restart) is terminal: treat it like an
+                  // error instead of polling forever. Preserve the host error code so
+                  // the UI can localize it.
+                  const jerr = /** @type {VgError} */ (new Error((job.error && job.error.message) || t('job.failed')));
+                  if (job.error && job.error.code) jerr.code = job.error.code;
+                  reject(jerr);
+                  return;
+                }
+                if (Date.now() - started > 2 * 3600 * 1000) {
+                  reject(new Error(t('job.timeout')));
+                  return;
+                }
+                pollRef.current = setTimeout(tick, 1200);
+              } catch (e) {
+                reject(e);
               }
-              if (job.status === 'cancelled') {
-                const err = /** @type {any} */ (new Error(t('job.cancelled')));
-                err.code = 'CANCELLED';
-                reject(err);
-                return;
-              }
-              if (job.status === 'error' || job.status === 'interrupted') {
-                // An interrupted job (host restart) is terminal: treat it like an
-                // error instead of polling forever. Preserve the host error code so
-                // the UI can localize it.
-                const jerr = /** @type {any} */ (new Error((job.error && job.error.message) || t('job.failed')));
-                if (job.error && job.error.code) jerr.code = job.error.code;
-                reject(jerr);
-                return;
-              }
-              if (Date.now() - started > 2 * 3600 * 1000) {
-                reject(new Error(t('job.timeout')));
-                return;
-              }
-              pollRef.current = setTimeout(tick, 1200);
-            } catch (e) {
-              reject(e);
-            }
-          };
-          tick();
-        });
+            };
+            tick();
+          }
+        );
       }
 
       /**
-       * @param {any} [action]
-       * @param {any} [params]
-       * @param {any} [label]
+       * @param {string} action
+       * @param {Record<string, unknown>} [params]
+       * @param {string} [label]
+       * @returns {Promise<VgJobDetail | null>}
        */
       async function runJob(action, params, label) {
         // Synchronous in-flight lock: state updates are async, so two clicks in
@@ -3035,6 +3076,7 @@ window.__ModuleLoader__.load({
         // before another action started a job; jobRef covers the same-tick double
         // click where React state has not re-rendered yet.
         if (busyRef.current || jobRef.current) return null;
+        /** @type {VgJobToken} */
         const token = { action };
         jobRef.current = token;
         busyRef.current = label || action;
@@ -3042,7 +3084,7 @@ window.__ModuleLoader__.load({
         setError('');
         setLogs([t('job.submitted')]);
         try {
-          const job = await apiPost('jobs', { action, ...params });
+          const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action, ...params }));
           // Only the owning job may adopt the id after the request resolves.
           if (jobRef.current !== token) return null;
           setActiveJobId(job.id);
@@ -3050,7 +3092,7 @@ window.__ModuleLoader__.load({
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
+          if (/** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {
@@ -3077,7 +3119,7 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [ingestOnly]
+       * @param {boolean} ingestOnly
        */
       async function doLearn(ingestOnly) {
         const link = url.trim();
@@ -3089,18 +3131,21 @@ window.__ModuleLoader__.load({
         setTab('progress');
         const done = await runJob(ingestOnly ? 'ingest' : 'learn', { url: link }, ingestOnly ? t('job.ingestBusy') : t('job.learnBusy'));
         if (done && done.result) {
-          const id = done.result.id;
-          const fails = [
+          const result = /** @type {VgLearnResult} */ (done.result);
+          const id = /** @type {string} */ (result.id);
+          /** @type {Array<[string, string]>} */
+          const failDefs = [
             ['summaryError', t('fail.summary')],
             ['notesError', t('fail.notes')],
             ['cardsError', t('fail.cards')],
             ['quizError', t('fail.quiz')],
-          ].filter(([k]) => done.result[k]);
-          if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(done.result[k]).slice(0, 200) })) });
+          ];
+          const fails = failDefs.filter(([k]) => result[k]);
+          if (fails.length) setPartial({ id, fails: fails.map(([k, l]) => ({ key: k, label: l, message: String(result[k]).slice(0, 200) })) });
           else setPartial(null);
           const data = await openVideo(id);
           if (data && currentRef.current?.meta?.id === id) {
-            setTab(ingestOnly ? 'transcript' : done.result.notes ? 'summary' : done.result.summary ? 'summary' : 'overview');
+            setTab(ingestOnly ? 'transcript' : result.notes ? 'summary' : result.summary ? 'summary' : 'overview');
             setUrl('');
           } else if (!currentRef.current) {
             setTab('overview');
@@ -3115,7 +3160,7 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [action]
+       * @param {string} action
        */
       async function doTabAction(action) {
         // Read the live video id from the ref, not the render closure: by the
@@ -3126,8 +3171,9 @@ window.__ModuleLoader__.load({
         // disturb the shared progress UI.
         if (busyRef.current || jobRef.current) return;
         const id = cur.meta.id;
-        const label =
-          /** @type {any} */ ({ summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') })[action] || action;
+        /** @type {Record<string, string>} */
+        const jobLabels = { summary: t('job.label.summary'), notes: t('job.label.notes'), cards: t('job.label.cards'), quiz: t('job.label.quiz') };
+        const label = jobLabels[action] || action;
         setTab('progress');
         const done = await runJob(action, { id }, label);
         if (!done) {
@@ -3181,13 +3227,11 @@ window.__ModuleLoader__.load({
         setAskBusy(true);
         setError('');
         try {
-          const job = await apiPost('jobs', { action: 'ask', id: targetId, question: q });
+          const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action: 'ask', id: targetId, question: q }));
           const done = await pollJob(job.id);
-          setCurrent(
-            /** @param {any} [c] */ (c) =>
-              c && c.meta.id === targetId
-                ? { ...c, chat: [...(c.chat || []), { q, a: done.result.text, citations: done.result.citations || [], at: new Date().toISOString() }] }
-                : c
+          const result = /** @type {VgAskResult} */ (done.result);
+          setCurrent((c) =>
+            c && c.meta.id === targetId ? { ...c, chat: [...(c.chat || []), { q, a: result.text, citations: result.citations || [], at: new Date().toISOString() }] } : c
           );
         } catch (e) {
           setError(t('error.ask', { message: errorText(e) }));
@@ -3227,7 +3271,7 @@ window.__ModuleLoader__.load({
 
     /* ---------------- settings, QR login and storage actions ---------------- */
     /**
-     * @param {any} [ctx]
+     * @param {VgSettingsActionsContext} ctx
      */
     function createSettingsActions(ctx) {
       const {
@@ -3282,7 +3326,7 @@ window.__ModuleLoader__.load({
           qrTick.current = null;
         }
         try {
-          const r = await apiPost('bili-qr', {});
+          const r = /** @type {VgQrResponse | null | undefined} */ (await apiPost('bili-qr', {}));
           if (session !== qrSessionRef.current) return;
           if (!r || !r.key) {
             setQrMsg(t('error.qrGenerate', { message: (r && r.error) || t('qr.noCode') }));
@@ -3293,13 +3337,13 @@ window.__ModuleLoader__.load({
           setQrMsg(t('qr.scanHint'));
           qrTick.current = setInterval(() => {
             if (session !== qrSessionRef.current) return;
-            setQrLeft(/** @param {any} [n] */ (n) => (n > 0 ? n - 1 : 0));
+            setQrLeft(/** @param {number} n */ (n) => (n > 0 ? n - 1 : 0));
           }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
             if (session !== qrSessionRef.current) return;
             try {
-              const p = await apiPost('bili-qr-poll', { key: r.key });
+              const p = /** @type {VgQrPollResult | null | undefined} */ (await apiPost('bili-qr-poll', { key: r.key }));
               if (session !== qrSessionRef.current) return;
               if (!p || p.ok === false) {
                 setQrMsg(t('error.qrPoll', { message: (p && p.error) || t('error.unknown') }));
@@ -3313,7 +3357,7 @@ window.__ModuleLoader__.load({
                 setQrMsg(t('qr.expired'));
                 // Terminal: invalidate in-flight duplicate polls for this session.
                 qrSessionRef.current++;
-                clearInterval(qrTimer.current);
+                clearInterval(/** @type {number} */ (qrTimer.current));
                 qrTimer.current = null;
                 if (qrTick.current) {
                   clearInterval(qrTick.current);
@@ -3322,7 +3366,7 @@ window.__ModuleLoader__.load({
                 setQrLeft(0);
               } else if (p.state === 'ok') {
                 qrSessionRef.current++;
-                clearInterval(qrTimer.current);
+                clearInterval(/** @type {number} */ (qrTimer.current));
                 qrTimer.current = null;
                 setQrMsg(p.userId ? t('qr.loginSuccessUid', { uid: p.userId }) : t('qr.loginSuccess'));
                 setQr(null);
@@ -3347,7 +3391,7 @@ window.__ModuleLoader__.load({
         }
       }
       function closeBiliQr() {
-        // Invalidate the session first so any response still in flight is ignored.
+        // Invalidate the session first so late responses while a request is in flight are ignored.
         qrSessionRef.current++;
         if (qrTimer.current) {
           clearInterval(qrTimer.current);
@@ -3367,12 +3411,13 @@ window.__ModuleLoader__.load({
         setYtTestBusy(true);
         try {
           const browser = settings.youtubeBrowser || '';
-          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser });
+          const r = /** @type {VgYtTestResult} */ (await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser }));
           if (r.ok) {
             const title = (r.title || '').slice(0, 60);
             setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
           } else {
-            const local = r.code && /** @type {any} */ (HOST_ERROR_KEYS)[r.code] ? t(/** @type {any} */ (HOST_ERROR_KEYS)[r.code]) : '';
+            const errorKey = r.code ? /** @type {Record<string, string | undefined>} */ (HOST_ERROR_KEYS)[r.code] : '';
+            const local = errorKey ? t(errorKey) : '';
             setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
           }
         } catch (e) {
@@ -3387,8 +3432,8 @@ window.__ModuleLoader__.load({
         setQrMsg('');
         try {
           if (settings.cookie) {
-            const r = await apiPost('bili-sessdata', { cookie: settings.cookie });
-            setSettings(/** @param {any} [p] */ (p) => ({ ...p, cookie: '' }));
+            const r = /** @type {VgBiliSaveResult} */ (await apiPost('bili-sessdata', { cookie: settings.cookie }));
+            setSettings((p) => ({ ...p, cookie: '' }));
             setSettingsMsg(r.verified ? (r.uname ? t('bili.sessdataValidName', { name: r.uname }) : t('bili.sessdataValid')) : t('bili.sessdataSaved'));
           } else {
             setSettingsMsg(t('bili.noSessdata'));
@@ -3402,12 +3447,13 @@ window.__ModuleLoader__.load({
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
       /**
-       * @param {any} [saved]
+       * @param {Record<string, string | number | boolean>} saved
        */
       function clearDirtyIfSaved(saved) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
-        for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
+        const current = /** @type {Record<string, string | number | boolean | undefined>} */ (cur);
+        for (const k of Object.keys(saved)) if (current[k] === saved[k]) delete dirty[k];
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
@@ -3453,7 +3499,7 @@ window.__ModuleLoader__.load({
           await apiPost('bili-logout', {});
           setQr(null);
           setQrMsg(t('qr.loggedOut'));
-          setSettings(/** @param {any} [p] */ (p) => ({ ...p, cookie: '', hasCookie: false }));
+          setSettings((p) => ({ ...p, cookie: '', hasCookie: false }));
           loadStatus();
           loadAccount();
         } catch (e) {
@@ -3461,8 +3507,8 @@ window.__ModuleLoader__.load({
         }
       }
       /**
-       * @param {any} [content]
-       * @param {any} [sourceLabel]
+       * @param {string} content
+       * @param {VgCookieSource} [sourceLabel]
        */
       async function importYtCookies(content, sourceLabel) {
         if (!content || content.length < 20) {
@@ -3488,7 +3534,7 @@ window.__ModuleLoader__.load({
         await importYtCookies(ytCookieText, { kind: 'saved' });
       }
       /**
-       * @param {any} [e]
+       * @param {VgFileEvent} e
        */
       async function onPickYtCookieFile(e) {
         const f = e.target.files && e.target.files[0];
@@ -3497,7 +3543,7 @@ window.__ModuleLoader__.load({
           const text = await f.text();
           await importYtCookies(text, { kind: 'file', name: f.name });
         } catch (err) {
-          setSettingsMsg(t('error.readFile', { message: /** @type {any} */ (err).message || err }));
+          setSettingsMsg(t('error.readFile', { message: /** @type {VgErrorLike} */ (err).message || err }));
         }
         try {
           e.target.value = '';
@@ -3513,9 +3559,9 @@ window.__ModuleLoader__.load({
         });
         if (!ok) return;
         try {
-          const r = await apiPost('youtube-cookies', { clear: true });
+          const r = /** @type {VgYtCookieResult} */ (await apiPost('youtube-cookies', { clear: true }));
           setSettingsMsg(r.deleted ? t('cookies.cleared') : t('cookies.notFound'));
-          setSettings(/** @param {any} [p] */ (p) => ({ ...p, hasYoutubeCookies: false }));
+          setSettings((p) => ({ ...p, hasYoutubeCookies: false }));
           loadStatus();
           loadAccount();
           loadStorage();
@@ -3533,7 +3579,7 @@ window.__ModuleLoader__.load({
         });
         if (!ok) return;
         try {
-          const r = await apiPost('storage/clean', {});
+          const r = /** @type {VgStorageCleanResult} */ (await apiPost('storage/clean', {}));
           setStorageMsg(t('storage.cleaned', { count: r.removed, size: fmtBytes(r.freed) }));
           loadStorage();
         } catch (e) {
@@ -3553,10 +3599,10 @@ window.__ModuleLoader__.load({
         setImportBusy(true);
         setStorageMsg('');
         try {
-          const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
+          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) }));
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
-            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {any} [x] */ (x) => (x.id || '?') + ': ' + x.message).join('; ') });
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {VgImportError} x */ (x) => (x.id || '?') + ': ' + x.message).join('; ') });
           }
           setStorageMsg(msg);
           if (typeof refreshLibrary === 'function') await refreshLibrary();
@@ -3569,18 +3615,18 @@ window.__ModuleLoader__.load({
         }
       }
       /**
-       * @param {any} [which]
+       * @param {string} which
        */
       async function openFolder(which) {
         try {
-          const r = await apiPost('open-folder', { which });
+          const r = /** @type {VgOpenFolderResult} */ (await apiPost('open-folder', { which }));
           setStorageMsg(t('storage.opened', { path: r.opened }));
         } catch (e) {
           setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
       /**
-       * @param {any} [p]
+       * @param {string | null | undefined} p
        */
       async function copyPath(p) {
         try {
@@ -3602,13 +3648,13 @@ window.__ModuleLoader__.load({
           ytLoginTimerRef.current = null;
         }
       }
-      /** Start a new logical login session; any in-flight poll/finish from an older token becomes stale. */
+      /** Start a new logical login session; an in-flight poll/finish from an older token becomes stale. */
       function bumpYtLoginSession() {
         ytLoginSessionRef.current = (ytLoginSessionRef.current || 0) + 1;
         return ytLoginSessionRef.current;
       }
       /**
-       * @param {any} [session]
+       * @param {number} [session]
        */
       async function finishChromeLogin(session) {
         const mine = session === undefined ? ytLoginSessionRef.current : session;
@@ -3616,7 +3662,7 @@ window.__ModuleLoader__.load({
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginSaving'));
         try {
-          const r = await apiPost('yt-login/finish', {});
+          const r = /** @type {VgYtLoginFinish} */ (await apiPost('yt-login/finish', {}));
           if (ytLoginSessionRef.current !== mine) return; // cancelled/reopened while the request was in flight
           if (r && r.configured) {
             setYtLogin(null);
@@ -3629,7 +3675,8 @@ window.__ModuleLoader__.load({
           }
         } catch (e) {
           if (ytLoginSessionRef.current !== mine) return;
-          const code = /** @type {any} */ (e) && /** @type {any} */ (e).code;
+          const err = /** @type {VgErrorLike | null | undefined} */ (e);
+          const code = err && err.code;
           if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
           else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
           else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
@@ -3640,7 +3687,7 @@ window.__ModuleLoader__.load({
       async function pollChromeLogin() {
         const mine = ytLoginSessionRef.current;
         try {
-          const r = await apiGet('yt-login');
+          const r = /** @type {VgYtLoginState | null} */ (await apiGet('yt-login'));
           if (ytLoginSessionRef.current !== mine) return; // stale response from a cancelled/reopened session
           setYtLogin(r || null);
           if (!r || !r.active) {
@@ -3666,7 +3713,7 @@ window.__ModuleLoader__.load({
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginOpening'));
         try {
-          const r = await apiPost('yt-login', {});
+          const r = /** @type {VgYtLoginState | null} */ (await apiPost('yt-login', {}));
           if (ytLoginSessionRef.current !== mine) return; // cancelled while the window was being opened
           setYtLogin(r || null);
           if (r && r.phase === 'no-browser') {
@@ -3725,27 +3772,30 @@ window.__ModuleLoader__.load({
     const DIALOG_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
     /**
-     * @param {any} [container]
+     * @param {unknown} container
+     * @returns {VgFocusable[]}
      */
     function dialogFocusables(container) {
-      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      if (!container || typeof container !== 'object') return [];
+      const q = /** @type {{ querySelectorAll?: (selector: string) => ArrayLike<unknown> }} */ (container).querySelectorAll;
+      if (typeof q !== 'function') return [];
       try {
-        return Array.prototype.slice.call(container.querySelectorAll(DIALOG_FOCUSABLE));
+        return /** @type {VgFocusable[]} */ (Array.prototype.slice.call(q.call(container, DIALOG_FOCUSABLE)));
       } catch (e) {
         return [];
       }
     }
 
     /**
-     * @param {any} [ev]
+     * @param {{ preventDefault?: (() => void) | undefined } | null | undefined} ev
      */
     function dialogPrevent(ev) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     }
 
     /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled.
-     * @param {any} [container]
-     * @param {any} [ev]
+     * @param {unknown} container
+     * @param {VgKeyEvent | null | undefined} ev
      */
     function trapDialogTab(container, ev) {
       if (!ev || ev.key !== 'Tab') return false;
@@ -3754,10 +3804,11 @@ window.__ModuleLoader__.load({
         dialogPrevent(ev);
         return true;
       }
+      /** @type {VgFocusable | null} */
       const active = typeof document !== 'undefined' ? document.activeElement : null;
       const first = items[0];
       const last = items[items.length - 1];
-      const inside = items.indexOf(active) >= 0;
+      const inside = active !== null && items.indexOf(active) >= 0;
       if (ev.shiftKey) {
         if (active === first || !inside) {
           dialogPrevent(ev);
@@ -3778,15 +3829,15 @@ window.__ModuleLoader__.load({
      * inside the dialog, Esc / backdrop click cancels, and focus returns to the
      * element that opened the dialog once it closes.
 
-      * @param {any} [props]
+      * @param {VgConfirmDialogProps} props
       */
     function ConfirmDialog(props) {
       const { dialog, onClose } = props;
-      const boxRef = useRef(/** @type {any} */ (null));
-      const cancelRef = useRef(/** @type {any} */ (null));
-      const confirmRef = useRef(/** @type {any} */ (null));
+      const boxRef = useRef(/** @type {HTMLElement | null} */ (null));
+      const cancelRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
+      const confirmRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
       const openRef = useRef(false);
-      const returnFocusRef = useRef(/** @type {any} */ (null));
+      const returnFocusRef = useRef(/** @type {VgFocusable | null} */ (null));
 
       useEffect(() => {
         if (dialog) {
@@ -3821,7 +3872,7 @@ window.__ModuleLoader__.load({
       const titleId = 'vg-confirm-title';
       const descId = 'vg-confirm-desc';
       /**
-       * @param {any} [ok]
+       * @param {boolean} ok
        */
       const close = (ok) => {
         if (typeof onClose === 'function') onClose(ok);
@@ -3830,8 +3881,8 @@ window.__ModuleLoader__.load({
         'div',
         {
           className: 'vg-dialog-backdrop',
-          onClick: /** @param {any} [ev] */ (ev) => {
-            if (ev.target === ev.currentTarget) close(false);
+          onClick: /** @param {VgMouseEvent} [ev] */ (ev) => {
+            if (ev && ev.target === ev.currentTarget) close(false);
           },
         },
         h(
@@ -3844,14 +3895,15 @@ window.__ModuleLoader__.load({
             'aria-describedby': dialog.description ? descId : undefined,
             tabIndex: -1,
             ref: boxRef,
-            onKeyDown: /** @param {any} [ev] */ (ev) => {
+            onKeyDown: /** @param {VgKeyEvent} [ev] */ (ev) => {
+              if (!ev) return;
               if (ev.key === 'Escape') {
                 dialogPrevent(ev);
                 if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 close(false);
                 return;
               }
-              trapDialogTab(ev && ev.currentTarget ? ev.currentTarget : boxRef.current, ev);
+              trapDialogTab(ev.currentTarget ? ev.currentTarget : boxRef.current, ev);
             },
           },
           h('h2', { className: 'vg-dialog-title', id: titleId }, dialog.title || t('dialog.defaultTitle')),
@@ -3875,13 +3927,13 @@ window.__ModuleLoader__.load({
     // Timestamp chips are keyboard-operable: role=button + Enter/Space with the
     // activation keys stopped so they cannot reach an enclosing control.
     /**
-     * @param {any} [onActivate]
+     * @param {() => void} onActivate
      */
     function tsA11y(onActivate) {
       return {
         role: 'button',
         tabIndex: 0,
-        onKeyDown: /** @param {any} [e] */ (e) => {
+        onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
           if (isActivationKey(e)) {
             e.preventDefault();
             e.stopPropagation();
@@ -3892,7 +3944,7 @@ window.__ModuleLoader__.load({
       };
     }
     /**
-     * @param {any} [props]
+     * @param {VgOverviewProps} props
      */
     function viewOverview(props) {
       const {
@@ -3913,6 +3965,7 @@ window.__ModuleLoader__.load({
         setReviewState,
       } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
+      const metaSafe = /** @type {VgMeta} */ (meta);
       return h(
         'div',
         null,
@@ -3929,7 +3982,7 @@ window.__ModuleLoader__.load({
               { className: 'vg-meta' },
               h('span', null, t('overview.up', { name: meta.author || t('overview.unknown') })),
               h('span', null, t('overview.duration', { time: clock(meta.duration) })),
-              meta.pages > 1 ? h('span', null, t('overview.pages', { page: meta.page, pages: meta.pages })) : null,
+              (meta.pages || 0) > 1 ? h('span', null, t('overview.pages', { page: meta.page, pages: meta.pages })) : null,
               h('span', null, t('overview.transcript', { source: meta.transcriptSource || t('overview.notTranscribed'), chars: meta.transcriptChars || 0 }))
             ),
             h(
@@ -3958,15 +4011,15 @@ window.__ModuleLoader__.load({
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.tagsLabel')),
-              (meta.tags || []).map(/** @param {any} [t] */ (t) => h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
+              (metaSafe.tags || []).map(/** @param {string} tag */ (tag) => h('span', { key: tag, className: 'vg-tag on' }, '#' + tag)),
               h('input', {
                 className: 'vg-input',
                 style: { maxWidth: 240, padding: '4px 8px', fontSize: 11 },
                 placeholder: t('overview.tagsPlaceholder'),
                 value: tagEdit,
                 'aria-label': t('overview.tagsAria'),
-                onChange: /** @param {any} [e] */ (e) => setTagEdit(e.target.value),
-                onKeyDown: /** @param {any} [e] */ async (e) => {
+                onChange: /** @param {VgValueEvent} e */ (e) => setTagEdit(e.target.value),
+                onKeyDown: /** @param {VgKeyEvent} e */ async (e) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   }
@@ -3989,7 +4042,7 @@ window.__ModuleLoader__.load({
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.collectionsLabel')),
               (meta.collections || []).length
-                ? (meta.collections || []).map(/** @param {any} [c] */ (c) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
+                ? (metaSafe.collections || []).map(/** @param {string} c */ (c) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
                 : h('span', { className: 'vg-muted' }, t('overview.noCollections')),
               h('input', {
                 className: 'vg-input',
@@ -3997,8 +4050,8 @@ window.__ModuleLoader__.load({
                 placeholder: t('overview.collectionsPlaceholder'),
                 value: collectionEdit,
                 'aria-label': t('overview.collectionsAria'),
-                onChange: /** @param {any} [e] */ (e) => setCollectionEdit(e.target.value),
-                onKeyDown: /** @param {any} [e] */ async (e) => {
+                onChange: /** @param {VgValueEvent} e */ (e) => setCollectionEdit(e.target.value),
+                onKeyDown: /** @param {VgKeyEvent} e */ async (e) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
                   }
@@ -4075,7 +4128,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgStudyViewProps} props
      */
     function viewSummary(props) {
       const { current, meta, busy, doTabAction } = props;
@@ -4092,7 +4145,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgStudyViewProps} props
      */
     function viewNotes(props) {
       const { current, meta, busy, doTabAction } = props;
@@ -4107,14 +4160,14 @@ window.__ModuleLoader__.load({
           h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
       /**
-       * @param {any} [sec]
-       * @param {any} [title]
+       * @param {number | null | undefined} sec
+       * @param {string} [title]
        */
       const ts = (sec, title) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
       const chapterEls = (n.chapters || []).map(
-        /** @param {any} [c] @param {any} [i] */ (c, i) => {
+        /** @param {VgNoteChapter} c @param {number} i */ (c, i) => {
           const points = (c.points || []).map(
-            /** @param {any} [p] @param {any} [j] */ (p, j) =>
+            /** @param {VgNotePoint} p @param {number} j */ (p, j) =>
               h(
                 'li',
                 { key: j },
@@ -4122,7 +4175,7 @@ window.__ModuleLoader__.load({
                 t('punct.colon'),
                 renderInline(p.detail, meta),
                 (p.evidence || []).map(
-                  /** @param {any} [e] @param {any} [k] */ (e, k) =>
+                  /** @param {VgNoteEvidence} e @param {number} k */ (e, k) =>
                     h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']')
                 )
               )
@@ -4144,7 +4197,7 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.concepts.map(/** @param {any} [c] @param {any} [i] */ (c, i) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
+              n.concepts.map(/** @param {VgNoteConcept} c @param {number} i */ (c, i) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
             )
           )
         : null;
@@ -4157,7 +4210,7 @@ window.__ModuleLoader__.load({
               'ul',
               null,
               n.formulas.map(
-                /** @param {any} [f] @param {any} [i] */ (f, i) =>
+                /** @param {VgNoteFormula} f @param {number} i */ (f, i) =>
                   h('li', { key: i }, h('strong', null, f.name), t('punct.colon'), f.value, f.note ? t('notes.parenthetical', { note: f.note }) : '', ' ', ts(f.t))
               )
             )
@@ -4171,7 +4224,7 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.tips.map(/** @param {any} [t] @param {any} [i] */ (t, i) => h('li', { key: i }, t))
+              n.tips.map(/** @param {string} tip @param {number} i */ (tip, i) => h('li', { key: i }, tip))
             )
           )
         : null;
@@ -4183,7 +4236,7 @@ window.__ModuleLoader__.load({
             h(
               'ul',
               null,
-              n.takeaways.map(/** @param {any} [t] @param {any} [i] */ (t, i) => h('li', { key: i }, t))
+              n.takeaways.map(/** @param {string} take @param {number} i */ (take, i) => h('li', { key: i }, take))
             )
           )
         : null;
@@ -4191,7 +4244,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgStudyViewProps} props
      */
     function viewMindmap(props) {
       const { current, meta, busy, doTabAction } = props;
@@ -4214,13 +4267,13 @@ window.__ModuleLoader__.load({
           { className: 'vg-map' },
           h('div', { className: 'vg-map-root' }, '🎯 ' + (n.title || t('mindmap.rootFallback'))),
           (n.chapters || []).map(
-            /** @param {any} [c] @param {any} [i] */ (c, i) =>
+            /** @param {VgNoteChapter} c @param {number} i */ (c, i) =>
               h(
                 'div',
                 { key: i, className: 'vg-map-branch' },
                 h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.start)) }, clock(c.start)), h('strong', null, c.title)),
                 (c.points || []).map(
-                  /** @param {any} [p] @param {any} [j] */ (p, j) =>
+                  /** @param {VgNotePoint} p @param {number} j */ (p, j) =>
                     h(
                       'div',
                       { key: j, className: 'vg-map-branch vg-map-leaf' },
@@ -4235,7 +4288,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgCardsProps} props
      */
     function viewCards(props) {
       const { current, meta, busy, doTabAction, flashOpen, setFlashOpen } = props;
@@ -4254,7 +4307,7 @@ window.__ModuleLoader__.load({
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
         cards.map(
-          /** @param {any} [c] @param {any} [i] */ (c, i) => {
+          /** @param {VgCard} c @param {number} i */ (c, i) => {
             const open = Boolean(flashOpen[i]);
             // The question block is a native disclosure button (Enter/Space come for
             // free). The answer region is its sibling, so the timestamp chip inside
@@ -4270,7 +4323,7 @@ window.__ModuleLoader__.load({
                   className: 'vg-flash-toggle',
                   'aria-expanded': open,
                   'aria-controls': answerId,
-                  onClick: () => setFlashOpen(/** @param {any} [o] */ (o) => ({ ...o, [i]: !o[i] })),
+                  onClick: () => setFlashOpen(/** @param {VgFlashOpen} o */ (o) => ({ ...o, [i]: !o[i] })),
                 },
                 h('span', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
                 h('span', { className: 'vg-flash-tip' }, open ? t('quiz.hideAnswer') : t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
@@ -4296,7 +4349,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgQuizProps} props
      */
     function viewQuiz(props) {
       const { current, meta, busy, doTabAction, quizShow, setQuizShow } = props;
@@ -4315,13 +4368,13 @@ window.__ModuleLoader__.load({
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('quiz.countHint', { n: quiz.length })),
         quiz.map(
-          /** @param {any} [q] @param {any} [i] */ (q, i) =>
+          /** @param {VgQuizItem} q @param {number} i */ (q, i) =>
             h(
               'div',
               { key: i, className: 'vg-card' },
               h('div', { style: { fontWeight: 600, marginBottom: 6 } }, i + 1 + '. ' + q.q),
               (q.options || []).map(
-                /** @param {any} [o] @param {any} [j] */ (o, j) => {
+                /** @param {string} o @param {number} j */ (o, j) => {
                   const letter = String.fromCharCode(65 + j);
                   const raw = String(o);
                   const shown = raw.replace(/^[A-Z][.、)．]\s*/, '');
@@ -4334,7 +4387,7 @@ window.__ModuleLoader__.load({
                 { className: 'vg-row', style: { marginTop: 8 } },
                 h(
                   'button',
-                  { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow(/** @param {any} [s] */ (s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
+                  { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow(/** @param {VgQuizShow} s */ (s) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
                   quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
                 ),
                 q.t ? h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, q.t)) }, '[' + clock(q.t) + ']') : null
@@ -4355,44 +4408,49 @@ window.__ModuleLoader__.load({
     /* ---------------- knowledge home: stats, review queue, concepts, recent ---------------- */
     // Tolerate older hosts / partial payloads: every field is read through a tiny guard.
     /**
-     * @param {any} [v]
+     * @param {unknown} v
      */
     function homeCount(v) {
       const n = Number(v);
       return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
     }
     /**
-     * @param {any} [v]
+     * @param {unknown} v
+     * @returns {Record<string, unknown>}
      */
     function homeObj(v) {
-      return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+      return /** @type {Record<string, unknown>} */ (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
     }
     /**
-     * @param {any} [v]
+     * @param {unknown} v
+     * @returns {unknown[]}
      */
     function homeList(v) {
       return Array.isArray(v) ? v : [];
     }
     /**
-     * @param {any} [state]
+     * @param {string | null | undefined} state
      */
     function homeStateText(state) {
-      return t('overview.reviewState.' + (REVIEW_STATES.includes(state) ? state : 'new'));
+      return t('overview.reviewState.' + (REVIEW_STATES.includes(/** @type {string} */ (state)) ? state : 'new'));
     }
 
     // The home page is the default view when no video is selected: it is the
     // "what should I study now?" answer. Everything is derived from GET /knowledge-home
     // (static queue, not SM-2) and never filters the sidebar library.
     /**
-     * @param {any} [props]
+     * @param {VgViewHomeProps} props
      */
     function viewHome(props) {
       const { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb } = props;
       const hh = homeObj(home);
-      const stats = homeObj(hh.stats);
-      const queue = homeList(hh.queue);
-      const concepts = homeList(hh.concepts);
-      const recent = homeList(hh.recent);
+      const stats = homeObj(hh['stats']);
+      /** @type {VgHomeQueueItem[]} */
+      const queue = /** @type {VgHomeQueueItem[]} */ (homeList(hh['queue']));
+      /** @type {VgHomeConcept[]} */
+      const concepts = /** @type {VgHomeConcept[]} */ (homeList(hh['concepts']));
+      /** @type {VgHomeRecentItem[]} */
+      const recent = /** @type {VgHomeRecentItem[]} */ (homeList(hh['recent']));
       const libCount = homeList(library).length;
       const statItems = /** @type {Array<[string, string, string]>} */ ([
         ['videos', 'home.stat.videos', '🎬'],
@@ -4404,7 +4462,7 @@ window.__ModuleLoader__.load({
       ]);
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
       /**
-       * @param {any} [it]
+       * @param {VgHomeQueueItem} it
        */
       const goReview = (it) => {
         const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
@@ -4413,14 +4471,14 @@ window.__ModuleLoader__.load({
       };
       // Opening a concept jumps to its source video *and* seeks to the concept's timestamp.
       /**
-       * @param {any} [c]
+       * @param {VgHomeConcept} c
        */
       const openConcept = (c) => {
         const sec = Math.max(0, Math.floor(Number(c.t) || 0));
         const p = openVideo(c.id);
         if (p && typeof p.then === 'function') {
           return p.then(
-            /** @param {any} [data] */ (data) => {
+            /** @param {VgVideo | null} data */ (data) => {
               if (data && typeof setSeek === 'function' && sec > 0) setSeek({ id: c.id, sec });
               return data;
             }
@@ -4450,9 +4508,9 @@ window.__ModuleLoader__.load({
             statItems.map(([k, lk, icon]) =>
               h(
                 'div',
-                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(/** @type {any} */ (stats)[k]) > 0 ? ' vg-stat-hot' : '') },
+                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(stats[k]) > 0 ? ' vg-stat-hot' : '') },
                 h('span', { className: 'vg-stat-ico', 'aria-hidden': 'true' }, icon),
-                h('div', { className: 'vg-stat-n' }, String(homeCount(/** @type {any} */ (stats)[k]))),
+                h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
             )
@@ -4590,7 +4648,7 @@ window.__ModuleLoader__.load({
      * Timestamp chips call openAt -> activePlayer.seek -> state.seek -> effect here.
      */
     /**
-     * @param {any} [meta]
+     * @param {VgMeta | null | undefined} meta
      */
     function mediaKind(meta) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
@@ -4601,10 +4659,11 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgPlayerBarProps} props
      */
     function playerBar(props) {
       const { meta, mediaRef, seek } = props;
+      if (!meta) return null;
       const kind = mediaKind(meta);
       if (!kind) return null;
       const src = API + '/media?id=' + encodeURIComponent(meta.id) + '&kind=' + kind;
@@ -4624,7 +4683,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgTranscriptProps} props
      */
     function viewTranscript(props) {
       const { current, meta } = props;
@@ -4636,7 +4695,7 @@ window.__ModuleLoader__.load({
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('transcript.sourceHint', { source: meta.transcriptSource || '', n: segs.length })),
         segs.map(
-          /** @param {any} [s] @param {any} [i] */ (s, i) =>
+          /** @param {VgTranscriptSegment} s @param {number} i */ (s, i) =>
             h(
               'div',
               { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
@@ -4647,7 +4706,7 @@ window.__ModuleLoader__.load({
                   style: { flex: 'none' },
                   role: 'button',
                   tabIndex: 0,
-                  onKeyDown: /** @param {any} [e] */ (e) => {
+                  onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                     if (isActivationKey(e)) {
                       e.preventDefault();
                       openAt(meta, s.start);
@@ -4664,7 +4723,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgAskProps} props
      */
     function viewAsk(props) {
       const { current, meta, question, setQuestion, ask, askBusy } = props;
@@ -4676,7 +4735,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'vg-muted' }, t('ask.intro')),
         chat.length
           ? chat.map(
-              /** @param {any} [c] @param {any} [i] */ (c, i) =>
+              /** @param {VgChatEntry} c @param {number} i */ (c, i) =>
                 h(
                   'div',
                   { key: i },
@@ -4688,7 +4747,7 @@ window.__ModuleLoader__.load({
                         { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                         h('summary', null, t('ask.citations', { n: c.citations.length })),
                         c.citations.map(
-                          /** @param {any} [ct] @param {any} [j] */ (ct, j) =>
+                          /** @param {VgCitation} ct @param {number} j */ (ct, j) =>
                             h(
                               'div',
                               { key: j },
@@ -4698,7 +4757,7 @@ window.__ModuleLoader__.load({
                                   className: 'vg-ts',
                                   role: 'button',
                                   tabIndex: 0,
-                                  onKeyDown: /** @param {any} [e] */ (e) => {
+                                  onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                                     if (isActivationKey(e)) {
                                       e.preventDefault();
                                       openAt(meta, ct.t);
@@ -4724,8 +4783,8 @@ window.__ModuleLoader__.load({
             'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
-            onChange: /** @param {any} [e] */ (e) => setQuestion(e.target.value),
-            onKeyDown: /** @param {any} [e] */ (e) => {
+            onChange: /** @param {VgValueEvent} e */ (e) => setQuestion(e.target.value),
+            onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
               if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
@@ -4736,7 +4795,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Measured progress percent (0-100) from a host job.progress object, or null when unknown.
-     * @param {any} [p]
+     * @param {VgProgress | null | undefined} p
      */
     function progressPercent(p) {
       if (!p || p.mode !== 'measured') return null;
@@ -4751,8 +4810,8 @@ window.__ModuleLoader__.load({
     }
 
     /** Accessible progress block for the running job. Always renders a progressbar while running.
-     * @param {any} [p]
-     * @param {any} [busy]
+     * @param {VgProgress | null | undefined} p
+     * @param {string} [busy]
      */
     function progressBlock(p, busy) {
       const measured = Boolean(p && p.mode === 'measured');
@@ -4780,14 +4839,14 @@ window.__ModuleLoader__.load({
           hasPct ? h('span', { className: 'vg-progress-pct' }, pct + '%') : h('span', { className: 'vg-progress-pct' }, t('progress.running'))
         ),
         h('div', { className: 'vg-progress-track' }, h('div', { className: 'vg-progress-fill', style: hasPct ? { width: pct + '%' } : undefined })),
-        measured && typeof p.current === 'number' && typeof p.total === 'number'
+        measured && p && typeof p.current === 'number' && typeof p.total === 'number'
           ? h('div', { className: 'vg-progress-sub' }, t('progress.doneCount', { current: p.current, total: p.total }))
           : h('div', { className: 'vg-progress-sub' }, t('progress.working'))
       );
     }
 
     /** Human label for a job-history action; unknown actions fall back to the raw id.
-     * @param {any} [action]
+     * @param {string} [action]
      */
     function jobActionLabel(action) {
       const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
@@ -4795,7 +4854,7 @@ window.__ModuleLoader__.load({
       return s === key ? String(action || '') : s;
     }
     /** A short one-line summary of what a history row worked on (question / video / url).
-     * @param {any} [j]
+     * @param {VgJobInfo | null | undefined} j
      */
     function jobHistoryTarget(j) {
       const p = (j && j.params) || {};
@@ -4804,14 +4863,14 @@ window.__ModuleLoader__.load({
       return s.length > 90 ? s.slice(0, 89) + '…' : s;
     }
     /**
-     * @param {any} [props]
+     * @param {VgJobHistoryListProps} props
      */
     function jobHistoryList(props) {
       const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory } = props;
       const list = Array.isArray(jobHistory) ? jobHistory : [];
       const settledCount = list.filter((j) => j && j.status !== 'running').length;
       /**
-       * @param {any} [j]
+       * @param {VgJobInfo | null | undefined} j
        */
       const stamp = (j) =>
         String((j && (j.startedAt || j.finishedAt)) || '')
@@ -4869,7 +4928,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgProgressViewProps} props
      */
     function viewProgress(props) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
@@ -4900,7 +4959,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgPartialBannerProps} props
      */
     function partialBanner(props) {
       const { partial, current, doTabAction, setPartial } = props;
@@ -4908,7 +4967,7 @@ window.__ModuleLoader__.load({
       return h(
         'div',
         { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } },
-        t('partial.failed', { labels: partial.fails.map(/** @param {any} [f] */ (f) => f.label).join(t('list.separator')) }),
+        t('partial.failed', { labels: partial.fails.map(/** @param {VgPartialFail} f */ (f) => f.label).join(t('list.separator')) }),
         h(
           'button',
           {
@@ -4930,7 +4989,7 @@ window.__ModuleLoader__.load({
 
     /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
     /**
-     * @param {any} [kind]
+     * @param {string} kind
      */
     function kbKindLabel(kind) {
       const key = 'kb.result.kind.' + kind;
@@ -4938,16 +4997,16 @@ window.__ModuleLoader__.load({
       return s === key ? kind : s;
     }
     /**
-     * @param {any} [mode]
+     * @param {string} mode
      */
     function kbModeLabel(mode) {
       return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
     }
     /** Only the active KB filters, as URL query params (blank values are omitted).
-     * @param {any} [f]
+     * @param {VgKbFilters | null | undefined} [f]
      */
     function kbFilterQuery(f) {
-      const x = f || {};
+      const x = /** @type {VgKbFilters} */ (f || {});
       let out = '';
       if (x.platform && x.platform !== 'all') out += '&platform=' + encodeURIComponent(x.platform);
       if (x.tag) out += '&tag=' + encodeURIComponent(x.tag);
@@ -4955,10 +5014,10 @@ window.__ModuleLoader__.load({
       return out;
     }
     /** The same filters as the POST /jobs body for ask-all (host reads platform/tag/collection).
-     * @param {any} [f]
+     * @param {VgKbFilters | null | undefined} [f]
      */
     function kbFilterParams(f) {
-      const x = f || {};
+      const x = /** @type {VgKbFilters} */ (f || {});
       const out = {};
       if (x.platform && x.platform !== 'all') out.platform = x.platform;
       if (x.tag) out.tag = x.tag;
@@ -4967,18 +5026,19 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgKbSearchPaneProps} props
      */
     function kbSearchPane(props) {
       const { query, setQuery, mode, setMode, busy, res, err, runSearch, library, filters, setFilter } = props;
       const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
+      /** @type {Array<[string, string, string]>} */
       const modes = [
         ['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'],
         ['semantic', 'kb.search.mode.semantic', 'kb.search.hint.semantic'],
         ['keyword', 'kb.search.mode.keyword', 'kb.search.hint.keyword'],
       ];
       const hits = (res && res.hits) || [];
-      const activeMode = res ? res.mode : '';
+      const activeMode = res ? res.mode || '' : '';
       const sampleChips = h(
         'div',
         { className: 'vg-kb-samples' },
@@ -5015,8 +5075,8 @@ window.__ModuleLoader__.load({
               value: query,
               placeholder: t('kb.search.placeholder'),
               'aria-label': t('kb.search.aria'),
-              onChange: /** @param {any} [e] */ (e) => setQuery(e.target.value),
-              onKeyDown: /** @param {any} [e] */ (e) => {
+              onChange: /** @param {VgValueEvent} e */ (e) => setQuery(e.target.value),
+              onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
               },
             })
@@ -5037,7 +5097,7 @@ window.__ModuleLoader__.load({
               h('button', { key: k, type: 'button', className: 'vg-kb-segbtn' + (mode === k ? ' on' : ''), 'aria-pressed': mode === k, onClick: () => setMode(k) }, t(labelKey))
             )
           ),
-          h('span', { className: 'vg-kb-hint' }, t(/** @type {string} */ ((modes.find((m) => m[0] === mode) || modes[0])?.[2])))
+          h('span', { className: 'vg-kb-hint' }, t((modes.find((m) => m[0] === mode) || /** @type {[string, string, string]} */ (modes[0]))[2]))
         ),
         h(kbFilterBar, { library, filters, setFilter, disabled: busy }),
         err ? h('div', { className: 'vg-banner err', role: 'alert' }, err) : null,
@@ -5053,7 +5113,7 @@ window.__ModuleLoader__.load({
                 h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))
               ),
               hits.length
-                ? hits.map(/** @param {any} [hit] @param {any} [i] */ (hit, i) => kbHitCard(hit, i, props.openHit))
+                ? hits.map(/** @param {VgKbHit} hit @param {number} i */ (hit, i) => kbHitCard(hit, i, props.openHit))
                 : h(
                     'div',
                     { className: 'vg-kb-none' },
@@ -5074,27 +5134,27 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgKbAppProps} props
      */
     function KbApp(props) {
       const kbProps = props || {};
       const [sect, setSect] = useState('search');
-      const [status, setStatus] = useState(/** @type {any} */ (null));
+      const [status, setStatus] = useState(/** @type {VgKbStatus | null} */ (null));
       const [statusErr, setStatusErr] = useState('');
       const [query, setQuery] = useState('');
       const [mode, setMode] = useState('auto');
       const [busy, setBusy] = useState(false);
-      const [res, setRes] = useState(/** @type {any} */ (null));
+      const [res, setRes] = useState(/** @type {VgKbSearchResult | null} */ (null));
       const [err, setErr] = useState('');
       const [askQ, setAskQ] = useState('');
       const [askBusy, setAskBusy] = useState(false);
-      const [askRes, setAskRes] = useState(/** @type {any} */ (null));
+      const [askRes, setAskRes] = useState(/** @type {VgAskAllResult | null} */ (null));
       const [askErr, setAskErr] = useState('');
-      const [askProgress, setAskProgress] = useState(/** @type {any} */ (null));
-      const [askLogs, setAskLogs] = useState(/** @type {any[]} */ ([]));
+      const [askProgress, setAskProgress] = useState(/** @type {VgProgress | null} */ (null));
+      const [askLogs, setAskLogs] = useState(/** @type {string[]} */ ([]));
       const [askJobId, setAskJobId] = useState('');
       const [askCancelling, setAskCancelling] = useState(false);
-      const [filtersLocal, setFiltersLocal] = useState({ platform: 'all', tag: '', collection: '' });
+      const [filtersLocal, setFiltersLocal] = useState(/** @type {VgKbFilters} */ ({ platform: 'all', tag: '', collection: '' }));
       // Sidebar library filters are the single source of truth when StudyApp passes them
       // (P2-12): a change on either side is reflected on the other. Standalone use keeps local state.
       const filters = kbProps.filters || filtersLocal;
@@ -5103,7 +5163,7 @@ window.__ModuleLoader__.load({
       const [reindexErr, setReindexErr] = useState('');
       // Embedding settings form (data pane) lives here: pane components stay hook-free so
       // their state is owned by one stable component (KbApp) across tab switches.
-      const [embDraft, setEmbDraft] = useState(/** @type {any} */ (null));
+      const [embDraft, setEmbDraft] = useState(/** @type {VgEmbeddingDraft | null} */ (null));
       const [embSaving, setEmbSaving] = useState(false);
       const [embMsg, setEmbMsg] = useState('');
       const aliveRef = useRef(true);
@@ -5113,16 +5173,16 @@ window.__ModuleLoader__.load({
       const reindexRef = useRef(false);
 
       /**
-       * @param {any} [probe]
+       * @param {boolean} [probe]
        */
       async function loadStatus(probe) {
         try {
-          const data = await apiGet('kb/status' + (probe === false ? '?probe=0' : ''));
+          const data = /** @type {VgKbStatus} */ (await apiGet('kb/status' + (probe === false ? '?probe=0' : '')));
           if (!aliveRef.current) return;
           setStatus(data);
           setStatusErr('');
           setEmbDraft(
-            /** @param {any} [prev] */ (prev) =>
+            (prev) =>
               prev || {
                 embeddingProvider: data.provider || 'ollama',
                 embeddingBaseUrl: data.baseUrl || 'http://127.0.0.1:11434',
@@ -5139,7 +5199,7 @@ window.__ModuleLoader__.load({
         loadStatus();
         // A mount-time orphan resume (state.js) may have a finished ask-all answer waiting.
         const seed = kbProps.askSeedRef && kbProps.askSeedRef.current;
-        if (seed && seed.result) {
+        if (seed && seed.result && kbProps.askSeedRef) {
           kbProps.askSeedRef.current = null;
           setSect('ask');
           setAskQ(seed.question || '');
@@ -5151,7 +5211,7 @@ window.__ModuleLoader__.load({
       }, []);
 
       /**
-       * @param {any} [qOverride]
+       * @param {string} [qOverride]
        */
       async function runSearch(qOverride) {
         const q = String(qOverride !== undefined ? qOverride : query).trim();
@@ -5160,7 +5220,9 @@ window.__ModuleLoader__.load({
         setBusy(true);
         setErr('');
         try {
-          const data = await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20' + kbFilterQuery(filters));
+          const data = /** @type {VgKbSearchResult} */ (
+            await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20' + kbFilterQuery(filters))
+          );
           if (seq !== seqRef.current || !aliveRef.current) return;
           setRes(data);
         } catch (e) {
@@ -5171,7 +5233,7 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [qOverride]
+       * @param {string} [qOverride]
        */
       async function runAsk(qOverride) {
         const q = String(qOverride !== undefined ? qOverride : askQ).trim();
@@ -5185,24 +5247,25 @@ window.__ModuleLoader__.load({
         setAskLogs([]);
         setAskCancelling(false);
         try {
-          const job = await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) });
+          const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) }));
           if (seq !== askSeqRef.current || !aliveRef.current) return;
           setAskJobId(job.id || '');
-          let cur = /** @type {any} */ (null);
+          /** @type {VgJobDetail | null} */
+          let cur = null;
           for (let i = 0; i < 6000; i++) {
             if (seq !== askSeqRef.current || !aliveRef.current) return;
-            cur = await apiGet('job?id=' + encodeURIComponent(job.id));
+            cur = /** @type {VgJobDetail} */ (await apiGet('job?id=' + encodeURIComponent(job.id)));
             if (seq !== askSeqRef.current || !aliveRef.current) return;
             setAskLogs(Array.isArray(cur.logs) ? cur.logs.slice(-30) : []);
             setAskProgress(cur.status === 'running' && cur.progress && typeof cur.progress === 'object' ? cur.progress : null);
             if (cur.status === 'done') break;
             if (cur.status === 'cancelled') {
-              const err = /** @type {any} */ (new Error(t('job.cancelled')));
+              const err = /** @type {VgError} */ (new Error(t('job.cancelled')));
               err.code = 'CANCELLED';
               throw err;
             }
             if (cur.status === 'error' || cur.status === 'interrupted') {
-              const jerr = /** @type {any} */ (new Error((cur.error && cur.error.message) || t('job.failed')));
+              const jerr = /** @type {VgError} */ (new Error((cur.error && cur.error.message) || t('job.failed')));
               if (cur.error && cur.error.code) jerr.code = cur.error.code;
               throw jerr;
             }
@@ -5210,9 +5273,9 @@ window.__ModuleLoader__.load({
           }
           if (!cur || cur.status !== 'done') throw new Error(t('job.timeout'));
           if (seq !== askSeqRef.current || !aliveRef.current) return;
-          setAskRes(cur.result || null);
+          setAskRes(/** @type {VgAskAllResult | null} */ (cur.result || null));
         } catch (e) {
-          if (seq === askSeqRef.current && /** @type {any} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+          if (seq === askSeqRef.current && /** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
         } finally {
           askRef.current = false;
           if (seq === askSeqRef.current) {
@@ -5257,7 +5320,7 @@ window.__ModuleLoader__.load({
           // error banner for a failure (rendered above the view and in the data pane); a user
           // cancel stays silent and never shows a completion message.
           if (!done) return;
-          const r = done.result || {};
+          const r = /** @type {VgReindexResult} */ (done.result || {});
           await loadStatus();
           if (aliveRef.current) setReindexLog(t('kb.reindexDone', { chunks: r.chunks || 0, embedded: r.embedded || 0, reused: r.reused || 0, dim: r.dim || 0 }));
         } catch (e) {
@@ -5270,7 +5333,7 @@ window.__ModuleLoader__.load({
 
       async function saveEmbedding() {
         if (embSaving) return;
-        const d = embDraft || {};
+        const d = /** @type {Partial<VgEmbeddingDraft>} */ (embDraft || {});
         setEmbSaving(true);
         setEmbMsg('');
         try {
@@ -5289,27 +5352,28 @@ window.__ModuleLoader__.load({
       }
 
       /**
-       * @param {any} [hit]
+       * @param {VgKbHitRef} hit
        */
       function openHit(hit) {
         if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
       }
       /**
-       * @param {any} [src]
+       * @param {VgCrossSource} src
        */
       function openSource(src) {
-        const seg = (src && src.segments && src.segments[0]) || {};
+        const seg = (src && src.segments && src.segments[0]) || { start: 0 };
         openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
       }
       /**
-       * @param {any} [key]
-       * @param {any} [value]
+       * @param {string} key
+       * @param {string} value
        */
       function setFilter(key, value) {
         if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
         else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
       }
 
+      /** @type {Array<[string, string, string]>} */
       const tabs = [
         ['search', 'kb.tab.search', 'search'],
         ['ask', 'kb.tab.ask', 'spark'],
@@ -5417,12 +5481,13 @@ window.__ModuleLoader__.load({
     }
     /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
     /** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency).
-     * @param {any} [name]
-     * @param {any} [size]
+     * @param {string} name
+     * @param {number} [size]
      */
     function kbIcon(name, size) {
       const s = size || 16;
       const p = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
+      /** @type {import('react').ReactNode[]} */
       let kids;
       if (name === 'search') kids = [h('circle', { key: 0, cx: 11, cy: 11, r: 7, ...p }), h('path', { key: 1, d: 'M20.2 20.2 16 16', ...p })];
       else if (name === 'video') kids = [h('rect', { key: 0, x: 3, y: 5, width: 18, height: 14, rx: 3.5, ...p }), h('path', { key: 1, d: 'M10 9.3 15.4 12 10 14.7z', ...p })];
@@ -5450,7 +5515,7 @@ window.__ModuleLoader__.load({
     }
 
     /** Hero: one status pill + model facts read from GET /kb/status.
-     * @param {any} [status]
+     * @param {VgKbStatus | null} status
      */
     function kbStatusPill(status) {
       if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
@@ -5463,13 +5528,14 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [status]
+     * @param {VgKbStatus | null} status
      */
     function kbStatCards(status) {
       const totals = (status && status.totals) || {};
       const chunks = Number(totals.chunks) || 0;
       const embedded = Number(totals.embedded) || 0;
       const pct = chunks > 0 ? Math.max(0, Math.min(100, Math.round((embedded / chunks) * 100))) : 0;
+      /** @type {Array<[string, string, string, string]>} */
       const items = [
         ['videos', 'video', t('kb.stat.videos'), String(totals.videos || 0)],
         ['chunks', 'chunk', t('kb.stat.chunks'), String(totals.chunks || 0)],
@@ -5510,9 +5576,9 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [hit]
-     * @param {any} [i]
-     * @param {any} [open]
+     * @param {VgKbHit} hit
+     * @param {number} i
+     * @param {(hit: VgKbHitRef) => void} open
      */
     function kbHitCard(hit, i, open) {
       const sem = hit.semantic !== null && hit.semantic !== undefined ? Number(hit.semantic) : null;
@@ -5551,15 +5617,16 @@ window.__ModuleLoader__.load({
     }
 
     /** Render an answer with its [#n mm:ss] citations turned into clickable chips.
-     * @param {any} [text]
-     * @param {any} [cites]
-     * @param {any} [openCite]
+     * @param {string} text
+     * @param {VgCitation[]} cites
+     * @param {(cite: VgCitation) => void} openCite
      */
     function kbAnswerBody(text, cites, openCite) {
       /**
-       * @param {any} [line]
+       * @param {string} line
        */
       const inline = (line) => {
+        /** @type {import('react').ReactNode[]} */
         const out = [];
         const re = /\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g;
         let last = 0;
@@ -5570,7 +5637,7 @@ window.__ModuleLoader__.load({
           const raw = m[0];
           const label = Number(m[1]);
           if (from > last) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last, from)));
-          const cite = cites.find(/** @param {any} [c] */ (c) => Number(c.label) === label);
+          const cite = cites.find(/** @param {VgCitation} c */ (c) => Number(c.label) === label);
           if (cite)
             out.push(
               h(
@@ -5593,13 +5660,14 @@ window.__ModuleLoader__.load({
     }
 
     /** Filters shared by the KB search and ask panes: platform chips + tag / collection selects.
-     * @param {any} [props]
+     * @param {VgKbFilterBarProps} props
      */
     function kbFilterBar(props) {
       const { library, filters, setFilter, disabled } = props;
       const lib = Array.isArray(library) ? library : [];
       const f = filters || { platform: 'all', tag: '', collection: '' };
       const hasGeneric = lib.some((v) => !['bilibili', 'youtube'].includes(v.platform));
+      /** @type {Array<[string, string]>} */
       const platforms = [
         ['all', t('library.filter.all')],
         ['bilibili', t('library.filter.bilibili')],
@@ -5642,7 +5710,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('kb.filter.tagAria'),
             value: f.tag,
             disabled,
-            onChange: /** @param {any} [e] */ (e) => setFilter('tag', e.target.value),
+            onChange: /** @param {VgValueEvent} e */ (e) => setFilter('tag', e.target.value),
           },
           [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
         ),
@@ -5653,7 +5721,7 @@ window.__ModuleLoader__.load({
             'aria-label': t('library.collectionFilterAria'),
             value: f.collection,
             disabled,
-            onChange: /** @param {any} [e] */ (e) => setFilter('collection', e.target.value),
+            onChange: /** @param {VgValueEvent} e */ (e) => setFilter('collection', e.target.value),
           },
           [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
         ),
@@ -5662,7 +5730,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgKbAskPaneProps} props
      */
     function kbAskPane(props) {
       const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
@@ -5671,7 +5739,7 @@ window.__ModuleLoader__.load({
       const retrieval = askRes && askRes.retrieval;
       const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
       /**
-       * @param {any} [c]
+       * @param {VgCitation} c
        */
       const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
       const askSamples = h(
@@ -5712,8 +5780,8 @@ window.__ModuleLoader__.load({
               placeholder: t('kb.ask.placeholder'),
               'aria-label': t('kb.ask.aria'),
               disabled: askBusy,
-              onChange: /** @param {any} [e] */ (e) => setAskQ(e.target.value),
-              onKeyDown: /** @param {any} [e] */ (e) => {
+              onChange: /** @param {VgValueEvent} e */ (e) => setAskQ(e.target.value),
+              onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
               },
             })
@@ -5765,7 +5833,7 @@ window.__ModuleLoader__.load({
                     { className: 'vg-kb-cites' },
                     h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
                     cites.map(
-                      /** @param {any} [c] @param {any} [i] */ (c, i) =>
+                      /** @param {VgCitation} c @param {number} i */ (c, i) =>
                         h(
                           'button',
                           { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
@@ -5787,7 +5855,7 @@ window.__ModuleLoader__.load({
                     { className: 'vg-kb-sources' },
                     h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
                     sources.map(
-                      /** @param {any} [s] */ (s) =>
+                      /** @param {VgCrossSource} s */ (s) =>
                         h(
                           'div',
                           { key: s.id, className: 'vg-kb-source' },
@@ -5824,14 +5892,15 @@ window.__ModuleLoader__.load({
 
     /* ---------------- knowledge base: index/data pane (paths, pipeline, per-video coverage, embedding settings) ---------------- */
     /**
-     * @param {any} [props]
+     * @param {VgKbDataPaneProps} props
      */
     function kbDataPane(props) {
       const { status, loadStatus, reindexing, reindexLog, reindexErr, error, progress, logs, cancelReindex, draft, setDraft, saving, msg, saveEmbedding } = props;
       const lastLog = reindexLog || (Array.isArray(logs) && logs.length ? logs[logs.length - 1] : '');
-      const paths = (status && status.paths) || {};
+      const paths = /** @type {Partial<VgKbPaths>} */ ((status && status.paths) || {});
       const videos = (status && status.videos) || [];
-      const totals = (status && status.totals) || {};
+      const totals = (status && status.totals) || /** @type {VgKbTotals} */ ({});
+      /** @type {Array<[string, string | undefined]>} */
       const pathRows = [
         ['kb.data.pathRoot', paths.dataRoot],
         ['kb.data.pathLibrary', paths.library],
@@ -5839,7 +5908,7 @@ window.__ModuleLoader__.load({
         ['kb.data.pathSearch', paths.searchIndex],
       ];
       const pipeline = [t('kb.data.pipeline1'), t('kb.data.pipeline2'), t('kb.data.pipeline3'), t('kb.data.pipeline4')];
-      const covered = videos.filter(/** @param {any} [v] */ (v) => v.indexed).length;
+      const covered = videos.filter(/** @param {VgKbVideo} v */ (v) => v.indexed).length;
       return h(
         'div',
         { className: 'vg-kb-pane' },
@@ -5888,7 +5957,7 @@ window.__ModuleLoader__.load({
             { className: 'vg-kb-pipeline' },
             pipeline.map((s, i) => h('li', { key: i }, h('span', { className: 'vg-kb-step-n' }, String(i + 1)), h('span', null, s)))
           ),
-          !(status && totals.chunks > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
+          !((totals.chunks || 0) > 0) && status ? h('div', { className: 'vg-kb-hint vg-kb-hint-block' }, t('kb.data.indexEmpty')) : null
         ),
         h(
           'section',
@@ -5933,7 +6002,7 @@ window.__ModuleLoader__.load({
                     'tbody',
                     null,
                     videos.map(
-                      /** @param {any} [v] */ (v) =>
+                      /** @param {VgKbVideo} v */ (v) =>
                         h(
                           'tr',
                           { key: v.id, className: v.indexed ? '' : 'vg-kb-row-warn' },
@@ -5978,7 +6047,7 @@ window.__ModuleLoader__.load({
                 {
                   className: 'vg-input',
                   value: draft.embeddingProvider,
-                  onChange: /** @param {any} [e] */ (e) => setDraft(/** @param {any} [p] */ (p) => ({ ...p, embeddingProvider: e.target.value })),
+                  onChange: /** @param {VgValueEvent} e */ (e) => setDraft((p) => /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingProvider: e.target.value })),
                 },
                 h('option', { value: 'ollama' }, t('kb.data.providerOllama')),
                 h('option', { value: 'off' }, t('kb.data.providerOff'))
@@ -5993,7 +6062,7 @@ window.__ModuleLoader__.load({
                 type: 'url',
                 value: draft.embeddingBaseUrl,
                 placeholder: 'http://127.0.0.1:11434',
-                onChange: /** @param {any} [e] */ (e) => setDraft(/** @param {any} [p] */ (p) => ({ ...p, embeddingBaseUrl: e.target.value })),
+                onChange: /** @param {VgValueEvent} e */ (e) => setDraft((p) => /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingBaseUrl: e.target.value })),
               })
             ),
             h(
@@ -6005,7 +6074,7 @@ window.__ModuleLoader__.load({
                 type: 'text',
                 value: draft.embeddingModel,
                 placeholder: 'qwen3-embedding:0.6b',
-                onChange: /** @param {any} [e] */ (e) => setDraft(/** @param {any} [p] */ (p) => ({ ...p, embeddingModel: e.target.value })),
+                onChange: /** @param {VgValueEvent} e */ (e) => setDraft((p) => /** @type {VgEmbeddingDraft} */ ({ ...p, embeddingModel: e.target.value })),
               })
             ),
             h('div', { className: 'vg-kb-hint' }, t('kb.data.modelHint')),
@@ -6022,8 +6091,8 @@ window.__ModuleLoader__.load({
 
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
     /**
-     * @param {any} [k]
-     * @param {any} [props]
+     * @param {string} k
+     * @param {VgSettingsTabSubProps} props
      */
     function settingsTabSub(k, props) {
       const { account, settings, status, storage } = props;
@@ -6039,12 +6108,12 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgSettingsTabBarProps} props
      */
     function settingsTabBar(props) {
       const { settingsTab, status, account, storage, settings, loadAccount, loadStorage, setSettingsTab, setSettingsMsg } = props;
       /**
-       * @param {any} [k]
+       * @param {string} k
        */
       function switchSettingsTab(k) {
         setSettingsTab(k);
@@ -6075,7 +6144,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgAccountCardProps} props
      */
     function accountCard(props) {
       const { kind, account, loadAccount } = props;
@@ -6085,14 +6154,15 @@ window.__ModuleLoader__.load({
         sub = '';
       if (kind === 'bilibili') {
         on = Boolean(acc && acc.loggedIn);
-        title = on
-          ? t('account.bili.loggedIn', { name: acc.uname || t('account.uid', { id: acc.mid }), level: acc.level != null ? ' · Lv' + acc.level : '' })
-          : t('account.bili.loggedOut');
+        title =
+          on && acc
+            ? t('account.bili.loggedIn', { name: acc.uname || t('account.uid', { id: acc.mid }), level: acc.level != null ? ' · Lv' + acc.level : '' })
+            : t('account.bili.loggedOut');
         sub = on ? t('account.bili.subOn') : t('account.bili.subOff');
       } else {
         on = Boolean(acc && acc.cookies && acc.cookies.configured);
         title = on ? t('account.yt.titleOn') : t('account.yt.titleOff');
-        sub = on ? t('account.yt.subOn', { size: fmtBytes(acc.cookies.bytes) }) : t('account.yt.subOff');
+        sub = on && acc && acc.cookies ? t('account.yt.subOn', { size: fmtBytes(acc.cookies.bytes) }) : t('account.yt.subOff');
       }
       return h(
         'div',
@@ -6109,7 +6179,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsBili(props) {
       const { account, loadAccount, qr, qrMsg, qrLeft, settings, settingsMsg, setSettings, openBiliQr, closeBiliQr, ownBiliSave, biliLogout } = props;
@@ -6120,8 +6190,8 @@ window.__ModuleLoader__.load({
       // when it closes. The effect runs after every render (the client test
       // harness only supports useState/useEffect/useRef/useCallback), so guard
       // with a ref and tolerate missing DOM nodes.
-      const qrBoxRef = useRef(/** @type {any} */ (null));
-      const qrTriggerRef = useRef(/** @type {any} */ (null));
+      const qrBoxRef = useRef(/** @type {HTMLElement | null} */ (null));
+      const qrTriggerRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
       const qrWasOpenRef = useRef(false);
       useEffect(() => {
         if (qr) {
@@ -6165,7 +6235,7 @@ window.__ModuleLoader__.load({
                 'aria-label': t('bili.qrDialogAria'),
                 tabIndex: -1,
                 ref: qrBoxRef,
-                onKeyDown: /** @param {any} [ev] */ (ev) => {
+                onKeyDown: /** @param {VgKeyEvent} ev */ (ev) => {
                   if (ev.key === 'Escape') {
                     dialogPrevent(ev);
                     closeBiliQr();
@@ -6213,7 +6283,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input',
               placeholder: settings.hasCookie ? t('bili.sessdataPlaceholderSaved') : t('bili.sessdataPlaceholderEmpty'),
               value: settings.cookie,
-              onChange: /** @param {any} [e] */ (e) => setSettings(/** @param {any} [s] */ (s) => ({ ...s, cookie: e.target.value })),
+              onChange: /** @param {VgValueEvent} e */ (e) => setSettings((s) => ({ ...s, cookie: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('bili.sessdataHow'))
           )
@@ -6228,7 +6298,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsYoutube(props) {
       const {
@@ -6250,9 +6320,9 @@ window.__ModuleLoader__.load({
         clearYtCookies,
         ownYoutubeSave,
       } = props;
-      const envYt = status?.env?.youtube || {};
+      const envYt = status?.env?.youtube || /** @type {VgYtEnv} */ ({});
       const loginOn = Boolean(props.ytLogin && props.ytLogin.active);
-      const loginWaiting = loginOn && !props.ytLogin.loggedIn;
+      const loginWaiting = loginOn && props.ytLogin ? !props.ytLogin.loggedIn : false;
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -6296,7 +6366,7 @@ window.__ModuleLoader__.load({
                 id: 'vg-yt-browser',
                 className: 'vg-input',
                 value: settings.youtubeBrowser || '',
-                onChange: /** @param {any} [e] */ (e) => setSettings(/** @param {any} [s] */ (s) => ({ ...s, youtubeBrowser: e.target.value })),
+                onChange: /** @param {VgValueEvent} e */ (e) => setSettings((s) => ({ ...s, youtubeBrowser: e.target.value })),
               },
               [
                 ['', t('yt.browserNone')],
@@ -6359,7 +6429,7 @@ window.__ModuleLoader__.load({
             rows: 4,
             placeholder: '# Netscape HTTP Cookie File ...',
             value: ytCookieText,
-            onChange: /** @param {any} [e] */ (e) => setYtCookieText(e.target.value),
+            onChange: /** @param {VgValueEvent} e */ (e) => setYtCookieText(e.target.value),
           }),
           h(
             'div',
@@ -6378,7 +6448,7 @@ window.__ModuleLoader__.load({
             className: 'vg-input',
             placeholder: t('yt.proxyPlaceholder'),
             value: settings.youtubeProxy || '',
-            onChange: /** @param {any} [e] */ (e) => setSettings(/** @param {any} [s] */ (s) => ({ ...s, youtubeProxy: e.target.value })),
+            onChange: /** @param {VgValueEvent} e */ (e) => setSettings((s) => ({ ...s, youtubeProxy: e.target.value })),
           }),
           h('div', { className: 'vg-hint' }, envYt.proxy ? t(envYt.proxyConfigured ? 'yt.proxyCurrentManual' : 'yt.proxyCurrentAuto', { proxy: envYt.proxy }) : t('yt.proxyNone'))
         ),
@@ -6397,7 +6467,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + ((settings.youtubeMaxHeight || 720) === hgt ? ' on' : ''),
                   'aria-pressed': (settings.youtubeMaxHeight || 720) === hgt,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s) => ({ ...s, youtubeMaxHeight: hgt })),
+                  onClick: () => setSettings((s) => ({ ...s, youtubeMaxHeight: hgt })),
                 },
                 hgt + 'p'
               )
@@ -6424,7 +6494,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input',
               placeholder: t('yt.genericProxyPlaceholder'),
               value: settings.genericProxy || '',
-              onChange: /** @param {any} [e] */ (e) => setSettings(/** @param {any} [s] */ (s) => ({ ...s, genericProxy: e.target.value })),
+              onChange: /** @param {VgValueEvent} e */ (e) => setSettings((s) => ({ ...s, genericProxy: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('yt.genericProxyHint'))
           ),
@@ -6438,7 +6508,7 @@ window.__ModuleLoader__.load({
                 id: 'vg-generic-maxheight',
                 className: 'vg-input',
                 value: settings.genericMaxHeight || 720,
-                onChange: /** @param {any} [e] */ (e) => setSettings(/** @param {any} [s] */ (s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
+                onChange: /** @param {VgValueEvent} e */ (e) => setSettings((s) => ({ ...s, genericMaxHeight: Number(e.target.value) })),
               },
               [360, 480, 720, 1080].map((hgt) => h('option', { key: hgt, value: hgt }, hgt + 'p'))
             )
@@ -6454,7 +6524,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsTranscribe(props) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
@@ -6482,7 +6552,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
                   'aria-pressed': settings.asrModel === mm,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s) => ({ ...s, asrModel: mm })),
+                  onClick: () => setSettings((s) => ({ ...s, asrModel: mm })),
                 },
                 mm
               )
@@ -6497,11 +6567,12 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-lang-label' },
-            [
+            /** @type {Array<[string, string]>} */
+            ([
               ['zh', t('tr.lang.zh')],
               ['en', t('tr.lang.en')],
               ['auto', t('tr.lang.auto')],
-            ].map(([v, l]) =>
+            ]).map(([v, l]) =>
               h(
                 'button',
                 {
@@ -6509,7 +6580,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
                   'aria-pressed': settings.language === v,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s) => ({ ...s, language: v })),
+                  onClick: () => setSettings((s) => ({ ...s, language: v })),
                 },
                 l
               )
@@ -6524,10 +6595,11 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'vg-seg', role: 'group', 'aria-labelledby': 'vg-tr-media-label' },
-            [
+            /** @type {Array<[boolean, string]>} */
+            ([
               [true, t('tr.keepBoth')],
               [false, t('tr.audioOnly')],
-            ].map(([v, l]) =>
+            ]).map(([v, l]) =>
               h(
                 'button',
                 {
@@ -6535,7 +6607,7 @@ window.__ModuleLoader__.load({
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
                   'aria-pressed': settings.keepMedia === v,
-                  onClick: () => setSettings(/** @param {any} [s] */ (s) => ({ ...s, keepMedia: v })),
+                  onClick: () => setSettings((s) => ({ ...s, keepMedia: v })),
                 },
                 l
               )
@@ -6560,7 +6632,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsStorage(props) {
       const {
@@ -6581,7 +6653,7 @@ window.__ModuleLoader__.load({
         importKnowledgePack,
       } = props;
       const st = storage;
-      const env = status?.env || {};
+      const env = /** @type {VgEnv} */ (status?.env || {});
       return h(
         'div',
         { className: 'vg-settings-pane' },
@@ -6676,8 +6748,8 @@ window.__ModuleLoader__.load({
               placeholder: t('st.importPackPlaceholder'),
               'aria-label': t('st.importPackAria'),
               value: importDir || '',
-              onChange: /** @param {any} [e] */ (e) => setImportDir(e.target.value),
-              onKeyDown: /** @param {any} [e] */ (e) => {
+              onChange: /** @param {VgValueEvent} e */ (e) => setImportDir(e.target.value),
+              onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                 if (e.key === 'Enter' && !importBusy && !isImeComposing(e)) importKnowledgePack();
               },
               disabled: Boolean(importBusy),
@@ -6695,7 +6767,7 @@ window.__ModuleLoader__.load({
               id: 'vg-st-import-overwrite',
               type: 'checkbox',
               checked: Boolean(importOverwrite),
-              onChange: /** @param {any} [e] */ (e) => setImportOverwrite(e.target.checked),
+              onChange: /** @param {VgCheckedEvent} e */ (e) => setImportOverwrite(e.target.checked),
               disabled: Boolean(importBusy),
             }),
             h('span', null, t('st.importPackOverwrite'))
@@ -6747,9 +6819,10 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- settings dispatcher ---------------- */
+    /** @type {Record<string, string>} */
     const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
     /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function viewSettings(props) {
       const { settingsTab } = props;
@@ -6774,7 +6847,7 @@ window.__ModuleLoader__.load({
             role: 'tabpanel',
             id: tabPanelId('settings'),
             'aria-labelledby': tabId('settings', settingsTab),
-            'aria-label': t(/** @type {any} */ (SETTINGS_PANEL_ARIA)[settingsTab] || 'settings.tablistAria'),
+            'aria-label': t(SETTINGS_PANEL_ARIA[settingsTab] || 'settings.tablistAria'),
           },
           settingsTab === 'bili'
             ? h(settingsBili, props)
@@ -6792,7 +6865,7 @@ window.__ModuleLoader__.load({
     // the host-supplied (Chinese) title, so the English UI stays English. The host's
     // `loginExpired` condition is "cookie saved but not logged in".
     /**
-     * @param {any} [status]
+     * @param {VgStatus | null | undefined} status
      */
     function biliHeaderStatus(status) {
       const b = status?.account?.bilibili || {};
@@ -6804,7 +6877,7 @@ window.__ModuleLoader__.load({
       return t('header.notLoggedIn');
     }
     /**
-     * @param {any} [status]
+     * @param {VgStatus | null | undefined} status
      */
     function youtubeHeaderStatus(status) {
       const y = status?.account?.youtube || {};
@@ -6814,13 +6887,13 @@ window.__ModuleLoader__.load({
     // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
     // may carry a nested review object instead. Accept both shapes.
     /**
-     * @param {any} [v]
+     * @param {VgLibraryItem | null | undefined} v
      */
     function reviewOfLibraryItem(v) {
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
     /**
-     * @param {any} [props]
+     * @param {VgAppHeaderProps} props
      */
     function appHeader(props) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } =
@@ -6883,8 +6956,8 @@ window.__ModuleLoader__.load({
                 'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
-                onChange: /** @param {any} [e] */ (e) => setUrl(e.target.value),
-                onKeyDown: /** @param {any} [e] */ (e) => {
+                onChange: /** @param {VgValueEvent} e */ (e) => setUrl(e.target.value),
+                onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                   if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
@@ -6922,7 +6995,7 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * @param {any} [props]
+     * @param {VgLibraryPaneProps} props
      */
     function libraryPane(props) {
       const {
@@ -6967,7 +7040,8 @@ window.__ModuleLoader__.load({
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
-              const hasGeneric = library.some(/** @param {any} [v] */ (v) => !['bilibili', 'youtube'].includes(v.platform));
+              const hasGeneric = library.some(/** @param {VgLibraryItem} v */ (v) => !['bilibili', 'youtube'].includes(v.platform));
+              /** @type {Array<[string, string]>} */
               const tabs = [
                 ['all', t('library.filter.all')],
                 ['bilibili', t('library.filter.bilibili')],
@@ -6979,7 +7053,8 @@ window.__ModuleLoader__.load({
                 const n =
                   k === 'all'
                     ? library.length
-                    : library.filter(/** @param {any} [v] */ (v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
+                    : library.filter(/** @param {VgLibraryItem} v */ (v) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k)
+                        .length;
                 return h(
                   'button',
                   tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
@@ -6997,7 +7072,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input vg-lib-status',
               'aria-label': t('library.statusFilterAria'),
               value: libStatus,
-              onChange: /** @param {any} [e] */ (e) => setLibStatus(e.target.value),
+              onChange: /** @param {VgValueEvent} e */ (e) => setLibStatus(e.target.value),
             },
             [
               ['any', t('library.status.any')],
@@ -7013,7 +7088,7 @@ window.__ModuleLoader__.load({
               className: 'vg-input vg-lib-status',
               'aria-label': t('library.reviewFilterAria'),
               value: libReview,
-              onChange: /** @param {any} [e] */ (e) => setLibReview(e.target.value),
+              onChange: /** @param {VgValueEvent} e */ (e) => setLibReview(e.target.value),
             },
             [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
@@ -7023,11 +7098,11 @@ window.__ModuleLoader__.load({
               className: 'vg-input vg-lib-status',
               'aria-label': t('library.collectionFilterAria'),
               value: libCollection,
-              onChange: /** @param {any} [e] */ (e) => setLibCollection(e.target.value),
+              onChange: /** @param {VgValueEvent} e */ (e) => setLibCollection(e.target.value),
             },
             [
               ['', t('library.collection.all')],
-              ...[...new Set(library.flatMap(/** @param {any} [v] */ (v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c]),
+              ...[...new Set(library.flatMap(/** @param {VgLibraryItem} v */ (v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c]),
             ].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
@@ -7038,8 +7113,8 @@ window.__ModuleLoader__.load({
               type: 'search',
               placeholder: t('library.searchPlaceholder'),
               value: libQuery,
-              onChange: /** @param {any} [e] */ (e) => setLibQuery(e.target.value),
-              onKeyDown: /** @param {any} [e] */ (e) => {
+              onChange: /** @param {VgValueEvent} e */ (e) => setLibQuery(e.target.value),
+              onKeyDown: /** @param {VgKeyEvent} e */ (e) => {
                 if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
@@ -7075,7 +7150,7 @@ window.__ModuleLoader__.load({
                   h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
                 kbSearchHits.slice(0, 8).map(
-                  /** @param {any} [hit] */ (hit) =>
+                  /** @param {VgLibrarySearchHit} hit */ (hit) =>
                     h(
                       'button',
                       {
@@ -7101,7 +7176,7 @@ window.__ModuleLoader__.load({
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
               ? visibleLibrary.map(
-                  /** @param {any} [v] */ (v) =>
+                  /** @param {VgLibraryItem} v */ (v) =>
                     h(
                       'div',
                       {
@@ -7117,7 +7192,7 @@ window.__ModuleLoader__.load({
                           type: 'button',
                           className: 'vg-lib-open',
                           // Stop the bubbling row click from opening the same video twice.
-                          onClick: /** @param {any} [ev] */ (ev) => {
+                          onClick: /** @param {VgMouseEvent} ev */ (ev) => {
                             if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                             return openVideo(v.id);
                           },
@@ -7141,14 +7216,14 @@ window.__ModuleLoader__.load({
                             'div',
                             { className: 'vg-lib-tags' },
                             v.collections.slice(0, 5).map(
-                              /** @param {any} [c] */ (c) =>
+                              /** @param {string} c */ (c) =>
                                 h(
                                   'button',
                                   {
                                     key: c,
                                     type: 'button',
                                     className: 'vg-tag vg-collection-chip',
-                                    onClick: /** @param {any} [ev] */ (ev) => {
+                                    onClick: /** @param {VgMouseEvent} ev */ (ev) => {
                                       ev.stopPropagation();
                                       setLibCollection(c === libCollection ? '' : c);
                                       setLibQuery('');
@@ -7164,20 +7239,20 @@ window.__ModuleLoader__.load({
                             'div',
                             { className: 'vg-lib-tags' },
                             v.tags.slice(0, 5).map(
-                              /** @param {any} [t] */ (t) =>
+                              /** @param {string} tag */ (tag) =>
                                 h(
                                   'button',
                                   {
                                     key: t,
                                     type: 'button',
                                     className: 'vg-tag',
-                                    onClick: /** @param {any} [ev] */ (ev) => {
+                                    onClick: /** @param {VgMouseEvent} ev */ (ev) => {
                                       ev.stopPropagation();
-                                      setLibTag(t === libTag ? '' : t);
+                                      setLibTag(tag === libTag ? '' : tag);
                                       setLibQuery('');
                                     },
                                   },
-                                  '#' + t
+                                  '#' + tag
                                 )
                             )
                           )
@@ -7196,7 +7271,7 @@ window.__ModuleLoader__.load({
     }
 
     /* ---------------- stateful container ----------------
-     * StudyApp owns no markup of its own any more: useStudyState() provides the
+     * StudyApp owns no markup of its own: useStudyState() provides the
      * state bag (state, setters, loaders, actions), this function derives the
      * filter/tab view data and wires explicit props into the extracted views.
      */
@@ -7336,6 +7411,7 @@ window.__ModuleLoader__.load({
 
       const authedYt = Boolean(account?.youtube?.cookies?.configured);
 
+      /** @type {Array<[string, string]>} */
       const tabs = [
         ['overview', t('tabs.overview')],
         ['summary', t('tabs.summary')],
@@ -7350,13 +7426,13 @@ window.__ModuleLoader__.load({
       const studyKeys = tabs.map(([k]) => k);
       if (busy || tab === 'progress') studyKeys.push('progress');
       /**
-       * @param {any} [k]
+       * @param {string} k
        */
       const studyTabProps = (k) => tabButtonProps('study', k, tab === k, studyKeys, setTab);
       // A knowledge-base hit jumps inside the same StudyApp: load the video, pick the
       // study view that matches the hit kind, then seek the timestamp (no panel switch).
       /**
-       * @param {any} [hit]
+       * @param {VgKbHitRef} hit
        */
       const openKbHit = (hit) => {
         if (!hit || !hit.id) return Promise.resolve(null);
@@ -7373,10 +7449,10 @@ window.__ModuleLoader__.load({
                     ? 'overview'
                     : 'summary';
         const sec = Math.max(0, Math.floor(Number(hit.start) || 0));
-        return openVideo(hit.id).then((data) => {
+        return openVideo(/** @type {string} */ (hit.id)).then((data) => {
           if (data) {
             setTab(kindTab);
-            if (sec > 0) setSeek({ id: hit.id, sec });
+            if (sec > 0) setSeek({ id: /** @type {string} */ (hit.id), sec });
           }
           return data;
         });
@@ -7389,10 +7465,11 @@ window.__ModuleLoader__.load({
       const activeFilter = libFilter === 'generic' && !hasGeneric ? 'all' : libFilter;
       // The knowledge-base view and the sidebar library share one filter set (P2-12):
       // platform/tag/collection chosen in either place is reflected in the other.
+      /** @type {VgKbFilters} */
       const kbFilters = { platform: activeFilter, tag: libTag, collection: libCollection };
       /**
-       * @param {any} [key]
-       * @param {any} [value]
+       * @param {string} key
+       * @param {string} value
        */
       const setKbFilter = (key, value) => {
         if (key === 'platform') setLibFilter(value);
@@ -7400,7 +7477,7 @@ window.__ModuleLoader__.load({
         else if (key === 'collection') setLibCollection(value);
       };
       /**
-       * @param {any} [v]
+       * @param {VgLibraryItem} v
        */
       const statusOf = (v) => {
         if (v.error) return 'failed';
@@ -7676,7 +7753,7 @@ window.__ModuleLoader__.load({
       );
     }
     /**
-     * @param {any} [props]
+     * @param {VgPanelIconProps} props
      */
     function PanelIcon(props) {
       const size = (props && props.size) || 18;
@@ -7692,11 +7769,13 @@ window.__ModuleLoader__.load({
 
     return {
       inject: ['slots', 'locale'],
-      /** @param {any} [ctx] */
+      /** @param {VgPluginContext} ctx */
       apply(ctx) {
-        if (ctx.locale && typeof ctx.locale.register === 'function') {
+        const locale = ctx.locale;
+        if (locale && typeof locale.register === 'function') {
+          const register = locale.register;
           ctx.effect(function () {
-            return ctx.locale.register(I18N_NS, { zh: ZH, en: EN });
+            return register.call(locale, I18N_NS, { zh: ZH, en: EN });
           }, 'dsh-vidglean: dictionaries');
         }
         bindLocale(ctx && ctx.locale);

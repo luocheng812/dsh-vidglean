@@ -13,6 +13,8 @@ process.env['VIDGLEAN_HOME'] = HOME;
 const { prepareBili, ensureMedia, concatDurlParts, buildConcatList } = await import('../../src/host/media/ingest-bili.ts');
 const bili = await import('../../src/host/media/bili.ts');
 const store = await import('../../src/host/library/store.ts');
+import { errorLike } from '../../src/host/shared/errors.ts';
+import type { TranscriptSegment } from '../../src/host/shared/types.ts';
 
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
@@ -22,22 +24,155 @@ beforeEach(async () => {
   await rm(join(store.DATA_ROOT, 'library'), { recursive: true, force: true });
 });
 
-/** @param {unknown} e @returns {any} */
-const err = (e: unknown) => e as any;
+const err = (e: unknown) => errorLike(e);
 
 /** Collected log lines plus a logger function. */
 function logSink() {
-  /** @type {string[]} */
   const lines: string[] = [];
-  return { lines, log: (m: any) => lines.push(m) };
+  return { lines, log: (m: string) => lines.push(m) };
 }
 
 const BVID = 'BV1test00001';
 const CID = 111;
 const PAGE2_CID = 222;
 
-/** @param {Record<string, any>} [overrides] */
-function viewOf(overrides: Record<string, any> = {}) {
+interface BiliRef {
+  bvid: string;
+  page?: number | undefined;
+}
+interface BiliOwner {
+  name: string;
+  mid: number;
+}
+interface BiliPage {
+  page: number;
+  cid: number;
+  part?: string | undefined;
+  duration: number | string;
+}
+interface BiliView {
+  bvid?: string | undefined;
+  aid?: number | undefined;
+  cid?: number | undefined;
+  title?: string | undefined;
+  owner?: BiliOwner | undefined;
+  duration?: number | string | undefined;
+  pic?: string | undefined;
+  desc?: string | undefined;
+  stat?: { view: number; like: number } | null | undefined;
+  pubdate?: number | undefined;
+  pages?: BiliPage[] | undefined;
+}
+interface BiliSubtitle {
+  lan: string;
+  lanDoc: string;
+  url: string;
+}
+interface BiliCallOpts {
+  cookie?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
+interface BiliDashTrack {
+  url: string;
+  backupUrls: string[];
+  width?: number;
+  height?: number;
+  codecs?: string;
+}
+interface BiliDash {
+  audio: BiliDashTrack;
+  video: BiliDashTrack;
+  duration: number;
+}
+interface BiliDurlPart {
+  url: string;
+  backupUrls: string[];
+  size?: number;
+  length?: number;
+}
+interface BiliDurl {
+  url?: string;
+  backupUrls?: string[];
+  size?: number;
+  length?: number;
+  parts?: BiliDurlPart[];
+}
+interface DownloadResult {
+  path: string;
+  bytes: number;
+}
+interface AsrResult {
+  language?: string;
+  duration?: number;
+  segments: TranscriptSegment[];
+}
+interface AsrOpts {
+  model: string;
+  language: string;
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+  proxy?: string | undefined;
+}
+interface MediaOpts {
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+}
+interface ConcatCallOpts {
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+}
+type ConcatFn = (partPaths: string[], outPath: string, opts: ConcatCallOpts) => Promise<{ ok: boolean; error?: string }>;
+interface RunOpts {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+interface BiliApi {
+  resolveInput(...args: Parameters<typeof bili.resolveInput>): Promise<BiliRef>;
+  getView(...args: Parameters<typeof bili.getView>): Promise<BiliView>;
+  pickPage(view: BiliView, page?: number): BiliPage;
+  getSubtitleList(view: BiliView, cid: number, opts: BiliCallOpts): Promise<BiliSubtitle[]>;
+  fetchSubtitleSegments(item: BiliSubtitle, opts: BiliCallOpts): Promise<{ segments: TranscriptSegment[] }>;
+  getDash(...args: Parameters<typeof bili.getDash>): Promise<BiliDash>;
+  getDurl(...args: Parameters<typeof bili.getDurl>): Promise<BiliDurl>;
+  downloadTo(url: string, dest: string, opts: BiliCallOpts): Promise<DownloadResult>;
+  partPath(dest: string): string;
+}
+interface BiliDeps {
+  api: BiliApi;
+  asrTranscribe(wav: string, outJson: string, opts: AsrOpts): Promise<AsrResult>;
+  extractAudioWav(audioPath: string, wavPath: string, opts: MediaOpts): Promise<boolean>;
+  mux(audioPath: string, videoPath: string, outPath: string, opts: MediaOpts): Promise<{ ok: boolean }>;
+  concatDurlParts: ConcatFn;
+}
+interface BiliDepsCfg {
+  view?: BiliView;
+  ref?: BiliRef;
+  subs?: BiliSubtitle[];
+  segments?: (item: BiliSubtitle) => { segments: TranscriptSegment[] };
+  getDash?: BiliApi['getDash'];
+  getDurl?: BiliApi['getDurl'];
+  downloadTo?: (url: string, dest: string, opts: BiliCallOpts) => Promise<DownloadResult>;
+  asrTranscribe?: (wav: string, outJson: string, opts: AsrOpts) => Promise<AsrResult>;
+  extractAudioWav?: (audioPath: string, wavPath: string, opts: MediaOpts) => Promise<boolean>;
+  mux?: (audioPath: string, videoPath: string, outPath: string, opts: MediaOpts) => Promise<{ ok: boolean }>;
+  concatDurlParts?: ConcatFn;
+}
+interface BiliCalls {
+  resolveInput: Array<{ input: string; opts: BiliCallOpts }>;
+  getView: Array<{ ref: BiliRef; opts: BiliCallOpts }>;
+  pickPage: Array<number | undefined>;
+  getSubtitleList: Array<{ view: BiliView; cid: number; opts: BiliCallOpts }>;
+  fetchSubtitleSegments: Array<{ item: BiliSubtitle; opts: BiliCallOpts }>;
+  getDash: number;
+  getDurl: number;
+  downloads: Array<{ url: string; dest: string; opts?: BiliCallOpts }>;
+  asr: Array<{ wav: string; outJson: string; opts: AsrOpts }>;
+  extract: Array<{ audioPath: string; wav: string; opts: MediaOpts }>;
+  mux: number;
+  concat: Array<{ partPaths: string[]; outPath: string; opts: ConcatCallOpts }>;
+}
+
+function viewOf(overrides: Partial<BiliView> = {}): BiliView {
   return {
     bvid: BVID,
     aid: 1001,
@@ -60,47 +195,46 @@ function viewOf(overrides: Record<string, any> = {}) {
 /**
  * Build a fake bili API + injectable transcode deps. Unconfigured I/O throws so no real network
  * or subprocess can ever be reached.
- * @param {{ view?: any, ref?: any, subs?: any[], segments?: (item: any) => any, meta?: (url: string, opts: any) => Promise<any>, getDash?: any, getDurl?: any, downloadTo?: any, asrTranscribe?: any, extractAudioWav?: any, mux?: any, concatDurlParts?: any }} [cfg]
  */
-function makeDeps(cfg: any = {}) {
+function makeDeps(cfg: BiliDepsCfg = {}): { deps: BiliDeps; calls: BiliCalls; view: BiliView } {
   const view = cfg.view || viewOf();
-  const calls = {
-    resolveInput: [] as any[],
-    getView: [] as any[],
-    pickPage: [] as any[],
-    getSubtitleList: [] as any[],
-    fetchSubtitleSegments: [] as any[],
+  const calls: BiliCalls = {
+    resolveInput: [],
+    getView: [],
+    pickPage: [],
+    getSubtitleList: [],
+    fetchSubtitleSegments: [],
     getDash: 0,
     getDurl: 0,
-    downloads: [] as any[],
-    asr: [] as any[],
-    extract: [] as any[],
+    downloads: [],
+    asr: [],
+    extract: [],
     mux: 0,
-    concat: [] as any[],
+    concat: [],
   };
-  const api = {
-    resolveInput: async (input: any, opts: any) => {
+  const api: BiliApi = {
+    resolveInput: async (input, opts) => {
       calls.resolveInput.push({ input, opts });
       return cfg.ref || { bvid: BVID, page: 1 };
     },
-    getView: async (ref: any, opts: any) => {
+    getView: async (ref, opts) => {
       calls.getView.push({ ref, opts });
       return view;
     },
-    pickPage: (v: any, page: any) => {
+    pickPage: (v, page) => {
       calls.pickPage.push(page);
-      return bili.pickPage(v, page);
+      return bili.pickPage(v, page) as BiliPage;
     },
-    getSubtitleList: async (v: any, cid: any, opts: any) => {
+    getSubtitleList: async (v, cid, opts) => {
       calls.getSubtitleList.push({ view: v, cid, opts });
       return cfg.subs || [];
     },
-    fetchSubtitleSegments: async (item: any, opts: any) => {
+    fetchSubtitleSegments: async (item, opts) => {
       calls.fetchSubtitleSegments.push({ item, opts });
       if (cfg.segments) return cfg.segments(item);
       return { segments: [{ start: 0, end: 1, text: '默认字幕' }] };
     },
-    getDash: async (...args: any[]) => {
+    getDash: async (...args) => {
       calls.getDash += 1;
       if (cfg.getDash) return cfg.getDash(...args);
       return {
@@ -109,12 +243,12 @@ function makeDeps(cfg: any = {}) {
         duration: 100,
       };
     },
-    getDurl: async (...args: any[]) => {
+    getDurl: async (...args) => {
       calls.getDurl += 1;
       if (cfg.getDurl) return cfg.getDurl(...args);
       throw new bili.BiliError('NO_DURL', '没有 durl');
     },
-    downloadTo: async (url: any, dest: any, opts: any) => {
+    downloadTo: async (url, dest, opts) => {
       calls.downloads.push({ url, dest, opts });
       if (cfg.downloadTo) return cfg.downloadTo(url, dest, opts);
       await writeFile(dest, url.includes('audio') ? 'AUDIO-BYTES' : 'VIDEO-BYTES');
@@ -122,28 +256,28 @@ function makeDeps(cfg: any = {}) {
     },
     partPath: bili.partPath,
   };
-  const deps = {
+  const deps: BiliDeps = {
     api,
-    asrTranscribe: async (wav: any, outJson: any, opts: any) => {
+    asrTranscribe: async (wav, outJson, opts) => {
       calls.asr.push({ wav, outJson, opts });
       if (cfg.asrTranscribe) return cfg.asrTranscribe(wav, outJson, opts);
       await writeFile(outJson, '{"partial":true}');
       return { language: 'en', duration: 95, segments: [{ start: 0, end: 1.5, text: 'hello asr' }] };
     },
-    extractAudioWav: async (audioPath: any, wav: any, opts: any) => {
+    extractAudioWav: async (audioPath, wav, opts) => {
       calls.extract.push({ audioPath, wav, opts });
       if (cfg.extractAudioWav) return cfg.extractAudioWav(audioPath, wav, opts);
       await writeFile(wav, 'WAV-BYTES');
       return true;
     },
-    mux: async (audioPath: any, videoPath: any, outPath: any, opts: any) => {
+    mux: async (audioPath, videoPath, outPath, opts) => {
       calls.mux += 1;
       if (cfg.mux) return cfg.mux(audioPath, videoPath, outPath, opts);
       await writeFile(outPath, 'MUXED');
       return { ok: true };
     },
-    concatDurlParts: async (partPaths: any, outPath: any, opts: any) => {
-      if (cfg.concatDurlParts) return cfg.concatDurlParts(partPaths, outPath, opts, calls);
+    concatDurlParts: async (partPaths, outPath, opts) => {
+      if (cfg.concatDurlParts) return cfg.concatDurlParts(partPaths, outPath, opts);
       calls.concat.push({ partPaths, outPath, opts });
       let text = '';
       for (const p of partPaths) text += await readFile(p, 'utf8');
@@ -165,7 +299,7 @@ test('prepareBili: happy path 通过字幕接口保存 B 站字幕并写全 meta
   ];
   const { deps, calls } = makeDeps({
     subs,
-    segments: (item: any) => ({
+    segments: (item) => ({
       segments: [
         { start: 0, end: 1.2, text: item.lan === 'zh-Hans' ? '向量加法' : 'vector addition' },
         { start: 1.2, end: 2.4, text: '满足交换律' },
@@ -322,16 +456,16 @@ test('prepareBili: 无字幕走 ASR 成功（无中文字幕→auto，keepMedia=
     calls.downloads.map((d) => d.url),
     ['https://cdn/audio.m4s']
   );
-  assert.equal(calls.downloads[0].dest, join(dir, 'audio.m4a'));
+  assert.equal(calls.downloads[0]!.dest, join(dir, 'audio.m4a'));
   assert.equal(calls.mux, 0, 'keepMedia=false 不下载视频/不合并');
   assert.equal(calls.asr.length, 1);
   assert.equal(asrLanguage, 'auto', '无中文字幕时交给 Whisper 自动检测');
-  const asrOpts = calls.asr[0].opts;
+  const asrOpts = calls.asr[0]!.opts;
   assert.equal(asrOpts.model, 'tiny');
   assert.equal(asrOpts.proxy, 'http://127.0.0.1:7890');
   assert.equal(asrOpts.signal, ac.signal);
-  assert.equal(calls.asr[0].wav, join(dir, 'audio.wav'));
-  assert.equal(calls.asr[0].outJson, join(dir, '.asr.json'));
+  assert.equal(calls.asr[0]!.wav, join(dir, 'audio.wav'));
+  assert.equal(calls.asr[0]!.outJson, join(dir, '.asr.json'));
   assert.equal(existsSync(join(dir, 'audio.wav')), false);
   assert.equal(existsSync(join(dir, '.asr.json')), false);
   assert.equal(existsSync(join(dir, 'audio.m4a')), true);
@@ -360,7 +494,7 @@ test('prepareBili: 有中文字幕列表但字幕不可用时 ASR 语言保留 z
   const meta = await prepareBili('BV1test00001', { keepMedia: false }, deps);
   assert.equal(calls.getDash, 1);
   assert.equal(calls.asr.length, 1);
-  assert.equal(calls.asr[0].opts.language, 'zh');
+  assert.equal(calls.asr[0]!.opts.language, 'zh');
   assert.equal(meta.transcriptSource, 'local-whisper');
 });
 
@@ -408,7 +542,7 @@ test('prepareBili: 无字幕且 DASH 失败→durl 单文件回退成功；keepM
     },
     getDurl: async () => ({ url: 'https://cdn/single.mp4', backupUrls: ['https://cdn/single-backup.mp4'], size: 10 }),
   });
-  const durlDownloads: any[] = [];
+  const durlDownloads: Array<{ url: string; dest: string }> = [];
   deps.api.downloadTo = async (url, dest) => {
     durlDownloads.push({ url, dest });
     await writeFile(dest, 'SINGLE-BYTES');
@@ -461,11 +595,11 @@ test('prepareBili: 无字幕且 ASR 失败映射错误码——NO_AUDIO / ASR_FA
     let jsonSeen = '';
     const { deps } = makeDeps({
       subs: [],
-      asrTranscribe: async (_wav: any, outJson: any) => {
+      asrTranscribe: async (_wav, outJson) => {
         await writeFile(outJson, '{}');
         return { segments: [] };
       },
-      extractAudioWav: async (_in: any, wav: any) => {
+      extractAudioWav: async (_in, wav) => {
         await writeFile(wav, 'WAV');
         return true;
       },
@@ -645,7 +779,7 @@ test('ensureMedia: durl 单文件复用时 fs.link 失败则回退 copyFile 生�
 /* ------------------------------ durl multi-part concat ------------------------------ */
 
 /** @param {number} n */
-function multiDurl(n: any, prefix = 'https://cdn/seg') {
+function multiDurl(n: number, prefix = 'https://cdn/seg'): BiliDurl {
   return {
     url: `${prefix}0.mp4`,
     backupUrls: [`${prefix}0.bak`],
@@ -688,10 +822,10 @@ test('ensureMedia 多段 durl：逐段下载→按序拼接→audio.m4a 完整�
     'each segment goes to its own temp file under .durl-parts'
   );
   assert.equal(calls.concat.length, 1, 'one concat call for all three segments');
-  assert.deepEqual(calls.concat[0].partPaths, segPaths, 'concat receives segments in order');
-  assert.equal(calls.concat[0].outPath, join(dir, '.durl-parts', 'merged.mp4'));
-  assert.equal(calls.concat[0].opts.signal, ac.signal);
-  assert.equal(calls.concat[0].opts.log, log);
+  assert.deepEqual(calls.concat[0]!.partPaths, segPaths, 'concat receives segments in order');
+  assert.equal(calls.concat[0]!.outPath, join(dir, '.durl-parts', 'merged.mp4'));
+  assert.equal(calls.concat[0]!.opts.signal, ac.signal);
+  assert.equal(calls.concat[0]!.opts.log, log);
   assert.equal(calls.mux, 0, 'durl already carries audio+video');
 
   assert.equal(out.audioPath, join(dir, 'audio.m4a'));
@@ -765,7 +899,7 @@ test('prepareBili: 无字幕+DASH 失败+多段 durl → ASR 阶段拼接一次�
   assert.equal(calls.downloads.length, 3);
   assert.equal(calls.concat.length, 1, 'concat runs once in the ASR pass');
   assert.equal(calls.extract.length, 1);
-  assert.equal(calls.extract[0].audioPath, join(dir, 'audio.m4a'), 'ASR extracts from the concatenated full audio');
+  assert.equal(calls.extract[0]!.audioPath, join(dir, 'audio.m4a'), 'ASR extracts from the concatenated full audio');
   assert.equal(calls.mux, 0);
   assert.equal(await readFile(join(dir, 'audio.m4a'), 'utf8'), 'P0P1P2');
   assert.equal(await readFile(join(dir, 'video.mp4'), 'utf8'), 'P0P1P2');
@@ -825,7 +959,7 @@ test('ensureMedia 多段 durl：某段主地址失败时回退该段备用地址
     ['https://cdn/seg0.mp4', 'https://cdn/seg1-bad.mp4', 'https://cdn/seg1-good.mp4']
   );
   assert.equal(calls.concat.length, 1);
-  assert.deepEqual(calls.concat[0].partPaths, [join(dir, '.durl-parts', 'part0.m4s'), join(dir, '.durl-parts', 'part1.m4s')]);
+  assert.deepEqual(calls.concat[0]!.partPaths, [join(dir, '.durl-parts', 'part0.m4s'), join(dir, '.durl-parts', 'part1.m4s')]);
   assert.equal(await readFile(out.audioPath!, 'utf8'), 'AB');
   assert.equal(existsSync(join(dir, '.durl-parts')), false);
 });
@@ -854,7 +988,7 @@ test('ensureMedia 多段 durl：拼接失败或未产出文件 → StudyError DU
   for (const concatImpl of [
     async () => ({ ok: false, error: `${'x'.repeat(500)}TAIL-FFMPEG` }),
     async () => ({ ok: true }),
-    async (_paths: any, outPath: any) => {
+    async (_paths: string[], outPath: string) => {
       await writeFile(outPath, '');
       return { ok: true };
     },
@@ -868,8 +1002,9 @@ test('ensureMedia 多段 durl：拼接失败或未产出文件 → StudyError DU
     await assert.rejects(ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: false, log }, deps), (e) => {
       assert.equal(err(e).name, 'StudyError');
       assert.equal(err(e).code, 'DURL_CONCAT');
-      assert.match(err(e).message, /durl 多段拼接失败/);
-      assert.ok(err(e).message.includes('3 段'));
+      const message = err(e).message ?? '';
+      assert.match(message, /durl 多段拼接失败/);
+      assert.ok(message.includes('3 段'));
       return true;
     });
     assert.equal(existsSync(join(dir, '.durl-parts')), false, 'temp parts dir is cleaned on concat failure');
@@ -930,7 +1065,7 @@ test('ensureMedia 多段 durl：拼接阶段被取消 → 抛 AbortError 并清�
     subs: [],
     getDash: dashFails,
     getDurl: async () => multiDurl(2),
-    concatDurlParts: async (_paths: any, outPath: any, opts: any) => {
+    concatDurlParts: async (_paths: string[], outPath: string, opts: ConcatCallOpts) => {
       await writeFile(outPath, 'partial');
       assert.equal(opts.signal, ac.signal);
       ac.abort();
@@ -961,19 +1096,19 @@ test('concatDurlParts: injectable ffmpeg run gets concat demuxer args and an exi
     await writeFile(p0, 'A');
     await writeFile(p1, 'B');
     const out = join(dir, 'merged.mp4');
-    const runs: any[] = [];
-    const logs: any[] = [];
+    const runs: Array<{ ff: string; args: string[]; opts: RunOpts }> = [];
+    const logs: string[] = [];
     const ac = new AbortController();
     const res = await concatDurlParts(
       [p0, p1],
       out,
-      { log: (m: any) => logs.push(m), signal: ac.signal },
+      { log: (m: string) => logs.push(m), signal: ac.signal },
       {
         findFfmpeg: () => 'C:/fake/ffmpeg.exe',
-        run: async (ff: any, args: any, opts: any) => {
+        run: async (ff: string, args: string[], opts: RunOpts) => {
           runs.push({ ff, args, opts });
           const listIdx = args.indexOf('-i');
-          const listPath = args[listIdx + 1];
+          const listPath = args[listIdx + 1]!;
           assert.ok(existsSync(listPath), 'list file exists while ffmpeg runs');
           assert.equal(await readFile(listPath, 'utf8'), buildConcatList([p0, p1]));
           await writeFile(out, 'MERGED');
@@ -983,15 +1118,15 @@ test('concatDurlParts: injectable ffmpeg run gets concat demuxer args and an exi
     );
     assert.deepEqual(res, { ok: true });
     assert.equal(runs.length, 1);
-    assert.equal(runs[0].ff, 'C:/fake/ffmpeg.exe');
-    const args = runs[0].args;
+    assert.equal(runs[0]!.ff, 'C:/fake/ffmpeg.exe');
+    const args = runs[0]!.args;
     assert.equal(args[0], '-y');
     assert.deepEqual(args.slice(1, 6), ['-f', 'concat', '-safe', '0', '-i']);
-    const listPath = args[6];
+    const listPath = args[6]!;
     assert.ok(listPath.startsWith(dir) && listPath.endsWith('.txt'));
     assert.deepEqual(args.slice(7), ['-c', 'copy', '-f', 'mp4', out]);
-    assert.equal(runs[0].opts.timeoutMs, 1800000);
-    assert.equal(runs[0].opts.signal, ac.signal);
+    assert.equal(runs[0]!.opts.timeoutMs, 1800000);
+    assert.equal(runs[0]!.opts.signal, ac.signal);
     assert.equal(existsSync(listPath), false, 'concat list file is removed after success');
     assert.equal(existsSync(out), true);
     assert.ok(logs.some((m) => m.includes('ffmpeg 拼接 durl 2 段')));
@@ -1018,8 +1153,8 @@ test('concatDurlParts: non-zero ffmpeg → {ok:false, error tail}, list cleaned;
       {},
       {
         findFfmpeg: () => 'ffmpeg',
-        run: async (_ff: any, args: any) => {
-          seenList = args[args.indexOf('-i') + 1];
+        run: async (_ff: string, args: string[]) => {
+          seenList = args[args.indexOf('-i') + 1]!;
           return { code: 1, stdout: '', stderr: `${'e'.repeat(900)}TAIL-ERROR` };
         },
       }
@@ -1100,8 +1235,8 @@ test('concatDurlParts: pre-aborted signal never spawns ffmpeg; aborted run throw
         {},
         {
           findFfmpeg: () => 'ffmpeg',
-          run: async (_ff: any, args: any) => {
-            seenList = args[args.indexOf('-i') + 1];
+          run: async (_ff: string, args: string[]) => {
+            seenList = args[args.indexOf('-i') + 1]!;
             return { code: -1, stdout: '', stderr: '', aborted: true };
           },
         }

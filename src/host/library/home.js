@@ -12,7 +12,8 @@ export const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 /** Read one small artifact JSON; any read/parse failure is a zero/empty fallback (never fails the endpoint). */
 async function readJsonSafe(file, fallback) {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8'));
+    const parsed = JSON.parse(await fs.readFile(file, 'utf8'));
+    return parsed;
   } catch {
     return fallback;
   }
@@ -24,11 +25,14 @@ function toCount(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
 }
+/** A plain JSON object viewed as T (not null, not an array); callers validate each field. */
+function asObject(v) {
+  return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
+}
 /**
  * Read the three per-video artifact counts the home page needs. Only quiz/chat/notes are touched;
  * listVideos() stays a meta-only scan (see the perf budget). Malformed JSON or an unexpected shape
  * degrades to 0/empty for that file and never rejects.
- * @param {{ id: any, invalid?: boolean }} summary
  */
 async function readCounts(summary) {
   let dir;
@@ -38,7 +42,7 @@ async function readCounts(summary) {
     return { quiz: 0, chat: 0, chapters: 0, concepts: [] };
   }
   const [quiz, chat, notes] = await Promise.all([readJsonSafe(join(dir, 'quiz.json'), []), readJsonSafe(join(dir, 'chat.json'), []), readJsonSafe(join(dir, 'notes.json'), null)]);
-  const notesObj = notes && typeof notes === 'object' && !Array.isArray(notes) ? notes : null;
+  const notesObj = asObject(notes);
   const chapters = notesObj && Array.isArray(notesObj.chapters) ? notesObj.chapters.length : 0;
   const concepts = notesObj && Array.isArray(notesObj.concepts) ? notesObj.concepts : [];
   return { quiz: countOf(quiz), chat: countOf(chat), chapters, concepts };
@@ -54,11 +58,6 @@ function timeMs(iso) {
  *
  * Order: (1) learning/new before reviewed/mastered; (2) inside a group, never-reviewed
  * (lastReviewedAt == null) first, then earlier lastReviewedAt first; (3) cardCount desc, id asc.
- *
- * @param {any} summary listVideos() summary
- * @param {number} quizCount quiz.json array length
- * @param {number} nowMs
- * @returns {null | { id: string, title: string, platform: string, duration: number, state: string, reviewCount: number, lastReviewedAt: string | null, cardCount: number, quiz: number, reason: 'new' | 'due' | 'stale' }}
  */
 function queueItem(summary, quizCount, nowMs) {
   if (summary.invalid || summary.error) return null;
@@ -105,10 +104,7 @@ function compareQueue(a, b) {
 function normalizeCollection(v) {
   return typeof v === 'string' ? v.trim() : '';
 }
-/**
- * Build the knowledge-home payload from the current library.
- * @param {{ now?: Date | string | number }} [opts] now is injectable for deterministic tests
- */
+/** Build the knowledge-home payload from the current library. */
 export async function knowledgeHome({ now = new Date() } = {}) {
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const nowValue = Number.isFinite(nowMs) ? nowMs : Date.now();
@@ -131,7 +127,6 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     lastReviewedAt: null,
   };
   const collectionSet = new Set();
-  /** @type {Map<string, any>} */
   const conceptMap = new Map();
   for (const { summary, counts } of rows) {
     const s = summary;
@@ -156,8 +151,9 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     // videos it appears in; title/meaning/t come from the first occurrence (in library order).
     const seenInVideo = new Set();
     for (const raw of counts.concepts) {
-      if (!raw || typeof raw !== 'object') continue;
-      const term = typeof raw.term === 'string' ? raw.term.trim() : '';
+      const c = asObject(raw);
+      if (!c) continue;
+      const term = typeof c.term === 'string' ? c.term.trim() : '';
       if (!term) continue;
       const key = term.toLowerCase();
       if (seenInVideo.has(key)) continue;
@@ -169,8 +165,8 @@ export async function knowledgeHome({ now = new Date() } = {}) {
       }
       conceptMap.set(key, {
         term,
-        meaning: typeof raw.meaning === 'string' ? raw.meaning : '',
-        t: Number.isFinite(Number(raw.t)) && raw.t !== null && raw.t !== '' ? Number(raw.t) : 0,
+        meaning: typeof c.meaning === 'string' ? c.meaning : '',
+        t: Number.isFinite(Number(c.t)) && c.t !== null && c.t !== '' ? Number(c.t) : 0,
         id: s.id,
         title: s.title ?? '',
         platform: s.platform ?? '',

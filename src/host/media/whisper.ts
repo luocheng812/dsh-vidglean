@@ -5,12 +5,14 @@
  */
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync } from 'node:fs';
+import type { Agent } from 'node:http';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { HttpsProxyAgent } from 'https-proxy-agent';
 import * as store from '../library/store.ts';
 import { abortError } from '../shared/abort.ts';
+import type { TranscriptSegment } from '../shared/types.ts';
 
 const nodeRequire = createRequire(import.meta.url);
 
@@ -19,14 +21,28 @@ const WINDOW = 512; // Silero VAD window at 16 kHz
 const MAX_SEGMENT = 28; // Whisper hard limit is 30 s per decode; stay under it
 
 /** Hugging Face base for model files (override with HF_ENDPOINT, e.g. a local mirror). */
-function hfBase() {
+function hfBase(): string {
   return (process.env['HF_ENDPOINT'] || 'https://huggingface.co').replace(/\/$/, '');
 }
 
 /** Pinned model files: exact size + SHA-256 (from the HF repositories LFS metadata). */
 const SHARED_TOKENS_SHA = 'b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126';
 const TOKENS_SIZE = 816730;
-const MODELS: Record<string, any> = {
+
+export interface WhisperFileSpec {
+  name: string;
+  size: number;
+  sha256: string;
+}
+
+export interface WhisperModelSpec {
+  encoder: WhisperFileSpec;
+  decoder: WhisperFileSpec;
+  tokens: WhisperFileSpec;
+  [key: string]: WhisperFileSpec;
+}
+
+const MODELS = {
   tiny: {
     encoder: { name: 'tiny-encoder.int8.onnx', size: 12937772, sha256: 'd24fb083ae3b1041fc24e97971d60e280c9342201fbb67b0ab428a8b4a51a434' },
     decoder: { name: 'tiny-decoder.int8.onnx', size: 89855401, sha256: 'd2fece8dd42771f1df975c6c0445770d0c292bf7547c2cae04a6c0cc57540925' },
@@ -52,8 +68,16 @@ const MODELS: Record<string, any> = {
     decoder: { name: 'large-v3-decoder.int8.onnx', size: 1008265203, sha256: 'ebc6bfd88e162a46cb3edee8a7e727e1dcbc65cabecb19e2573695e4d495e1af' },
     tokens: { name: 'large-v3-tokens.txt', size: TOKENS_SIZE, sha256: SHARED_TOKENS_SHA },
   },
-};
-export const WHISPER_MODELS = Object.freeze(MODELS);
+} satisfies Record<string, WhisperModelSpec>;
+
+export type WhisperModelId = 'tiny' | 'base' | 'small' | 'medium' | 'large-v3';
+
+export const WHISPER_MODELS: Readonly<Record<WhisperModelId, WhisperModelSpec>> = Object.freeze(MODELS);
+
+/** Look up a model spec by a caller-provided name (undefined when unsupported). */
+function modelSpec(model: string): WhisperModelSpec | undefined {
+  return (MODELS as Record<string, WhisperModelSpec | undefined>)[model];
+}
 
 const VAD = {
   name: 'silero_vad.onnx',
@@ -62,23 +86,23 @@ const VAD = {
 };
 
 /** Directory holding the ONNX Whisper model files for one model size. */
-export function whisperModelDir(model: any = 'small') {
+export function whisperModelDir(model: string = 'small'): string {
   return join(store.DATA_ROOT, 'models', `sherpa-onnx-whisper-${model}`);
 }
 
 /** Directory holding the Silero VAD model. */
-export function whisperVadDir() {
+export function whisperVadDir(): string {
   return join(store.DATA_ROOT, 'models', 'silero-vad');
 }
 
 /** Path to silero_vad.onnx. */
-export function whisperVadPath() {
+export function whisperVadPath(): string {
   return join(whisperVadDir(), 'silero_vad.onnx');
 }
 
 /** True when every model file for `model` plus the VAD model is present. */
-export function whisperModelReady(model: any = 'small') {
-  const m = MODELS[model];
+export function whisperModelReady(model: string = 'small'): boolean {
+  const m = modelSpec(model);
   if (!m) return false;
   const dir = whisperModelDir(model);
   for (const f of [m.encoder, m.decoder, m.tokens]) if (!existsSync(join(dir, f.name))) return false;
@@ -86,9 +110,9 @@ export function whisperModelReady(model: any = 'small') {
 }
 
 /** Whether the sherpa-onnx native addon can be loaded (installed for this platform). */
-export function sherpaAvailable() {
+export function sherpaAvailable(): boolean {
   try {
-    const s = nodeRequire('sherpa-onnx-node');
+    const s = nodeRequire('sherpa-onnx-node') as unknown as { OfflineRecognizer?: unknown; Vad?: unknown } | null | undefined;
     return Boolean(s && s.OfflineRecognizer && s.Vad);
   } catch {
     return false;
@@ -96,17 +120,17 @@ export function sherpaAvailable() {
 }
 
 /** Download URL for one file of a Whisper model repo; honours HF_ENDPOINT. */
-export function modelUrl(model: any, file: any) {
+export function modelUrl(model: string, file: string): string {
   return `${hfBase()}/csukuangfj/sherpa-onnx-whisper-${model}/resolve/main/${file}`;
 }
 
 /** Download URL for the pinned Silero VAD model; honours HF_ENDPOINT just like modelUrl. */
-export function vadUrl() {
+export function vadUrl(): string {
   return `${hfBase()}/csukuangfj/vad/resolve/main/silero_vad.onnx`;
 }
 
-function sleep(ms: any, signal: any) {
-  return new Promise((resolve: any, reject: any) => {
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
     const t = setTimeout(resolve, ms);
     signal?.addEventListener(
       'abort',
@@ -120,21 +144,21 @@ function sleep(ms: any, signal: any) {
 }
 
 /** Minimal HTTP(S) GET returning the full body; follows redirects. */
-function httpGet(url: any, headers: any = {}, agent: any, signal: any): Promise<{ status: number; body: any }> {
-  const https = nodeRequire('node:https');
-  const http = nodeRequire('node:http');
-  return new Promise((resolve: any, reject: any) => {
+function httpGet(url: string, headers: Record<string, string> = {}, agent: Agent | undefined, signal: AbortSignal | undefined): Promise<{ status: number; body: Buffer }> {
+  const https = nodeRequire('node:https') as typeof import('node:https');
+  const http = nodeRequire('node:http') as typeof import('node:http');
+  return new Promise((resolve, reject) => {
     const u = new URL(url);
     const mod = u.protocol === 'http:' ? http : https;
-    const req = mod.get(u, { headers, agent, signal }, (res: any) => {
+    const req = mod.get(u, { headers, agent, signal }, (res) => {
       const loc = res.headers.location;
-      if (res.statusCode >= 300 && res.statusCode < 400 && loc && loc !== url) {
+      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && loc && loc !== url) {
         res.resume();
         httpGet(new URL(loc, url).toString(), headers, agent, signal).then(resolve, reject);
         return;
       }
-      const chunks: any[] = [];
-      res.on('data', (c: any) => chunks.push(c));
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode || 0, body: Buffer.concat(chunks) }));
       res.on('error', reject);
     });
@@ -143,8 +167,8 @@ function httpGet(url: any, headers: any = {}, agent: any, signal: any): Promise<
 }
 
 /** Fetch one byte range with retries; returns the exact bytes or throws. */
-async function fetchRange(url: any, start: any, end: any, agent: any, signal: any) {
-  let lastError;
+async function fetchRange(url: string, start: number, end: number, agent: Agent | undefined, signal?: AbortSignal): Promise<Buffer> {
+  let lastError: unknown;
   for (let attempt = 1; attempt <= 5; attempt++) {
     try {
       const r = await httpGet(url, { Range: `bytes=${start}-${end}` }, agent, signal);
@@ -156,7 +180,7 @@ async function fetchRange(url: any, start: any, end: any, agent: any, signal: an
       }
       if (r.body.length !== want) throw new Error(`short range ${r.body.length}/${want}`);
       return r.body;
-    } catch (e: any) {
+    } catch (e) {
       if (signal?.aborted) throw abortError();
       lastError = e;
       await sleep(1000 * attempt, signal);
@@ -165,37 +189,47 @@ async function fetchRange(url: any, start: any, end: any, agent: any, signal: an
   throw lastError;
 }
 
-async function sha256File(file: any) {
-  return new Promise((resolve: any, reject: any) => {
+async function sha256File(file: string): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
     const h = createHash('sha256');
     const s = createReadStream(file);
-    s.on('data', (d: any) => h.update(d));
+    s.on('data', (d: Buffer) => h.update(d));
     s.on('end', () => resolve(h.digest('hex')));
     s.on('error', reject);
   });
 }
 
-const inflight = new Map();
+const inflight = new Map<string, Promise<string>>();
+
+/** Metadata pinned for one model file: exact size + SHA-256. */
+export interface ModelMeta {
+  size: number;
+  sha256: string;
+  label?: string | undefined;
+}
+
+export interface DownloadModelFileOpts {
+  log?: ((m: string) => void) | undefined;
+  proxy?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
 
 /**
  * Download one file with 4 MiB parallel Range requests, then verify size + SHA-256
  * before rename. A partial file left by an interrupted run is discarded and re-fetched.
- * @param {string} url
- * @param {string} dest
- * @param {{ size: number, sha256: string, label?: string }} meta
- * @param {{ log?: (m: string) => void, proxy?: string, signal?: AbortSignal }} [opts]
  */
-export async function downloadModelFile(url: any, dest: any, meta: any, { log = () => {}, proxy = '', signal }: any = {}) {
+export async function downloadModelFile(url: string, dest: string, meta: ModelMeta, { log = () => {}, proxy = '', signal }: DownloadModelFileOpts = {}): Promise<string> {
   if (existsSync(dest)) {
     const st = await fs.stat(dest);
     if (st.size === meta.size && (await sha256File(dest)) === meta.sha256) return dest;
     await fs.rm(dest, { force: true });
   }
   const key = dest;
-  if (inflight.has(key)) {
+  const sharedDownload = inflight.get(key);
+  if (sharedDownload) {
     // Reuse the shared download without inheriting the first caller's AbortSignal: cancelling
     // one ASR job must not fail another job that merely waits for the same model file.
-    return waitShared(inflight.get(key), signal);
+    return waitShared(sharedDownload, signal);
   }
   const ac = new AbortController();
   const onAbort = () => ac.abort();
@@ -206,7 +240,7 @@ export async function downloadModelFile(url: any, dest: any, meta: any, { log = 
   const p = (async () => {
     await fs.mkdir(join(dest, '..'), { recursive: true });
     const part = `${dest}.part`;
-    let agent: any;
+    let agent: Agent | undefined;
     if (proxy) {
       try {
         agent = new HttpsProxyAgent(proxy);
@@ -235,7 +269,7 @@ export async function downloadModelFile(url: any, dest: any, meta: any, { log = 
         }
       };
       await Promise.all(Array.from({ length: Math.min(CONC, chunks) }, () => worker()));
-    } catch (e: any) {
+    } catch (e) {
       await handle.close().catch(() => {});
       await fs.rm(part, { force: true }).catch(() => {});
       throw e;
@@ -259,23 +293,19 @@ export async function downloadModelFile(url: any, dest: any, meta: any, { log = 
 /**
  * Await a shared download promise while observing THIS caller's AbortSignal (the download
  * itself keeps running for other subscribers).
- * @template T
- * @param {Promise<T>} shared
- * @param {AbortSignal} [signal]
- * @returns {Promise<T>}
  */
-function waitShared(shared: any, signal: any) {
+function waitShared<T>(shared: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return shared;
   if (signal.aborted) return Promise.reject(abortError());
-  return new Promise((resolve: any, reject: any) => {
+  return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(abortError());
     signal.addEventListener('abort', onAbort, { once: true });
     shared.then(
-      (v: any) => {
+      (v) => {
         signal.removeEventListener('abort', onAbort);
         resolve(v);
       },
-      (e: any) => {
+      (e: unknown) => {
         signal.removeEventListener('abort', onAbort);
         reject(e);
       }
@@ -283,21 +313,36 @@ function waitShared(shared: any, signal: any) {
   });
 }
 
+export interface EnsureWhisperModelOpts {
+  log?: ((m: string) => void) | undefined;
+  proxy?: string | undefined;
+  signal?: AbortSignal | undefined;
+}
+
+export interface EnsureWhisperModelDeps {
+  downloadModelFile?(url: string, dest: string, meta: ModelMeta, opts: DownloadModelFileOpts): Promise<unknown> | unknown;
+}
+
+export interface EnsureWhisperModelResult {
+  modelDir: string;
+  vadPath: string;
+}
+
 /**
  * Ensure the Whisper ONNX model for `model` and the Silero VAD model are present,
  * downloading/verifying any missing files.
- * @param {string} model
- * @param {{ log?: (m: string) => void, proxy?: string, signal?: AbortSignal }} [opts]
- * @param {{ downloadModelFile?: typeof downloadModelFile }} [deps] 测试可注入的下载器（缺省使用真实实现）
- * @returns {Promise<{ modelDir: string, vadPath: string }>}
  */
-export async function ensureWhisperModel(model: any = 'small', { log = () => {}, proxy = '', signal }: any = {}, deps: any = {}) {
-  const m = MODELS[model];
+export async function ensureWhisperModel(
+  model: string = 'small',
+  { log = () => {}, proxy = '', signal }: EnsureWhisperModelOpts = {},
+  deps: EnsureWhisperModelDeps = {}
+): Promise<EnsureWhisperModelResult> {
+  const m = modelSpec(model);
   if (!m) throw new Error(`不支持的转写模型：${model}`);
   const download = deps.downloadModelFile || downloadModelFile;
   const dir = whisperModelDir(model);
   const vadPath = whisperVadPath();
-  for (const key of ['encoder', 'decoder', 'tokens']) {
+  for (const key of ['encoder', 'decoder', 'tokens'] as const) {
     const f = m[key];
     await download(modelUrl(model, f.name), join(dir, f.name), { size: f.size, sha256: f.sha256, label: f.name }, { log, proxy, signal });
   }
@@ -305,16 +350,19 @@ export async function ensureWhisperModel(model: any = 'small', { log = () => {},
   return { modelDir: dir, vadPath };
 }
 
+export interface Wav16k {
+  samples: Float32Array;
+  sampleRate: number;
+  duration: number;
+}
+
 /**
  * Parse 16-bit mono 16 kHz PCM WAV (skipping extra chunks) into Float32Array samples.
- * @param {string} file
- * @returns {{ samples: Float32Array, sampleRate: number, duration: number }}
  */
-export function readWav16k(file: any) {
+export function readWav16k(file: string): Wav16k {
   const buf = readFileSync(file);
   if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') throw new Error('不是 WAV 文件');
   let off = 12;
-  /** @type {{ format: number, channels: number, rate: number, bits: number } | null} */
   let fmt: { format: number; channels: number; rate: number; bits: number } | null = null;
   let dataStart = -1;
   let dataLen = 0;
@@ -340,17 +388,68 @@ export function readWav16k(file: any) {
   return { samples, sampleRate: SAMPLE_RATE, duration: n / SAMPLE_RATE };
 }
 
+/** Minimal structural view of the sherpa-onnx-node native API used below. */
+interface SherpaResult {
+  lang?: string | undefined;
+  text?: string | undefined;
+  segment_timestamps?: number[] | undefined;
+  segment_durations?: number[] | undefined;
+  segment_texts?: string[] | undefined;
+}
+
+interface SherpaStream {
+  acceptWaveform(wave: { sampleRate: number; samples: Float32Array }): void;
+}
+
+interface SherpaRecognizer {
+  createStream(): SherpaStream;
+  decode(stream: SherpaStream): void;
+  getResult(stream: SherpaStream): SherpaResult;
+}
+
+interface SherpaVadSegment {
+  start: number;
+  samples: Float32Array;
+}
+
+interface SherpaVad {
+  reset(): void;
+  isEmpty(): boolean;
+  front(copy: boolean): SherpaVadSegment | undefined;
+  pop(): void;
+  acceptWaveform(samples: Float32Array): void;
+  flush(): void;
+}
+
+interface SherpaModule {
+  OfflineRecognizer: new (config: unknown) => SherpaRecognizer;
+  Vad: new (config: unknown, bufferSeconds: number) => SherpaVad;
+}
+
+export interface TranscribeWavOptions {
+  model?: string | undefined;
+  language?: string | undefined;
+  numThreads?: number | undefined;
+}
+
+export interface TranscribeWavDeps {
+  /** Injectable native loader (defaults to require('sherpa-onnx-node')). */
+  loadSherpa?: () => unknown;
+}
+
+export interface TranscribeWavResult {
+  language: string;
+  duration: number;
+  segments: TranscriptSegment[];
+}
+
 /**
  * Transcribe a 16 kHz mono WAV with sherpa-onnx Whisper + Silero VAD.
  * The native decode is synchronous: call this from the dedicated worker process, not the host.
- * @param {string} wavPath
- * @param {{ model?: string, language?: string, numThreads?: number }} [opts]
- * @param {{ loadSherpa?: () => any }} [deps] 测试可注入的 native 加载器（缺省 require('sherpa-onnx-node')）
- * @returns {{ language: string, duration: number, segments: Array<{ start: number, end: number, text: string }> }}
  */
-export function transcribeWav(wavPath: any, { model = 'small', language = 'zh', numThreads = 4 }: any = {}, deps: any = {}) {
-  if (!MODELS[model]) throw new Error(`不支持的转写模型：${model}`);
-  const sherpa = (deps.loadSherpa || (() => nodeRequire('sherpa-onnx-node')))();
+export function transcribeWav(wavPath: string, { model = 'small', language = 'zh', numThreads = 4 }: TranscribeWavOptions = {}, deps: TranscribeWavDeps = {}): TranscribeWavResult {
+  if (!modelSpec(model)) throw new Error(`不支持的转写模型：${model}`);
+  const sherpa = (deps.loadSherpa || (() => nodeRequire('sherpa-onnx-node')))() as unknown as SherpaModule;
   const dir = whisperModelDir(model);
   const lang = language && language !== 'auto' ? language : '';
   const recognizer = new sherpa.OfflineRecognizer({
@@ -388,10 +487,13 @@ export function transcribeWav(wavPath: any, { model = 'small', language = 'zh', 
   );
   const { samples } = readWav16k(wavPath);
   const duration = samples.length / SAMPLE_RATE;
-  const segments: any[] = [];
+  interface WorkingSegment extends TranscriptSegment {
+    chunkEnd: number;
+  }
+  const segments: WorkingSegment[] = [];
   let detected = '';
   vad.reset();
-  const decodeSpeech = (speechSamples: any, startSec: any, endSec: any) => {
+  const decodeSpeech = (speechSamples: Float32Array, startSec: number, endSec: number) => {
     const stream = recognizer.createStream();
     stream.acceptWaveform({ sampleRate: SAMPLE_RATE, samples: speechSamples });
     recognizer.decode(stream);
@@ -415,6 +517,7 @@ export function transcribeWav(wavPath: any, { model = 'small', language = 'zh', 
   const drain = () => {
     while (!vad.isEmpty()) {
       const seg = vad.front(false); // false = copy native buffer (Electron/V8 memory cage safe)
+      if (!seg) break;
       const startSec = seg.start / SAMPLE_RATE;
       decodeSpeech(seg.samples, startSec, startSec + seg.samples.length / SAMPLE_RATE);
       vad.pop();
@@ -426,15 +529,16 @@ export function transcribeWav(wavPath: any, { model = 'small', language = 'zh', 
   }
   vad.flush();
   drain();
-  segments.sort((a: any, b: any) => a.start - b.start);
+  segments.sort((a, b) => a.start - b.start);
   // sherpa quirk: a decode window ending on a start-timestamp token yields a zero-length final segment.
   for (let i = 0; i < segments.length; i++) {
     const s = segments[i];
+    if (!s) continue;
     if (s.end <= s.start) {
       const next = segments[i + 1];
       s.end = next && next.start > s.start && next.start <= s.chunkEnd ? next.start : Math.max(s.start + 0.01, s.chunkEnd);
     }
-    delete s.chunkEnd;
+    delete (s as Partial<WorkingSegment>).chunkEnd;
     s.start = +s.start.toFixed(2);
     s.end = +s.end.toFixed(2);
   }

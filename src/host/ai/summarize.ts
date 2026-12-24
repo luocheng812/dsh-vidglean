@@ -4,16 +4,18 @@ import { metaBlock, transcriptForPrompt, SUMMARY_SYSTEM, SUMMARY_CHUNK_SYSTEM, S
 import { CHUNK_MAX_CHARS, SUMMARY_INPUT_BUDGET, chunkKey, chunkTranscript, promptVersion, transcriptNeedsChunking, chunkCachePath, runChunkMap } from './chunks.ts';
 import { clock } from '../shared/clock.ts';
 import { throwIfAborted } from '../shared/abort.ts';
+import type { LlmRoute, TaskContext, TaskOpts, Transcript, VideoMeta } from '../shared/types.ts';
+import type { TranscriptChunk } from './chunks.ts';
 
 export { PROMPT_VERSION, promptVersion } from './chunks.ts';
 
 /** File holding one video's cached chunk summaries: <DATA_ROOT>/cache/<id>/chunk-summaries.json. */
-export function chunkSummariesPath(id: any) {
+export function chunkSummariesPath(id: string | number | null | undefined): string {
   return chunkCachePath(id, 'summary');
 }
 
 /** Prompt for one chunk: same video metadata + this chunk's timestamped transcript. */
-function chunkPrompt(meta: any, chunk: any, total: any, segmentCount: any) {
+function chunkPrompt(meta: VideoMeta | null | undefined, chunk: TranscriptChunk, total: number, segmentCount: number): string {
   return [
     metaBlock(meta),
     '',
@@ -27,12 +29,12 @@ function chunkPrompt(meta: any, chunk: any, total: any, segmentCount: any) {
 }
 
 /** Reduce prompt: video header/footer metadata + all chunk digests, asking for the same 7 sections. */
-function reducePrompt(meta: any, chunks: any, summaries: any, transcript: any) {
+function reducePrompt(meta: VideoMeta | null | undefined, chunks: readonly TranscriptChunk[], summaries: Map<string, string>, transcript: Transcript | null | undefined): string {
   const segs = transcript?.segments || [];
   const firstStart = Number(segs[0]?.start) || 0;
   const last = segs[segs.length - 1];
   const lastEnd = Math.max(Number(last?.start) || 0, Number(last?.end) || 0);
-  const parts = chunks.map((c: any) => `### 第 ${c.index + 1} / ${chunks.length} 块（${clock(c.start)}–${clock(c.end)}）\n${(summaries.get(chunkKey(c)) || '').trim()}`);
+  const parts = chunks.map((c) => `### 第 ${c.index + 1} / ${chunks.length} 块（${clock(c.start)}–${clock(c.end)}）\n${(summaries.get(chunkKey(c)) || '').trim()}`);
   return [
     metaBlock(meta),
     '',
@@ -45,14 +47,13 @@ function reducePrompt(meta: any, chunks: any, summaries: any, transcript: any) {
   ].join('\n');
 }
 
-/**
- * @param {any} ctx
- * @param {{ provider: string, model: string } | null} route
- * @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts]
- */
-export async function summarize(ctx: any, route: any, { meta, transcript, signal, sessionId, log, onProgress, force = false }: any = {}) {
+export async function summarize(
+  ctx: TaskContext | null | undefined,
+  route: LlmRoute | null | undefined,
+  { meta, transcript, signal, sessionId, log, onProgress, force = false }: TaskOpts = {}
+): Promise<string> {
   throwIfAborted(signal);
-  const emitLog = typeof log === 'function' ? log : () => {};
+  const emitLog: (m: string) => void = typeof log === 'function' ? log : () => {};
   // 不超预算：保持历史路径——把完整转写稿（transcriptForPrompt 预算内）一次送入 LLM。
   if (!transcriptNeedsChunking(transcript, SUMMARY_INPUT_BUDGET)) {
     const full = transcriptForPrompt(transcript, SUMMARY_INPUT_BUDGET);
@@ -69,7 +70,7 @@ export async function summarize(ctx: any, route: any, { meta, transcript, signal
   const id = meta?.id || sessionId || 'unknown';
   const total = chunks.length;
   emitLog(`转写稿较长，分 ${total} 块总结（每块 ≤ ${CHUNK_MAX_CHARS} 字符）`);
-  const { values: summaries } = await runChunkMap({
+  const { values: summaries } = await runChunkMap<string>({
     ctx,
     route,
     meta,
@@ -84,8 +85,8 @@ export async function summarize(ctx: any, route: any, { meta, transcript, signal
     force,
     // chunkPrompt embeds metaBlock(meta): a title/author/desc change must invalidate cached chunks.
     signatureExtra: metaBlock(meta),
-    promptForChunk: (chunk: any, all: any) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
-    parse: (raw: any) => raw,
+    promptForChunk: (chunk, all) => chunkPrompt(meta, chunk, all, transcript?.segments?.length || 0),
+    parse: (raw) => raw,
     label: '分块摘要',
     cacheId: id,
     sessionId,

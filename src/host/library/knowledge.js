@@ -7,6 +7,7 @@ import * as store from './store.js';
 import { renderNotesMarkdown } from '../ai/markdown.js';
 import { tokenize, tokenizeIndex } from '../shared/text.js';
 import { mapLimit } from '../shared/map-limit.js';
+import { errorLike } from '../shared/errors.js';
 export function normTag(t) {
   return String(t ?? '')
     .trim()
@@ -72,13 +73,11 @@ export const SEARCH_INDEX_LOCK_FILE = join(store.DATA_ROOT, 'cache', 'search-ind
 export const SEARCH_INDEX_LOCK_WAIT_MS = 2000;
 export const SEARCH_INDEX_LOCK_RETRY_MS = 25;
 export const SEARCH_INDEX_LOCK_STALE_MS = 30000;
-/** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
 const searchCache = new Map();
 let searchBuilds = 0;
 let searchLoads = 0;
 let searchSaves = 0;
 let searchIndexLoaded = false;
-/** @type {Promise<void> | null} */
 let searchIndexLoad = null;
 /** The persisted index existed but could not be used (corrupt / wrong version); rewrite it after the next scan. */
 let searchIndexBroken = false;
@@ -101,12 +100,12 @@ function searchIndexLockConfig() {
 }
 /** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
 function searchLockPidAlive(pid) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+  if (!Number.isInteger(pid) || typeof pid !== 'number' || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
   } catch (e) {
-    return e?.code === 'EPERM';
+    return errorLike(e).code === 'EPERM';
   }
 }
 const searchLockSleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -117,7 +116,6 @@ const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
  * a dead pid, our own leftover pid, or older than staleMs is removed and retried. Waits at most
  * waitMs for another live process to release it. Returns null when the lock is still held (the
  * caller skips this write: best effort, never throws) or when the lock file cannot be created.
- * @returns {Promise<{ file: string, token: string } | null>}
  */
 async function acquireSearchIndexLock() {
   const cfg = searchIndexLockConfig();
@@ -137,7 +135,8 @@ async function acquireSearchIndexLock() {
       // Windows reports EPERM/EACCES/EBUSY (not EEXIST) while another process is removing the
       // lock file or has it briefly open; that is a transient "held" state, not a real failure.
       // Treat it like EEXIST and retry until the deadline instead of giving up on this write.
-      if (e?.code !== 'EEXIST' && !TRANSIENT_LOCK_CODES.has(e?.code)) return null;
+      const code = errorLike(e).code;
+      if (code !== 'EEXIST' && !TRANSIENT_LOCK_CODES.has(String(code))) return null;
     }
     if (fh) {
       try {
@@ -157,8 +156,9 @@ async function acquireSearchIndexLock() {
       raw = await fs.readFile(file, 'utf8');
       mtimeMs = (await fs.stat(file)).mtimeMs;
     } catch (e) {
-      if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
-      if (TRANSIENT_LOCK_CODES.has(e?.code)) {
+      const code = errorLike(e).code;
+      if (code === 'ENOENT') continue; // released while we looked; retry immediately
+      if (TRANSIENT_LOCK_CODES.has(String(code))) {
         // The holder is mid-remove (Windows EPERM/EACCES/EBUSY): sleep and look again.
         if (Date.now() >= deadline) return null;
         await searchLockSleep(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
@@ -168,13 +168,14 @@ async function acquireSearchIndexLock() {
     }
     let rec = null;
     try {
-      rec = JSON.parse(raw);
+      const parsedRec = JSON.parse(raw);
+      rec = parsedRec && typeof parsedRec === 'object' ? parsedRec : null;
     } catch {}
-    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
-    const age = recOk ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
+    const recOk = rec !== null && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
+    const age = recOk && rec ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
     // Own pid with a fresh ts can only be a leftover from a previous crashed run: our writes are
     // serialized by searchSaveTail, so this process never holds two search-index locks at once.
-    const alive = recOk && rec.pid !== process.pid && searchLockPidAlive(rec.pid);
+    const alive = Boolean(rec && recOk && rec.pid !== process.pid && searchLockPidAlive(rec.pid));
     const stale = !recOk ? age > cfg.staleMs : !alive || age > cfg.staleMs;
     if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter took.
@@ -184,9 +185,10 @@ async function acquireSearchIndexLock() {
       } catch {}
       let sameLock = false;
       try {
-        if (recOk) {
+        if (recOk && rec) {
           const again = JSON.parse(againRaw ?? '');
-          sameLock = Boolean(again) && again.token === rec.token && again.pid === rec.pid && Number(again.ts) === Number(rec.ts);
+          const againRec = again && typeof again === 'object' ? again : null;
+          sameLock = Boolean(againRec && againRec.token === rec.token && againRec.pid === rec.pid && Number(againRec.ts) === Number(rec.ts));
         } else {
           sameLock = againRaw === raw;
         }
@@ -204,7 +206,9 @@ async function releaseSearchIndexLock(held) {
       const raw = await fs.readFile(held.file, 'utf8').catch(() => null);
       if (raw !== null) {
         try {
-          if (JSON.parse(raw)?.token !== held.token) return; // not ours (should not happen)
+          const parsed = JSON.parse(raw);
+          const token = parsed && typeof parsed === 'object' ? parsed.token : undefined;
+          if (token !== held.token) return; // not ours (should not happen)
         } catch {
           return;
         }
@@ -265,7 +269,6 @@ async function buildSearchDoc(dir) {
   const meta = await readJson(join(dir, 'meta.json'), null);
   if (!meta) return null;
   const tags = normTags(meta.tags);
-  /** @type {string[]} */
   const textParts = [meta.title, meta.author, meta.desc || '', tags.join(' '), (meta.collections || []).join(' ')];
   try {
     const notes = await readJson(join(dir, 'notes.json'), null);
@@ -302,7 +305,7 @@ async function buildSearchDoc(dir) {
     // Full transcript text: no silent 20000-char cut anymore.
     if (tr?.segments) textParts.push(tr.segments.map((s) => s.text).join(' '));
   } catch {}
-  const text = textParts.filter((p) => typeof p === 'string' && p).join('\n');
+  const text = textParts.filter((p) => typeof p === 'string' && p.length > 0).join('\n');
   const hay = text.toLowerCase();
   // Index tokens include CJK unigrams so a one-character query can match a multi-character word.
   const tokens = new Set(tokenizeIndex(hay));
@@ -315,7 +318,6 @@ async function buildSearchDoc(dir) {
  * the wrapper stays plain JSON (schema/version visible; corrupt or old files are simply rebuilt).
  */
 function encodeSearchIndex() {
-  /** @type {Array<{ n: string, s: string, m: any, t: string, k: string[] }>} */
   const entries = [];
   for (const [name, entry] of searchCache) {
     if (!entry?.doc) continue;
@@ -329,6 +331,23 @@ function encodeSearchIndex() {
     encoding: 'gzip+base64',
     data: gz,
   });
+}
+/** Validate one decoded persisted index entry; null when any field has the wrong shape. */
+function asSearchIndexEntry(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const e = raw;
+  if (
+    typeof e.n !== 'string' ||
+    !e.n ||
+    typeof e.s !== 'string' ||
+    !e.m ||
+    typeof e.m !== 'object' ||
+    typeof e.t !== 'string' ||
+    !Array.isArray(e.k) ||
+    e.k.some((t) => typeof t !== 'string')
+  )
+    return null;
+  return { n: e.n, s: e.s, m: e.m, t: e.t, k: e.k };
 }
 /**
  * Restore entries from the persisted index once per cache generation. Any problem (missing,
@@ -350,38 +369,29 @@ async function loadSearchIndex() {
       parsed = JSON.parse(await fs.readFile(SEARCH_INDEX_FILE, 'utf8'));
     } catch (e) {
       // ENOENT is a normal cold start; an unreadable/corrupt file is repaired after the next scan.
-      if (e?.code !== 'ENOENT') searchIndexBroken = true;
+      if (errorLike(e).code !== 'ENOENT') searchIndexBroken = true;
       return;
     }
-    if (!parsed || parsed.schema !== SEARCH_INDEX_SCHEMA || parsed.version !== SEARCH_INDEX_VERSION || parsed.encoding !== 'gzip+base64' || typeof parsed.data !== 'string') {
+    const wrapper = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    if (!wrapper || wrapper.schema !== SEARCH_INDEX_SCHEMA || wrapper.version !== SEARCH_INDEX_VERSION || wrapper.encoding !== 'gzip+base64' || typeof wrapper.data !== 'string') {
       searchIndexBroken = true;
       return;
     }
-    let entries;
+    let rawEntries;
     try {
-      entries = JSON.parse(gunzipSync(Buffer.from(parsed.data, 'base64')).toString('utf8'));
+      rawEntries = JSON.parse(gunzipSync(Buffer.from(wrapper.data, 'base64')).toString('utf8'));
     } catch {
       searchIndexBroken = true;
       return;
     }
-    if (!Array.isArray(entries)) {
+    if (!Array.isArray(rawEntries)) {
       searchIndexBroken = true;
       return;
     }
     let loaded = 0;
-    for (const e of entries) {
-      if (
-        !e ||
-        typeof e.n !== 'string' ||
-        !e.n ||
-        typeof e.s !== 'string' ||
-        !e.m ||
-        typeof e.m !== 'object' ||
-        typeof e.t !== 'string' ||
-        !Array.isArray(e.k) ||
-        e.k.some((t) => typeof t !== 'string')
-      )
-        continue;
+    for (const rawEntry of rawEntries) {
+      const e = asSearchIndexEntry(rawEntry);
+      if (!e) continue;
       // Valid per-entry shape: restore it with the same in-memory doc shape buildSearchDoc produces.
       putSearchCache(e.n, { sig: e.s, doc: { meta: e.m, text: e.t, hay: e.t.toLowerCase(), tokens: new Set(e.k) } });
       loaded++;
@@ -426,7 +436,6 @@ function saveSearchIndex() {
 /**
  * Remove one video from the search cache immediately (call after deleting its library dir) and
  * rewrite the persisted index when it has already been loaded; otherwise the next search prunes it.
- * @param {string} id
  */
 export async function forgetSearchVideo(id) {
   let name = '';
@@ -442,8 +451,6 @@ export async function forgetSearchVideo(id) {
  * Full-library search over titles, authors, tags, summaries, notes, cards, quiz and the full transcript.
  * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
  * query token must be present (AND). Results keep the metaKnowledge shape plus a snippet.
- * @param {string} query
- * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
  */
 export async function searchLibrary(query, { platform = '', tag = '', collection = '', limit = 20 } = {}) {
   const q = String(query || '').trim();
@@ -522,8 +529,6 @@ export async function searchLibrary(query, { platform = '', tag = '', collection
  * candidates with their metadata, snippet and matched terms. Unlike searchLibrary (strict AND,
  * listing order) this allows partial matches and sorts by relevance, which is what cross-video Q&A
  * needs: a question contains many bigrams that no single video transcript contains verbatim.
- * @param {string} query
- * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
  */
 export async function searchLibraryScored(query, { platform = '', tag = '', collection = '', limit = 5 } = {}) {
   const q = String(query || '').trim();
@@ -540,7 +545,6 @@ export async function searchLibraryScored(query, { platform = '', tag = '', coll
       searchCache.delete(key);
       indexDirty = true;
     }
-  /** @type {Array<{ doc: any, order: number }>} */
   const docs = [];
   let order = 0;
   const CHUNK = 16;
@@ -573,11 +577,9 @@ export async function searchLibraryScored(query, { platform = '', tag = '', coll
   }
   const n = docs.length;
   if (n) {
-    /** @type {Map<string, number>} */
     const df = new Map();
     for (const { doc } of docs) for (const t of terms) if (doc.tokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
     const idf = (t) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
-    /** @type {Array<{ hit: any, score: number, order: number }>} */
     const scored = [];
     for (const { doc, order: ord } of docs) {
       const matched = terms.filter((t) => doc.tokens.has(t));
@@ -610,7 +612,6 @@ export async function searchLibraryScored(query, { platform = '', tag = '', coll
   return [];
 }
 /** Build a portable, read-only knowledge pack (no cookies, no media): manifest + markdown + json. */
-/** @param {string[] | null} ids @param {{ outDir?: string, includeTranscript?: boolean, includeChat?: boolean }} [opts] */
 export async function buildKnowledgePack(ids, { outDir, includeTranscript = false, includeChat = false } = {}) {
   const all = await store.listVideos();
   const chosen = ids && ids.length ? all.filter((v) => ids.includes(v.id)) : all;
@@ -619,7 +620,9 @@ export async function buildKnowledgePack(ids, { outDir, includeTranscript = fals
   await fs.mkdir(dir, { recursive: true });
   let generatorVersion = '0.0.0';
   try {
-    generatorVersion = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version || generatorVersion;
+    const pkg = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8'));
+    const version = pkg && typeof pkg === 'object' ? pkg.version : undefined;
+    if (typeof version === 'string' && version) generatorVersion = version;
   } catch {}
   const manifest = {
     schema: 'dsh-vidglean/knowledge-pack@1',
@@ -721,7 +724,7 @@ async function readPackText(file) {
   try {
     return await fs.readFile(file, 'utf8');
   } catch (e) {
-    if (e?.code === 'ENOENT') return null;
+    if (errorLike(e).code === 'ENOENT') return null;
     throw e;
   }
 }
@@ -740,15 +743,16 @@ function parsePackSummary(markdown, title) {
 /** Structural checks for imported notes.json. Returns '' when valid, otherwise a human-readable reason. */
 function validateNotesShape(n) {
   if (!isPackObject(n)) return 'notes.json 应为对象';
-  if (n.title !== undefined && typeof n.title !== 'string') return 'notes.json.title 应为字符串';
-  if (n.overview !== undefined && typeof n.overview !== 'string') return 'notes.json.overview 应为字符串';
+  if (n['title'] !== undefined && typeof n['title'] !== 'string') return 'notes.json.title 应为字符串';
+  if (n['overview'] !== undefined && typeof n['overview'] !== 'string') return 'notes.json.overview 应为字符串';
   for (const k of ['chapters', 'concepts', 'formulas', 'tips', 'takeaways']) {
     if (n[k] !== undefined && !Array.isArray(n[k])) return `notes.json.${k} 应为数组`;
   }
-  if (!n.title && !n.overview && !(Array.isArray(n.chapters) && n.chapters.length)) return 'notes.json 缺少 title/overview/chapters';
-  for (const c of n.chapters || []) {
+  if (!n['title'] && !n['overview'] && !(Array.isArray(n['chapters']) && n['chapters'].length)) return 'notes.json 缺少 title/overview/chapters';
+  const chapters = Array.isArray(n['chapters']) ? n['chapters'] : [];
+  for (const c of chapters) {
     if (!isPackObject(c)) return 'notes.json.chapters 条目应为对象';
-    if (c.points !== undefined && !Array.isArray(c.points)) return 'notes.json.chapters.points 应为数组';
+    if (c['points'] !== undefined && !Array.isArray(c['points'])) return 'notes.json.chapters.points 应为数组';
   }
   return '';
 }
@@ -757,7 +761,7 @@ function validateCardsShape(cards) {
   if (!Array.isArray(cards)) return 'cards.json 应为数组';
   for (let i = 0; i < cards.length; i++) {
     const c = cards[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || !c.q.trim() || typeof c.a !== 'string' || !c.a.trim()) return `cards.json 第 ${i + 1} 项缺少 q/a`;
+    if (!isPackObject(c) || typeof c['q'] !== 'string' || !c['q'].trim() || typeof c['a'] !== 'string' || !c['a'].trim()) return `cards.json 第 ${i + 1} 项缺少 q/a`;
   }
   return '';
 }
@@ -766,8 +770,8 @@ function validateQuizShape(quiz) {
   if (!Array.isArray(quiz)) return 'quiz.json 应为数组';
   for (let i = 0; i < quiz.length; i++) {
     const q = quiz[i];
-    if (!isPackObject(q) || typeof q.q !== 'string' || !q.q.trim() || typeof q.answer !== 'string' || !q.answer.trim()) return `quiz.json 第 ${i + 1} 项缺少 q/answer`;
-    if (q.options !== undefined && (!Array.isArray(q.options) || q.options.some((o) => typeof o !== 'string'))) return `quiz.json 第 ${i + 1} 项 options 应为字符串数组`;
+    if (!isPackObject(q) || typeof q['q'] !== 'string' || !q['q'].trim() || typeof q['answer'] !== 'string' || !q['answer'].trim()) return `quiz.json 第 ${i + 1} 项缺少 q/answer`;
+    if (q['options'] !== undefined && (!Array.isArray(q['options']) || q['options'].some((o) => typeof o !== 'string'))) return `quiz.json 第 ${i + 1} 项 options 应为字符串数组`;
   }
   return '';
 }
@@ -776,7 +780,7 @@ function validateChatShape(chat) {
   if (!Array.isArray(chat)) return 'chat.json 应为数组';
   for (let i = 0; i < chat.length; i++) {
     const c = chat[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || typeof c.a !== 'string') return `chat.json 第 ${i + 1} 项缺少 q/a`;
+    if (!isPackObject(c) || typeof c['q'] !== 'string' || typeof c['a'] !== 'string') return `chat.json 第 ${i + 1} 项缺少 q/a`;
   }
   return '';
 }
@@ -790,6 +794,17 @@ async function readPackJsonOptional(file, label) {
     throw new Error(`${label} 不是合法 JSON`);
   }
 }
+/** Best-effort read of the manifest's video ids: lets the caller register those targets for conflict checks before importing. */
+export async function readPackManifestIds(dir) {
+  try {
+    const manifest = JSON.parse(await fs.readFile(join(resolve(String(dir ?? '')), 'manifest.json'), 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.items)) return [];
+    const items = manifest.items;
+    return items.map((item) => (isPackObject(item) && typeof item['id'] === 'string' ? item['id'] : '')).filter((id) => Boolean(id) && isSafePackId(id));
+  } catch {
+    return [];
+  }
+}
 /**
  * Import a portable knowledge pack produced by buildKnowledgePack() into the local library.
  *
@@ -800,21 +815,7 @@ async function readPackJsonOptional(file, label) {
  * (tags/collections merged, favorite/studiedAt/review kept) plus local media/transcript pointers.
  * Every file is written atomically (tmp + rename) and meta.json is written last, so a partial
  * failure never makes a half-imported video visible in listVideos().
- *
- * @param {string} dir pack directory containing manifest.json and videos/
- * @param {{ overwrite?: boolean, isBusy?: (id: string) => boolean }} [opts] isBusy is an optional running-job probe; busy ids are reported in errors
- * @returns {Promise<{dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[]}>}
  */
-/** Best-effort read of the manifest's video ids: lets the caller register those targets for conflict checks before importing. */
-export async function readPackManifestIds(dir) {
-  try {
-    const manifest = JSON.parse(await fs.readFile(join(resolve(String(dir ?? '')), 'manifest.json'), 'utf8'));
-    if (!manifest || !Array.isArray(manifest.items)) return [];
-    return manifest.items.map((item) => (item && typeof item.id === 'string' ? item.id : '')).filter((id) => id && isSafePackId(id));
-  } catch {
-    return [];
-  }
-}
 export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {}) {
   const input = String(dir ?? '').trim();
   if (!input) throw new Error('缺少知识包目录');
@@ -823,16 +824,16 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
   try {
     manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
   } catch (e) {
-    throw new Error(`无法读取知识包 manifest.json：${String(e?.message || e)}`, { cause: e });
+    throw new Error(`无法读取知识包 manifest.json：${String(errorLike(e).message || e)}`, { cause: e });
   }
   if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
-  if (manifest.schema !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${String(manifest.schema)}（需要 ${PACK_SCHEMA}）`);
-  if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
+  if (manifest['schema'] !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${String(manifest['schema'])}（需要 ${PACK_SCHEMA}）`);
+  if (!Array.isArray(manifest['items'])) throw new Error('知识包 manifest.json 缺少 items 数组');
+  const manifestItems = manifest['items'];
   const videosRoot = resolve(root, 'videos');
-  /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
   const out = {
     dir: root,
-    total: manifest.items.length,
+    total: manifestItems.length,
     imported: [],
     skipped: [],
     errors: [],
@@ -843,11 +844,11 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
     const vr = await fs.lstat(videosRoot);
     if (!vr.isDirectory() || vr.isSymbolicLink()) throw new Error('知识包的 videos/ 必须是真实目录（不能是符号链接）');
   } catch (e) {
-    if (e?.message?.startsWith('知识包的 videos/')) throw e;
-    throw new Error(`知识包的 videos/ 不可用：${String(e?.message || e)}`, { cause: e });
+    if (errorLike(e).message?.startsWith('知识包的 videos/')) throw e;
+    throw new Error(`知识包的 videos/ 不可用：${String(errorLike(e).message || e)}`, { cause: e });
   }
-  for (const item of manifest.items) {
-    const rawId = isPackObject(item) ? item.id : '';
+  for (const item of manifestItems) {
+    const rawId = isPackObject(item) ? item['id'] : '';
     const id = typeof rawId === 'string' ? rawId : '';
     let cleanupDir = '';
     try {
@@ -864,41 +865,46 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
         const rr = relative(realRoot, realItem);
         if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error(`视频目录越界：${id}`);
       } catch (e) {
-        if (e?.message?.startsWith('视频目录越界')) throw e;
+        if (errorLike(e).message?.startsWith('视频目录越界')) throw e;
         throw e;
       }
       const metaText = await readPackText(join(itemDir, 'meta.json'));
       if (metaText === null) throw new Error('缺少 meta.json');
-      let importedMeta;
+      let importedMetaRaw;
       try {
-        importedMeta = JSON.parse(metaText);
+        importedMetaRaw = JSON.parse(metaText);
       } catch {
         throw new Error('meta.json 不是合法 JSON');
       }
-      if (!isPackObject(importedMeta)) throw new Error('meta.json 应为对象');
-      if (importedMeta.id !== id) throw new Error('meta.id 与 manifest item.id 不一致');
+      if (!isPackObject(importedMetaRaw)) throw new Error('meta.json 应为对象');
+      if (importedMetaRaw['id'] !== id) throw new Error('meta.id 与 manifest item.id 不一致');
+      const importedMeta = importedMetaRaw;
       const summaryMd = await readPackText(join(itemDir, 'summary.md'));
-      const summaryText = summaryMd === null ? null : parsePackSummary(summaryMd, importedMeta.title || item.title || '');
-      const notes = await readPackJsonOptional(join(itemDir, 'notes.json'), 'notes.json');
-      if (notes !== null) {
-        const why = validateNotesShape(notes);
+      const summaryText = summaryMd === null ? null : parsePackSummary(summaryMd, importedMeta.title || item['title'] || '');
+      const notesRaw = await readPackJsonOptional(join(itemDir, 'notes.json'), 'notes.json');
+      if (notesRaw !== null) {
+        const why = validateNotesShape(notesRaw);
         if (why) throw new Error(why);
       }
-      const cards = await readPackJsonOptional(join(itemDir, 'cards.json'), 'cards.json');
-      if (cards !== null) {
-        const why = validateCardsShape(cards);
+      const notes = notesRaw;
+      const cardsRaw = await readPackJsonOptional(join(itemDir, 'cards.json'), 'cards.json');
+      if (cardsRaw !== null) {
+        const why = validateCardsShape(cardsRaw);
         if (why) throw new Error(why);
       }
-      const quiz = await readPackJsonOptional(join(itemDir, 'quiz.json'), 'quiz.json');
-      if (quiz !== null) {
-        const why = validateQuizShape(quiz);
+      const cards = cardsRaw;
+      const quizRaw = await readPackJsonOptional(join(itemDir, 'quiz.json'), 'quiz.json');
+      if (quizRaw !== null) {
+        const why = validateQuizShape(quizRaw);
         if (why) throw new Error(why);
       }
-      const chat = await readPackJsonOptional(join(itemDir, 'chat.json'), 'chat.json');
-      if (chat !== null) {
-        const why = validateChatShape(chat);
+      const quiz = quizRaw;
+      const chatRaw = await readPackJsonOptional(join(itemDir, 'chat.json'), 'chat.json');
+      if (chatRaw !== null) {
+        const why = validateChatShape(chatRaw);
         if (why) throw new Error(why);
       }
+      const chat = chatRaw;
       // ---- validation passed: one lock-protected read-modify-write of the local video ----
       // Reading the local meta, merging and replacing the artifacts + meta.json all happens under
       // the per-video meta lock (in-process queue + cross-process .meta.lock), so a concurrent
@@ -920,8 +926,8 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
         if (typeof isBusy === 'function' && isBusy(id)) throw new Error('该视频有任务正在运行，请等它结束或取消后再导入');
         let localMeta = null;
         try {
-          localMeta = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
-          if (!isPackObject(localMeta)) localMeta = null;
+          const parsedLocal = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
+          if (isPackObject(parsedLocal)) localMeta = parsedLocal;
         } catch {}
         if (localMeta && !overwrite) {
           // Another process may have imported while we waited for the lock; never remove its files.
@@ -931,14 +937,13 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
         }
         // ---- build the merged meta (nothing has been written yet) ----
         const now = new Date().toISOString();
-        /** @type {any} */
-        const meta = { ...importedMeta };
+        const meta = { ...importedMeta, id };
         for (const k of PACK_META_BLOCKED) delete meta[k];
         meta.id = id;
         if (meta.cover !== undefined && !(typeof meta.cover === 'string' && /^https?:\/\//i.test(meta.cover))) delete meta.cover;
-        if (!meta.platform) meta.platform = item.platform || 'bilibili';
-        if (!meta.title) meta.title = item.title || id;
-        if (typeof meta.url !== 'string') meta.url = typeof item.url === 'string' ? item.url : '';
+        if (!meta.platform) meta.platform = item['platform'] || 'bilibili';
+        if (!meta.title) meta.title = item['title'] || id;
+        if (typeof meta.url !== 'string') meta.url = typeof item['url'] === 'string' ? item['url'] : '';
         meta.tags = normTags(meta.tags);
         meta.collections = normTags(meta.collections);
         meta.favorite = Boolean(meta.favorite);
@@ -984,7 +989,7 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
           }
         }
         try {
-          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary.createdAt });
+          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary?.createdAt });
           else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
           if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
           else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
@@ -1017,7 +1022,7 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy } = {
           await fs.rm(cleanupDir, { recursive: true, force: true });
         } catch {}
       }
-      out.errors.push({ id, message: String(e?.message || e) });
+      out.errors.push({ id, message: String(errorLike(e).message || e) });
     }
   }
   return out;

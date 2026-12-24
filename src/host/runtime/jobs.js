@@ -3,8 +3,8 @@ import { promises as fs } from 'node:fs';
 import { join } from 'node:path';
 import * as store from '../library/store.js';
 import * as yt from '../media/youtube.js';
-/** @typedef {{ id: string, action: string, params: any, status: string, logs: string[], result: any, resultRef?: string | null, error: {message: string, code: string|null}|null, startedAt: string, updatedAt?: string, finishedAt: string|null, progress: any, ownerPid?: number|null, controller?: AbortController }} Job */
-/** @type {Map<string, Job>} */
+import { errorLike } from '../shared/errors.js';
+/** Map of persisted/in-memory jobs by id. */
 export const jobs = new Map();
 /**
  * In-process active operations started outside the persistent job queue — notably Agent tool calls
@@ -12,7 +12,6 @@ export const jobs = new Map();
  * must still be visible to conflict checks, findRunningJobFor and hasRunningJobs (storage clean)
  * so a long tool-side ASR/LLM run is not clobbered by an HTTP job or a delete/clean request.
  * Entries are {action, params} with the same shape jobConflict/jobTargetKey expect.
- * @type {Map<string, {action: string, params: any}>}
  */
 const activeOps = new Map();
 let activeOpSeq = 0;
@@ -28,7 +27,7 @@ export function beginActiveOp(action, params = {}) {
 function runningOperations() {
   const out = [];
   for (const j of jobs.values()) if (j.status === 'running') out.push({ action: j.action, params: j.params || {} });
-  for (const o of activeOps.values()) out.push(o);
+  for (const o of activeOps.values()) out.push({ action: o.action, params: o.params });
   return out;
 }
 const MAX_SETTLED = 50;
@@ -135,8 +134,6 @@ function newJobId() {
 }
 /**
  * Run a job's executor and settle its state. Shared by startJob (new job) and resumeJob.
- * @param {Job} job
- * @param {(log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>} fn
  */
 function runJob(job, fn) {
   const controller = new AbortController();
@@ -167,7 +164,7 @@ function runJob(job, fn) {
       job.finishedAt = nowIso(); // set together with the status transition (see pruneJobs comment)
     })
     .catch((e) => {
-      job.error = { message: String(e?.message || e), code: e?.code || null };
+      job.error = { message: String(errorLike(e).message || e), code: errorLike(e).code ? String(errorLike(e).code) : null };
       job.status = signal?.aborted ? 'cancelled' : 'error';
       job.finishedAt = nowIso();
     })
@@ -177,15 +174,10 @@ function runJob(job, fn) {
     });
   return job;
 }
-/**
- * @param {string} action
- * @param {any} params
- * @param {(log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>} fn
- */
+/** Start a new persistent job and run its executor. */
 export function startJob(action, params, fn) {
   pruneJobs();
   const id = newJobId();
-  /** @type {Job} */
   const job = {
     id,
     ownerPid: process.pid,
@@ -232,7 +224,7 @@ export const JOB_INTERRUPTED = 'JOB_INTERRUPTED';
 function resumableParams(action, params) {
   if (!params || typeof params !== 'object' || Array.isArray(params)) return false;
   if (action === 'export' || action === 'summary' || action === 'notes' || action === 'cards' || action === 'quiz') {
-    return typeof params.id === 'string' && params.id.trim().length > 0;
+    return typeof params.id === 'string' && (params.id ?? '').trim().length > 0;
   }
   return false;
 }
@@ -255,8 +247,6 @@ function markResumed(rec) {
  * True when a persisted job record is owned by a different, still-live process (EPERM means the pid
  * exists but belongs to another user). Our own pid is NOT a foreign owner: a crashed previous run may
  * have reused it, so the record stays eligible for recovery. A missing/invalid pid is likewise not live.
- * @param {unknown} pid
- * @returns {boolean}
  */
 function liveForeignOwner(pid) {
   const n = typeof pid === 'number' ? pid : NaN;
@@ -265,7 +255,7 @@ function liveForeignOwner(pid) {
     process.kill(n, 0);
     return true;
   } catch (e) {
-    return e?.code === 'EPERM';
+    return errorLike(e).code === 'EPERM';
   }
 }
 /**
@@ -283,8 +273,7 @@ function liveForeignOwner(pid) {
  * dispatch is called as dispatch(action, params, rec) and must return an executor
  * (or null); the same rec object is inserted into jobs so resume dispatch can update
  * resultRef on it after the run.
- * @param {{ resume?: boolean, dispatch?: ((action: string, params: any, rec: any) => ((log: (m: string) => void, signal: AbortSignal, progress: (p: any) => void) => Promise<any>) | null | undefined) | null }} [opts]
- * @returns {Promise<number>} how many persisted running records were handled (interrupted or resumed)
+ * @returns how many persisted running records were handled (interrupted or resumed)
  */
 export async function recoverJobs({ resume = true, dispatch = null } = {}) {
   let names = [];
@@ -298,7 +287,9 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
     if (!name.endsWith('.json')) continue;
     let rec;
     try {
-      rec = JSON.parse(await fs.readFile(join(JOBS_DIR, name), 'utf8'));
+      const raw = JSON.parse(await fs.readFile(join(JOBS_DIR, name), 'utf8'));
+      if (!raw || typeof raw !== 'object') continue;
+      rec = raw;
     } catch {
       continue;
     }
@@ -313,9 +304,9 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
       let resumeError = '';
       if (resume && AUTO_RESUME_ACTIONS.has(rec.action) && resumableParams(rec.action, rec.params) && typeof dispatch === 'function') {
         try {
-          fn = dispatch(rec.action, rec.params, rec);
+          fn = dispatch(rec.action, rec.params, rec) ?? null;
         } catch (e) {
-          resumeError = String(e?.message || e);
+          resumeError = String(errorLike(e).message || e);
         }
         if (typeof fn !== 'function') {
           fn = null;
@@ -354,13 +345,7 @@ export async function recoverJobs({ resume = true, dispatch = null } = {}) {
   pruneJobs();
   return changed;
 }
-/**
- * Boot-time entry point: recover persisted history and auto-resume safe jobs using
- * `dispatch(action, params) => executor`. Never throws for individual job failures —
- * a failed resumed job simply settles to status "error" like any other job.
- * @param {{ dispatch?: ((action: string, params: any, rec: any) => (...args: any[]) => Promise<any>) | null }} [opts]
- * @returns {Promise<number>}
- */
+/** Boot-time entry point: recover persisted history and auto-resume safe jobs using `dispatch(action, params) => executor`. */
 export async function resumeJobs(opts = {}) {
   return recoverJobs({ ...opts, resume: true });
 }
@@ -370,8 +355,6 @@ export async function resumeJobs(opts = {}) {
  * generic URL normalized by extracting tracking params), otherwise the raw URL string.
  * jobConflict used to compare only the raw URL string, so youtu.be/X and watch?v=X (same video)
  * were not considered conflicting.
- * @param {any} params
- * @returns {string}
  */
 export function jobTargetKey(params = {}) {
   const id = typeof params?.id === 'string' ? params.id.trim() : '';
@@ -398,9 +381,8 @@ export function jobTargetKey(params = {}) {
 /**
  * A Bilibili URL that cannot be mapped to a local id synchronously (b23.tv short links, av####):
  * those are resolved to a BV id only after a network call in the adapter. Until then the running
- * job's key is a generic web-* hash, so per-video conflict checks must be conservative for any
+ * job's key is a generic web-* hash, so per-video conflict checks must be conservative for every
  * Bilibili target while such a job is running (otherwise delete could rm a directory mid-ingest).
- * @param {any} params
  */
 function isUnresolvedBilibiliUrl(params) {
   const raw = typeof params?.url === 'string' ? params.url : typeof params?.input === 'string' ? params.input : '';
@@ -411,7 +393,7 @@ function isUnresolvedBilibiliUrl(params) {
 /**
  * Central per-video job mutex. Returns a user-facing conflict message, or null when the
  * job may start. Mutating jobs are serialized per video id / input URL; deleting is refused
- * while any job (read or write) still targets that video.
+ * while every job (read or write) still targets that video.
  */
 export function jobConflict(action, params = {}) {
   const running = runningOperations();
@@ -439,7 +421,7 @@ export function jobConflict(action, params = {}) {
     const busy = running.find((j) => WRITE_ACTIONS.has(j.action));
     if (busy) return `检索索引重建需要独占写入：${busy.action} 任务正在运行，请等待其完成或先取消`;
   }
-  // import-pack registers the manifest's target ids once known: any writer on those ids is
+  // import-pack registers the manifest's target ids once known: every writer on those ids is
   // blocked, and a new per-video writer cannot start while that pack is being imported.
   const packIds = Array.isArray(params?.ids) ? params.ids.map(String) : [];
   if (action === 'import-pack' && packIds.length) {
@@ -485,7 +467,7 @@ export function listActiveOps() {
   }
   return out;
 }
-/** Is any running job (optionally excluding some actions) targeting this video id? */
+/** Is a running job (optionally excluding some actions) targeting this video id? */
 export function findRunningJobFor(id, { excludeActions = [] } = {}) {
   for (const j of runningOperations()) {
     if (excludeActions.includes(j.action)) continue;

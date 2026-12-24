@@ -1,6 +1,6 @@
 /** LLM routing and streaming: pick the model and turn ctx.llm.stream into text. */
 import { abortError, throwIfAborted } from '../shared/abort.js';
-import { StudyError } from '../shared/errors.js';
+import { errorLike, StudyError } from '../shared/errors.js';
 const PANEL_SESSION = 'dsh-vidglean';
 export function currentRoute(ctx, config) {
   const provider = String(config?.provider ?? '').trim();
@@ -13,9 +13,9 @@ export function currentRoute(ctx, config) {
   return null;
 }
 /**
- * @param {any} ctx
- * @param {{ provider: string, model: string } | null} route
- * @param {{ system?: string, prompt?: string, maxTokens?: number, signal?: AbortSignal, sessionId?: string }} [opts]
+ * @param ctx
+ * @param route
+ * @param opts
  */
 export async function streamCompletion(ctx, route, { system, prompt, maxTokens = 4096, signal, sessionId } = {}) {
   if (!ctx?.llm?.stream) throw new StudyError('NO_LLM', '当前 profile 没有可用的模型服务（ctx.llm）');
@@ -23,8 +23,8 @@ export async function streamCompletion(ctx, route, { system, prompt, maxTokens =
   const options = {
     provider: route.provider,
     model: route.model,
-    system,
-    messages: [{ role: 'user', content: [{ type: 'text', text: prompt }] }],
+    ...(system !== undefined ? { system } : {}),
+    messages: [{ role: 'user', content: [{ type: 'text', ...(prompt !== undefined ? { text: prompt } : {}) }] }],
     maxTokens,
     sessionId: sessionId || PANEL_SESSION,
     ...(signal ? { signal } : {}),
@@ -38,8 +38,9 @@ export async function streamCompletion(ctx, route, { system, prompt, maxTokens =
       else if (chunk?.type === 'finish') finish = chunk.reason ?? null;
     }
   } catch (e) {
-    if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e?.name === 'AbortError' ? e : abortError();
-    throw new StudyError('LLM_FAILED', `模型调用失败：${e?.message || e}`);
+    const err = errorLike(e);
+    if (err.name === 'AbortError' || err.code === 'ABORTED' || signal?.aborted) throw err.name === 'AbortError' ? e : abortError();
+    throw new StudyError('LLM_FAILED', `模型调用失败：${err.message || String(e)}`);
   }
   if (finish && (finish.kind === 'error' || finish.kind === 'aborted')) {
     if (signal?.aborted) throw abortError();

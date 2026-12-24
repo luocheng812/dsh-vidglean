@@ -1,7 +1,8 @@
     /* ---------------- settings dispatcher ---------------- */
+    /** @type {Record<string, string>} */
     const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
 /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function viewSettings(props) {
       const { settingsTab } = props;
@@ -22,7 +23,7 @@
         }),
         h(
           'div',
-          { role: 'tabpanel', id: tabPanelId('settings'), 'aria-labelledby': tabId('settings', settingsTab), 'aria-label': t(/** @type {any} */ (SETTINGS_PANEL_ARIA)[settingsTab] || 'settings.tablistAria') },
+          { role: 'tabpanel', id: tabPanelId('settings'), 'aria-labelledby': tabId('settings', settingsTab), 'aria-label': t(SETTINGS_PANEL_ARIA[settingsTab] || 'settings.tablistAria') },
           settingsTab === 'bili'
             ? h(settingsBili, props)
             : settingsTab === 'youtube'

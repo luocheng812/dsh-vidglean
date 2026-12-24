@@ -1,4 +1,3 @@
-/** Tiny HTTP helpers shared by the VidGlean API routes. */
 export function json(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
@@ -17,9 +16,10 @@ export async function readBody(req) {
   const chunks = [];
   let bytes = 0;
   for await (const c of req) {
-    bytes += c.length;
+    const chunk = Buffer.isBuffer(c) ? c : Buffer.from(c);
+    bytes += chunk.length;
     if (bytes > MAX_BODY_BYTES) throw new BodyTooLargeError();
-    chunks.push(c);
+    chunks.push(chunk);
   }
   if (!chunks.length) return {};
   try {

@@ -7,7 +7,7 @@ import { createSettingsStore, CREDENTIAL_KEYS } from '../../src/host/settings/se
 import { withTempYoutubeCookies, TEMP_COOKIE_PREFIX } from '../../src/host/settings/cookie-files.ts';
 
 /** Every temp settings dir created below; removed once after the file finishes. */
-const tempDirs: any[] = [];
+const tempDirs: string[] = [];
 async function makeTempDir() {
   const d = await mkdtemp(join(tmpdir(), 'vg-settings-'));
   tempDirs.push(d);
@@ -17,20 +17,34 @@ test.after(async () => {
   for (const d of tempDirs) await rm(d, { recursive: true, force: true });
 });
 
-function fakeCreds(records: any = {}) {
-  const map = new Map<string, any>(Object.entries(records));
+interface CredRecord {
+  kind: string;
+  payload: {
+    version?: number;
+    cookie?: string;
+    uid?: string;
+    uname?: string;
+    content?: string;
+    savedAt?: string;
+  };
+}
+
+type CredMutator = (current: CredRecord | undefined) => CredRecord | undefined | Promise<CredRecord | undefined>;
+
+function fakeCreds(records: Record<string, CredRecord> = {}) {
+  const map = new Map<string, CredRecord>(Object.entries(records));
   return {
     map,
-    async readRecord(key: any) {
+    async readRecord(key: string): Promise<CredRecord | undefined> {
       return map.get(key);
     },
-    async modifyRecord(key: any, mutate: any) {
+    async modifyRecord(key: string, mutate: CredMutator): Promise<CredRecord | undefined> {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    async deleteRecord(key: any) {
+    async deleteRecord(key: string): Promise<void> {
       map.delete(key);
     },
   };
@@ -65,9 +79,9 @@ test('schema 2 -> schema 3 migration moves secrets into credential records and s
   assert.equal(doc.youtube.cookiesPath, undefined);
   assert.equal(doc.transcribe.asrModel, 'base');
   assert.equal(doc.youtube.maxHeight, 480);
-  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili).kind, 'grant');
-  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili).payload.cookie, 'SESSDATA=legacy-secret');
-  assert.equal(creds.map.get(CREDENTIAL_KEYS.youtubeCookies).payload.content, cookies);
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili)!.kind, 'grant');
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.bilibili)!.payload.cookie, 'SESSDATA=legacy-secret');
+  assert.equal(creds.map.get(CREDENTIAL_KEYS.youtubeCookies)!.payload.content, cookies);
   await assert.rejects(stat(join(dir, 'youtube-cookies.txt')), 'own legacy cookie file is removed after migration');
   const again = await store.ensureMigrated();
   assert.equal(again.status, 'clean', 'migration is idempotent');
@@ -141,7 +155,7 @@ test('withTempYoutubeCookies writes a private temp file and always removes it', 
   const dir = await makeTempDir();
   const content = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tvalue\n';
   let seen = '';
-  await withTempYoutubeCookies(dir, content, async (file: any) => {
+  await withTempYoutubeCookies(dir, content, async (file: string) => {
     assert.ok(file.startsWith(join(dir, TEMP_COOKIE_PREFIX)));
     seen = file;
     assert.equal(await readFile(file, 'utf8'), content);
@@ -158,7 +172,7 @@ test('withTempYoutubeCookies writes a private temp file and always removes it', 
     (await left(dir)).filter((n) => n.startsWith(TEMP_COOKIE_PREFIX)),
     []
   );
-  const empty = await withTempYoutubeCookies(dir, '', async (file: any) => file);
+  const empty = await withTempYoutubeCookies(dir, '', async (file: string) => file);
   assert.equal(empty, '');
 });
 

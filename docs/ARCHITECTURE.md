@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,446 行（`src/host` 12,363 + `index.js` 83）；另有 28 个客户端分片 6,452 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，14,466 行（`src/host` 14,368 + `index.js` 98）；另有 28 个客户端分片 6,519 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -109,7 +109,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
 - - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strict:true`**，0 error）。三个均 0 error；三份配置的 strict 子项（含 `useUnknownInCatchVariables` / `noImplicitThis`）全部开启。
-- - **已知债**：`tsconfig.json`、`tsconfig.shared.json`、`tsconfig.client.json` 现已 **全部 `strict:true`**（host + scripts + tests + client.js，全 0 error；`useUnknownInCatchVariables` / `noImplicitThis` 也开启）。剩余的是迁移时为过 tsc 补的显式 `any` 标注，可按域逐步换成更具体的类型（不是编译错误）。
+- **显式 `any` 已清零**（2026-12-24）：host、scripts、tests、client 源码再无 `: any` / `as any` / `<any>` / `any[]` / JSDoc `any`（`word-boundary any` 的剩余命中都是注释散文、i18n 文案与筛选值 `'any'`）；领域模型集中在 `src/host/shared/types.ts`，client 侧共享类型在 `types/client-globals.d.ts`。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 

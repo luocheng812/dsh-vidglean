@@ -50,6 +50,10 @@ const MODELS = {
   },
 };
 export const WHISPER_MODELS = Object.freeze(MODELS);
+/** Look up a model spec by a caller-provided name (undefined when unsupported). */
+function modelSpec(model) {
+  return MODELS[model];
+}
 const VAD = {
   name: 'silero_vad.onnx',
   size: 1807522,
@@ -69,7 +73,7 @@ export function whisperVadPath() {
 }
 /** True when every model file for `model` plus the VAD model is present. */
 export function whisperModelReady(model = 'small') {
-  const m = MODELS[model];
+  const m = modelSpec(model);
   if (!m) return false;
   const dir = whisperModelDir(model);
   for (const f of [m.encoder, m.decoder, m.tokens]) if (!existsSync(join(dir, f.name))) return false;
@@ -114,7 +118,7 @@ function httpGet(url, headers = {}, agent, signal) {
     const mod = u.protocol === 'http:' ? http : https;
     const req = mod.get(u, { headers, agent, signal }, (res) => {
       const loc = res.headers.location;
-      if (res.statusCode >= 300 && res.statusCode < 400 && loc && loc !== url) {
+      if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && loc && loc !== url) {
         res.resume();
         httpGet(new URL(loc, url).toString(), headers, agent, signal).then(resolve, reject);
         return;
@@ -162,10 +166,6 @@ const inflight = new Map();
 /**
  * Download one file with 4 MiB parallel Range requests, then verify size + SHA-256
  * before rename. A partial file left by an interrupted run is discarded and re-fetched.
- * @param {string} url
- * @param {string} dest
- * @param {{ size: number, sha256: string, label?: string }} meta
- * @param {{ log?: (m: string) => void, proxy?: string, signal?: AbortSignal }} [opts]
  */
 export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy = '', signal } = {}) {
   if (existsSync(dest)) {
@@ -174,10 +174,11 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
     await fs.rm(dest, { force: true });
   }
   const key = dest;
-  if (inflight.has(key)) {
+  const sharedDownload = inflight.get(key);
+  if (sharedDownload) {
     // Reuse the shared download without inheriting the first caller's AbortSignal: cancelling
     // one ASR job must not fail another job that merely waits for the same model file.
-    return waitShared(inflight.get(key), signal);
+    return waitShared(sharedDownload, signal);
   }
   const ac = new AbortController();
   const onAbort = () => ac.abort();
@@ -240,10 +241,6 @@ export async function downloadModelFile(url, dest, meta, { log = () => {}, proxy
 /**
  * Await a shared download promise while observing THIS caller's AbortSignal (the download
  * itself keeps running for other subscribers).
- * @template T
- * @param {Promise<T>} shared
- * @param {AbortSignal} [signal]
- * @returns {Promise<T>}
  */
 function waitShared(shared, signal) {
   if (!signal) return shared;
@@ -266,13 +263,9 @@ function waitShared(shared, signal) {
 /**
  * Ensure the Whisper ONNX model for `model` and the Silero VAD model are present,
  * downloading/verifying any missing files.
- * @param {string} model
- * @param {{ log?: (m: string) => void, proxy?: string, signal?: AbortSignal }} [opts]
- * @param {{ downloadModelFile?: typeof downloadModelFile }} [deps] 测试可注入的下载器（缺省使用真实实现）
- * @returns {Promise<{ modelDir: string, vadPath: string }>}
  */
 export async function ensureWhisperModel(model = 'small', { log = () => {}, proxy = '', signal } = {}, deps = {}) {
-  const m = MODELS[model];
+  const m = modelSpec(model);
   if (!m) throw new Error(`不支持的转写模型：${model}`);
   const download = deps.downloadModelFile || downloadModelFile;
   const dir = whisperModelDir(model);
@@ -286,14 +279,11 @@ export async function ensureWhisperModel(model = 'small', { log = () => {}, prox
 }
 /**
  * Parse 16-bit mono 16 kHz PCM WAV (skipping extra chunks) into Float32Array samples.
- * @param {string} file
- * @returns {{ samples: Float32Array, sampleRate: number, duration: number }}
  */
 export function readWav16k(file) {
   const buf = readFileSync(file);
   if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WAVE') throw new Error('不是 WAV 文件');
   let off = 12;
-  /** @type {{ format: number, channels: number, rate: number, bits: number } | null} */
   let fmt = null;
   let dataStart = -1;
   let dataLen = 0;
@@ -321,13 +311,9 @@ export function readWav16k(file) {
 /**
  * Transcribe a 16 kHz mono WAV with sherpa-onnx Whisper + Silero VAD.
  * The native decode is synchronous: call this from the dedicated worker process, not the host.
- * @param {string} wavPath
- * @param {{ model?: string, language?: string, numThreads?: number }} [opts]
- * @param {{ loadSherpa?: () => any }} [deps] 测试可注入的 native 加载器（缺省 require('sherpa-onnx-node')）
- * @returns {{ language: string, duration: number, segments: Array<{ start: number, end: number, text: string }> }}
  */
 export function transcribeWav(wavPath, { model = 'small', language = 'zh', numThreads = 4 } = {}, deps = {}) {
-  if (!MODELS[model]) throw new Error(`不支持的转写模型：${model}`);
+  if (!modelSpec(model)) throw new Error(`不支持的转写模型：${model}`);
   const sherpa = (deps.loadSherpa || (() => nodeRequire('sherpa-onnx-node')))();
   const dir = whisperModelDir(model);
   const lang = language && language !== 'auto' ? language : '';
@@ -393,6 +379,7 @@ export function transcribeWav(wavPath, { model = 'small', language = 'zh', numTh
   const drain = () => {
     while (!vad.isEmpty()) {
       const seg = vad.front(false); // false = copy native buffer (Electron/V8 memory cage safe)
+      if (!seg) break;
       const startSec = seg.start / SAMPLE_RATE;
       decodeSpeech(seg.samples, startSec, startSec + seg.samples.length / SAMPLE_RATE);
       vad.pop();
@@ -408,6 +395,7 @@ export function transcribeWav(wavPath, { model = 'small', language = 'zh', numTh
   // sherpa quirk: a decode window ending on a start-timestamp token yields a zero-length final segment.
   for (let i = 0; i < segments.length; i++) {
     const s = segments[i];
+    if (!s) continue;
     if (s.end <= s.start) {
       const next = segments[i + 1];
       s.end = next && next.start > s.start && next.start <= s.chunkEnd ? next.start : Math.max(s.start + 0.01, s.chunkEnd);

@@ -1,6 +1,6 @@
     /* ---------------- settings, QR login and storage actions ---------------- */
 /**
-     * @param {any} [ctx]
+     * @param {VgSettingsActionsContext} ctx
      */
     function createSettingsActions(ctx) {
       const {
@@ -30,7 +30,7 @@
           qrTick.current = null;
         }
         try {
-          const r = await apiPost('bili-qr', {});
+          const r = /** @type {VgQrResponse | null | undefined} */ (await apiPost('bili-qr', {}));
           if (session !== qrSessionRef.current) return;
           if (!r || !r.key) {
             setQrMsg(t('error.qrGenerate', { message: (r && r.error) || t('qr.noCode') }));
@@ -41,13 +41,13 @@
           setQrMsg(t('qr.scanHint'));
           qrTick.current = setInterval(() => {
             if (session !== qrSessionRef.current) return;
-            setQrLeft(/** @param {any} [n] */ (n)=> (n > 0 ? n - 1 : 0));
+            setQrLeft(/** @param {number} n */ (n)=> (n > 0 ? n - 1 : 0));
           }, 1000);
           if (qrTimer.current) clearInterval(qrTimer.current);
           qrTimer.current = setInterval(async () => {
             if (session !== qrSessionRef.current) return;
             try {
-              const p = await apiPost('bili-qr-poll', { key: r.key });
+              const p = /** @type {VgQrPollResult | null | undefined} */ (await apiPost('bili-qr-poll', { key: r.key }));
               if (session !== qrSessionRef.current) return;
               if (!p || p.ok === false) {
                 setQrMsg(t('error.qrPoll', { message: (p && p.error) || t('error.unknown') }));
@@ -61,7 +61,7 @@
                 setQrMsg(t('qr.expired'));
                 // Terminal: invalidate in-flight duplicate polls for this session.
                 qrSessionRef.current++;
-                clearInterval(qrTimer.current);
+                clearInterval(/** @type {number} */ (qrTimer.current));
                 qrTimer.current = null;
                 if (qrTick.current) {
                   clearInterval(qrTick.current);
@@ -70,7 +70,7 @@
                 setQrLeft(0);
               } else if (p.state === 'ok') {
                 qrSessionRef.current++;
-                clearInterval(qrTimer.current);
+                clearInterval(/** @type {number} */ (qrTimer.current));
                 qrTimer.current = null;
                 setQrMsg(p.userId ? t('qr.loginSuccessUid', { uid: p.userId }) : t('qr.loginSuccess'));
                 setQr(null);
@@ -95,7 +95,7 @@
         }
       }
       function closeBiliQr() {
-        // Invalidate the session first so any response still in flight is ignored.
+        // Invalidate the session first so late responses while a request is in flight are ignored.
         qrSessionRef.current++;
         if (qrTimer.current) {
           clearInterval(qrTimer.current);
@@ -115,12 +115,13 @@
         setYtTestBusy(true);
         try {
           const browser = settings.youtubeBrowser || '';
-          const r = await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser });
+          const r = /** @type {VgYtTestResult} */ (await apiPost('yt-test', { proxy: settings.youtubeProxy || '', browser }));
           if (r.ok) {
             const title = (r.title || '').slice(0, 60);
             setYtTestMsg(r.browser ? t('yt.testOkBrowser', { browser: r.browser, ms: r.ms, title }) : t('yt.testOk', { ms: r.ms, title }));
           } else {
-            const local = r.code && /** @type {any} */ (HOST_ERROR_KEYS)[r.code] ? t(/** @type {any} */ (HOST_ERROR_KEYS)[r.code]) : '';
+            const errorKey = r.code ? /** @type {Record<string, string | undefined>} */ (HOST_ERROR_KEYS)[r.code] : '';
+            const local = errorKey ? t(errorKey) : '';
             setYtTestMsg(t('yt.testFail', { message: local || r.message || t('error.unknownError') }));
           }
         } catch (e) {
@@ -135,8 +136,8 @@
         setQrMsg('');
         try {
           if (settings.cookie) {
-            const r = await apiPost('bili-sessdata', { cookie: settings.cookie });
-            setSettings(/** @param {any} [p] */ (p)=> ({ ...p, cookie: '' }));
+            const r = /** @type {VgBiliSaveResult} */ (await apiPost('bili-sessdata', { cookie: settings.cookie }));
+            setSettings((p)=> ({ ...p, cookie: '' }));
             setSettingsMsg(r.verified ? (r.uname ? t('bili.sessdataValidName', { name: r.uname }) : t('bili.sessdataValid')) : t('bili.sessdataSaved'));
           } else {
             setSettingsMsg(t('bili.noSessdata'));
@@ -150,12 +151,13 @@
       // A successfully saved field is no longer a draft unless the user kept editing
       // it while the request was in flight (compare with the saved snapshot).
 /**
-       * @param {any} [saved]
+       * @param {Record<string, string | number | boolean>} saved
        */
       function clearDirtyIfSaved(saved) {
         const cur = settingsRef.current || {};
         const dirty = settingsDirtyRef.current;
-        for (const k of Object.keys(saved)) if (cur[k] === saved[k]) delete dirty[k];
+        const current = /** @type {Record<string, string | number | boolean | undefined>} */ (cur);
+        for (const k of Object.keys(saved)) if (current[k] === saved[k]) delete dirty[k];
       }
       async function ownYoutubeSave() {
         setSettingsMsg('');
@@ -195,7 +197,7 @@
           await apiPost('bili-logout', {});
           setQr(null);
           setQrMsg(t('qr.loggedOut'));
-          setSettings(/** @param {any} [p] */ (p)=> ({ ...p, cookie: '', hasCookie: false }));
+          setSettings((p)=> ({ ...p, cookie: '', hasCookie: false }));
           loadStatus();
           loadAccount();
         } catch (e) {
@@ -203,8 +205,8 @@
         }
       }
 /**
-       * @param {any} [content]
-       * @param {any} [sourceLabel]
+       * @param {string} content
+       * @param {VgCookieSource} [sourceLabel]
        */
       async function importYtCookies(content,sourceLabel) {
         if (!content || content.length < 20) {
@@ -226,7 +228,7 @@
         await importYtCookies(ytCookieText, { kind: 'saved' });
       }
 /**
-       * @param {any} [e]
+       * @param {VgFileEvent} e
        */
       async function onPickYtCookieFile(e) {
         const f = e.target.files && e.target.files[0];
@@ -235,7 +237,7 @@
           const text = await f.text();
           await importYtCookies(text, { kind: 'file', name: f.name });
         } catch (err) {
-          setSettingsMsg(t('error.readFile', { message: /** @type {any} */ (err).message || err }));
+          setSettingsMsg(t('error.readFile', { message: /** @type {VgErrorLike} */ (err).message || err }));
         }
         try {
           e.target.value = '';
@@ -251,9 +253,9 @@
         });
         if (!ok) return;
         try {
-          const r = await apiPost('youtube-cookies', { clear: true });
+          const r = /** @type {VgYtCookieResult} */ (await apiPost('youtube-cookies', { clear: true }));
           setSettingsMsg(r.deleted ? t('cookies.cleared') : t('cookies.notFound'));
-          setSettings(/** @param {any} [p] */ (p)=> ({ ...p, hasYoutubeCookies: false }));
+          setSettings((p)=> ({ ...p, hasYoutubeCookies: false }));
           loadStatus();
           loadAccount();
           loadStorage();
@@ -271,7 +273,7 @@
         });
         if (!ok) return;
         try {
-          const r = await apiPost('storage/clean', {});
+          const r = /** @type {VgStorageCleanResult} */ (await apiPost('storage/clean', {}));
           setStorageMsg(t('storage.cleaned', { count: r.removed, size: fmtBytes(r.freed) }));
           loadStorage();
         } catch (e) {
@@ -291,10 +293,10 @@
         setImportBusy(true);
         setStorageMsg('');
         try {
-          const r = await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) });
+          const r = /** @type {VgImportResult} */ (await apiPost('knowledge-pack-import', { dir, overwrite: Boolean(importOverwrite) }));
           let msg = t('st.importPackDone', { imported: (r.imported || []).length, skipped: (r.skipped || []).length, errors: (r.errors || []).length });
           if (r.errors && r.errors.length) {
-            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {any} [x] */ (x)=> (x.id || '?') + ': ' + x.message).join('; ') });
+            msg += ' ' + t('st.importPackErrors', { detail: r.errors.map(/** @param {VgImportError} x */ (x)=> (x.id || '?') + ': ' + x.message).join('; ') });
           }
           setStorageMsg(msg);
           if (typeof refreshLibrary === 'function') await refreshLibrary();
@@ -307,18 +309,18 @@
         }
       }
 /**
-       * @param {any} [which]
+       * @param {string} which
        */
       async function openFolder(which) {
         try {
-          const r = await apiPost('open-folder', { which });
+          const r = /** @type {VgOpenFolderResult} */ (await apiPost('open-folder', { which }));
           setStorageMsg(t('storage.opened', { path: r.opened }));
         } catch (e) {
           setStorageMsg(t('error.open', { message: errorText(e) }));
         }
       }
 /**
-       * @param {any} [p]
+       * @param {string | null | undefined} p
        */
       async function copyPath(p) {
         try {
@@ -340,13 +342,13 @@
           ytLoginTimerRef.current = null;
         }
       }
-      /** Start a new logical login session; any in-flight poll/finish from an older token becomes stale. */
+      /** Start a new logical login session; an in-flight poll/finish from an older token becomes stale. */
       function bumpYtLoginSession() {
         ytLoginSessionRef.current = (ytLoginSessionRef.current || 0) + 1;
         return ytLoginSessionRef.current;
       }
 /**
-       * @param {any} [session]
+       * @param {number} [session]
        */
       async function finishChromeLogin(session) {
         const mine = session === undefined ? ytLoginSessionRef.current : session;
@@ -354,7 +356,7 @@
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginSaving'));
         try {
-          const r = await apiPost('yt-login/finish', {});
+          const r = /** @type {VgYtLoginFinish} */ (await apiPost('yt-login/finish', {}));
           if (ytLoginSessionRef.current !== mine) return; // cancelled/reopened while the request was in flight
           if (r && r.configured) {
             setYtLogin(null);
@@ -367,7 +369,8 @@
           }
         } catch (e) {
           if (ytLoginSessionRef.current !== mine) return;
-          const code = /** @type {any} */ (e) && /** @type {any} */ (e).code;
+          const err = /** @type {VgErrorLike | null | undefined} */ (e);
+          const code = err && err.code;
           if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
           else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
           else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
@@ -378,7 +381,7 @@
       async function pollChromeLogin() {
         const mine = ytLoginSessionRef.current;
         try {
-          const r = await apiGet('yt-login');
+          const r = /** @type {VgYtLoginState | null} */ (await apiGet('yt-login'));
           if (ytLoginSessionRef.current !== mine) return; // stale response from a cancelled/reopened session
           setYtLogin(r || null);
           if (!r || !r.active) {
@@ -404,7 +407,7 @@
         setYtLoginBusy(true);
         setYtLoginMsg(t('yt.chromeLoginOpening'));
         try {
-          const r = await apiPost('yt-login', {});
+          const r = /** @type {VgYtLoginState | null} */ (await apiPost('yt-login', {}));
           if (ytLoginSessionRef.current !== mine) return; // cancelled while the window was being opened
           setYtLogin(r || null);
           if (r && r.phase === 'no-browser') {

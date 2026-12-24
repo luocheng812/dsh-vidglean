@@ -1,5 +1,6 @@
 /** Knowledge-base helpers: tags, search across the library, and portable knowledge packs. */
-import { promises as fs } from 'node:fs';
+import { promises as fs, type Stats } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
@@ -7,16 +8,135 @@ import * as store from './store.ts';
 import { renderNotesMarkdown } from '../ai/markdown.ts';
 import { tokenize, tokenizeIndex } from '../shared/text.ts';
 import { mapLimit } from '../shared/map-limit.ts';
+import { errorLike } from '../shared/errors.ts';
+import type { Card, ChatEntry, Notes, QuizItem, SummaryFile, Transcript, VideoMeta } from '../shared/types.ts';
 
-export function normTag(t: any) {
+/** The meta fields metaKnowledge() reads; both VideoMeta and VideoSummary satisfy it. */
+export interface KnowledgeMetaInput {
+  id: string;
+  platform?: string | undefined;
+  title?: string | undefined;
+  author?: string | undefined;
+  duration?: number | undefined;
+  url?: string | undefined;
+  tags?: string[] | undefined;
+  collections?: string[] | undefined;
+  favorite?: boolean | undefined;
+  studiedAt?: string | null | undefined;
+  review?: unknown;
+  transcriptSource?: string | null | undefined;
+  transcriptChars?: number | undefined;
+  summary?: unknown;
+  notes?: unknown;
+  cardCount?: number | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
+/** The compact library metadata projection returned by metaKnowledge(). */
+export interface KnowledgeMeta {
+  id: string;
+  platform: string;
+  title: string;
+  author: string;
+  duration: number;
+  url: string;
+  tags: string[];
+  collections: string[];
+  favorite: boolean;
+  studiedAt: string | null;
+  state: string;
+  reviewCount: number;
+  lastReviewedAt: string | null;
+  transcriptSource: string | null;
+  transcriptChars: number;
+  hasSummary: boolean;
+  hasNotes: boolean;
+  cardCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+}
+
+/** A searchLibrary() hit: the metaKnowledge projection plus a matching snippet. */
+export interface LibrarySearchHit extends KnowledgeMeta {
+  snippet: string;
+}
+
+/** A searchLibraryScored() hit: the searchLibrary shape plus its relevance score and matched terms. */
+export interface LibraryScoredHit extends LibrarySearchHit {
+  score: number;
+  matchedTerms: string[];
+}
+
+/** Options accepted by searchLibrary() and searchLibraryScored(). */
+export interface LibrarySearchOptions {
+  platform?: string | undefined;
+  tag?: string | undefined;
+  collection?: string | undefined;
+  limit?: number | undefined;
+}
+
+/** A pack manifest item: the exported knowledge meta plus the bundle files written for it. */
+export interface KnowledgePackItem extends KnowledgeMeta {
+  files: string[];
+}
+
+/** The manifest.json document of a portable knowledge pack. */
+export interface KnowledgePackManifest {
+  schema: string;
+  generator: string;
+  generatorVersion: string;
+  kind: string;
+  profile: string;
+  exportedAt: string;
+  count: number;
+  includes: { transcript: boolean; chat: boolean; media: boolean; cookies: boolean };
+  items: KnowledgePackItem[];
+}
+
+/** Options for buildKnowledgePack(). */
+export interface BuildKnowledgePackOptions {
+  outDir?: string | undefined;
+  includeTranscript?: boolean | undefined;
+  includeChat?: boolean | undefined;
+}
+
+/** Result of buildKnowledgePack(). */
+export interface KnowledgePackResult {
+  dir: string;
+  manifest: KnowledgePackManifest;
+}
+
+/** One item error of importKnowledgePack(). */
+export interface KnowledgePackItemError {
+  id: string;
+  message: string;
+}
+
+/** Result of importKnowledgePack(). */
+export interface ImportKnowledgePackResult {
+  dir: string;
+  total: number;
+  imported: string[];
+  skipped: string[];
+  errors: KnowledgePackItemError[];
+}
+
+/** Options for importKnowledgePack(). isBusy is an optional running-job probe. */
+export interface ImportKnowledgePackOptions {
+  overwrite?: boolean | undefined;
+  isBusy?: ((id: string) => boolean) | undefined;
+}
+
+export function normTag(t: unknown) {
   return String(t ?? '')
     .trim()
     .replace(/^#/, '')
     .replace(/\s+/g, ' ')
     .slice(0, 40);
 }
-export function normTags(v: any) {
-  let arr: any[] = [];
+export function normTags(v: unknown) {
+  let arr: unknown[] = [];
   if (Array.isArray(v)) arr = v;
   else if (typeof v === 'string') arr = v.split(/[,，;；]/);
   const out: string[] = [];
@@ -26,7 +146,7 @@ export function normTags(v: any) {
   }
   return out.slice(0, 30);
 }
-export function metaKnowledge(meta: any) {
+export function metaKnowledge(meta: KnowledgeMetaInput): KnowledgeMeta {
   const review = store.normalizeReview(meta.review);
   return {
     id: meta.id,
@@ -51,9 +171,9 @@ export function metaKnowledge(meta: any) {
     updatedAt: meta.updatedAt || null,
   };
 }
-async function readJson(file: any, fallback: any) {
+async function readJson<T>(file: string, fallback: T): Promise<T> {
   try {
-    return JSON.parse(await fs.readFile(file, 'utf8'));
+    return JSON.parse(await fs.readFile(file, 'utf8')) as T;
   } catch {
     return fallback;
   }
@@ -77,14 +197,43 @@ export const SEARCH_INDEX_LOCK_WAIT_MS = 2000;
 export const SEARCH_INDEX_LOCK_RETRY_MS = 25;
 export const SEARCH_INDEX_LOCK_STALE_MS = 30000;
 
-/** @type {Map<string, { sig: string, doc: { meta: any, text: string, hay: string, tokens: Set<string> } | null }>} */
-const searchCache = new Map();
+/** One in-memory search document: the raw meta plus its indexed text, lowercased text and token set. */
+export interface SearchDoc {
+  meta: VideoMeta;
+  text: string;
+  hay: string;
+  tokens: Set<string>;
+}
+
+interface SearchCacheEntry {
+  sig: string;
+  doc: SearchDoc | null;
+}
+interface SearchIndexWrapper {
+  schema?: unknown;
+  version?: unknown;
+  encoding?: unknown;
+  data?: unknown;
+}
+interface SearchIndexLockRecord {
+  pid?: unknown;
+  ts?: unknown;
+  token?: unknown;
+}
+interface SearchIndexEntry {
+  n: string;
+  s: string;
+  m: VideoMeta;
+  t: string;
+  k: string[];
+}
+
+const searchCache = new Map<string, SearchCacheEntry>();
 let searchBuilds = 0;
 let searchLoads = 0;
 let searchSaves = 0;
 let searchIndexLoaded = false;
-/** @type {Promise<void> | null} */
-let searchIndexLoad: any = null;
+let searchIndexLoad: Promise<void> | null = null;
 /** The persisted index existed but could not be used (corrupt / wrong version); rewrite it after the next scan. */
 let searchIndexBroken = false;
 /** Serialize persisted-index writes: overlapping searches must not clobber each other's snapshot. */
@@ -96,7 +245,7 @@ let searchSavePending = false;
 
 /** Lock tunables. Read on every call so tests can use short waits/timeouts via env vars. */
 function searchIndexLockConfig() {
-  const n = (name: any, fallback: any) => {
+  const n = (name: string, fallback: number) => {
     const v = Number(process.env[name]);
     return Number.isFinite(v) && v > 0 ? v : fallback;
   };
@@ -108,17 +257,17 @@ function searchIndexLockConfig() {
 }
 
 /** Is a pid a live process? EPERM means it exists but belongs to another user (still alive). */
-function searchLockPidAlive(pid: any) {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
+function searchLockPidAlive(pid: unknown) {
+  if (!Number.isInteger(pid) || typeof pid !== 'number' || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e: any) {
-    return e?.code === 'EPERM';
+  } catch (e) {
+    return errorLike(e).code === 'EPERM';
   }
 }
 
-const searchLockSleep = (ms: any) => new Promise((r: any) => setTimeout(r, ms));
+const searchLockSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Windows-only transient errors seen while another process removes/replaces the lock file. */
 const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
@@ -127,9 +276,8 @@ const TRANSIENT_LOCK_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
  * a dead pid, our own leftover pid, or older than staleMs is removed and retried. Waits at most
  * waitMs for another live process to release it. Returns null when the lock is still held (the
  * caller skips this write: best effort, never throws) or when the lock file cannot be created.
- * @returns {Promise<{ file: string, token: string } | null>}
  */
-async function acquireSearchIndexLock() {
+async function acquireSearchIndexLock(): Promise<{ file: string; token: string } | null> {
   const cfg = searchIndexLockConfig();
   const file = SEARCH_INDEX_LOCK_FILE;
   const token = randomUUID();
@@ -140,14 +288,15 @@ async function acquireSearchIndexLock() {
     return null;
   }
   for (;;) {
-    let fh: any = null;
+    let fh: FileHandle | null = null;
     try {
       fh = await fs.open(file, 'wx');
-    } catch (e: any) {
+    } catch (e) {
       // Windows reports EPERM/EACCES/EBUSY (not EEXIST) while another process is removing the
       // lock file or has it briefly open; that is a transient "held" state, not a real failure.
       // Treat it like EEXIST and retry until the deadline instead of giving up on this write.
-      if (e?.code !== 'EEXIST' && !TRANSIENT_LOCK_CODES.has(e?.code)) return null;
+      const code = errorLike(e).code;
+      if (code !== 'EEXIST' && !TRANSIENT_LOCK_CODES.has(String(code))) return null;
     }
     if (fh) {
       try {
@@ -166,9 +315,10 @@ async function acquireSearchIndexLock() {
     try {
       raw = await fs.readFile(file, 'utf8');
       mtimeMs = (await fs.stat(file)).mtimeMs;
-    } catch (e: any) {
-      if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
-      if (TRANSIENT_LOCK_CODES.has(e?.code)) {
+    } catch (e) {
+      const code = errorLike(e).code;
+      if (code === 'ENOENT') continue; // released while we looked; retry immediately
+      if (TRANSIENT_LOCK_CODES.has(String(code))) {
         // The holder is mid-remove (Windows EPERM/EACCES/EBUSY): sleep and look again.
         if (Date.now() >= deadline) return null;
         await searchLockSleep(Math.min(cfg.retryMs, Math.max(1, deadline - Date.now())));
@@ -176,15 +326,16 @@ async function acquireSearchIndexLock() {
       }
       return null;
     }
-    let rec: any = null;
+    let rec: SearchIndexLockRecord | null = null;
     try {
-      rec = JSON.parse(raw);
+      const parsedRec: unknown = JSON.parse(raw);
+      rec = parsedRec && typeof parsedRec === 'object' ? (parsedRec as SearchIndexLockRecord) : null;
     } catch {}
-    const recOk = Boolean(rec) && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
-    const age = recOk ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
+    const recOk = rec !== null && typeof rec === 'object' && Number.isInteger(rec.pid) && typeof rec.token === 'string' && Number.isFinite(Number(rec.ts));
+    const age = recOk && rec ? Date.now() - Number(rec.ts) : Date.now() - mtimeMs;
     // Own pid with a fresh ts can only be a leftover from a previous crashed run: our writes are
     // serialized by searchSaveTail, so this process never holds two search-index locks at once.
-    const alive = recOk && rec.pid !== process.pid && searchLockPidAlive(rec.pid);
+    const alive = Boolean(rec && recOk && rec.pid !== process.pid && searchLockPidAlive(rec.pid));
     const stale = !recOk ? age > cfg.staleMs : !alive || age > cfg.staleMs;
     if (stale) {
       // Re-read before breaking the lock so we do not remove a fresh lock another waiter took.
@@ -194,9 +345,10 @@ async function acquireSearchIndexLock() {
       } catch {}
       let sameLock = false;
       try {
-        if (recOk) {
-          const again = JSON.parse(againRaw ?? '');
-          sameLock = Boolean(again) && again.token === rec.token && again.pid === rec.pid && Number(again.ts) === Number(rec.ts);
+        if (recOk && rec) {
+          const again: unknown = JSON.parse(againRaw ?? '');
+          const againRec = again && typeof again === 'object' ? (again as SearchIndexLockRecord) : null;
+          sameLock = Boolean(againRec && againRec.token === rec.token && againRec.pid === rec.pid && Number(againRec.ts) === Number(rec.ts));
         } else {
           sameLock = againRaw === raw;
         }
@@ -209,13 +361,15 @@ async function acquireSearchIndexLock() {
 }
 
 /** Release our search-index lock. Only removes the file when the token still matches; failures swallowed. */
-async function releaseSearchIndexLock(held: any) {
+async function releaseSearchIndexLock(held: { file: string; token: string }) {
   for (let i = 0; i < 5; i++) {
     try {
       const raw = await fs.readFile(held.file, 'utf8').catch(() => null);
       if (raw !== null) {
         try {
-          if (JSON.parse(raw)?.token !== held.token) return; // not ours (should not happen)
+          const parsed: unknown = JSON.parse(raw);
+          const token = parsed && typeof parsed === 'object' ? (parsed as { token?: unknown }).token : undefined;
+          if (token !== held.token) return; // not ours (should not happen)
         } catch {
           return;
         }
@@ -250,13 +404,13 @@ export function searchCacheStats() {
  * mtime+size alone can miss a same-length rewrite whose mtime was restored (utimes), so ctimeMs and the
  * inode are part of the signature too (ctime changes on every content write, inode on atomic replace).
  */
-async function searchSignature(dir: any) {
+async function searchSignature(dir: string) {
   // Stat the six index files in parallel; a sequential loop cost 6 serial syscalls per video
   // and a full search() stats every video before it can replay hits from the cache.
   const stats = await Promise.all(
-    SEARCH_FILES.map((f: any) =>
+    SEARCH_FILES.map((f) =>
       fs.stat(join(dir, f)).then(
-        (st: any) => `${f}:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`,
+        (st: Stats) => `${f}:${st.size}:${st.mtimeMs}:${st.ctimeMs}:${st.ino}`,
         () => `${f}:-`
       )
     )
@@ -265,7 +419,7 @@ async function searchSignature(dir: any) {
 }
 
 /** Insert or refresh one cache entry in insertion order, evicting the oldest entries over SEARCH_CACHE_MAX. */
-function putSearchCache(name: any, entry: any) {
+function putSearchCache(name: string, entry: SearchCacheEntry) {
   searchCache.delete(name);
   searchCache.set(name, entry);
   while (searchCache.size > SEARCH_CACHE_MAX) {
@@ -276,48 +430,47 @@ function putSearchCache(name: any, entry: any) {
 }
 
 /** Build the in-memory document for one video from the raw JSON files (no char truncation). */
-async function buildSearchDoc(dir: any) {
-  const meta = await readJson(join(dir, 'meta.json'), null);
+async function buildSearchDoc(dir: string): Promise<SearchDoc | null> {
+  const meta = await readJson<VideoMeta | null>(join(dir, 'meta.json'), null);
   if (!meta) return null;
   const tags = normTags(meta.tags);
-  /** @type {string[]} */
-  const textParts = [meta.title, meta.author, meta.desc || '', tags.join(' '), (meta.collections || []).join(' ')];
+  const textParts: unknown[] = [meta.title, meta.author, meta.desc || '', tags.join(' '), (meta.collections || []).join(' ')];
   try {
-    const notes = await readJson(join(dir, 'notes.json'), null);
+    const notes = await readJson<Notes | null>(join(dir, 'notes.json'), null);
     if (notes)
       textParts.push(
         notes.title || '',
         notes.overview || '',
         ...(notes.takeaways || []),
         ...(notes.tips || []),
-        ...(notes.concepts || []).map((c: any) => `${c.term} ${c.meaning}`),
-        ...(notes.formulas || []).map((f: any) => `${f.name} ${f.value} ${f.note || ''}`),
-        ...(notes.chapters || []).flatMap((c: any) => [
+        ...(notes.concepts || []).map((c: { term?: string; meaning?: string }) => `${c.term} ${c.meaning}`),
+        ...(notes.formulas || []).map((f: { name?: string; value?: string; note?: string }) => `${f.name} ${f.value} ${f.note || ''}`),
+        ...(notes.chapters || []).flatMap((c: { title?: string; summary?: string; points?: Array<{ title?: string; detail?: string; evidence?: Array<{ quote?: string }> }> }) => [
           c.title || '',
           c.summary || '',
-          ...(c.points || []).flatMap((p: any) => [p.title || '', p.detail || '', ...(p.evidence || []).map((e: any) => e.quote || '')]),
+          ...(c.points || []).flatMap((p) => [p.title || '', p.detail || '', ...(p.evidence || []).map((e) => e.quote || '')]),
         ])
       );
   } catch {}
   try {
-    const cards = await readJson(join(dir, 'cards.json'), null);
-    if (Array.isArray(cards)) textParts.push(...cards.flatMap((c: any) => [c.q || '', c.a || '']));
+    const cards = await readJson<Card[] | null>(join(dir, 'cards.json'), null);
+    if (Array.isArray(cards)) textParts.push(...cards.flatMap((c) => [c.q || '', c.a || '']));
   } catch {}
   try {
-    const quiz = await readJson(join(dir, 'quiz.json'), null);
-    if (Array.isArray(quiz)) textParts.push(...quiz.flatMap((x: any) => [x.q || '', ...(x.options || []), x.explain || '']));
+    const quiz = await readJson<QuizItem[] | null>(join(dir, 'quiz.json'), null);
+    if (Array.isArray(quiz)) textParts.push(...quiz.flatMap((x) => [x.q || '', ...(x.options || []), x.explain || '']));
   } catch {}
   try {
-    const sum = await readJson(join(dir, 'summary.json'), null);
+    const sum = await readJson<SummaryFile | null>(join(dir, 'summary.json'), null);
     // Full summary text: no silent 8000-char cut anymore.
     if (sum?.text) textParts.push(String(sum.text));
   } catch {}
   try {
-    const tr = await readJson(join(dir, 'transcript.json'), null);
+    const tr = await readJson<Transcript | null>(join(dir, 'transcript.json'), null);
     // Full transcript text: no silent 20000-char cut anymore.
-    if (tr?.segments) textParts.push(tr.segments.map((s: any) => s.text).join(' '));
+    if (tr?.segments) textParts.push(tr.segments.map((s) => s.text).join(' '));
   } catch {}
-  const text = textParts.filter((p: any) => typeof p === 'string' && p).join('\n');
+  const text = textParts.filter((p): p is string => typeof p === 'string' && p.length > 0).join('\n');
   const hay = text.toLowerCase();
   // Index tokens include CJK unigrams so a one-character query can match a multi-character word.
   const tokens = new Set(tokenizeIndex(hay));
@@ -325,15 +478,13 @@ async function buildSearchDoc(dir: any) {
 }
 
 /* ------------------------------ persistent search index ------------------------------ */
-
 /**
  * Serialize the current in-memory cache into the on-disk wrapper. The entry payload is gzip +
  * base64 so long transcripts/token sets do not turn into a multi-megabyte pretty-printed file;
  * the wrapper stays plain JSON (schema/version visible; corrupt or old files are simply rebuilt).
  */
 function encodeSearchIndex() {
-  /** @type {Array<{ n: string, s: string, m: any, t: string, k: string[] }>} */
-  const entries: any[] = [];
+  const entries: SearchIndexEntry[] = [];
   for (const [name, entry] of searchCache) {
     if (!entry?.doc) continue;
     entries.push({ n: name, s: entry.sig, m: entry.doc.meta, t: entry.doc.text, k: [...entry.doc.tokens] });
@@ -346,6 +497,24 @@ function encodeSearchIndex() {
     encoding: 'gzip+base64',
     data: gz,
   });
+}
+
+/** Validate one decoded persisted index entry; null when any field has the wrong shape. */
+function asSearchIndexEntry(raw: unknown): SearchIndexEntry | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const e = raw as { n?: unknown; s?: unknown; m?: unknown; t?: unknown; k?: unknown };
+  if (
+    typeof e.n !== 'string' ||
+    !e.n ||
+    typeof e.s !== 'string' ||
+    !e.m ||
+    typeof e.m !== 'object' ||
+    typeof e.t !== 'string' ||
+    !Array.isArray(e.k) ||
+    e.k.some((t) => typeof t !== 'string')
+  )
+    return null;
+  return { n: e.n, s: e.s, m: e.m as VideoMeta, t: e.t, k: e.k as string[] };
 }
 
 /**
@@ -363,43 +532,34 @@ async function loadSearchIndex() {
     // Do NOT flip searchIndexLoaded until the load has actually finished: two concurrent
     // searches on a cold cache must both await this promise, not treat the cache as ready
     // while entries are still being parsed (which made the second search rebuild everything).
-    let parsed;
+    let parsed: unknown;
     try {
       parsed = JSON.parse(await fs.readFile(SEARCH_INDEX_FILE, 'utf8'));
-    } catch (e: any) {
+    } catch (e) {
       // ENOENT is a normal cold start; an unreadable/corrupt file is repaired after the next scan.
-      if (e?.code !== 'ENOENT') searchIndexBroken = true;
+      if (errorLike(e).code !== 'ENOENT') searchIndexBroken = true;
       return;
     }
-    if (!parsed || parsed.schema !== SEARCH_INDEX_SCHEMA || parsed.version !== SEARCH_INDEX_VERSION || parsed.encoding !== 'gzip+base64' || typeof parsed.data !== 'string') {
+    const wrapper = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as SearchIndexWrapper) : null;
+    if (!wrapper || wrapper.schema !== SEARCH_INDEX_SCHEMA || wrapper.version !== SEARCH_INDEX_VERSION || wrapper.encoding !== 'gzip+base64' || typeof wrapper.data !== 'string') {
       searchIndexBroken = true;
       return;
     }
-    let entries;
+    let rawEntries: unknown;
     try {
-      entries = JSON.parse(gunzipSync(Buffer.from(parsed.data, 'base64')).toString('utf8'));
+      rawEntries = JSON.parse(gunzipSync(Buffer.from(wrapper.data, 'base64')).toString('utf8'));
     } catch {
       searchIndexBroken = true;
       return;
     }
-    if (!Array.isArray(entries)) {
+    if (!Array.isArray(rawEntries)) {
       searchIndexBroken = true;
       return;
     }
     let loaded = 0;
-    for (const e of entries) {
-      if (
-        !e ||
-        typeof e.n !== 'string' ||
-        !e.n ||
-        typeof e.s !== 'string' ||
-        !e.m ||
-        typeof e.m !== 'object' ||
-        typeof e.t !== 'string' ||
-        !Array.isArray(e.k) ||
-        e.k.some((t: any) => typeof t !== 'string')
-      )
-        continue;
+    for (const rawEntry of rawEntries as unknown[]) {
+      const e = asSearchIndexEntry(rawEntry);
+      if (!e) continue;
       // Valid per-entry shape: restore it with the same in-memory doc shape buildSearchDoc produces.
       putSearchCache(e.n, { sig: e.s, doc: { meta: e.m, text: e.t, hay: e.t.toLowerCase(), tokens: new Set(e.k) } });
       loaded++;
@@ -446,9 +606,8 @@ function saveSearchIndex() {
 /**
  * Remove one video from the search cache immediately (call after deleting its library dir) and
  * rewrite the persisted index when it has already been loaded; otherwise the next search prunes it.
- * @param {string} id
  */
-export async function forgetSearchVideo(id: any) {
+export async function forgetSearchVideo(id: string | number | null | undefined) {
   let name = '';
   try {
     name = store.safeId(id);
@@ -463,10 +622,8 @@ export async function forgetSearchVideo(id: any) {
  * Full-library search over titles, authors, tags, summaries, notes, cards, quiz and the full transcript.
  * CJK is matched with bigrams (+ unigrams at index time), English by word, stopwords are dropped; every
  * query token must be present (AND). Results keep the metaKnowledge shape plus a snippet.
- * @param {string} query
- * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
  */
-export async function searchLibrary(query: any, { platform = '', tag = '', collection = '', limit = 20 }: any = {}) {
+export async function searchLibrary(query: unknown, { platform = '', tag = '', collection = '', limit = 20 }: LibrarySearchOptions = {}): Promise<LibrarySearchHit[]> {
   const q = String(query || '').trim();
   const terms = tokenize(q);
   // A non-empty query made only of stopwords/punctuation has nothing to match; an empty query lists all.
@@ -474,7 +631,7 @@ export async function searchLibrary(query: any, { platform = '', tag = '', colle
   const max = Math.trunc(Number(limit));
   if (Number.isFinite(max) && max <= 0) return [];
   await loadSearchIndex();
-  const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n: any) => !n.startsWith('.'));
+  const names = (await fs.readdir(store.LIB_DIR).catch(() => [] as string[])).filter((n) => !n.startsWith('.'));
   const present = new Set(names);
   let indexDirty = searchIndexBroken || searchSavePending;
   // Drop cache entries for videos that no longer exist.
@@ -483,13 +640,13 @@ export async function searchLibrary(query: any, { platform = '', tag = '', colle
       searchCache.delete(key);
       indexDirty = true;
     }
-  const hits: any[] = [];
+  const hits: LibrarySearchHit[] = [];
   // Chunked bounded fan-out: within a chunk of 16 videos the signature checks run in parallel,
   // but we still stop as soon as `limit` hits are collected (so a warm search over a large
   // library does not stat every video). Listing order is preserved.
   const CHUNK = 16;
   /** Read or (re)build one cached search entry for a video directory. */
-  const entryFor = async (name: any) => {
+  const entryFor = async (name: string): Promise<SearchCacheEntry> => {
     const dir = join(store.LIB_DIR, name);
     const sig = await searchSignature(dir);
     let entry = searchCache.get(name);
@@ -512,7 +669,7 @@ export async function searchLibrary(query: any, { platform = '', tag = '', colle
       const tags = normTags(meta.tags);
       if (tag && !tags.includes(normTag(tag))) continue;
       if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
-      if (terms.length && !terms.every((t: any) => doc.tokens.has(t))) continue;
+      if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
       let snippet = '';
       if (terms.length) {
         // Prefer the earliest query token that appears verbatim; fall back to a particle-stripped match.
@@ -544,17 +701,15 @@ export async function searchLibrary(query: any, { platform = '', tag = '', colle
  * candidates with their metadata, snippet and matched terms. Unlike searchLibrary (strict AND,
  * listing order) this allows partial matches and sorts by relevance, which is what cross-video Q&A
  * needs: a question contains many bigrams that no single video transcript contains verbatim.
- * @param {string} query
- * @param {{ platform?: string, tag?: string, collection?: string, limit?: number }} [opts]
  */
-export async function searchLibraryScored(query: any, { platform = '', tag = '', collection = '', limit = 5 }: any = {}) {
+export async function searchLibraryScored(query: unknown, { platform = '', tag = '', collection = '', limit = 5 }: LibrarySearchOptions = {}): Promise<LibraryScoredHit[]> {
   const q = String(query || '').trim();
   const terms = [...new Set(tokenize(q))];
   if (!terms.length) return [];
   const max = Math.trunc(Number(limit));
   if (Number.isFinite(max) && max <= 0) return [];
   await loadSearchIndex();
-  const names = (await fs.readdir(store.LIB_DIR).catch(() => [])).filter((n: any) => !n.startsWith('.'));
+  const names = (await fs.readdir(store.LIB_DIR).catch(() => [] as string[])).filter((n) => !n.startsWith('.'));
   const present = new Set(names);
   let indexDirty = searchIndexBroken || searchSavePending;
   for (const key of searchCache.keys())
@@ -562,11 +717,10 @@ export async function searchLibraryScored(query: any, { platform = '', tag = '',
       searchCache.delete(key);
       indexDirty = true;
     }
-  /** @type {Array<{ doc: any, order: number }>} */
-  const docs: any[] = [];
+  const docs: Array<{ doc: SearchDoc; order: number }> = [];
   let order = 0;
   const CHUNK = 16;
-  const entryFor = async (name: any) => {
+  const entryFor = async (name: string): Promise<SearchCacheEntry> => {
     const dir = join(store.LIB_DIR, name);
     const sig = await searchSignature(dir);
     let entry = searchCache.get(name);
@@ -595,14 +749,12 @@ export async function searchLibraryScored(query: any, { platform = '', tag = '',
   }
   const n = docs.length;
   if (n) {
-    /** @type {Map<string, number>} */
-    const df = new Map();
+    const df = new Map<string, number>();
     for (const { doc } of docs) for (const t of terms) if (doc.tokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
-    const idf = (t: any) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
-    /** @type {Array<{ hit: any, score: number, order: number }>} */
-    const scored: any[] = [];
+    const idf = (t: string) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
+    const scored: Array<{ hit: LibraryScoredHit; score: number; order: number }> = [];
     for (const { doc, order: ord } of docs) {
-      const matched = terms.filter((t: any) => doc.tokens.has(t));
+      const matched = terms.filter((t) => doc.tokens.has(t));
       if (!matched.length) continue;
       const meta = doc.meta;
       const titleTokens = new Set(tokenizeIndex(String(meta.title || '').toLowerCase()));
@@ -623,28 +775,31 @@ export async function searchLibraryScored(query: any, { platform = '', tag = '',
           : '';
       scored.push({ hit: { ...metaKnowledge(meta), snippet, score: Math.round(score * 1000) / 1000, matchedTerms: matched }, score, order: ord });
     }
-    scored.sort((a: any, b: any) => b.score - a.score || a.order - b.order);
-    const top = scored.slice(0, Number.isFinite(max) ? max : 5).map((x: any) => x.hit);
+    scored.sort((a, b) => b.score - a.score || a.order - b.order);
+    const top = scored.slice(0, Number.isFinite(max) ? max : 5).map((x) => x.hit);
     if (indexDirty) await saveSearchIndex();
     return top;
   }
   if (indexDirty) await saveSearchIndex();
   return [];
 }
-
 /** Build a portable, read-only knowledge pack (no cookies, no media): manifest + markdown + json. */
-/** @param {string[] | null} ids @param {{ outDir?: string, includeTranscript?: boolean, includeChat?: boolean }} [opts] */
-export async function buildKnowledgePack(ids: any, { outDir, includeTranscript = false, includeChat = false }: any = {}) {
+export async function buildKnowledgePack(
+  ids: string[] | null,
+  { outDir, includeTranscript = false, includeChat = false }: BuildKnowledgePackOptions = {}
+): Promise<KnowledgePackResult> {
   const all = await store.listVideos();
-  const chosen = ids && ids.length ? all.filter((v: any) => ids.includes(v.id)) : all;
+  const chosen = ids && ids.length ? all.filter((v) => ids.includes(v.id)) : all;
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const dir = outDir || join(store.DATA_ROOT, 'exports', `knowledge-pack-${stamp}`);
   await fs.mkdir(dir, { recursive: true });
   let generatorVersion = '0.0.0';
   try {
-    generatorVersion = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8')).version || generatorVersion;
+    const pkg: unknown = JSON.parse(await fs.readFile(new URL('../../../package.json', import.meta.url), 'utf8'));
+    const version = pkg && typeof pkg === 'object' ? (pkg as { version?: unknown }).version : undefined;
+    if (typeof version === 'string' && version) generatorVersion = version;
   } catch {}
-  const manifest = {
+  const manifest: KnowledgePackManifest = {
     schema: 'dsh-vidglean/knowledge-pack@1',
     generator: 'dsh-vidglean',
     generatorVersion,
@@ -653,7 +808,7 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
     exportedAt: new Date().toISOString(),
     count: 0,
     includes: { transcript: Boolean(includeTranscript), chat: Boolean(includeChat), media: false, cookies: false },
-    items: [] as any[],
+    items: [],
   };
   for (const v of chosen) {
     const data = await store.getVideo(v.id);
@@ -662,10 +817,10 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
     await fs.mkdir(sub, { recursive: true });
     const m = data.meta;
     // Project meta: strip local absolute paths (files, local cover) before sharing.
-    const metaProj = { ...m };
+    const metaProj: VideoMeta = { ...m };
     delete metaProj.files;
     if (metaProj.cover && !/^https?:/i.test(metaProj.cover)) delete metaProj.cover;
-    const files = ['meta.json'];
+    const files: string[] = ['meta.json'];
     await fs.writeFile(join(sub, 'meta.json'), JSON.stringify(metaProj, null, 2), 'utf8');
     if (includeTranscript && data.transcript) {
       await fs.writeFile(join(sub, 'transcript.json'), JSON.stringify(data.transcript, null, 2), 'utf8');
@@ -683,9 +838,9 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
       await fs.writeFile(join(sub, 'cards.json'), JSON.stringify(data.cards, null, 2), 'utf8');
       files.push('cards.json');
     }
-    let quiz: any[] = [];
+    let quiz: QuizItem[] = [];
     try {
-      quiz = JSON.parse(await fs.readFile(join(store.videoDir(v.id), 'quiz.json'), 'utf8'));
+      quiz = JSON.parse(await fs.readFile(join(store.videoDir(v.id), 'quiz.json'), 'utf8')) as QuizItem[];
     } catch {}
     if (Array.isArray(quiz) && quiz.length) {
       await fs.writeFile(join(sub, 'quiz.json'), JSON.stringify(quiz, null, 2), 'utf8');
@@ -693,7 +848,7 @@ export async function buildKnowledgePack(ids: any, { outDir, includeTranscript =
     }
     if (includeChat) {
       try {
-        const chat = JSON.parse(await fs.readFile(join(store.videoDir(v.id), 'chat.json'), 'utf8'));
+        const chat: ChatEntry[] = JSON.parse(await fs.readFile(join(store.videoDir(v.id), 'chat.json'), 'utf8')) as ChatEntry[];
         if (Array.isArray(chat) && chat.length) {
           await fs.writeFile(join(sub, 'chat.json'), JSON.stringify(chat, null, 2), 'utf8');
           files.push('chat.json');
@@ -724,12 +879,12 @@ export const PACK_SCHEMA = 'dsh-vidglean/knowledge-pack@1';
 // Keys that must never be copied from an untrusted pack meta (local paths / credentials).
 const PACK_META_BLOCKED = ['files', 'cookie', 'cookies', 'sessdata', 'SESSDATA', 'credentials', 'authorization', 'headers'];
 
-function isPackObject(v: any) {
+function isPackObject(v: unknown): v is Record<string, unknown> {
   return Boolean(v) && typeof v === 'object' && !Array.isArray(v);
 }
 
 /** A pack id is accepted only when it is already in store.safeId normal form (no slashes, no dots, <= 80 chars). */
-function isSafePackId(id: any) {
+function isSafePackId(id: unknown): id is string {
   if (typeof id !== 'string' || !id) return false;
   try {
     return store.safeId(id) === id;
@@ -739,24 +894,24 @@ function isSafePackId(id: any) {
 }
 
 /** Resolve videos/<id> and prove with path.relative that it stays under videos/ (Windows + POSIX safe). */
-function packItemDir(videosRoot: any, id: any) {
+function packItemDir(videosRoot: string, id: string) {
   const dir = resolve(videosRoot, id);
   const rel = relative(videosRoot, dir);
   if (!rel || rel === '.' || rel.startsWith('..') || isAbsolute(rel)) throw new Error(`非法的视频 ID（路径穿越已拒绝）：${id}`);
   return dir;
 }
 
-async function readPackText(file: any) {
+async function readPackText(file: string): Promise<string | null> {
   try {
     return await fs.readFile(file, 'utf8');
-  } catch (e: any) {
-    if (e?.code === 'ENOENT') return null;
+  } catch (e) {
+    if (errorLike(e).code === 'ENOENT') return null;
     throw e;
   }
 }
 
 /** Exported summary.md is '# <title>\n\n<summary text>\n'; strip that wrapper heading so text round-trips. */
-function parsePackSummary(markdown: any, title: any) {
+function parsePackSummary(markdown: string, title: unknown) {
   const lines = String(markdown)
     .replace(/^\uFEFF/, '')
     .replace(/\r\n?/g, '\n')
@@ -769,60 +924,74 @@ function parsePackSummary(markdown: any, title: any) {
 }
 
 /** Structural checks for imported notes.json. Returns '' when valid, otherwise a human-readable reason. */
-function validateNotesShape(n: any) {
+function validateNotesShape(n: unknown) {
   if (!isPackObject(n)) return 'notes.json 应为对象';
-  if (n.title !== undefined && typeof n.title !== 'string') return 'notes.json.title 应为字符串';
-  if (n.overview !== undefined && typeof n.overview !== 'string') return 'notes.json.overview 应为字符串';
+  if (n['title'] !== undefined && typeof n['title'] !== 'string') return 'notes.json.title 应为字符串';
+  if (n['overview'] !== undefined && typeof n['overview'] !== 'string') return 'notes.json.overview 应为字符串';
   for (const k of ['chapters', 'concepts', 'formulas', 'tips', 'takeaways']) {
     if (n[k] !== undefined && !Array.isArray(n[k])) return `notes.json.${k} 应为数组`;
   }
-  if (!n.title && !n.overview && !(Array.isArray(n.chapters) && n.chapters.length)) return 'notes.json 缺少 title/overview/chapters';
-  for (const c of n.chapters || []) {
+  if (!n['title'] && !n['overview'] && !(Array.isArray(n['chapters']) && n['chapters'].length)) return 'notes.json 缺少 title/overview/chapters';
+  const chapters: unknown[] = Array.isArray(n['chapters']) ? n['chapters'] : [];
+  for (const c of chapters) {
     if (!isPackObject(c)) return 'notes.json.chapters 条目应为对象';
-    if (c.points !== undefined && !Array.isArray(c.points)) return 'notes.json.chapters.points 应为数组';
+    if (c['points'] !== undefined && !Array.isArray(c['points'])) return 'notes.json.chapters.points 应为数组';
   }
   return '';
 }
 
 /** Structural checks for imported cards.json. */
-function validateCardsShape(cards: any) {
+function validateCardsShape(cards: unknown) {
   if (!Array.isArray(cards)) return 'cards.json 应为数组';
   for (let i = 0; i < cards.length; i++) {
-    const c = cards[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || !c.q.trim() || typeof c.a !== 'string' || !c.a.trim()) return `cards.json 第 ${i + 1} 项缺少 q/a`;
+    const c: unknown = cards[i];
+    if (!isPackObject(c) || typeof c['q'] !== 'string' || !c['q'].trim() || typeof c['a'] !== 'string' || !c['a'].trim()) return `cards.json 第 ${i + 1} 项缺少 q/a`;
   }
   return '';
 }
 
 /** Structural checks for imported quiz.json. */
-function validateQuizShape(quiz: any) {
+function validateQuizShape(quiz: unknown) {
   if (!Array.isArray(quiz)) return 'quiz.json 应为数组';
   for (let i = 0; i < quiz.length; i++) {
-    const q = quiz[i];
-    if (!isPackObject(q) || typeof q.q !== 'string' || !q.q.trim() || typeof q.answer !== 'string' || !q.answer.trim()) return `quiz.json 第 ${i + 1} 项缺少 q/answer`;
-    if (q.options !== undefined && (!Array.isArray(q.options) || q.options.some((o: any) => typeof o !== 'string'))) return `quiz.json 第 ${i + 1} 项 options 应为字符串数组`;
+    const q: unknown = quiz[i];
+    if (!isPackObject(q) || typeof q['q'] !== 'string' || !q['q'].trim() || typeof q['answer'] !== 'string' || !q['answer'].trim()) return `quiz.json 第 ${i + 1} 项缺少 q/answer`;
+    if (q['options'] !== undefined && (!Array.isArray(q['options']) || q['options'].some((o: unknown) => typeof o !== 'string')))
+      return `quiz.json 第 ${i + 1} 项 options 应为字符串数组`;
   }
   return '';
 }
 
 /** Structural checks for imported chat.json (chat is optional). */
-function validateChatShape(chat: any) {
+function validateChatShape(chat: unknown) {
   if (!Array.isArray(chat)) return 'chat.json 应为数组';
   for (let i = 0; i < chat.length; i++) {
-    const c = chat[i];
-    if (!isPackObject(c) || typeof c.q !== 'string' || typeof c.a !== 'string') return `chat.json 第 ${i + 1} 项缺少 q/a`;
+    const c: unknown = chat[i];
+    if (!isPackObject(c) || typeof c['q'] !== 'string' || typeof c['a'] !== 'string') return `chat.json 第 ${i + 1} 项缺少 q/a`;
   }
   return '';
 }
 
 /** Parse one optional JSON pack file; missing files are fine, malformed ones are item errors. */
-async function readPackJsonOptional(file: any, label: any) {
+async function readPackJsonOptional(file: string, label: string): Promise<unknown> {
   const text = await readPackText(file);
   if (text === null) return null;
   try {
-    return JSON.parse(text);
+    return JSON.parse(text) as unknown;
   } catch {
     throw new Error(`${label} 不是合法 JSON`);
+  }
+}
+
+/** Best-effort read of the manifest's video ids: lets the caller register those targets for conflict checks before importing. */
+export async function readPackManifestIds(dir: string): Promise<string[]> {
+  try {
+    const manifest: unknown = JSON.parse(await fs.readFile(join(resolve(String(dir ?? '')), 'manifest.json'), 'utf8'));
+    if (!manifest || typeof manifest !== 'object' || !Array.isArray((manifest as { items?: unknown }).items)) return [];
+    const items: unknown[] = (manifest as { items: unknown[] }).items;
+    return items.map((item: unknown) => (isPackObject(item) && typeof item['id'] === 'string' ? item['id'] : '')).filter((id): id is string => Boolean(id) && isSafePackId(id));
+  } catch {
+    return [];
   }
 }
 
@@ -836,40 +1005,25 @@ async function readPackJsonOptional(file: any, label: any) {
  * (tags/collections merged, favorite/studiedAt/review kept) plus local media/transcript pointers.
  * Every file is written atomically (tmp + rename) and meta.json is written last, so a partial
  * failure never makes a half-imported video visible in listVideos().
- *
- * @param {string} dir pack directory containing manifest.json and videos/
- * @param {{ overwrite?: boolean, isBusy?: (id: string) => boolean }} [opts] isBusy is an optional running-job probe; busy ids are reported in errors
- * @returns {Promise<{dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[]}>}
  */
-/** Best-effort read of the manifest's video ids: lets the caller register those targets for conflict checks before importing. */
-export async function readPackManifestIds(dir: any) {
-  try {
-    const manifest = JSON.parse(await fs.readFile(join(resolve(String(dir ?? '')), 'manifest.json'), 'utf8'));
-    if (!manifest || !Array.isArray(manifest.items)) return [];
-    return manifest.items.map((item: any) => (item && typeof item.id === 'string' ? item.id : '')).filter((id: string) => id && isSafePackId(id));
-  } catch {
-    return [];
-  }
-}
-
-export async function importKnowledgePack(dir: any, { overwrite = false, isBusy }: any = {}) {
+export async function importKnowledgePack(dir: string, { overwrite = false, isBusy }: ImportKnowledgePackOptions = {}): Promise<ImportKnowledgePackResult> {
   const input = String(dir ?? '').trim();
   if (!input) throw new Error('缺少知识包目录');
   const root = resolve(input);
-  let manifest;
+  let manifest: unknown;
   try {
     manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
-  } catch (e: any) {
-    throw new Error(`无法读取知识包 manifest.json：${String(e?.message || e)}`, { cause: e });
+  } catch (e) {
+    throw new Error(`无法读取知识包 manifest.json：${String(errorLike(e).message || e)}`, { cause: e });
   }
   if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
-  if (manifest.schema !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${String(manifest.schema)}（需要 ${PACK_SCHEMA}）`);
-  if (!Array.isArray(manifest.items)) throw new Error('知识包 manifest.json 缺少 items 数组');
+  if (manifest['schema'] !== PACK_SCHEMA) throw new Error(`不支持的知识包 schema：${String(manifest['schema'])}（需要 ${PACK_SCHEMA}）`);
+  if (!Array.isArray(manifest['items'])) throw new Error('知识包 manifest.json 缺少 items 数组');
+  const manifestItems: unknown[] = manifest['items'];
   const videosRoot = resolve(root, 'videos');
-  /** @type {{ dir: string, total: number, imported: string[], skipped: string[], errors: {id: string, message: string}[] }} */
-  const out: { dir: string; total: number; imported: string[]; skipped: string[]; errors: { id: string; message: string }[] } = {
+  const out: ImportKnowledgePackResult = {
     dir: root,
-    total: manifest.items.length,
+    total: manifestItems.length,
     imported: [],
     skipped: [],
     errors: [],
@@ -879,12 +1033,12 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
   try {
     const vr = await fs.lstat(videosRoot);
     if (!vr.isDirectory() || vr.isSymbolicLink()) throw new Error('知识包的 videos/ 必须是真实目录（不能是符号链接）');
-  } catch (e: any) {
-    if (e?.message?.startsWith('知识包的 videos/')) throw e;
-    throw new Error(`知识包的 videos/ 不可用：${String(e?.message || e)}`, { cause: e });
+  } catch (e) {
+    if (errorLike(e).message?.startsWith('知识包的 videos/')) throw e;
+    throw new Error(`知识包的 videos/ 不可用：${String(errorLike(e).message || e)}`, { cause: e });
   }
-  for (const item of manifest.items) {
-    const rawId = isPackObject(item) ? item.id : '';
+  for (const item of manifestItems) {
+    const rawId = isPackObject(item) ? item['id'] : '';
     const id = typeof rawId === 'string' ? rawId : '';
     let cleanupDir = '';
     try {
@@ -900,42 +1054,47 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         const realItem = await fs.realpath(itemDir);
         const rr = relative(realRoot, realItem);
         if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error(`视频目录越界：${id}`);
-      } catch (e: any) {
-        if (e?.message?.startsWith('视频目录越界')) throw e;
+      } catch (e) {
+        if (errorLike(e).message?.startsWith('视频目录越界')) throw e;
         throw e;
       }
       const metaText = await readPackText(join(itemDir, 'meta.json'));
       if (metaText === null) throw new Error('缺少 meta.json');
-      let importedMeta;
+      let importedMetaRaw: unknown;
       try {
-        importedMeta = JSON.parse(metaText);
+        importedMetaRaw = JSON.parse(metaText);
       } catch {
         throw new Error('meta.json 不是合法 JSON');
       }
-      if (!isPackObject(importedMeta)) throw new Error('meta.json 应为对象');
-      if (importedMeta.id !== id) throw new Error('meta.id 与 manifest item.id 不一致');
+      if (!isPackObject(importedMetaRaw)) throw new Error('meta.json 应为对象');
+      if (importedMetaRaw['id'] !== id) throw new Error('meta.id 与 manifest item.id 不一致');
+      const importedMeta = importedMetaRaw as unknown as VideoMeta;
       const summaryMd = await readPackText(join(itemDir, 'summary.md'));
-      const summaryText = summaryMd === null ? null : parsePackSummary(summaryMd, importedMeta.title || item.title || '');
-      const notes = await readPackJsonOptional(join(itemDir, 'notes.json'), 'notes.json');
-      if (notes !== null) {
-        const why = validateNotesShape(notes);
+      const summaryText = summaryMd === null ? null : parsePackSummary(summaryMd, importedMeta.title || item['title'] || '');
+      const notesRaw = await readPackJsonOptional(join(itemDir, 'notes.json'), 'notes.json');
+      if (notesRaw !== null) {
+        const why = validateNotesShape(notesRaw);
         if (why) throw new Error(why);
       }
-      const cards = await readPackJsonOptional(join(itemDir, 'cards.json'), 'cards.json');
-      if (cards !== null) {
-        const why = validateCardsShape(cards);
+      const notes = notesRaw as Notes | null;
+      const cardsRaw = await readPackJsonOptional(join(itemDir, 'cards.json'), 'cards.json');
+      if (cardsRaw !== null) {
+        const why = validateCardsShape(cardsRaw);
         if (why) throw new Error(why);
       }
-      const quiz = await readPackJsonOptional(join(itemDir, 'quiz.json'), 'quiz.json');
-      if (quiz !== null) {
-        const why = validateQuizShape(quiz);
+      const cards = cardsRaw as Card[] | null;
+      const quizRaw = await readPackJsonOptional(join(itemDir, 'quiz.json'), 'quiz.json');
+      if (quizRaw !== null) {
+        const why = validateQuizShape(quizRaw);
         if (why) throw new Error(why);
       }
-      const chat = await readPackJsonOptional(join(itemDir, 'chat.json'), 'chat.json');
-      if (chat !== null) {
-        const why = validateChatShape(chat);
+      const quiz = quizRaw as QuizItem[] | null;
+      const chatRaw = await readPackJsonOptional(join(itemDir, 'chat.json'), 'chat.json');
+      if (chatRaw !== null) {
+        const why = validateChatShape(chatRaw);
         if (why) throw new Error(why);
       }
+      const chat = chatRaw as ChatEntry[] | null;
       // ---- validation passed: one lock-protected read-modify-write of the local video ----
       // Reading the local meta, merging and replacing the artifacts + meta.json all happens under
       // the per-video meta lock (in-process queue + cross-process .meta.lock), so a concurrent
@@ -955,10 +1114,10 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         // Do not import over a video that has a running job: the job would overwrite our artifacts
         // or lose its own updates. Busy items are reported in out.errors (not skipped).
         if (typeof isBusy === 'function' && isBusy(id)) throw new Error('该视频有任务正在运行，请等它结束或取消后再导入');
-        let localMeta: any = null;
+        let localMeta: VideoMeta | null = null;
         try {
-          localMeta = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
-          if (!isPackObject(localMeta)) localMeta = null;
+          const parsedLocal: unknown = JSON.parse(await fs.readFile(join(targetDir, 'meta.json'), 'utf8'));
+          if (isPackObject(parsedLocal)) localMeta = parsedLocal as unknown as VideoMeta;
         } catch {}
         if (localMeta && !overwrite) {
           // Another process may have imported while we waited for the lock; never remove its files.
@@ -968,14 +1127,13 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         }
         // ---- build the merged meta (nothing has been written yet) ----
         const now = new Date().toISOString();
-        /** @type {any} */
-        const meta = { ...importedMeta };
+        const meta: VideoMeta = { ...importedMeta, id };
         for (const k of PACK_META_BLOCKED) delete meta[k];
         meta.id = id;
         if (meta.cover !== undefined && !(typeof meta.cover === 'string' && /^https?:\/\//i.test(meta.cover))) delete meta.cover;
-        if (!meta.platform) meta.platform = item.platform || 'bilibili';
-        if (!meta.title) meta.title = item.title || id;
-        if (typeof meta.url !== 'string') meta.url = typeof item.url === 'string' ? item.url : '';
+        if (!meta.platform) meta.platform = (item['platform'] || 'bilibili') as string;
+        if (!meta.title) meta.title = (item['title'] || id) as string;
+        if (typeof meta.url !== 'string') meta.url = typeof item['url'] === 'string' ? item['url'] : '';
         meta.tags = normTags(meta.tags);
         meta.collections = normTags(meta.collections);
         meta.favorite = Boolean(meta.favorite);
@@ -1012,7 +1170,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         meta.cardCount = cards ? cards.length : 0;
         // ---- write artifacts first, meta.json last (atomic per file: tmp + rename) ----
         // Overwrite: keep an in-memory snapshot so a failed write restores the previous artifacts.
-        const snapshot = new Map();
+        const snapshot = new Map<string, Buffer>();
         if (localMeta) {
           for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
             try {
@@ -1021,7 +1179,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
           }
         }
         try {
-          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary.createdAt });
+          if (summaryText) await store.writeJson(join(targetDir, 'summary.json'), { text: summaryText, lang: 'zh', createdAt: meta.summary?.createdAt });
           else if (localMeta) await fs.rm(join(targetDir, 'summary.json'), { force: true });
           if (notes) await store.writeJson(join(targetDir, 'notes.json'), notes);
           else if (localMeta) await fs.rm(join(targetDir, 'notes.json'), { force: true });
@@ -1033,7 +1191,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
           if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
           if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
           await store.writeJson(join(targetDir, 'meta.json'), meta);
-        } catch (writeError: any) {
+        } catch (writeError) {
           if (localMeta) {
             for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
               const prev = snapshot.get(f);
@@ -1048,13 +1206,13 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         cleanupDir = '';
         out.imported.push(id);
       });
-    } catch (e: any) {
+    } catch (e) {
       if (cleanupDir) {
         try {
           await fs.rm(cleanupDir, { recursive: true, force: true });
         } catch {}
       }
-      out.errors.push({ id, message: String(e?.message || e) });
+      out.errors.push({ id, message: String(errorLike(e).message || e) });
     }
   }
   return out;

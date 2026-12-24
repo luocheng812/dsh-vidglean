@@ -1,6 +1,6 @@
 /* ---------------- knowledge base: semantic search, whole-library Q&A and index data ---------------- */
 /**
- * @param {any} [kind]
+ * @param {string} kind
  */
 function kbKindLabel(kind) {
   const key = 'kb.result.kind.' + kind;
@@ -8,16 +8,16 @@ function kbKindLabel(kind) {
   return s === key ? kind : s;
 }
 /**
- * @param {any} [mode]
+ * @param {string} mode
  */
 function kbModeLabel(mode) {
   return mode === 'hybrid' ? t('kb.search.mode.auto') : mode === 'semantic' ? t('kb.search.mode.semantic') : t('kb.search.mode.keyword');
 }
 /** Only the active KB filters, as URL query params (blank values are omitted).
- * @param {any} [f]
+ * @param {VgKbFilters | null | undefined} [f]
  */
 function kbFilterQuery(f) {
-  const x = f || {};
+  const x = /** @type {VgKbFilters} */ (f || {});
   let out = '';
   if (x.platform && x.platform !== 'all') out += '&platform=' + encodeURIComponent(x.platform);
   if (x.tag) out += '&tag=' + encodeURIComponent(x.tag);
@@ -25,10 +25,10 @@ function kbFilterQuery(f) {
   return out;
 }
 /** The same filters as the POST /jobs body for ask-all (host reads platform/tag/collection).
- * @param {any} [f]
+ * @param {VgKbFilters | null | undefined} [f]
  */
 function kbFilterParams(f) {
-  const x = f || {};
+  const x = /** @type {VgKbFilters} */ (f || {});
   const out = {};
   if (x.platform && x.platform !== 'all') out.platform = x.platform;
   if (x.tag) out.tag = x.tag;
@@ -37,14 +37,15 @@ function kbFilterParams(f) {
 }
 
 /**
- * @param {any} [props]
+ * @param {VgKbSearchPaneProps} props
  */
 function kbSearchPane(props) {
   const { query, setQuery, mode, setMode, busy, res, err, runSearch, library, filters, setFilter } = props;
   const samples = [t('kb.search.sample1'), t('kb.search.sample2'), t('kb.search.sample3')];
+  /** @type {Array<[string, string, string]>} */
   const modes = [['auto', 'kb.search.mode.auto', 'kb.search.hint.auto'], ['semantic', 'kb.search.mode.semantic', 'kb.search.hint.semantic'], ['keyword', 'kb.search.mode.keyword', 'kb.search.hint.keyword']];
   const hits = (res && res.hits) || [];
-  const activeMode = res ? res.mode : '';
+  const activeMode = res ? res.mode || '' : '';
   const sampleChips = h(
     'div',
     { className: 'vg-kb-samples' },
@@ -67,8 +68,8 @@ function kbSearchPane(props) {
           value: query,
           placeholder: t('kb.search.placeholder'),
           'aria-label': t('kb.search.aria'),
-          onChange: /** @param {any} [e] */ (e)=> setQuery(e.target.value),
-          onKeyDown: /** @param {any} [e] */ (e)=> {
+          onChange: /** @param {VgValueEvent} e */ (e)=> setQuery(e.target.value),
+          onKeyDown: /** @param {VgKeyEvent} e */ (e)=> {
             if (e.key === 'Enter' && !isImeComposing(e)) runSearch();
           },
         })
@@ -79,7 +80,7 @@ function kbSearchPane(props) {
       'div',
       { className: 'vg-kb-modes' },
       h('div', { className: 'vg-kb-seg', role: 'group', 'aria-label': t('kb.search.modeAria') }, modes.map(([k, labelKey]) => h('button', { key: k, type: 'button', className: 'vg-kb-segbtn' + (mode === k ? ' on' : ''), 'aria-pressed': mode === k, onClick: () => setMode(k) }, t(labelKey)))),
-      h('span', { className: 'vg-kb-hint' }, t(/** @type {string} */ ((modes.find((m) => m[0] === mode) || modes[0])?.[2])))
+      h('span', { className: 'vg-kb-hint' }, t((modes.find((m) => m[0] === mode) || /** @type {[string, string, string]} */ (modes[0]))[2]))
     ),
     h(kbFilterBar, { library, filters, setFilter, disabled: busy }),
     err ? h('div', { className: 'vg-banner err', role: 'alert' }, err) : null,
@@ -90,7 +91,7 @@ function kbSearchPane(props) {
           { className: 'vg-kb-results' },
           h('div', { className: 'vg-kb-results-head' }, kbIcon('search', 13), h('span', null, t('kb.search.summary', { q: res.query, n: hits.length, mode: kbModeLabel(activeMode), ms: Number(res.tookMs) || 0 }))),
           hits.length
-            ? hits.map(/** @param {any} [hit] @param {any} [i] */ (hit,i) => kbHitCard(hit, i, props.openHit))
+            ? hits.map(/** @param {VgKbHit} hit @param {number} i */ (hit,i) => kbHitCard(hit, i, props.openHit))
             : h(
                 'div',
                 { className: 'vg-kb-none' },
@@ -111,27 +112,27 @@ function kbSearchPane(props) {
 }
 
 /**
- * @param {any} [props]
+ * @param {VgKbAppProps} props
  */
 function KbApp(props) {
   const kbProps = props || {};
   const [sect, setSect] = useState('search');
-  const [status, setStatus] = useState(/** @type {any} */ (null));
+  const [status, setStatus] = useState(/** @type {VgKbStatus | null} */ (null));
   const [statusErr, setStatusErr] = useState('');
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('auto');
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState(/** @type {any} */ (null));
+  const [res, setRes] = useState(/** @type {VgKbSearchResult | null} */ (null));
   const [err, setErr] = useState('');
   const [askQ, setAskQ] = useState('');
   const [askBusy, setAskBusy] = useState(false);
-  const [askRes, setAskRes] = useState(/** @type {any} */ (null));
+  const [askRes, setAskRes] = useState(/** @type {VgAskAllResult | null} */ (null));
   const [askErr, setAskErr] = useState('');
-  const [askProgress, setAskProgress] = useState(/** @type {any} */ (null));
-  const [askLogs, setAskLogs] = useState(/** @type {any[]} */ ([]));
+  const [askProgress, setAskProgress] = useState(/** @type {VgProgress | null} */ (null));
+  const [askLogs, setAskLogs] = useState(/** @type {string[]} */ ([]));
   const [askJobId, setAskJobId] = useState('');
   const [askCancelling, setAskCancelling] = useState(false);
-  const [filtersLocal, setFiltersLocal] = useState({ platform: 'all', tag: '', collection: '' });
+  const [filtersLocal, setFiltersLocal] = useState(/** @type {VgKbFilters} */ ({ platform: 'all', tag: '', collection: '' }));
   // Sidebar library filters are the single source of truth when StudyApp passes them
   // (P2-12): a change on either side is reflected on the other. Standalone use keeps local state.
   const filters = kbProps.filters || filtersLocal;
@@ -140,7 +141,7 @@ function KbApp(props) {
   const [reindexErr, setReindexErr] = useState('');
   // Embedding settings form (data pane) lives here: pane components stay hook-free so
   // their state is owned by one stable component (KbApp) across tab switches.
-  const [embDraft, setEmbDraft] = useState(/** @type {any} */ (null));
+  const [embDraft, setEmbDraft] = useState(/** @type {VgEmbeddingDraft | null} */ (null));
   const [embSaving, setEmbSaving] = useState(false);
   const [embMsg, setEmbMsg] = useState('');
   const aliveRef = useRef(true);
@@ -150,15 +151,15 @@ function KbApp(props) {
   const reindexRef = useRef(false);
 
 /**
-   * @param {any} [probe]
+   * @param {boolean} [probe]
    */
   async function loadStatus(probe) {
     try {
-      const data = await apiGet('kb/status' + (probe === false ? '?probe=0' : ''));
+      const data = /** @type {VgKbStatus} */ (await apiGet('kb/status' + (probe === false ? '?probe=0' : '')));
       if (!aliveRef.current) return;
       setStatus(data);
       setStatusErr('');
-      setEmbDraft(/** @param {any} [prev] */ (prev)=>
+      setEmbDraft((prev)=>
         prev || {
           embeddingProvider: data.provider || 'ollama',
           embeddingBaseUrl: data.baseUrl || 'http://127.0.0.1:11434',
@@ -175,7 +176,7 @@ function KbApp(props) {
     loadStatus();
     // A mount-time orphan resume (state.js) may have a finished ask-all answer waiting.
     const seed = kbProps.askSeedRef && kbProps.askSeedRef.current;
-    if (seed && seed.result) {
+    if (seed && seed.result && kbProps.askSeedRef) {
       kbProps.askSeedRef.current = null;
       setSect('ask');
       setAskQ(seed.question || '');
@@ -187,7 +188,7 @@ function KbApp(props) {
   }, []);
 
 /**
-   * @param {any} [qOverride]
+   * @param {string} [qOverride]
    */
   async function runSearch(qOverride) {
     const q = String(qOverride !== undefined ? qOverride : query).trim();
@@ -196,7 +197,7 @@ function KbApp(props) {
     setBusy(true);
     setErr('');
     try {
-      const data = await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20' + kbFilterQuery(filters));
+      const data = /** @type {VgKbSearchResult} */ (await apiGet('kb/search?q=' + encodeURIComponent(q) + '&mode=' + encodeURIComponent(mode) + '&limit=20' + kbFilterQuery(filters)));
       if (seq !== seqRef.current || !aliveRef.current) return;
       setRes(data);
     } catch (e) {
@@ -207,7 +208,7 @@ function KbApp(props) {
   }
 
 /**
-   * @param {any} [qOverride]
+   * @param {string} [qOverride]
    */
   async function runAsk(qOverride) {
     const q = String(qOverride !== undefined ? qOverride : askQ).trim();
@@ -221,24 +222,25 @@ function KbApp(props) {
     setAskLogs([]);
     setAskCancelling(false);
     try {
-      const job = await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) });
+      const job = /** @type {VgJobInfo} */ (await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) }));
       if (seq !== askSeqRef.current || !aliveRef.current) return;
       setAskJobId(job.id || '');
-      let cur = /** @type {any} */ (null);
+      /** @type {VgJobDetail | null} */
+      let cur = null;
       for (let i = 0; i < 6000; i++) {
         if (seq !== askSeqRef.current || !aliveRef.current) return;
-        cur = await apiGet('job?id=' + encodeURIComponent(job.id));
+        cur = /** @type {VgJobDetail} */ (await apiGet('job?id=' + encodeURIComponent(job.id)));
         if (seq !== askSeqRef.current || !aliveRef.current) return;
         setAskLogs(Array.isArray(cur.logs) ? cur.logs.slice(-30) : []);
         setAskProgress(cur.status === 'running' && cur.progress && typeof cur.progress === 'object' ? cur.progress : null);
         if (cur.status === 'done') break;
         if (cur.status === 'cancelled') {
-          const err = /** @type {any} */ (new Error(t('job.cancelled')));
+          const err = /** @type {VgError} */ (new Error(t('job.cancelled')));
           err.code = 'CANCELLED';
           throw err;
         }
         if (cur.status === 'error' || cur.status === 'interrupted') {
-          const jerr = /** @type {any} */ (new Error((cur.error && cur.error.message) || t('job.failed')));
+          const jerr = /** @type {VgError} */ (new Error((cur.error && cur.error.message) || t('job.failed')));
           if (cur.error && cur.error.code) jerr.code = cur.error.code;
           throw jerr;
         }
@@ -246,9 +248,9 @@ function KbApp(props) {
       }
       if (!cur || cur.status !== 'done') throw new Error(t('job.timeout'));
       if (seq !== askSeqRef.current || !aliveRef.current) return;
-      setAskRes(cur.result || null);
+      setAskRes(/** @type {VgAskAllResult | null} */ (cur.result || null));
     } catch (e) {
-      if (seq === askSeqRef.current && /** @type {any} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+      if (seq === askSeqRef.current && /** @type {VgErrorLike} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
     } finally {
       askRef.current = false;
       if (seq === askSeqRef.current) {
@@ -293,7 +295,7 @@ function KbApp(props) {
       // error banner for a failure (rendered above the view and in the data pane); a user
       // cancel stays silent and never shows a completion message.
       if (!done) return;
-      const r = done.result || {};
+      const r = /** @type {VgReindexResult} */ (done.result || {});
       await loadStatus();
       if (aliveRef.current) setReindexLog(t('kb.reindexDone', { chunks: r.chunks || 0, embedded: r.embedded || 0, reused: r.reused || 0, dim: r.dim || 0 }));
     } catch (e) {
@@ -306,7 +308,7 @@ function KbApp(props) {
 
   async function saveEmbedding() {
     if (embSaving) return;
-    const d = embDraft || {};
+    const d = /** @type {Partial<VgEmbeddingDraft>} */ (embDraft || {});
     setEmbSaving(true);
     setEmbMsg('');
     try {
@@ -321,27 +323,28 @@ function KbApp(props) {
   }
 
 /**
-   * @param {any} [hit]
+   * @param {VgKbHitRef} hit
    */
   function openHit(hit) {
     if (typeof kbProps.onOpenHit === 'function') kbProps.onOpenHit(hit);
   }
 /**
-   * @param {any} [src]
+   * @param {VgCrossSource} src
    */
   function openSource(src) {
-    const seg = (src && src.segments && src.segments[0]) || {};
+    const seg = (src && src.segments && src.segments[0]) || { start: 0 };
     openHit({ id: src.id, start: seg.start || 0, kind: 'transcript', title: src.title });
   }
 /**
-   * @param {any} [key]
-   * @param {any} [value]
+   * @param {string} key
+   * @param {string} value
    */
   function setFilter(key,value) {
     if (typeof kbProps.onFilterChange === 'function') kbProps.onFilterChange(key, value);
     else setFiltersLocal((prev) => ({ ...prev, [key]: value }));
   }
 
+  /** @type {Array<[string, string, string]>} */
   const tabs = [['search', 'kb.tab.search', 'search'], ['ask', 'kb.tab.ask', 'spark'], ['data', 'kb.tab.data', 'bytes']];
   const tabKeys = tabs.map(([k]) => k);
   return h(

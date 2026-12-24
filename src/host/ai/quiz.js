@@ -25,23 +25,31 @@ export const MAX_QUIZ_ITEMS = 20;
 export function quizChunksPath(id) {
   return chunkCachePath(id, 'quiz');
 }
+function isRecord(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
 /** Normalise one quiz array, keeping the existing field/type constraints. */
 function normalizeQuizList(list) {
   return list
-    .map((q) => ({
-      q: String(q?.q ?? '').trim(),
-      type: q?.type === 'choice' ? 'choice' : 'short',
-      options: Array.isArray(q?.options) ? q.options.map(String) : [],
-      answer: String(q?.answer ?? '').trim(),
-      explain: String(q?.explain ?? '').trim(),
-      t: Number(q?.t ?? 0) || 0,
-    }))
+    .map((item) => {
+      const q = isRecord(item) ? item : {};
+      return {
+        q: String(q['q'] ?? '').trim(),
+        type: q['type'] === 'choice' ? 'choice' : 'short',
+        options: Array.isArray(q['options']) ? q['options'].map(String) : [],
+        answer: String(q['answer'] ?? '').trim(),
+        explain: String(q['explain'] ?? '').trim(),
+        t: Number(q['t'] ?? 0) || 0,
+      };
+    })
     .filter((q) => q.q && q.answer);
 }
 /** Parse a model answer into a quiz array; returns null when it is not a JSON array/shape. */
 function parseQuizList(text) {
   const parsed = parseJsonLoose(text);
-  const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.quiz) ? parsed.quiz : null;
+  let list = null;
+  if (Array.isArray(parsed)) list = parsed;
+  else if (isRecord(parsed) && Array.isArray(parsed['quiz'])) list = parsed['quiz'];
   if (!list) return null;
   return normalizeQuizList(list);
 }
@@ -62,7 +70,7 @@ function notesDigest(notes, budget = 6000) {
   if (!notes) return '';
   let text = '';
   try {
-    text = JSON.stringify(notes);
+    text = JSON.stringify(notes) ?? '';
   } catch {
     return '';
   }
@@ -81,11 +89,10 @@ function chunkPrompt(meta, notesText, chunk, total, segmentCount) {
     '请只针对本块输出 quiz JSON 数组。',
   ].join('\n');
 }
-/** @param {any} ctx @param {{ provider: string, model: string } | null} route @param {import('../shared/types.ts').TaskOpts & { log?: (m: string) => void, onProgress?: (p: { chunk: number, total: number }) => void }} [opts] */
 export async function buildQuiz(ctx, route, { meta, notes, transcript, signal, sessionId, log, onProgress, force = false } = {}) {
   throwIfAborted(signal);
   const emitLog = typeof log === 'function' ? log : () => {};
-  const noteText = notes ? JSON.stringify(notes).slice(0, 16000) : '';
+  const noteText = notes ? (JSON.stringify(notes) ?? '').slice(0, 16000) : '';
   // 不超预算：保持历史路径（单次调用 + 笔记节选）。
   if (!transcriptNeedsChunking(transcript, QUIZ_INPUT_BUDGET)) {
     const full = transcriptForPrompt(transcript, QUIZ_INPUT_BUDGET);

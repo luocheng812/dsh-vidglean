@@ -4,7 +4,7 @@
      * Timestamp chips call openAt -> activePlayer.seek -> state.seek -> effect here.
      */
 /**
-     * @param {any} [meta]
+     * @param {VgMeta | null | undefined} meta
      */
     function mediaKind(meta) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
@@ -15,10 +15,11 @@
     }
 
 /**
-     * @param {any} [props]
+     * @param {VgPlayerBarProps} props
      */
     function playerBar(props) {
       const { meta, mediaRef, seek } = props;
+      if (!meta) return null;
       const kind = mediaKind(meta);
       if (!kind) return null;
       const src = API + '/media?id=' + encodeURIComponent(meta.id) + '&kind=' + kind;

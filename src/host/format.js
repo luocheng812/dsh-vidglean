@@ -1,4 +1,4 @@
-/** Human-readable text formatters for the vidglean tool results (shared by tools.js). */
+/** Human-readable text formatters for the vidglean tool results (shared by tools.ts). */
 import * as store from './library/store.js';
 export function formatNotes(id, notes, meta) {
   const lines = [`# ${notes.title || meta.title}`, '', notes.overview || '', ''];

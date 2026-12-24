@@ -16,13 +16,15 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { TEMP_COOKIE_PREFIX } from './cookie-files.ts';
 import { YOUTUBE_BROWSER_CHOICES } from './validate.ts';
+import type { Settings, Secrets } from '../shared/types.ts';
+import { errorLike } from '../shared/errors.ts';
 
 export const SETTINGS_SCHEMA = 3;
 export const CREDENTIAL_KEYS = Object.freeze({
   bilibili: 'dsh-vidglean/bilibili',
   youtubeCookies: 'dsh-vidglean/youtube-cookies',
 });
-export const DEFAULT_SETTINGS = Object.freeze({
+export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   asrModel: 'small',
   language: 'zh',
   keepMedia: true,
@@ -39,7 +41,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   embeddingBaseUrl: 'http://127.0.0.1:11434',
   embeddingModel: 'qwen3-embedding:0.6b',
 });
-export const SETTINGS_KEYS = Object.freeze(Object.keys(DEFAULT_SETTINGS));
+export const SETTINGS_KEYS: readonly (keyof Settings)[] = Object.freeze(Object.keys(DEFAULT_SETTINGS) as Array<keyof Settings>);
 /** Keys that only ever belonged to the old schema 2 settings file. */
 export const SECRET_SETTING_KEYS = Object.freeze(['cookie', 'youtubeCookies', 'youtubeCookiesPath', 'youtubeCookiesFile']);
 /** Keys accepted from POST /settings. */
@@ -59,6 +61,28 @@ export const HTTP_WRITABLE_SETTINGS = Object.freeze([
   'embeddingModel',
 ]);
 
+/** A grant record payload read from the DSH credential store. */
+export interface CredentialPayload {
+  version?: number;
+  cookie?: string;
+  uid?: string;
+  uname?: string;
+  content?: string;
+  savedAt?: string;
+}
+/** One record held by the DSH credential service. */
+export interface CredentialRecord {
+  kind: string;
+  payload: CredentialPayload;
+}
+export type CredentialMutator = (current: CredentialRecord | undefined) => CredentialRecord | undefined | Promise<CredentialRecord | undefined>;
+/** The subset of the DSH credential service this store needs. */
+export interface CredentialsService {
+  readRecord(key: string): Promise<CredentialRecord | undefined>;
+  modifyRecord(key: string, mutate: CredentialMutator): Promise<CredentialRecord | undefined>;
+  deleteRecord(key: string): Promise<void>;
+}
+
 export class CredentialsUnavailableError extends Error {
   code: string;
   constructor() {
@@ -68,84 +92,146 @@ export class CredentialsUnavailableError extends Error {
   }
 }
 
-function asString(v: any, fallback: any = '') {
+function asString(v: unknown, fallback: string = ''): string {
   return typeof v === 'string' ? v : fallback;
 }
-function asNumber(v: any, fallback: any) {
+function asNumber(v: unknown, fallback: number): number {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
 }
-function asYoutubeBrowser(v: any) {
+function asYoutubeBrowser(v: unknown): string {
   return typeof v === 'string' && YOUTUBE_BROWSER_CHOICES.includes(v) ? v : '';
+}
+
+/** The raw settings.json document (schema 2 or 3, possibly partial or malformed). */
+export interface SettingsDoc {
+  schema?: unknown;
+  bili?: { cookie?: unknown; uid?: unknown; nickname?: unknown; lastVerifiedAt?: unknown } | null;
+  youtube?: { proxy?: unknown; cookiesPath?: unknown; maxHeight?: unknown; browser?: unknown } | null;
+  generic?: { proxy?: unknown; maxHeight?: unknown } | null;
+  transcribe?: { asrModel?: unknown; language?: unknown; keepMedia?: unknown } | null;
+  embedding?: { provider?: unknown; baseUrl?: unknown; model?: unknown } | null;
+  provider?: unknown;
+  model?: unknown;
+}
+
+/** The schema 3 document written to disk. */
+export interface SettingsV3Doc {
+  schema: 3;
+  bili: { uid: string; nickname: string; lastVerifiedAt: unknown };
+  youtube: { proxy: string; maxHeight: number; browser: string };
+  generic: { proxy: string; maxHeight: number };
+  transcribe: { asrModel: string; language: string; keepMedia: boolean };
+  embedding: { provider: string; baseUrl: string; model: string };
+  provider: string;
+  model: string;
+}
+
+/** The legacy schema 2 document kept while credentials are unavailable. */
+export interface SettingsV2Doc {
+  schema: 2;
+  bili: { cookie: string; uid: string; nickname: string; lastVerifiedAt: unknown };
+  youtube: { proxy: string; cookiesPath: string; maxHeight: number; browser: string };
+  generic: { proxy: string; maxHeight: number };
+  transcribe: { asrModel: string; language: string; keepMedia: boolean };
+  embedding: { provider: string; baseUrl: string; model: string };
+  provider: string;
+  model: string;
+}
+
+/** Result of one ensureMigrated() run. */
+export interface MigrationResult {
+  status: 'clean' | 'migrated' | 'blocked';
+  migrated: boolean;
+  migratedBili?: boolean;
+  migratedYoutube?: boolean;
+  error?: string;
+}
+
+/** Inputs for POST /settings validation and the shared YouTube cookie-source decision. */
+export interface CookieSourceSettings {
+  youtubeBrowser?: unknown;
+}
+export interface CookieSourceSecrets {
+  youtube?: { content?: unknown } | null;
 }
 
 /**
  * Decide how YouTube requests authenticate: an explicitly imported cookies file is the most
  * deterministic source and always wins; otherwise use the configured browser cookie source;
  * otherwise run without login (most public videos still work).
- * @param {any} settings
- * @param {any} secrets
- * @returns {{ mode: 'cookies' | 'browser' | 'none', browser: string, cookiesContent: string }}
  */
-export function youtubeCookieSource(settings: any, secrets: any) {
+export function youtubeCookieSource(
+  settings: CookieSourceSettings | null | undefined,
+  secrets: CookieSourceSecrets | null | undefined
+): { mode: 'cookies' | 'browser' | 'none'; browser: string; cookiesContent: string } {
   const browser = asYoutubeBrowser(settings?.youtubeBrowser || '');
   const cookiesContent = asString(secrets?.youtube?.content);
   const mode = cookiesContent ? 'cookies' : browser ? 'browser' : 'none';
   return { mode, browser, cookiesContent };
 }
 
+/** Coerce a parsed JSON value into a settings document shape. */
+function asSettingsDoc(raw: unknown): SettingsDoc {
+  return raw && typeof raw === 'object' ? (raw as SettingsDoc) : {};
+}
+
 /** Normalize either the current schema 3 or legacy schema 2 document. */
-export function normalizeSettings(raw: any) {
+export function normalizeSettings(raw: unknown): Settings {
   const d = DEFAULT_SETTINGS;
-  if (raw && raw.schema === SETTINGS_SCHEMA) {
+  const doc = asSettingsDoc(raw);
+  if (raw && doc.schema === SETTINGS_SCHEMA) {
     return {
-      asrModel: asString(raw.transcribe?.asrModel, d.asrModel),
-      language: asString(raw.transcribe?.language, d.language),
-      keepMedia: raw.transcribe?.keepMedia !== false,
-      provider: asString(raw.provider),
-      model: asString(raw.model),
-      youtubeProxy: asString(raw.youtube?.proxy),
-      youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
-      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
-      genericProxy: asString(raw.generic?.proxy),
-      genericMaxHeight: asNumber(raw.generic?.maxHeight, d.genericMaxHeight),
-      biliUid: asString(raw.bili?.uid),
-      biliUname: asString(raw.bili?.nickname),
-      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
-      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
-      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
+      asrModel: asString(doc.transcribe?.asrModel, d.asrModel),
+      language: asString(doc.transcribe?.language, d.language),
+      keepMedia: doc.transcribe?.keepMedia !== false,
+      provider: asString(doc.provider),
+      model: asString(doc.model),
+      youtubeProxy: asString(doc.youtube?.proxy),
+      youtubeMaxHeight: asNumber(doc.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(doc.youtube?.browser),
+      genericProxy: asString(doc.generic?.proxy),
+      genericMaxHeight: asNumber(doc.generic?.maxHeight, d.genericMaxHeight),
+      biliUid: asString(doc.bili?.uid),
+      biliUname: asString(doc.bili?.nickname),
+      embeddingProvider: doc.embedding?.provider === 'off' ? 'off' : doc.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(doc.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(doc.embedding?.model, d.embeddingModel),
     };
   }
-  if (raw && raw.schema === 2) {
+  if (raw && doc.schema === 2) {
     return {
-      asrModel: asString(raw.transcribe?.asrModel, d.asrModel),
-      language: asString(raw.transcribe?.language, d.language),
-      keepMedia: raw.transcribe?.keepMedia !== false,
-      provider: asString(raw.provider),
-      model: asString(raw.model),
-      youtubeProxy: asString(raw.youtube?.proxy),
-      youtubeMaxHeight: asNumber(raw.youtube?.maxHeight, d.youtubeMaxHeight),
-      youtubeBrowser: asYoutubeBrowser(raw.youtube?.browser),
-      biliUid: asString(raw.bili?.uid),
-      biliUname: asString(raw.bili?.nickname),
-      embeddingProvider: raw.embedding?.provider === 'off' ? 'off' : raw.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
-      embeddingBaseUrl: asString(raw.embedding?.baseUrl, d.embeddingBaseUrl),
-      embeddingModel: asString(raw.embedding?.model, d.embeddingModel),
+      asrModel: asString(doc.transcribe?.asrModel, d.asrModel),
+      language: asString(doc.transcribe?.language, d.language),
+      keepMedia: doc.transcribe?.keepMedia !== false,
+      provider: asString(doc.provider),
+      model: asString(doc.model),
+      youtubeProxy: asString(doc.youtube?.proxy),
+      youtubeMaxHeight: asNumber(doc.youtube?.maxHeight, d.youtubeMaxHeight),
+      youtubeBrowser: asYoutubeBrowser(doc.youtube?.browser),
+      genericProxy: asString(doc.generic?.proxy),
+      genericMaxHeight: asNumber(doc.generic?.maxHeight, d.genericMaxHeight),
+      biliUid: asString(doc.bili?.uid),
+      biliUname: asString(doc.bili?.nickname),
+      embeddingProvider: doc.embedding?.provider === 'off' ? 'off' : doc.embedding?.provider === 'ollama' ? 'ollama' : d.embeddingProvider,
+      embeddingBaseUrl: asString(doc.embedding?.baseUrl, d.embeddingBaseUrl),
+      embeddingModel: asString(doc.embedding?.model, d.embeddingModel),
     };
   }
   return { ...d };
 }
 
 /** The only secret fields a legacy schema 2 document could contain. */
-export function legacySecrets(raw: any) {
-  if (!raw || raw.schema !== 2) return { biliCookie: '', youtubeCookiesPath: '' };
+export function legacySecrets(raw: unknown): { biliCookie: string; youtubeCookiesPath: string } {
+  const doc = asSettingsDoc(raw);
+  if (!raw || doc.schema !== 2) return { biliCookie: '', youtubeCookiesPath: '' };
   return {
-    biliCookie: asString(raw.bili?.cookie).trim(),
-    youtubeCookiesPath: asString(raw.youtube?.cookiesPath).trim(),
+    biliCookie: asString(doc.bili?.cookie).trim(),
+    youtubeCookiesPath: asString(doc.youtube?.cookiesPath).trim(),
   };
 }
 
-function toV3(s: any, raw: any) {
+function toV3(s: Settings, raw: SettingsDoc | null): SettingsV3Doc {
   return {
     schema: SETTINGS_SCHEMA,
     bili: { uid: s.biliUid || '', nickname: s.biliUname || '', lastVerifiedAt: raw?.bili?.lastVerifiedAt || null },
@@ -163,7 +249,7 @@ function toV3(s: any, raw: any) {
 }
 
 /** Preserve legacy plaintext fields until they can be migrated into credentials. */
-function toLegacyV2(s: any, raw: any) {
+function toLegacyV2(s: Settings, raw: SettingsDoc | null): SettingsV2Doc {
   const legacy = legacySecrets(raw);
   return {
     schema: 2,
@@ -186,30 +272,36 @@ function toLegacyV2(s: any, raw: any) {
   };
 }
 
-export function createSettingsStore({ dataRoot, getCredentials, now = () => new Date().toISOString() }: any) {
+/** Options accepted by createSettingsStore(). */
+export interface SettingsStoreOptions {
+  dataRoot: string;
+  getCredentials: () => CredentialsService | null | undefined;
+  now?: () => string;
+}
+
+export function createSettingsStore({ dataRoot, getCredentials, now = () => new Date().toISOString() }: SettingsStoreOptions) {
   const file = join(dataRoot, 'settings.json');
   const legacyYoutubeFile = join(dataRoot, 'youtube-cookies.txt');
-  /** @type {Promise<any>} */
-  let writeChain = Promise.resolve();
-  /** @param {() => Promise<any>} task */
-  function queue(task: any) {
+  let writeChain: Promise<unknown> = Promise.resolve();
+  function queue<T>(task: () => Promise<T>): Promise<T> {
     const run = writeChain.then(task);
     writeChain = run.catch(() => {});
     return run;
   }
-  async function readRaw() {
+  async function readRaw(): Promise<SettingsDoc | null> {
     try {
-      return JSON.parse(String(await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+      const parsed: unknown = JSON.parse(String(await fs.readFile(file, 'utf8')).replace(/^\uFEFF/, ''));
+      return parsed && typeof parsed === 'object' ? (parsed as SettingsDoc) : null;
     } catch {
       return null;
     }
   }
-  async function persist(doc: any) {
+  async function persist(doc: SettingsV3Doc | SettingsV2Doc | SettingsDoc): Promise<void> {
     await fs.mkdir(dataRoot, { recursive: true });
     const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
     try {
       await fs.writeFile(tmp, JSON.stringify(doc, null, 2), 'utf8');
-    } catch (e: any) {
+    } catch (e: unknown) {
       await fs.rm(tmp, { force: true }).catch(() => {});
       throw e;
     }
@@ -218,25 +310,25 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       try {
         await fs.rename(tmp, file);
         break;
-      } catch (e: any) {
-        if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i >= 5) {
+      } catch (e: unknown) {
+        if (!['EPERM', 'EACCES', 'EBUSY'].includes(String(errorLike(e).code)) || i >= 5) {
           await fs.rm(tmp, { force: true }).catch(() => {});
           throw e;
         }
-        await new Promise((r: any) => setTimeout(r, 5 * (i + 1)));
+        await new Promise<void>((r) => setTimeout(r, 5 * (i + 1)));
       }
     }
     try {
       await fs.chmod(file, 0o600);
     } catch {}
   }
-  async function loadSettings() {
+  async function loadSettings(): Promise<Settings> {
     return normalizeSettings(await readRaw());
   }
 
   /** Move legacy plaintext secrets into credentials and rewrite settings as schema 3. */
-  function ensureMigrated(): Promise<any> {
-    return queue(async () => {
+  function ensureMigrated(): Promise<MigrationResult> {
+    return queue(async (): Promise<MigrationResult> => {
       const raw = await readRaw();
       if (!raw || raw.schema === SETTINGS_SCHEMA || raw.schema !== 2) return { status: 'clean', migrated: false };
       const legacy = legacySecrets(raw);
@@ -253,8 +345,8 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
         if (legacy.biliCookie) {
           await creds.modifyRecord(
             CREDENTIAL_KEYS.bilibili,
-            (current: any) =>
-              current || { kind: 'grant', payload: { version: 1, cookie: legacy.biliCookie, uid: raw.bili?.uid || '', uname: raw.bili?.nickname || '', savedAt: now() } }
+            (current) =>
+              current || { kind: 'grant', payload: { version: 1, cookie: legacy.biliCookie, uid: asString(raw.bili?.uid), uname: asString(raw.bili?.nickname), savedAt: now() } }
           );
           migratedBili = true;
         }
@@ -264,7 +356,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
             content = await fs.readFile(legacy.youtubeCookiesPath, 'utf8');
           } catch {}
           if (content) {
-            await creds.modifyRecord(CREDENTIAL_KEYS.youtubeCookies, (current: any) => current || { kind: 'grant', payload: { version: 1, content, savedAt: now() } });
+            await creds.modifyRecord(CREDENTIAL_KEYS.youtubeCookies, (current) => current || { kind: 'grant', payload: { version: 1, content, savedAt: now() } });
             migratedYoutube = true;
           }
         }
@@ -275,18 +367,18 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
           } catch {}
         }
         return { status: 'migrated', migrated: true, migratedBili, migratedYoutube };
-      } catch (e: any) {
-        return { status: 'blocked', migrated: false, error: String(e?.message || e) };
+      } catch (e: unknown) {
+        return { status: 'blocked', migrated: false, error: String(errorLike(e).message || e) };
       }
     });
   }
 
-  function saveSettings(patch: any): Promise<any> {
-    return ensureMigrated().then((migration: any) =>
-      queue(async () => {
+  function saveSettings(patch: Partial<Settings>): Promise<Settings> {
+    return ensureMigrated().then((migration) =>
+      queue(async (): Promise<Settings> => {
         const raw = await readRaw();
-        const next: any = normalizeSettings(raw);
-        for (const k of SETTINGS_KEYS) if (patch && Object.hasOwn(patch, k)) next[k] = patch[k];
+        const next: Settings = normalizeSettings(raw);
+        for (const k of SETTINGS_KEYS) if (patch && Object.hasOwn(patch, k)) Reflect.set(next, k, Reflect.get(patch, k));
         const legacy = legacySecrets(raw);
         const legacyStillPending = raw?.schema === 2 && Boolean(legacy.biliCookie || legacy.youtubeCookiesPath);
         // Never strip legacy secrets from settings.json while there is no credential record to hold them.
@@ -298,12 +390,12 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   }
 
   /** Read credentials (never mutate); falls back to legacy plaintext only when migration is blocked. */
-  async function readSecrets() {
-    let migration: any = { status: 'clean' };
+  async function readSecrets(): Promise<Secrets> {
+    let migration: MigrationResult = { status: 'clean', migrated: false };
     try {
       migration = await ensureMigrated();
-    } catch (e: any) {
-      migration = { status: 'blocked', error: String(e?.message || e) };
+    } catch (e: unknown) {
+      migration = { status: 'blocked', migrated: false, error: String(errorLike(e).message || e) };
     }
     const creds = getCredentials();
     const bili = { cookie: '', uid: '', uname: '' };
@@ -340,29 +432,29 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     return { bilibili: bili, youtube: { content: youtubeContent }, credentialsAvailable: Boolean(creds), migration: migration.status === 'migrated' ? 'clean' : migration.status };
   }
 
-  async function requireCredentials() {
+  async function requireCredentials(): Promise<CredentialsService> {
     const creds = getCredentials();
     if (!creds) throw new CredentialsUnavailableError();
     return creds;
   }
-  async function setBilibiliCookie(cookie: any, { uid = '', uname = '' }: any = {}) {
+  async function setBilibiliCookie(cookie: string, { uid = '', uname = '' }: { uid?: string; uname?: string } = {}): Promise<void> {
     const creds = await requireCredentials();
     await ensureMigrated();
     await creds.modifyRecord(CREDENTIAL_KEYS.bilibili, () => ({ kind: 'grant', payload: { version: 1, cookie, uid, uname, savedAt: now() } }));
   }
-  async function clearBilibiliCookie() {
+  async function clearBilibiliCookie(): Promise<boolean> {
     const creds = await requireCredentials();
     await ensureMigrated();
     const existed = Boolean(await creds.readRecord(CREDENTIAL_KEYS.bilibili).catch(() => null));
     await creds.deleteRecord(CREDENTIAL_KEYS.bilibili);
     return existed;
   }
-  async function setYoutubeCookies(content: any) {
+  async function setYoutubeCookies(content: string): Promise<void> {
     const creds = await requireCredentials();
     await ensureMigrated();
     await creds.modifyRecord(CREDENTIAL_KEYS.youtubeCookies, () => ({ kind: 'grant', payload: { version: 1, content, savedAt: now() } }));
   }
-  async function clearYoutubeCookies() {
+  async function clearYoutubeCookies(): Promise<{ deleted: boolean }> {
     const hadRecord = Boolean(
       await getCredentials()
         ?.readRecord(CREDENTIAL_KEYS.youtubeCookies)
@@ -377,7 +469,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     if (!creds) {
       if (legacy.youtubeCookiesPath) {
         // Without a credential service the legacy field is the only holder: strip just that field.
-        const cleared = { ...rawBefore, youtube: { ...(rawBefore.youtube || {}), cookiesPath: '' } };
+        const cleared: SettingsDoc = { ...(rawBefore ?? {}), youtube: { ...(rawBefore?.youtube ?? {}), cookiesPath: '' } };
         await persist(cleared);
         return { deleted: true };
       }
@@ -398,7 +490,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     }
     return { deleted: existed };
   }
-  async function clearOwnLegacyCookieFile() {
+  async function clearOwnLegacyCookieFile(): Promise<boolean> {
     try {
       await fs.rm(legacyYoutubeFile, { force: true });
       return true;
@@ -408,7 +500,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
   }
 
   /** Remove temporary cookie files left behind by crashed runs (older than maxAgeMs). */
-  async function cleanupStaleTempCookies(maxAgeMs: any = 24 * 60 * 60 * 1000) {
+  async function cleanupStaleTempCookies(maxAgeMs: number = 24 * 60 * 60 * 1000): Promise<number> {
     let removed = 0;
     let names: string[] = [];
     try {

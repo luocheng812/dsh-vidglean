@@ -9,9 +9,10 @@ import * as ops from './ops.js';
 import { jobConflict, findRunningJobFor, beginActiveOp } from './runtime/jobs.js';
 import { environment } from './runtime/environment.js';
 import { formatNotes, formatIngestResult, formatLearnResult } from './format.js';
+import { errorLike } from './shared/errors.js';
 /** Render a cross-video answer: text, source-attributed citations, then the source video list. */
 function formatAskAll(question, res) {
-  const lines = [`问题：${question}`, '', res.text];
+  const lines = [`问题：${String(question)}`, '', res.text];
   const sources = Array.isArray(res.sources) ? res.sources : [];
   const citations = Array.isArray(res.citations) ? res.citations : [];
   if (citations.length) {
@@ -32,8 +33,13 @@ function formatAskAll(question, res) {
 }
 export function toolsFor(ctxRefArg, deps = {}) {
   const resolveId = deps.resolveIdFromUrl || resolveIdFromUrl;
-  // toolsFor receives ctxRefRef from index.js; tolerate either the ref or a plain ctx in tests.
-  const getCtx = () => (ctxRefArg && typeof ctxRefArg === 'object' && 'current' in ctxRefArg ? ctxRefArg.current : ctxRefArg);
+  // toolsFor receives ctxRefRef from index.ts; tolerate either the ref or a plain ctx in tests.
+  const getCtx = () => {
+    if (ctxRefArg && typeof ctxRefArg === 'object' && 'current' in ctxRefArg) {
+      return ctxRefArg.current;
+    }
+    return ctxRefArg;
+  };
   /** Resolve args.id, or derive the id from args.url (cookie read lazily from the credential store). */
   const idOf = async (a) => {
     if (a.id) return a.id;
@@ -41,7 +47,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
     try {
       cookie = (await readSecrets()).bilibili.cookie || '';
     } catch {}
-    return resolveId(a.url, { cookie });
+    return resolveId(a.url ?? '', { cookie });
   };
   const op = {
     ingest: deps.opIngest || ops.opIngest,
@@ -59,9 +65,6 @@ export function toolsFor(ctxRefArg, deps = {}) {
    * User-facing refusal when a running job already targets this video/URL (same per-video mutex as
    * POST /jobs). Returns null when the action may proceed. `params` must mirror the job's own shape:
    * `{ id }` for id-based actions and `{ url }` for learn/ingest so jobTargetKey can normalise both.
-   * @param {string} action
-   * @param {any} params
-   * @returns {string | null}
    */
   const conflictOf = (action, params) => {
     const conflict = jobConflict(action, params);
@@ -119,7 +122,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
     output: { schema: { type: 'string' }, render: (_a, v) => [{ type: 'text', text: String(v) }] },
     timeoutMs: 3600000,
     async execute(args, exec) {
-      const a = String(args?.action ?? '').trim();
+      const a = String(args.action ?? '').trim();
       const settings = await loadSettings();
       const logs = [];
       const log = (m) => logs.push(m);
@@ -177,7 +180,10 @@ export function toolsFor(ctxRefArg, deps = {}) {
         }
         if (a === 'pack') {
           const ids = Array.isArray(args.ids) && args.ids.length ? args.ids.map(String) : null;
-          const r = await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, { includeTranscript: args.includeTranscript === true, includeChat: args.includeChat === true });
+          const r = await (deps.buildKnowledgePack || kb.buildKnowledgePack)(ids, {
+            includeTranscript: args.includeTranscript === true,
+            includeChat: args.includeChat === true,
+          });
           return `已生成只读知识包：${r.dir}（${r.manifest.count} 个视频，默认只含派生知识，不含逐字稿/聊天/媒体/Cookie；如需逐字稿传 includeTranscript=true）`;
         }
         if (a === 'import-pack') {
@@ -203,7 +209,7 @@ export function toolsFor(ctxRefArg, deps = {}) {
           const id = await idOf(args);
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          await tracked('delete', { id }, () => op.delete({ id }));
+          await tracked('delete', { id }, () => op.delete({ id }, { settings, log }));
           return `已删除 ${id}`;
         }
         if (a === 'ask') {
@@ -296,9 +302,9 @@ export function toolsFor(ctxRefArg, deps = {}) {
         return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | ask-all | export | list | show | doctor | delete | search | tag | pack | import-pack`;
       } catch (e) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
-        if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
+        if (errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED' || signal?.aborted) throw e;
         const tail = logs.length ? `\n过程日志：\n${logs.slice(-8).join('\n')}` : '';
-        return `VidGlean（观笺）出错（${e?.code || 'ERROR'}）：${e?.message || e}${tail}`;
+        return `VidGlean（观笺）出错（${errorLike(e).code || 'ERROR'}）：${errorLike(e).message || e}${tail}`;
       }
     },
   });

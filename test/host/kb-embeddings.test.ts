@@ -21,12 +21,51 @@ const ops = await import('../../src/host/ops.ts');
 const routes = await import('../../src/host/http/routes/kb.ts');
 const { embeddingConfig, normalizeVector } = emb;
 const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
+import { errorLike } from '../../src/host/shared/errors.ts';
+import type { JobProgress, LlmStreamOptions, TranscriptSegment } from '../../src/host/shared/types.ts';
+import type { FetchLike } from '../../src/host/ai/embeddings.ts';
+import type { RouteContext } from '../../src/host/http/http.ts';
 
 const SETTINGS = { provider: 'p', model: 'm', embeddingProvider: 'ollama', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'fake-embed' };
 
+interface EmbedCall {
+  model: string;
+  input: string[];
+}
+interface KbSeedExtra {
+  platform?: string;
+  notes?: {
+    overview: string;
+    chapters: Array<{ start: number; title: string; summary: string; points: Array<{ title: string; detail: string; evidence: Array<{ t: number; quote: string }> }> }>;
+    concepts: Array<{ term: string; meaning: string; t: number }>;
+    formulas: Array<{ name: string; value: string; t: number }>;
+    tips: string[];
+    takeaways: string[];
+  };
+  cards?: Array<{ q: string; a: string; t: number; tag: string }>;
+  quiz?: Array<{ q: string; type: string; options: string[]; answer: string; explain: string; t: number }>;
+  summary?: string;
+}
+interface MockRes extends EventEmitter {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+  writableEnded: boolean;
+  writeHead(status: number, headers?: Record<string, string>): void;
+  end(body?: unknown): void;
+}
+type LlmCall = LlmStreamOptions;
+interface AskAllResult {
+  text: string;
+  citations: Array<{ id?: string; title?: string; label?: number; t?: number | null; text?: string }>;
+  sources: Array<{ label: number; id: string; title: string; url: string; segments: Array<TranscriptSegment & { score?: number }> }>;
+  retrieved: number;
+  retrieval: { mode: string; model?: string };
+}
+
 /** Deterministic toy embedding: hashed bag of CJK bigrams + latin words. */
 const DIM = 24;
-function toyVec(text: any) {
+function toyVec(text: unknown): number[] {
   const v = new Array(DIM).fill(0);
   const s = String(text || '').toLowerCase();
   for (const w of s.match(/[a-z0-9]+/g) || []) {
@@ -42,26 +81,24 @@ function toyVec(text: any) {
   return normalizeVector(v);
 }
 /** Fake fetch for Ollama /api/embed and /api/tags. */
-/** @returns {any} */
-function fakeOllama({ tags = ['fake-embed'], fail = false, embedCalls = [] }: any = {}) {
-  const fn = async (url: any, init: any) => {
+function fakeOllama({ tags = ['fake-embed'], fail = false, embedCalls = [] }: { tags?: string[]; fail?: boolean; embedCalls?: EmbedCall[] } = {}): FetchLike {
+  const fn: FetchLike = async (url, init) => {
     const u = String(url);
     if (fail) throw new Error('connect ECONNREFUSED 127.0.0.1:11434');
     if (u.endsWith('/api/tags')) {
-      return { ok: true, status: 200, json: async () => ({ models: tags.map((name: any) => ({ name })) }) };
+      return { ok: true, status: 200, json: async () => ({ models: tags.map((name) => ({ name })) }) };
     }
     if (u.endsWith('/api/embed')) {
-      const body = JSON.parse(init.body);
+      const body = JSON.parse(String(init?.body ?? '')) as EmbedCall;
       embedCalls.push(body);
-      return { ok: true, status: 200, json: async () => ({ embeddings: body.input.map((t: any) => toyVec(t)) }) };
+      return { ok: true, status: 200, json: async () => ({ embeddings: body.input.map((t) => toyVec(t)) }) };
     }
     throw new Error(`unexpected ${u}`);
   };
-  fn.embedCalls = embedCalls;
   return fn;
 }
 
-async function seed(id: any, title: any, segments: any, extra: any = {}) {
+async function seed(id: string, title: string, segments: TranscriptSegment[], extra: KbSeedExtra = {}) {
   const dir = join(store.LIB_DIR, id);
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -110,13 +147,14 @@ test('buildChunks: transcript windows merge to ~420 chars with start/end; notes/
   const video = await vector.loadVideoForIndex('v1');
   const chunks = vector.buildChunks(video);
   const kinds = new Set(chunks.map((c) => c.kind));
-  for (const k of ['transcript', 'notes', 'concept', 'card', 'quiz', 'summary', 'meta']) assert.ok(kinds.has(k), `missing kind ${k}`);
+  for (const k of ['transcript', 'notes', 'concept', 'card', 'quiz', 'summary', 'meta'] as const) assert.ok(kinds.has(k), `missing kind ${k}`);
   const tr = chunks.filter((c) => c.kind === 'transcript');
   assert.equal(tr.length, 1, 'three short segments merge into one transcript chunk');
-  assert.equal(tr[0].start, 0);
-  assert.equal(tr[0].end, 50);
-  assert.ok(tr[0].text.includes('梯度下降') && tr[0].text.includes('收敛很慢'));
+  assert.equal(tr[0]!.start, 0);
+  assert.equal(tr[0]!.end, 50);
+  assert.ok(tr[0]!.text.includes('梯度下降') && tr[0]!.text.includes('收敛很慢'));
   const concept = chunks.find((c) => c.kind === 'concept');
+  assert.ok(concept);
   assert.equal(concept.start, 12);
   assert.ok(concept.text.includes('学习率'));
   assert.ok(chunks.every((c) => c.id && c.hash && c.text.length <= vector.CHUNK_TEXT_MAX));
@@ -134,7 +172,7 @@ test('buildChunks: long transcripts split into multiple windows; empty videos st
   const chunks = vector.buildChunks({ meta: { id: 'x', title: 'T' }, transcript: { segments: segs } });
   const tr = chunks.filter((c) => c.kind === 'transcript');
   assert.ok(tr.length >= 2, 'windows split at the char budget');
-  assert.equal(tr[0].start, 0);
+  assert.equal(tr[0]!.start, 0);
   assert.ok(tr.every((c) => c.text.length <= vector.CHUNK_TEXT_MAX));
   const empty = vector.buildChunks({ meta: { id: 'y' } });
   assert.deepEqual(
@@ -168,8 +206,8 @@ test('embeddings: config defaults, vector encode/decode round-trip, cosine & nor
 });
 
 test('embedTexts: batches inputs to POST /api/embed, preserves order and parses vectors', async () => {
-  const calls: any[] = [];
-  const fetch: any = fakeOllama({ embedCalls: calls });
+  const calls: EmbedCall[] = [];
+  const fetch = fakeOllama({ embedCalls: calls });
   const texts = Array.from({ length: 5 }, (_, i) => `text ${i}`);
   const vecs = await emb.embedTexts(texts, { baseUrl: 'http://h', model: 'fake-embed', fetchImpl: fetch, batchSize: 2 });
   assert.equal(vecs.length, 5);
@@ -186,22 +224,22 @@ test('embedTexts: batches inputs to POST /api/embed, preserves order and parses 
 test('embedTexts: network error, HTTP error and malformed payload surface as EMBED_UNAVAILABLE', async () => {
   await assert.rejects(
     () => emb.embedTexts(['x'], { fetchImpl: fakeOllama({ fail: true }) }),
-    (e) => (e as any).code === 'EMBED_UNAVAILABLE'
+    (e) => errorLike(e).code === 'EMBED_UNAVAILABLE'
   );
   const httpErr = async () => ({ ok: false, status: 500, json: async () => ({ error: 'model not found' }) });
   await assert.rejects(
     () => emb.embedTexts(['x'], { fetchImpl: httpErr }),
-    (e) => (e as any).code === 'EMBED_UNAVAILABLE' && /model not found/.test((e as any).message)
+    (e) => errorLike(e).code === 'EMBED_UNAVAILABLE' && /model not found/.test(errorLike(e).message ?? '')
   );
   const wrongCount = async () => ({ ok: true, status: 200, json: async () => ({ embeddings: [[1, 2]] }) });
   await assert.rejects(
     () => emb.embedTexts(['a', 'b'], { fetchImpl: wrongCount }),
-    (e) => (e as any).code === 'EMBED_UNAVAILABLE'
+    (e) => errorLike(e).code === 'EMBED_UNAVAILABLE'
   );
   const emptyVec = async () => ({ ok: true, status: 200, json: async () => ({ embeddings: [[]] }) });
   await assert.rejects(
     () => emb.embedTexts(['a'], { fetchImpl: emptyVec }),
-    (e) => (e as any).code === 'EMBED_UNAVAILABLE'
+    (e) => errorLike(e).code === 'EMBED_UNAVAILABLE'
   );
   const badJson = async () => ({
     ok: true,
@@ -212,7 +250,7 @@ test('embedTexts: network error, HTTP error and malformed payload surface as EMB
   });
   await assert.rejects(
     () => emb.embedTexts(['a'], { fetchImpl: badJson }),
-    (e) => (e as any).code === 'EMBED_UNAVAILABLE'
+    (e) => errorLike(e).code === 'EMBED_UNAVAILABLE'
   );
 });
 
@@ -220,13 +258,13 @@ test('embedTexts: a caller abort propagates AbortError instead of EMBED_UNAVAILA
   const ac = new AbortController();
   const pending = emb.embedTexts(['x'], {
     signal: ac.signal,
-    fetchImpl: async (_u: any, init: any) =>
+    fetchImpl: async (_u, init) =>
       new Promise((_, reject) => {
-        init.signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
+        init!.signal!.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
         ac.abort();
       }),
   });
-  await assert.rejects(pending, (e) => (e as any).name === 'AbortError');
+  await assert.rejects(pending, (e) => errorLike(e).name === 'AbortError');
 });
 
 test('probeEmbedding: reports reachable, modelInstalled and offline without throwing', async () => {
@@ -292,11 +330,11 @@ test('ensureEmbeddings: rejects when disabled, respects ids filter and abort', a
   await seed('v2', 'B', [{ start: 0, end: 10, text: '预热' }]);
   await assert.rejects(
     () => vector.ensureEmbeddings({ settings: {} }),
-    (e) => (e as any).code === 'EMBED_DISABLED'
+    (e) => errorLike(e).code === 'EMBED_DISABLED'
   );
   const only = await vector.ensureEmbeddings({ settings: SETTINGS, ids: ['v2'], fetchImpl: fakeOllama() });
   assert.equal(only.videos.length, 1);
-  assert.equal(only.videos[0].id, 'v2');
+  assert.equal(only.videos[0]!.id, 'v2');
   const ac = new AbortController();
   ac.abort();
   await assert.rejects(() => vector.ensureEmbeddings({ settings: SETTINGS, signal: ac.signal, fetchImpl: fakeOllama() }));
@@ -351,6 +389,7 @@ test('embedding index cache: repeated reads hit memory, stat changes and rebuild
   await vector.ensureEmbeddings({ settings: SETTINGS, fetchImpl: fakeOllama(), ids: ['cache-v1'], force: true });
   const third = await vector.loadEmbeddingIndex('cache-v1');
   assert.notEqual(third, first, 'rebuilt index is re-read, not the cached object');
+  assert.ok(third);
   assert.ok(third.chunks.length > 0);
   // External overwrite (same path, new content) is detected by the stat signature.
   const file = join(HOME, 'cache', 'embeddings', 'cache-v1.json');
@@ -359,7 +398,7 @@ test('embedding index cache: repeated reads hit memory, stat changes and rebuild
   edited.note = 'x'.repeat(64);
   await writeFile(file, JSON.stringify(edited));
   const fourth = await vector.loadEmbeddingIndex('cache-v1');
-  assert.equal(fourth.updatedAt, '2000-01-01T00:00:00.000Z', 'edited file content is picked up');
+  assert.equal(fourth!.updatedAt, '2000-01-01T00:00:00.000Z', 'edited file content is picked up');
 });
 /* ------------------------------ hybrid search ------------------------------ */
 
@@ -475,39 +514,49 @@ test('kbStatus: model mismatch flags every video for reindex', async () => {
 
 /* ------------------------------ routes ------------------------------ */
 
-function mkRes() {
-  /** @type {any} */
-  const res: any = new EventEmitter();
+function mkRes(): MockRes {
+  const res = new EventEmitter() as MockRes;
   res.status = 0;
   res.headers = {};
   res.body = '';
   res.writableEnded = false;
-  res.writeHead = function (s: any, h: any) {
-    this.status = s;
-    this.headers = h;
+  res.writeHead = function (s: number, h?: Record<string, string>) {
+    res.status = s;
+    res.headers = h ?? {};
   };
-  res.end = function (b: any) {
-    this.body = String(b || '');
-    this.writableEnded = true;
-    this.emit('close');
+  res.end = function (b?: unknown) {
+    res.body = String(b || '');
+    res.writableEnded = true;
+    res.emit('close');
   };
   return res;
+}
+
+/** Drive a route handler with the lightweight req/res doubles; the handler only reads res/url/settings. */
+function routeCtx(parts: { res: MockRes; url: URL; settings: typeof SETTINGS; ctx?: RouteContext['ctx'] }): RouteContext {
+  return {
+    req: {} as unknown as RouteContext['req'],
+    res: parts.res as unknown as RouteContext['res'],
+    url: parts.url,
+    settings: parts.settings as unknown as RouteContext['settings'],
+    ctx: parts.ctx,
+  };
 }
 
 test('kb routes: GET /kb/status returns index value; GET /kb/search validates q and returns keyword results', async () => {
   await seedIndexed();
   let res = mkRes();
-  await routes.kbStatus({ req: {}, res, url: new URL('http://x/kb/status?probe=0'), settings: SETTINGS, ctx: null });
+  await routes.kbStatus(routeCtx({ res, url: new URL('http://x/kb/status?probe=0'), settings: SETTINGS, ctx: null }));
   let payload = JSON.parse(res.body);
   assert.equal(payload.ok, true);
   assert.equal(payload.value.totals.videos, 3);
   assert.equal(payload.value.probe.error, 'not probed');
   res = mkRes();
-  await routes.kbSearch({ req: {}, res, url: new URL('http://x/kb/search'), settings: SETTINGS, ctx: null });
+  await routes.kbSearch(routeCtx({ res, url: new URL('http://x/kb/search'), settings: SETTINGS, ctx: null }));
   assert.equal(res.status, 400);
   assert.equal(JSON.parse(res.body).code, 'BAD_REQUEST');
   res = mkRes();
-  await routes.kbSearch({ req: {}, res, url: new URL(`http://x/kb/search?q=${encodeURIComponent('学习率')}&mode=keyword&limit=2`), settings: SETTINGS, ctx: null });
+  await routes.kbSearch(routeCtx({ res, url: new URL(`http://x/kb/search?q=${encodeURIComponent('学习率')}&mode=keyword&limit=2`), settings: SETTINGS, ctx: null }));
   payload = JSON.parse(res.body);
   assert.equal(res.status, 200);
   assert.equal(payload.ok, true);
@@ -515,7 +564,7 @@ test('kb routes: GET /kb/status returns index value; GET /kb/search validates q 
   assert.equal(payload.value.mode, 'keyword');
   assert.ok(payload.value.hits.length >= 1 && payload.value.hits.length <= 2);
   res = mkRes();
-  await routes.kbSearch({ req: {}, res, url: new URL(`http://x/kb/search?q=${encodeURIComponent('学习率')}&keywordOnly=1`), settings: SETTINGS, ctx: null });
+  await routes.kbSearch(routeCtx({ res, url: new URL(`http://x/kb/search?q=${encodeURIComponent('学习率')}&keywordOnly=1`), settings: SETTINGS, ctx: null }));
   assert.equal(JSON.parse(res.body).value.mode, 'keyword');
 });
 
@@ -525,16 +574,16 @@ test('retrieveCrossSources: semantic-first when embedding is configured; returns
   await seedIndexed();
   const sem = await ask.retrieveCrossSources('学习率太大会怎么样', { settings: SETTINGS, fetchImpl: fakeOllama(), topK: 2, perVideo: 2 });
   assert.ok(sem.sources.length >= 1);
-  assert.equal(sem.sources[0].label, 1);
-  assert.equal(sem.sources[0].id, 'v1');
-  assert.ok(sem.sources[0].segments.length >= 1);
+  assert.equal(sem.sources[0]!.label, 1);
+  assert.equal(sem.sources[0]!.id, 'v1');
+  assert.ok(sem.sources[0]!.segments.length >= 1);
   assert.ok(
-    sem.sources[0].segments.some((g: any) => g.text.includes('学习率')),
+    sem.sources[0]!.segments.some((g) => g.text.includes('学习率')),
     'the 学习率 transcript window is retained'
   );
-  assert.deepEqual(sem.sources[0].matchedTerms, []);
-  assert.equal(sem.sources[0].score > 0.3, true);
-  const semRetrieval = (sem as any).retrieval;
+  assert.deepEqual(sem.sources[0]!.matchedTerms, []);
+  assert.equal((sem.sources[0]!.score ?? 0) > 0.3, true);
+  const semRetrieval = sem.retrieval;
   assert.ok(semRetrieval && semRetrieval.mode === 'semantic');
 });
 
@@ -542,19 +591,19 @@ test('retrieveCrossSources: falls back to lexical when the embedding call fails,
   await seedIndexed();
   const res = await ask.retrieveCrossSources('学习率', { settings: SETTINGS, fetchImpl: fakeOllama({ fail: true }) });
   assert.ok(res.sources.length >= 1);
-  assert.equal((res as any).retrieval, undefined, 'lexical result keeps the original shape');
+  assert.equal(res.retrieval, undefined, 'lexical result keeps the original shape');
   // No settings => keyword path unchanged.
   const plain = await ask.retrieveCrossSources('学习率');
   assert.ok(plain.sources.length >= 1);
-  assert.equal((plain as any).retrieval, undefined);
+  assert.equal(plain.retrieval, undefined);
 });
 
 test('opAskAll: reports semantic retrieval mode; falls back with a log when the embedding service is down', async () => {
   await seedIndexed();
-  const calls: any[] = [];
+  const calls: LlmCall[] = [];
   const ctx = {
     llm: {
-      stream(options: any) {
+      stream(options: LlmCall) {
         calls.push(options);
         return (async function* () {
           yield { type: 'text-delta', text: '学习率太大会震荡 [#1 00:25]。' };
@@ -563,22 +612,22 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
       },
     },
   };
-  const logs: any[] = [];
+  const logs: string[] = [];
   // Semantic path needs a fetch with the fake Ollama; global fetch is stubbed for this test.
   const realFetch = globalThis.fetch;
-  globalThis.fetch = fakeOllama() as any;
+  globalThis.fetch = fakeOllama() as unknown as typeof globalThis.fetch;
   try {
-    const ok = await ops.opAskAll({ question: '学习率太大会怎么样' }, { settings: SETTINGS, log: (m: any) => logs.push(m), ctx });
-    assert.equal((ok as any).retrieval.mode, 'semantic');
+    const ok = (await ops.opAskAll({ question: '学习率太大会怎么样' }, { settings: SETTINGS, log: (m: string) => logs.push(m), ctx })) as AskAllResult;
+    assert.equal(ok.retrieval.mode, 'semantic');
     assert.ok(ok.retrieval.model);
     assert.ok(ok.sources.length >= 1);
     assert.ok(calls.length === 1);
   } finally {
-    globalThis.fetch = fakeOllama({ fail: true }) as any;
+    globalThis.fetch = fakeOllama({ fail: true }) as unknown as typeof globalThis.fetch;
   }
   try {
-    const fallback = await ops.opAskAll({ question: '学习率' }, { settings: SETTINGS, log: (m: any) => logs.push(m), ctx });
-    assert.equal((fallback as any).retrieval.mode, 'keyword');
+    const fallback = (await ops.opAskAll({ question: '学习率' }, { settings: SETTINGS, log: (m: string) => logs.push(m), ctx })) as AskAllResult;
+    assert.equal(fallback.retrieval.mode, 'keyword');
     assert.ok(
       logs.some((l) => l.includes('回退')),
       'fallback is logged'
@@ -591,21 +640,24 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
 test('opReindex: rebuilds the embedding index through a cancellable job and rejects when disabled', async () => {
   await seedIndexed();
   const realFetch = globalThis.fetch;
-  const logs: any[] = [];
-  let progress: any = null;
+  const logs: string[] = [];
+  let progress: JobProgress | null = null;
   try {
-    await assert.rejects(() => ops.opReindex({}, { settings: {}, log: () => {} } as any), /未启用/);
-    globalThis.fetch = fakeOllama() as any;
-    const out = await ops.opReindex({ force: true }, {
-      settings: SETTINGS,
-      log: (m: any) => logs.push(m),
-      setProgress: (p: any) => {
-        progress = p;
-      },
-    } as any);
+    await assert.rejects(() => ops.opReindex({}, { settings: {}, log: () => {} }), /未启用/);
+    globalThis.fetch = fakeOllama() as unknown as typeof globalThis.fetch;
+    const out = await ops.opReindex(
+      { force: true },
+      {
+        settings: SETTINGS,
+        log: (m: string) => logs.push(m),
+        setProgress: (p: JobProgress) => {
+          progress = p;
+        },
+      }
+    );
     assert.equal(out.chunks, out.embedded);
     assert.ok(out.chunks > 0);
-    assert.equal(progress.phaseKey, 'progress.phase.reindex');
+    assert.equal(progress!.phaseKey, 'progress.phase.reindex');
     assert.ok(logs.some((l) => l.includes('重建')));
   } finally {
     globalThis.fetch = realFetch;

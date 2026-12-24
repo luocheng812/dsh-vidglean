@@ -3,7 +3,7 @@
     // the host-supplied (Chinese) title, so the English UI stays English. The host's
     // `loginExpired` condition is "cookie saved but not logged in".
 /**
-     * @param {any} [status]
+     * @param {VgStatus | null | undefined} status
      */
     function biliHeaderStatus(status) {
       const b = status?.account?.bilibili || {};
@@ -15,7 +15,7 @@
       return t('header.notLoggedIn');
     }
 /**
-     * @param {any} [status]
+     * @param {VgStatus | null | undefined} status
      */
     function youtubeHeaderStatus(status) {
       const y = status?.account?.youtube || {};
@@ -25,13 +25,13 @@
     // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
     // may carry a nested review object instead. Accept both shapes.
 /**
-     * @param {any} [v]
+     * @param {VgLibraryItem | null | undefined} v
      */
     function reviewOfLibraryItem(v) {
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
 /**
-     * @param {any} [props]
+     * @param {VgAppHeaderProps} props
      */
     function appHeader(props) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } = props;
@@ -93,8 +93,8 @@
                 'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
-                onChange: /** @param {any} [e] */ (e)=> setUrl(e.target.value),
-                onKeyDown: /** @param {any} [e] */ (e)=> {
+                onChange: /** @param {VgValueEvent} e */ (e)=> setUrl(e.target.value),
+                onKeyDown: /** @param {VgKeyEvent} e */ (e)=> {
                   if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
@@ -126,7 +126,7 @@
     }
 
 /**
-     * @param {any} [props]
+     * @param {VgLibraryPaneProps} props
      */
     function libraryPane(props) {
       const {
@@ -151,7 +151,8 @@
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
-              const hasGeneric = library.some(/** @param {any} [v] */ (v)=> !['bilibili', 'youtube'].includes(v.platform));
+              const hasGeneric = library.some(/** @param {VgLibraryItem} v */ (v)=> !['bilibili', 'youtube'].includes(v.platform));
+              /** @type {Array<[string, string]>} */
               const tabs = [
                 ['all', t('library.filter.all')],
                 ['bilibili', t('library.filter.bilibili')],
@@ -163,7 +164,7 @@
                 const n =
                   k === 'all'
                     ? library.length
-                    : library.filter(/** @param {any} [v] */ (v)=> (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
+                    : library.filter(/** @param {VgLibraryItem} v */ (v)=> (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
                 return h(
                   'button',
                   tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
@@ -177,7 +178,7 @@
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: /** @param {any} [e] */ (e)=> setLibStatus(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: /** @param {VgValueEvent} e */ (e)=> setLibStatus(e.target.value) },
             [
               ['any', t('library.status.any')],
               ['done', t('library.status.done')],
@@ -188,13 +189,13 @@
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: /** @param {any} [e] */ (e)=> setLibReview(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: /** @param {VgValueEvent} e */ (e)=> setLibReview(e.target.value) },
             [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: /** @param {any} [e] */ (e)=> setLibCollection(e.target.value) },
-            [['', t('library.collection.all')], ...[...new Set(library.flatMap(/** @param {any} [v] */ (v)=> (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: /** @param {VgValueEvent} e */ (e)=> setLibCollection(e.target.value) },
+            [['', t('library.collection.all')], ...[...new Set(library.flatMap(/** @param {VgLibraryItem} v */ (v)=> (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
               h('option', { key: k, value: k }, l)
             )
           ),
@@ -206,8 +207,8 @@
               type: 'search',
               placeholder: t('library.searchPlaceholder'),
               value: libQuery,
-              onChange: /** @param {any} [e] */ (e)=> setLibQuery(e.target.value),
-              onKeyDown: /** @param {any} [e] */ (e)=> {
+              onChange: /** @param {VgValueEvent} e */ (e)=> setLibQuery(e.target.value),
+              onKeyDown: /** @param {VgKeyEvent} e */ (e)=> {
                 if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
@@ -240,7 +241,7 @@
                   t('library.kbSearchSummary', { q: kbSearchQ || libQuery, n: kbSearchHits.length }),
                   h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
-                kbSearchHits.slice(0, 8).map(/** @param {any} [hit] */ (hit)=>
+                kbSearchHits.slice(0, 8).map(/** @param {VgLibrarySearchHit} hit */ (hit)=>
                   h(
                     'button',
                     {
@@ -265,7 +266,7 @@
           !library.length
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
-              ? visibleLibrary.map(/** @param {any} [v] */ (v)=>
+              ? visibleLibrary.map(/** @param {VgLibraryItem} v */ (v)=>
                   h(
                     'div',
                     {
@@ -281,7 +282,7 @@
                         type: 'button',
                         className: 'vg-lib-open',
                         // Stop the bubbling row click from opening the same video twice.
-                        onClick: /** @param {any} [ev] */ (ev)=> {
+                        onClick: /** @param {VgMouseEvent} ev */ (ev)=> {
                           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                           return openVideo(v.id);
                         },
@@ -304,14 +305,14 @@
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.collections.slice(0, 5).map(/** @param {any} [c] */ (c)=>
+                          v.collections.slice(0, 5).map(/** @param {string} c */ (c)=>
                             h(
                               'button',
                               {
                                 key: c,
                                 type: 'button',
                                 className: 'vg-tag vg-collection-chip',
-                                onClick: /** @param {any} [ev] */ (ev)=> {
+                                onClick: /** @param {VgMouseEvent} ev */ (ev)=> {
                                   ev.stopPropagation();
                                   setLibCollection(c === libCollection ? '' : c);
                                   setLibQuery('');
@@ -326,20 +327,20 @@
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.tags.slice(0, 5).map(/** @param {any} [t] */ (t)=>
+                          v.tags.slice(0, 5).map(/** @param {string} tag */ (tag)=>
                             h(
                               'button',
                               {
                                 key: t,
                                 type: 'button',
                                 className: 'vg-tag',
-                                onClick: /** @param {any} [ev] */ (ev)=> {
+                                onClick: /** @param {VgMouseEvent} ev */ (ev)=> {
                                   ev.stopPropagation();
-                                  setLibTag(t === libTag ? '' : t);
+                                  setLibTag(tag === libTag ? '' : tag);
                                   setLibQuery('');
                                 },
                               },
-                              '#' + t
+                              '#' + tag
                             )
                           )
                         )

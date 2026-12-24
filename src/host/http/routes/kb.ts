@@ -1,9 +1,10 @@
 /** Knowledge-base endpoints: embedding index status and hybrid (semantic + keyword) chunk search. */
 import * as vector from '../../library/vector.ts';
 import { json } from '../http.ts';
+import type { RouteContext } from '../http.ts';
 
 /** GET /kb/status — index counts, per-video coverage, embedding probe and data paths. */
-export async function kbStatus({ req: _req, res, url, settings, ctx: _ctx }: any) {
+export async function kbStatus({ res, url, settings }: RouteContext) {
   const probe = url.searchParams.get('probe') !== '0';
   const value = await vector.kbStatus({ settings, probe });
   // Data-root paths are shown to the user in the KB "where is my data" card, but only
@@ -12,7 +13,7 @@ export async function kbStatus({ req: _req, res, url, settings, ctx: _ctx }: any
 }
 
 /** GET /kb/search?q=&mode=auto|semantic|keyword&limit=&platform=&tag=&collection= */
-export async function kbSearch({ req: _req, res, url, settings, ctx: _ctx }: any) {
+export async function kbSearch({ res, url, settings }: RouteContext) {
   const q = String(url.searchParams.get('q') || '').trim();
   if (!q) {
     json(res, 400, { ok: false, error: 'missing q', code: 'BAD_REQUEST' });

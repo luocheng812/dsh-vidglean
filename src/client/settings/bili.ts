@@ -1,5 +1,5 @@
 /**
-     * @param {any} [props]
+     * @param {VgSettingsViewProps} props
      */
     function settingsBili(props) {
       const { account, loadAccount, qr, qrMsg, qrLeft, settings, settingsMsg, setSettings, openBiliQr, closeBiliQr, ownBiliSave, biliLogout } = props;
@@ -10,8 +10,8 @@
       // when it closes. The effect runs after every render (the client test
       // harness only supports useState/useEffect/useRef/useCallback), so guard
       // with a ref and tolerate missing DOM nodes.
-      const qrBoxRef = useRef(/** @type {any} */ (null));
-      const qrTriggerRef = useRef(/** @type {any} */ (null));
+      const qrBoxRef = useRef(/** @type {HTMLElement | null} */ (null));
+      const qrTriggerRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
       const qrWasOpenRef = useRef(false);
       useEffect(() => {
         if (qr) {
@@ -55,7 +55,7 @@
                 'aria-label': t('bili.qrDialogAria'),
                 tabIndex: -1,
                 ref: qrBoxRef,
-                onKeyDown: /** @param {any} [ev] */ (ev)=> {
+                onKeyDown: /** @param {VgKeyEvent} ev */ (ev)=> {
                   if (ev.key === 'Escape') {
                     dialogPrevent(ev);
                     closeBiliQr();
@@ -103,7 +103,7 @@
               className: 'vg-input',
               placeholder: settings.hasCookie ? t('bili.sessdataPlaceholderSaved') : t('bili.sessdataPlaceholderEmpty'),
               value: settings.cookie,
-              onChange: /** @param {any} [e] */ (e)=> setSettings(/** @param {any} [s] */ (s)=> ({ ...s, cookie: e.target.value })),
+              onChange: /** @param {VgValueEvent} e */ (e)=> setSettings((s)=> ({ ...s, cookie: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('bili.sessdataHow'))
           )

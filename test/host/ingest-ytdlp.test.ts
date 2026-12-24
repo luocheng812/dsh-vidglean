@@ -13,22 +13,77 @@ process.env['VIDGLEAN_HOME'] = HOME;
 const { prepareYtdlp } = await import('../../src/host/media/ingest-ytdlp.ts');
 const store = await import('../../src/host/library/store.ts');
 const yt = await import('../../src/host/media/youtube.ts');
-const { StudyError } = await import('../../src/host/shared/errors.ts');
+const { StudyError, errorLike } = await import('../../src/host/shared/errors.ts');
+import type { TranscriptSegment } from '../../src/host/shared/types.ts';
 
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
-/** @param {unknown} e @returns {any} */
-const err = (e: unknown) => e as any;
+const err = (e: unknown) => errorLike(e);
 
 /** Collected log lines plus a logger function. */
 function logSink() {
-  /** @type {string[]} */
   const lines: string[] = [];
-  return { lines, log: (m: any) => lines.push(m) };
+  return { lines, log: (m: string) => lines.push(m) };
 }
 
-/** @param {Record<string, any>} [overrides] */
-function infoOf(overrides: Record<string, any> = {}) {
+interface YtInfo {
+  title?: string;
+  channel?: string;
+  uploader_id?: string;
+  upload_date?: string;
+  duration?: number | string;
+  extractor?: string;
+  subtitles?: string[] | undefined;
+  automatic_captions?: string[] | undefined;
+  thumbnail?: string;
+  description?: string;
+  view_count?: number | null;
+  like_count?: number | null;
+  is_live?: boolean;
+}
+interface CaptionResult {
+  lang: string;
+  segments: TranscriptSegment[];
+}
+interface YtCallOpts {
+  proxy: string;
+  cookies: string;
+  browser: string;
+  outDir: string;
+  signal?: AbortSignal | undefined;
+  langs?: string[] | undefined;
+  mode?: string | undefined;
+  maxHeight?: number | undefined;
+  ffmpeg?: string | undefined;
+}
+interface AsrOpts {
+  model: string;
+  language: string;
+  log?: ((message: string) => void) | undefined;
+  signal?: AbortSignal | undefined;
+  proxy?: string | undefined;
+}
+interface MediaOpts {
+  signal?: AbortSignal | undefined;
+  log?: ((message: string) => void) | undefined;
+}
+interface AsrResult {
+  language?: string;
+  duration?: number;
+  segments: TranscriptSegment[];
+}
+interface YtDeps {
+  getMeta(url: string, opts: YtCallOpts): Promise<YtInfo>;
+  getThumbnail(url: string, opts: YtCallOpts): Promise<string | null>;
+  getCaptions(url: string, opts: YtCallOpts): Promise<CaptionResult>;
+  download(url: string, opts: YtCallOpts): Promise<string>;
+  asrTranscribe(wav: string, outJson: string, opts: AsrOpts): Promise<AsrResult>;
+  extractAudioWav(audioPath: string, wav: string, opts: MediaOpts): Promise<boolean>;
+  ffmpegLocation(): string;
+}
+type YtDepsOverrides = Partial<YtDeps>;
+
+function infoOf(overrides: Partial<YtInfo> = {}): YtInfo {
   return {
     title: '测试视频',
     channel: '频道A',
@@ -49,9 +104,8 @@ function infoOf(overrides: Record<string, any> = {}) {
 
 /**
  * Build an injectable dependency object whose unconfigured I/O fails the test loudly.
- * @param {Record<string, any>} [overrides]
  */
-function makeDeps(overrides: Record<string, any> = {}) {
+function makeDeps(overrides: YtDepsOverrides = {}): YtDeps {
   return {
     getMeta: async () => {
       throw new Error('unexpected getMeta call');
@@ -74,6 +128,12 @@ function makeDeps(overrides: Record<string, any> = {}) {
   };
 }
 
+interface YtCall {
+  kind: string;
+  url: string;
+  opts: YtCallOpts;
+}
+
 /* ------------------------------ YouTube caption success ------------------------------ */
 
 test('prepareYtdlp: YouTube 成功路径读元数据并用 json3 字幕保存转写（keepMedia=false 不下载）', async () => {
@@ -82,8 +142,7 @@ test('prepareYtdlp: YouTube 成功路径读元数据并用 json3 字幕保存转
   const id = `yt-${vid}`;
   const ac = new AbortController();
   const { lines, log } = logSink();
-  /** @type {any[]} */
-  const calls: any[] = [];
+  const calls: YtCall[] = [];
   const json3 = {
     events: [
       { tStartMs: 0, dDurationMs: 1200, segs: [{ utf8: '你好' }] },
@@ -91,7 +150,7 @@ test('prepareYtdlp: YouTube 成功路径读元数据并用 json3 字幕保存转
     ],
   };
   const deps = makeDeps({
-    getMeta: async (url: any, opts: any) => {
+    getMeta: async (url, opts) => {
       calls.push({ kind: 'meta', url, opts });
       return infoOf({
         title: '示例视频',
@@ -103,11 +162,11 @@ test('prepareYtdlp: YouTube 成功路径读元数据并用 json3 字幕保存转
         thumbnail: 'https://img/fallback.jpg',
       });
     },
-    getThumbnail: async (url: any, opts: any) => {
+    getThumbnail: async (url, opts) => {
       calls.push({ kind: 'thumb', url, opts });
       return null;
     },
-    getCaptions: async (url: any, opts: any) => {
+    getCaptions: async (url, opts) => {
       calls.push({ kind: 'captions', url, opts });
       return { lang: 'zh-Hans', segments: yt.parseJson3(json3) };
     },
@@ -183,13 +242,13 @@ test('prepareYtdlp: 英文字幕走自动字幕 VTT 回退，缩略图失败时�
   const id = `yt-${vid}`;
   const vtt = ['WEBVTT', '', '00:00:01.000 --> 00:00:02.000', 'Hello world', '', '00:00:02.500 --> 00:00:04.000', 'Second cue', ''].join('\n');
   const { log } = logSink();
-  let capOpts: any;
+  let capOpts: YtCallOpts | undefined;
   const deps = makeDeps({
     getMeta: async () => infoOf({ subtitles: [], automatic_captions: ['en', 'en-US'], thumbnail: 'https://img/fallback.jpg', title: 'English clip' }),
     getThumbnail: async () => {
       throw new Error('thumbnail 403');
     },
-    getCaptions: async (_url: any, opts: any) => {
+    getCaptions: async (_url, opts) => {
       capOpts = opts;
       return { lang: 'en', segments: yt.parseVtt(vtt) };
     },
@@ -212,7 +271,7 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
   assert.ok(id);
   const srt = ['1', '00:00:00,500 --> 00:00:02,000', 'First line', 'second line', '', '2', '00:00:02,000 --> 00:00:04,000', 'Next cue', ''].join('\n');
   const deps = makeDeps({
-    getMeta: async (url: any) => {
+    getMeta: async (url) => {
       assert.equal(url, input, 'getMeta 收到用户原始 URL');
       return infoOf({ extractor: 'vimeo', title: 'Vimeo 讲座', subtitles: ['en'], automatic_captions: [] });
     },
@@ -241,17 +300,21 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
 });
 
 test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites', async () => {
-  const seen: { yt: any[]; generic: any[] } = { yt: [], generic: [] };
+  interface SeenCall {
+    kind: string;
+    opts: YtCallOpts;
+  }
+  const seen: { yt: SeenCall[]; generic: SeenCall[] } = { yt: [], generic: [] };
   const ytDeps = makeDeps({
-    getMeta: async (_url: any, opts: any) => {
+    getMeta: async (_url, opts) => {
       seen.yt.push({ kind: 'meta', opts });
       return infoOf({ subtitles: ['en'] });
     },
-    getThumbnail: async (_url: any, opts: any) => {
+    getThumbnail: async (_url, opts) => {
       seen.yt.push({ kind: 'thumb', opts });
       return null;
     },
-    getCaptions: async (_url: any, opts: any) => {
+    getCaptions: async (_url, opts) => {
       seen.yt.push({ kind: 'captions', opts });
       return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
     },
@@ -263,13 +326,12 @@ test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites
   );
   for (const call of seen.yt) assert.equal(call.opts.browser, 'chrome', `${call.kind} should receive the YouTube browser`);
   // keepMedia=true also forwards browser to the video download.
-  /** @type {any[]} */
-  const downloads: any[] = [];
+  const downloads: YtCallOpts[] = [];
   const dlDeps = makeDeps({
     getMeta: async () => infoOf({ subtitles: ['en'], automatic_captions: ['en'] }),
     getCaptions: async () => ({ lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] }),
     getThumbnail: async () => null,
-    download: async (_url: any, opts: any) => {
+    download: async (_url, opts) => {
       downloads.push(opts);
       return '/fake/media.mp4';
     },
@@ -279,15 +341,15 @@ test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites
   for (const opts of downloads) assert.equal(opts.browser, 'firefox');
   // Generic sites must never receive the YouTube browser cookie source.
   const genericDeps = makeDeps({
-    getMeta: async (_url: any, opts: any) => {
+    getMeta: async (_url, opts) => {
       seen.generic.push({ kind: 'meta', opts });
       return infoOf({ extractor: 'vimeo', subtitles: ['en'] });
     },
-    getThumbnail: async (_url: any, opts: any) => {
+    getThumbnail: async (_url, opts) => {
       seen.generic.push({ kind: 'thumb', opts });
       return null;
     },
-    getCaptions: async (_url: any, opts: any) => {
+    getCaptions: async (_url, opts) => {
       seen.generic.push({ kind: 'captions', opts });
       return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
     },
@@ -349,14 +411,13 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
   const dir = store.videoDir(id);
   const { lines, log } = logSink();
   const ac = new AbortController();
-  /** @type {any[]} */
-  const downloads: any[] = [];
-  let asrOpts: any;
+  const downloads: Array<{ url: string; opts: YtCallOpts }> = [];
+  let asrOpts: AsrOpts | undefined;
   let wavSeen = '';
   let asrOut = '';
   const deps = makeDeps({
     getMeta: async () => infoOf({ extractor: 'vimeo', title: 'ASR 视频', duration: 200, subtitles: [], automatic_captions: [] }),
-    download: async (url: any, opts: any) => {
+    download: async (url, opts) => {
       downloads.push({ url, opts });
       assert.equal(opts.mode, 'audio');
       assert.equal(opts.ffmpeg, '/fake/ffmpeg');
@@ -366,7 +427,7 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
       await writeFile(p, 'AUDIO-BYTES');
       return p;
     },
-    extractAudioWav: async (audioPath: any, wavPath: any, opts: any) => {
+    extractAudioWav: async (audioPath, wavPath, opts) => {
       assert.equal(audioPath, join(dir, 'audio.m4a'));
       assert.equal(await readFile(audioPath, 'utf8'), 'AUDIO-BYTES');
       assert.equal(opts.signal, ac.signal);
@@ -374,7 +435,7 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
       wavSeen = wavPath;
       return true;
     },
-    asrTranscribe: async (wavPath: any, outJson: any, opts: any) => {
+    asrTranscribe: async (wavPath, outJson, opts) => {
       assert.equal(wavPath, wavSeen);
       assert.equal(await readFile(wavPath, 'utf8'), 'WAV-BYTES');
       await writeFile(outJson, '{"partial":true}');
@@ -393,7 +454,7 @@ test('prepareYtdlp: generic 无字幕下载音频并本机 ASR 转写成功（�
   const meta = await prepareYtdlp(input, { platform: 'generic', keepMedia: false, maxHeight: 480, asrModel: 'tiny', proxy: 'http://127.0.0.1:7890', log, signal: ac.signal }, deps);
 
   assert.equal(downloads.length, 1, 'keepMedia=false 只下载 ASR 所需音频');
-  assert.equal(downloads[0].opts.mode, 'audio');
+  assert.equal(downloads[0]!.opts.mode, 'audio');
   assert.ok(asrOpts);
   assert.equal(asrOpts.model, 'tiny');
   assert.equal(asrOpts.language, 'auto', '无中文字幕时交给 Whisper 自动检测');
@@ -424,13 +485,12 @@ test('prepareYtdlp: keepMedia=true 时同时下载音频与视频并把 files �
   const input = `https://www.youtube.com/watch?v=${vid}`;
   const id = `yt-${vid}`;
   const dir = store.videoDir(id);
-  /** @type {string[]} */
   const modes: string[] = [];
   const deps = makeDeps({
     getMeta: async () => infoOf({ subtitles: ['zh-Hans'] }),
     getCaptions: async () => ({ lang: 'zh-Hans', segments: [{ start: 0, end: 1, text: '字幕' }] }),
-    download: async (_url: any, opts: any) => {
-      modes.push(opts.mode);
+    download: async (_url, opts) => {
+      modes.push(opts.mode ?? '');
       assert.equal(opts.ffmpeg, '/fake/ffmpeg');
       assert.equal(opts.maxHeight, 540);
       const name = opts.mode === 'audio' ? 'audio.m4a' : 'video.mp4';
@@ -662,16 +722,16 @@ test('prepareYtdlp: 字幕获取抛非 abort 错误时记录日志并回退 ASR�
     getCaptions: async () => {
       throw new Error('字幕 502');
     },
-    download: async (_url: any, opts: any) => {
+    download: async (_url, opts) => {
       const p = join(opts.outDir, 'audio.m4a');
       await writeFile(p, 'AUDIO');
       return p;
     },
-    extractAudioWav: async (_in: any, wav: any) => {
+    extractAudioWav: async (_in, wav) => {
       await writeFile(wav, 'WAV');
       return true;
     },
-    asrTranscribe: async (_wav: any, outJson: any, opts: any) => {
+    asrTranscribe: async (_wav, outJson, opts) => {
       asrLanguage = opts.language;
       await writeFile(outJson, '{}');
       return { segments: [{ start: 0, end: 1, text: '转写' }], language: 'zh', duration: 30 };
@@ -713,7 +773,7 @@ test('prepareYtdlp: ASR 失败分支映射为 NO_AUDIO / ASR_FAILED / ASR_EMPTY�
     const input = 'https://vimeo.com/600000001';
     const deps = makeDeps({
       getMeta: async () => infoOf({ extractor: 'vimeo' }),
-      download: async (_url: any, opts: any) => join(opts.outDir, 'audio.m4a'),
+      download: async (_url, opts) => join(opts.outDir, 'audio.m4a'),
     });
     await assert.rejects(prepareYtdlp(input, { platform: 'generic', keepMedia: false }, deps), (e) => err(e).name === 'StudyError' && err(e).code === 'NO_AUDIO');
   }
@@ -723,7 +783,7 @@ test('prepareYtdlp: ASR 失败分支映射为 NO_AUDIO / ASR_FAILED / ASR_EMPTY�
     let asrCalls = 0;
     const deps = makeDeps({
       getMeta: async () => infoOf({ extractor: 'vimeo' }),
-      download: async (_url: any, opts: any) => {
+      download: async (_url, opts) => {
         const p = join(opts.outDir, 'audio.m4a');
         await writeFile(p, 'AUDIO');
         return p;
@@ -736,7 +796,7 @@ test('prepareYtdlp: ASR 失败分支映射为 NO_AUDIO / ASR_FAILED / ASR_EMPTY�
     });
     await assert.rejects(
       prepareYtdlp(input, { platform: 'generic', keepMedia: false }, deps),
-      (e) => err(e).name === 'StudyError' && err(e).code === 'ASR_FAILED' && /ffmpeg/.test(err(e).message)
+      (e) => err(e).name === 'StudyError' && err(e).code === 'ASR_FAILED' && /ffmpeg/.test(err(e).message ?? '')
     );
     assert.equal(asrCalls, 0);
   }
@@ -750,17 +810,17 @@ test('prepareYtdlp: ASR 失败分支映射为 NO_AUDIO / ASR_FAILED / ASR_EMPTY�
     let outJson = '';
     const deps = makeDeps({
       getMeta: async () => infoOf({ extractor: 'vimeo' }),
-      download: async (_url: any, opts: any) => {
+      download: async (_url, opts) => {
         const p = join(opts.outDir, 'audio.m4a');
         await writeFile(p, 'AUDIO');
         return p;
       },
-      extractAudioWav: async (_in: any, wav: any) => {
+      extractAudioWav: async (_in, wav) => {
         wavPath = wav;
         await writeFile(wav, 'WAV');
         return true;
       },
-      asrTranscribe: async (_wav: any, out: any) => {
+      asrTranscribe: async (_wav, out) => {
         outJson = out;
         await writeFile(out, '{}');
         return { segments: [] };
@@ -779,17 +839,17 @@ test('prepareYtdlp: ASR 失败分支映射为 NO_AUDIO / ASR_FAILED / ASR_EMPTY�
     const boom = new StudyError('ASR_UNAVAILABLE', '原生模块缺失');
     const deps = makeDeps({
       getMeta: async () => infoOf({ extractor: 'vimeo' }),
-      download: async (_url: any, opts: any) => {
+      download: async (_url, opts) => {
         const p = join(opts.outDir, 'audio.m4a');
         await writeFile(p, 'AUDIO');
         return p;
       },
-      extractAudioWav: async (_in: any, wav: any) => {
+      extractAudioWav: async (_in, wav) => {
         wavPath = wav;
         await writeFile(wav, 'WAV');
         return true;
       },
-      asrTranscribe: async (_wav: any, out: any) => {
+      asrTranscribe: async (_wav, out) => {
         outJson = out;
         await writeFile(out, '{}');
         throw boom;

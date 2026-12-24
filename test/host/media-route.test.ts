@@ -9,18 +9,23 @@ import { join } from 'node:path';
 // Hermetic: set VIDGLEAN_HOME before importing any host module (store.js reads it at load).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-media-route-'));
 process.env['VIDGLEAN_HOME'] = HOME;
+import type { RouteContext } from '../../src/host/http/http.ts';
 const { createApiHandler } = await import('../../src/host/http/router.ts');
 const { mediaContentType, parseByteRange, isSafeMediaId } = await import('../../src/host/http/routes/library.ts');
 
 const LIB = join(HOME, 'library');
-const handler = createApiHandler(() => ({ get: () => undefined }));
+const handler = createApiHandler(() => ({ get: () => undefined }) as unknown as RouteContext['ctx']);
 const server = http.createServer((req, res) => handler(req, res));
 let base = '';
 
 // 64 distinguishable bytes: [0, 1, ..., 63].
 const FULL = Buffer.from(Array.from({ length: 64 }, (_, i) => i));
 
-async function seedVideo(id: any, meta = {}, files = {}) {
+interface SeedFiles {
+  [name: string]: string | Buffer | unknown;
+}
+
+async function seedVideo(id: string, meta: Record<string, unknown> = {}, files: SeedFiles = {}) {
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
   const doc = { id, title: `Media ${id}`, platform: 'bilibili', duration: 10, ...meta };
@@ -96,7 +101,7 @@ after(async () => {
 
 const mediaUrl = (id: string, kind?: string) => `${base}/media?id=${encodeURIComponent(id)}${kind ? `&kind=${kind}` : ''}`;
 
-async function getBytes(id: string, headers: any = {}, kind?: string) {
+async function getBytes(id: string, headers: Record<string, string> = {}, kind?: string) {
   const r = await fetch(mediaUrl(id, kind), { headers });
   return { r, buf: Buffer.from(await r.arrayBuffer()) };
 }

@@ -21,21 +21,54 @@ const ROUTE = { provider: 'p', model: 'm' };
 const opsMod = await import('../../src/host/ops.ts');
 const storeMod = await import('../../src/host/library/store.ts');
 const { registerAdapter, unregisterAdapter } = await import('../../src/host/media/adapters.ts');
+import { errorLike } from '../../src/host/shared/errors.ts';
+import type { Card, LlmChunk, LlmRoute, LlmStreamOptions, Notes, QuizItem, TaskContext, Transcript, TranscriptSegment, VideoMeta } from '../../src/host/shared/types.ts';
 
-function seg(start: any, end: any, text: any) {
+type TestLlmOptions = Omit<LlmStreamOptions, 'messages'> & {
+  messages: [{ role: string; content: [{ type: string; text: string }] }];
+};
+type Responder = string | Error | ((options: TestLlmOptions, index: number) => string | Error);
+interface FakeCtx extends TaskContext {
+  calls: TestLlmOptions[];
+  llm: { stream(options: LlmStreamOptions): AsyncGenerator<LlmChunk> };
+}
+interface ChunkInfo {
+  index: number;
+  total: number;
+  start: number;
+  end: number;
+  text: string;
+}
+interface ChunkProgress {
+  chunk: number;
+  total: number;
+}
+interface NotesCache {
+  schema: string;
+  promptVersion: string;
+  chunkChars: number;
+  signature: string;
+  transcriptSignature: string;
+  chunks: Array<{ hash: string; start: number; value: string }>;
+}
+type ChunkQuizItem = Omit<QuizItem, 'type'> & { type: string };
+type ChunkCard = Partial<Card>;
+
+function seg(start: number, end: number, text: string): TranscriptSegment {
   return { start, end, text };
 }
 
 /** Fake ctx.llm.stream: records every request and yields a responder-provided text (or throws). */
-function fakeCtx(responder: any) {
-  const calls: any[] = [];
+function fakeCtx(responder: Responder): FakeCtx {
+  const calls: TestLlmOptions[] = [];
   return {
     calls,
     llm: {
-      stream(options: any) {
-        calls.push(options);
+      stream(options: LlmStreamOptions) {
+        const narrow = options as TestLlmOptions;
+        calls.push(narrow);
         const idx = calls.length - 1;
-        const text = typeof responder === 'function' ? responder(options, idx) : responder;
+        const text: string | Error = typeof responder === 'function' ? responder(narrow, idx) : responder;
         return (async function* () {
           if (text instanceof Error) throw text;
           yield { type: 'text-delta', text: String(text) };
@@ -46,11 +79,11 @@ function fakeCtx(responder: any) {
   };
 }
 
-const META = { id: 'lv-video', title: '长视频测试', author: '测试作者', duration: 2400 };
+const META: VideoMeta = { id: 'lv-video', title: '长视频测试', author: '测试作者', duration: 2400 };
 
 /** Long transcript: 120 segments x ~900 chars -> notes ~3, cards ~4, quiz ~4 chunks. */
-function longTranscript(count = 120, fill = 900, middleAt = 60) {
-  const segments: any[] = [];
+function longTranscript(count = 120, fill = 900, middleAt = 60): Transcript {
+  const segments: TranscriptSegment[] = [];
   for (let i = 0; i < count; i++) {
     const marker = i === middleAt ? ' 中部关键标记MID ' : ' ';
     segments.push(seg(i * 20, i * 20 + 19, `第${i}段${marker}${'知'.repeat(fill)} 结尾术语T${i}。`));
@@ -58,7 +91,7 @@ function longTranscript(count = 120, fill = 900, middleAt = 60) {
   return { language: 'zh', duration: count * 20, segments };
 }
 
-function shortTranscript() {
+function shortTranscript(): Transcript {
   return {
     language: 'zh',
     duration: 120,
@@ -67,25 +100,25 @@ function shortTranscript() {
 }
 
 /** Parse [mm:ss] / [h:mm:ss] back to seconds. */
-function toSec(text: any) {
-  return text.split(':').reduce((a: any, x: any) => a * 60 + Number(x), 0);
+function toSec(text: string): number {
+  return text.split(':').reduce((a: number, x: string) => a * 60 + Number(x), 0);
 }
 
 /** Extract chunk index / start / end from a map-phase prompt. */
-function chunkInfo(options: any) {
+function chunkInfo(options: TestLlmOptions): ChunkInfo {
   const text = options.messages[0].content[0].text;
   const m = /第 (\d+) \/ (\d+) 块，覆盖时间 \[([^\]]+)\]–\[([^\]]+)\]/.exec(text);
   if (!m) throw new Error(`no chunk info in prompt: ${text.slice(0, 200)}`);
-  return { index: Number(m[1]), total: Number(m[2]), start: toSec(m[3]), end: toSec(m[4]), text };
+  return { index: Number(m[1]), total: Number(m[2]), start: toSec(m[3]!), end: toSec(m[4]!), text };
 }
 
 /** First transcript line of a map prompt (used for a real evidence quote). */
-function firstQuote(promptText: any) {
-  const line = promptText.split('\n').find((l: any) => l.startsWith('[') && l.includes('] '));
+function firstQuote(promptText: string): string {
+  const line = promptText.split('\n').find((l) => l.startsWith('[') && l.includes('] '))!;
   return line.slice(line.indexOf('] ') + 2, line.indexOf('] ') + 2 + 30);
 }
 
-function chunkNotes(info: any) {
+function chunkNotes(info: ChunkInfo): Notes {
   return {
     title: `第${info.index}块主题`,
     overview: `第${info.index}块概述`,
@@ -104,12 +137,12 @@ function chunkNotes(info: any) {
   };
 }
 
-function finalNotes(transcript: any) {
+function finalNotes(transcript: Transcript): Notes {
   return {
     title: '全片总主题',
     overview: '全片总览',
     chapters: [
-      { start: 0, title: '终章', summary: '总结', points: [{ title: '终章要点', detail: '概括', evidence: [{ t: 0, quote: transcript.segments[0].text.slice(0, 20) }] }] },
+      { start: 0, title: '终章', summary: '总结', points: [{ title: '终章要点', detail: '概括', evidence: [{ t: 0, quote: transcript.segments[0]!.text.slice(0, 20) }] }] },
     ],
     concepts: [{ term: '梯度下降', meaning: '优化方法', t: 0 }],
     formulas: [],
@@ -118,8 +151,8 @@ function finalNotes(transcript: any) {
   };
 }
 
-function chunkCards(info: any) {
-  const out: any[] = [];
+function chunkCards(info: ChunkInfo): ChunkCard[] {
+  const out: ChunkCard[] = [];
   for (let i = 0; i < 5; i++) {
     out.push({ q: `第${info.index}块问题${i}`, a: `答案${i}`, t: info.start + i, tag: `t${info.index}` });
   }
@@ -130,8 +163,8 @@ function chunkCards(info: any) {
   return out;
 }
 
-function chunkQuiz(info: any) {
-  const out: any[] = [];
+function chunkQuiz(info: ChunkInfo): ChunkQuizItem[] {
+  const out: ChunkQuizItem[] = [];
   for (let i = 0; i < 5; i++) {
     out.push(
       i === 0
@@ -140,7 +173,7 @@ function chunkQuiz(info: any) {
     );
   }
   out.push({ q: `第${info.index}块选择题0`, type: 'choice', options: ['A.1'], answer: 'A', explain: '重复题', t: info.start });
-  out.push({ q: '无答案', type: 'short', answer: '' });
+  out.push({ q: '无答案', type: 'short', options: [], answer: '', explain: '', t: 0 });
   return out;
 }
 
@@ -176,7 +209,7 @@ test('long-video budgets: chunk limits split above each single-shot budget and s
 
 test('dedupeBy / dedupeKey / capEvenly keep order, normalise text, and always cover first+last', () => {
   assert.equal(chunks.dedupeKey(' 学习率，太大！ '), chunks.dedupeKey('学习率太大'));
-  const deduped = chunks.dedupeBy([{ k: 'A' }, { k: 'a' }, { k: '' }, { k: 'b' }, { k: 'A!' }], (x: any) => chunks.dedupeKey(x.k));
+  const deduped = chunks.dedupeBy([{ k: 'A' }, { k: 'a' }, { k: '' }, { k: 'b' }, { k: 'A!' }], (x) => chunks.dedupeKey(x.k));
   assert.deepEqual(
     deduped.map((x) => x.k),
     ['A', 'b']
@@ -187,7 +220,7 @@ test('dedupeBy / dedupeKey / capEvenly keep order, normalise text, and always co
   assert.equal(capped[0], 0);
   assert.equal(capped[capped.length - 1], 99);
   assert.ok(
-    capped.some((x: any) => x > 30 && x < 70),
+    capped.some((x) => x > 30 && x < 70),
     'must keep middle items'
   );
   assert.deepEqual(chunks.capEvenly([1, 2, 3], 20), [1, 2, 3]);
@@ -198,7 +231,7 @@ test('dedupeBy / dedupeKey / capEvenly keep order, normalise text, and always co
 
 test('notes: short transcript keeps single-call legacy path, uses NOTES_SYSTEM, works without onProgress', async () => {
   const tr = shortTranscript();
-  const ctx = fakeCtx((_o: any) =>
+  const ctx = fakeCtx((_o) =>
     JSON.stringify({
       title: '梯度下降',
       overview: '讲学习率选择',
@@ -209,16 +242,16 @@ test('notes: short transcript keeps single-call legacy path, uses NOTES_SYSTEM, 
       takeaways: ['太大震荡太小慢'],
     })
   );
-  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id: 'short-notes' }, transcript: tr, sessionId: 's' });
+  const notes = (await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id: 'short-notes' }, transcript: tr, sessionId: 's' })) as Notes;
   assert.equal(ctx.calls.length, 1);
-  assert.equal(ctx.calls[0].system, prompts.NOTES_SYSTEM);
-  assert.equal(ctx.calls[0].maxTokens, 6144);
-  assert.ok(ctx.calls[0].messages[0].content[0].text.includes('学习率太大就会震荡'));
+  assert.equal(ctx.calls[0]!.system, prompts.NOTES_SYSTEM);
+  assert.equal(ctx.calls[0]!.maxTokens, 6144);
+  assert.ok(ctx.calls[0]!.messages[0].content[0].text.includes('学习率太大就会震荡'));
   assert.equal(notes.title, '梯度下降');
   assert.equal(notes.chapters.length, 1);
-  assert.equal(notes.chapters[0].start, 10, 'quote snaps chapter start from 5 to the real segment second 10');
-  assert.equal(notes.chapters[0].points[0].evidence[0].t, 10);
-  assert.equal(notes.chapters[0].points[0].evidence[0].quote, '学习率太大就会震荡');
+  assert.equal(notes.chapters[0]!.start, 10, 'quote snaps chapter start from 5 to the real segment second 10');
+  assert.equal(notes.chapters[0]!.points[0]!.evidence[0]!.t, 10);
+  assert.equal(notes.chapters[0]!.points[0]!.evidence[0]!.quote, '学习率太大就会震荡');
 });
 
 test('cards: short transcript keeps single call with CARDS_SYSTEM + outline, normalises the 40 cap', async () => {
@@ -232,10 +265,10 @@ test('cards: short transcript keeps single call with CARDS_SYSTEM + outline, nor
     sessionId: 's',
   });
   assert.equal(ctx.calls.length, 1);
-  assert.equal(ctx.calls[0].system, prompts.CARDS_SYSTEM);
-  assert.ok(ctx.calls[0].messages[0].content[0].text.includes('【章节大纲】'));
+  assert.equal(ctx.calls[0]!.system, prompts.CARDS_SYSTEM);
+  assert.ok(ctx.calls[0]!.messages[0].content[0].text.includes('【章节大纲】'));
   assert.equal(cards.length, 40);
-  assert.equal(cards[0].q, '问题0');
+  assert.equal(cards[0]!.q, '问题0');
   assert.equal(cards[0]!.t, 10);
 });
 
@@ -250,17 +283,17 @@ test('quiz: short transcript keeps single call with QUIZ_SYSTEM and existing fie
   );
   const quiz = await quizMod.buildQuiz(ctx, ROUTE, { meta: { ...META, id: 'short-quiz' }, transcript: tr, notes: { overview: '关于学习率' }, sessionId: 's' });
   assert.equal(ctx.calls.length, 1);
-  assert.equal(ctx.calls[0].system, prompts.QUIZ_SYSTEM);
-  assert.ok(ctx.calls[0].messages[0].content[0].text.includes('【学习笔记】'));
+  assert.equal(ctx.calls[0]!.system, prompts.QUIZ_SYSTEM);
+  assert.ok(ctx.calls[0]!.messages[0].content[0].text.includes('【学习笔记】'));
   assert.equal(quiz.length, 2);
-  assert.equal(quiz[1].type, 'short');
-  assert.deepEqual(quiz[1].options, []);
+  assert.equal(quiz[1]!.type, 'short');
+  assert.deepEqual(quiz[1]!.options, []);
 });
 
 /* --------------------------------- notes long video --------------------------------- */
 
-function notesResponder(transcript: any, reduceImpl?: any) {
-  return (options: any) => {
+function notesResponder(transcript: Transcript, reduceImpl?: (options: TestLlmOptions) => string | Error) {
+  return (options: TestLlmOptions) => {
     if (options.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(chunkNotes(chunkInfo(options)));
     assert.equal(options.system, prompts.NOTES_SYSTEM);
     return typeof reduceImpl === 'function' ? reduceImpl(options) : JSON.stringify(finalNotes(transcript));
@@ -274,24 +307,32 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(notesResponder(tr));
-  const progress: any[] = [];
-  const logs: any[] = [];
-  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr, sessionId: `vg-${id}`, log: (m: any) => logs.push(m), onProgress: (p: any) => progress.push(p) });
+  const progress: ChunkProgress[] = [];
+  const logs: string[] = [];
+  const notes = await notesMod.buildNotes(ctx, ROUTE, {
+    meta,
+    transcript: tr,
+    sessionId: `vg-${id}`,
+    log: (m: string) => {
+      logs.push(m);
+    },
+    onProgress: (p: ChunkProgress) => progress.push(p),
+  });
   assert.equal(ctx.calls.length, total + 1, 'one map call per chunk + one reduce call');
   for (let i = 0; i < total; i++) {
-    assert.equal(ctx.calls[i].system, prompts.NOTES_CHUNK_SYSTEM);
-    assert.equal(ctx.calls[i].maxTokens, 4096);
-    const promptsText = ctx.calls[i].messages[0].content[0].text;
+    assert.equal(ctx.calls[i]!.system, prompts.NOTES_CHUNK_SYSTEM);
+    assert.equal(ctx.calls[i]!.maxTokens, 4096);
+    const promptsText = ctx.calls[i]!.messages[0].content[0].text;
     assert.ok(promptsText.includes(`第 ${i + 1} / ${total} 块`));
     assert.ok(promptsText.length < 44000, `map prompt stays bounded: ${promptsText.length}`);
   }
-  assert.equal(ctx.calls[total].system, prompts.NOTES_SYSTEM);
+  assert.equal(ctx.calls[total]!.system, prompts.NOTES_SYSTEM);
   const allMapPrompts = ctx.calls
     .slice(0, total)
     .map((c) => c.messages[0].content[0].text)
     .join('\n');
   assert.ok(allMapPrompts.includes('中部关键标记MID'), 'middle transcript content must reach a map prompt (not silently dropped)');
-  const reducePrompt = ctx.calls[total].messages[0].content[0].text;
+  const reducePrompt = ctx.calls[total]!.messages[0].content[0].text;
   assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET);
   assert.ok(reducePrompt.includes('【分块笔记】'));
   for (let i = 1; i <= total; i++) assert.ok(reducePrompt.includes(`第${i}块主题`), `reduce prompt includes digest of chunk ${i}`);
@@ -301,19 +342,19 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   );
   assert.ok(logs.length >= total);
   assert.equal(notes.title, '全片总主题');
-  assert.equal(notes.chapters[0].title, '终章');
-  assert.equal(notes.chapters[0].start, 0);
+  assert.equal(notes.chapters[0]!.title, '终章');
+  assert.equal(notes.chapters[0]!.start, 0);
 
   const cacheFile = notesMod.notesChunksPath(id);
   assert.ok(cacheFile.includes(join('cache', id, 'notes-chunks.json')));
-  const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
+  const cache = JSON.parse(await readFile(cacheFile, 'utf8')) as NotesCache;
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.notes);
   assert.equal(cache.promptVersion, chunks.NOTES_CHUNK_PROMPT_VERSION);
   assert.equal(cache.chunkChars, chunks.NOTES_CHUNK_MAX_CHARS);
   assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
   assert.equal(cache.transcriptSignature, cache.signature);
   assert.equal(cache.chunks.length, total);
-  assert.ok(cache.chunks.every((c: any) => typeof c.value === 'string' && c.value.includes(`第${c.hash}块`) === false && c.value.includes('chapters')));
+  assert.ok(cache.chunks.every((c) => typeof c.value === 'string' && c.value.includes(`第${c.hash}块`) === false && c.value.includes('chapters')));
 });
 
 test('force=true bypasses the chunk cache and regenerates every map chunk; default keeps reusing', async () => {
@@ -333,12 +374,12 @@ test('force=true bypasses the chunk cache and regenerates every map chunk; defau
   // force also works through summarize()
   const sid = 'long-sum-force';
   const smeta = { ...META, id: sid };
-  const sctx1 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  const sctx1 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
   await sum.summarize(sctx1, ROUTE, { meta: smeta, transcript: tr });
-  const sctx2 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  const sctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
   await sum.summarize(sctx2, ROUTE, { meta: smeta, transcript: tr });
   assert.equal(sctx2.calls.length, 1, 'summary warm cache: reduce only');
-  const sctx3 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
+  const sctx3 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 摘要' : '最终'));
   await sum.summarize(sctx3, ROUTE, { meta: smeta, transcript: tr, force: true });
   assert.ok(sctx3.calls.length > 1, 'summary force=true regenerates chunks');
 });
@@ -353,7 +394,7 @@ test('notes chunk cache is invalidated when metaBlock changes (title/author/desc
   const ctx2 = fakeCtx(notesResponder(tr));
   await notesMod.buildNotes(ctx2, ROUTE, { meta: { ...meta, title: '新标题' }, transcript: tr });
   assert.equal(ctx2.calls.length, total + 1, 'changed title invalidates all cached map chunks + reduce');
-  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes('新标题'), 'map prompt uses the new title');
+  assert.ok(ctx2.calls[0]!.messages[0].content[0].text.includes('新标题'), 'map prompt uses the new title');
   const ctx3 = fakeCtx(notesResponder(tr));
   await notesMod.buildNotes(ctx3, ROUTE, { meta: { ...meta, desc: '新简介' }, transcript: tr });
   assert.equal(ctx3.calls.length, total + 1, 'changed desc invalidates');
@@ -367,14 +408,14 @@ test('notes: second run reuses the chunk cache and only calls the reduce LLM', a
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   const ctx1 = fakeCtx(notesResponder(tr));
-  const progress1: any[] = [];
-  await notesMod.buildNotes(ctx1, ROUTE, { meta, transcript: tr, onProgress: (p: any) => progress1.push(p) });
+  const progress1: ChunkProgress[] = [];
+  await notesMod.buildNotes(ctx1, ROUTE, { meta, transcript: tr, onProgress: (p: ChunkProgress) => progress1.push(p) });
   assert.equal(ctx1.calls.length, total + 1);
   const ctx2 = fakeCtx(notesResponder(tr));
-  const progress2: any[] = [];
-  const notes2 = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p: any) => progress2.push(p) });
+  const progress2: ChunkProgress[] = [];
+  const notes2 = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p: ChunkProgress) => progress2.push(p) });
   assert.equal(ctx2.calls.length, 1, 'only the reduce call should hit the LLM on a warm cache');
-  assert.equal(ctx2.calls[0].system, prompts.NOTES_SYSTEM);
+  assert.equal(ctx2.calls[0]!.system, prompts.NOTES_SYSTEM);
   assert.equal(notes2.title, '全片总主题');
   assert.deepEqual(
     progress2,
@@ -392,12 +433,18 @@ test('notes: reduce failure/illegal JSON falls back to deterministic merge (chap
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   // reduce throws
   const ctx = fakeCtx(notesResponder(tr, () => new Error('reduce exploded')));
-  const logs: any[] = [];
-  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id }, transcript: tr, log: (m: any) => logs.push(m) });
+  const logs: string[] = [];
+  const notes = (await notesMod.buildNotes(ctx, ROUTE, {
+    meta: { ...META, id },
+    transcript: tr,
+    log: (m: string) => {
+      logs.push(m);
+    },
+  })) as Notes;
   assert.equal(ctx.calls.length, total + 1);
   assert.ok(notes && notes.title);
   assert.equal(notes.chapters.length, total);
-  const starts = notes.chapters.map((c: any) => c.start);
+  const starts = notes.chapters.map((c) => c.start);
   assert.deepEqual(
     starts,
     [...starts].sort((a, b) => a - b),
@@ -459,7 +506,7 @@ test('mergeChunkNotes: chapters ordered by time and concepts/formulas/tips/takea
 
 /* --------------------------------- cards long video --------------------------------- */
 
-function cardsResponder(options: any) {
+function cardsResponder(options: TestLlmOptions) {
   return JSON.stringify(chunkCards(chunkInfo(options)));
 }
 
@@ -469,9 +516,16 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(cardsResponder);
-  const progress: any[] = [];
-  const logs: any[] = [];
-  const cards = await cardsMod.buildCards(ctx, ROUTE, { meta: { ...META, id }, transcript: tr, log: (m: any) => logs.push(m), onProgress: (p: any) => progress.push(p) });
+  const progress: ChunkProgress[] = [];
+  const logs: string[] = [];
+  const cards = await cardsMod.buildCards(ctx, ROUTE, {
+    meta: { ...META, id },
+    transcript: tr,
+    log: (m: string) => {
+      logs.push(m);
+    },
+    onProgress: (p: ChunkProgress) => progress.push(p),
+  });
   assert.equal(ctx.calls.length, total, 'cards use map only + deterministic merge (no extra reduce LLM)');
   assert.ok(ctx.calls.every((c) => c.system === prompts.CARDS_CHUNK_SYSTEM));
   const allPrompts = ctx.calls.map((c) => c.messages[0].content[0].text).join('\n');
@@ -483,15 +537,15 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
   assert.ok(logs.length >= total);
   assert.equal(cards.length, total * 5, 'in-chunk duplicate + invalid item removed');
   assert.deepEqual(
-    cards.map((c: any) => c.q),
-    [...new Set(cards.map((c: any) => c.q))]
+    cards.map((c) => c.q),
+    [...new Set(cards.map((c) => c.q))]
   );
-  const times = cards.map((c: any) => c.t);
+  const times = cards.map((c) => c.t);
   assert.deepEqual(
     times,
     [...times].sort((a, b) => a - b)
   );
-  assert.ok(cards.some((c: any) => c.q.startsWith(`第${total}块`)));
+  assert.ok(cards.some((c) => c.q.startsWith(`第${total}块`)));
   const cache = JSON.parse(await readFile(cardsMod.cardsChunksPath(id), 'utf8'));
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.cards);
   assert.equal(cache.promptVersion, chunks.CARDS_CHUNK_PROMPT_VERSION);
@@ -504,14 +558,14 @@ test('cards: merge caps at 40 by even sampling so head/middle/tail stay covered'
   parts[1]!.push({ q: 'k0-q0', a: 'dup', t: 1000, tag: '' });
   const merged = cardsMod.mergeChunkCards(parts);
   assert.equal(merged.length, 40);
-  assert.equal(new Set(merged.map((c: any) => c.q)).size, 40);
-  assert.equal(merged[0].t, 0, 'keeps the earliest card');
-  assert.equal(merged[merged.length - 1].t, 2029, 'keeps the latest card');
+  assert.equal(new Set(merged.map((c) => c.q)).size, 40);
+  assert.equal(merged[0]!.t, 0, 'keeps the earliest card');
+  assert.equal(merged[merged.length - 1]!.t, 2029, 'keeps the latest card');
   assert.ok(
-    merged.some((c: any) => c.t >= 1000 && c.t < 2000),
+    merged.some((c) => c.t >= 1000 && c.t < 2000),
     'keeps cards from the middle chunk'
   );
-  const times = merged.map((c: any) => c.t);
+  const times = merged.map((c) => c.t);
   assert.deepEqual(
     times,
     [...times].sort((a, b) => a - b)
@@ -539,7 +593,7 @@ test('cards: warm cache skips all chunk LLM calls and rotates with transcript si
 
 /* --------------------------------- quiz long video --------------------------------- */
 
-function quizResponder(options: any) {
+function quizResponder(options: TestLlmOptions) {
   return JSON.stringify(chunkQuiz(chunkInfo(options)));
 }
 
@@ -549,12 +603,12 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.QUIZ_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(quizResponder);
-  const progress: any[] = [];
+  const progress: ChunkProgress[] = [];
   const quiz = await quizMod.buildQuiz(ctx, ROUTE, {
     meta: { ...META, id },
     transcript: tr,
     notes: { overview: '全片笔记提要', chapters: [] },
-    onProgress: (p: any) => progress.push(p),
+    onProgress: (p: ChunkProgress) => progress.push(p),
   });
   assert.equal(ctx.calls.length, total);
   assert.ok(ctx.calls.every((c) => c.system === prompts.QUIZ_CHUNK_SYSTEM));
@@ -566,25 +620,26 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
     Array.from({ length: total }, (_, i) => ({ chunk: i + 1, total }))
   );
   assert.equal(quiz.length, 20);
-  assert.equal(new Set(quiz.map((q: any) => q.q)).size, 20);
+  assert.equal(new Set(quiz.map((q) => q.q)).size, 20);
   for (const q of quiz) {
     assert.ok(q.type === 'choice' || q.type === 'short');
     assert.ok(Array.isArray(q.options));
-    assert.ok(q.options.every((o: any) => typeof o === 'string'));
+    assert.ok(q.options.every((o) => typeof o === 'string'));
     assert.ok(q.q && q.answer);
     assert.equal(typeof q.explain, 'string');
   }
-  const choice = quiz.find((q: any) => q.type === 'choice');
+  const choice = quiz.find((q) => q.type === 'choice');
   assert.ok(choice && choice.options.length === 2);
-  const weird = quiz.find((q: any) => q.q.includes('简答题'));
+  const weird = quiz.find((q) => q.q.includes('简答题'));
+  assert.ok(weird);
   assert.equal(weird.type, 'short');
-  const times = quiz.map((q: any) => q.t);
+  const times = quiz.map((q) => q.t);
   assert.deepEqual(
     times,
     [...times].sort((a, b) => a - b)
   );
-  assert.ok(quiz[0].q.includes('第1块'));
-  assert.ok(quiz[quiz.length - 1].q.includes(`第${total}块`));
+  assert.ok(quiz[0]!.q.includes('第1块'));
+  assert.ok(quiz[quiz.length - 1]!.q.includes(`第${total}块`));
   const cache = JSON.parse(await readFile(quizMod.quizChunksPath(id), 'utf8'));
   assert.equal(cache.schema, chunks.CHUNK_CACHE_SCHEMAS.quiz);
   assert.equal(cache.promptVersion, chunks.QUIZ_CHUNK_PROMPT_VERSION);
@@ -592,15 +647,17 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
 });
 
 test('quiz: merge caps at 20 by even sampling and keeps chronological order', () => {
-  const parts = [0, 1, 2, 3].map((k) => Array.from({ length: 8 }, (_, i) => ({ q: `k${k}-q${i}`, type: 'short', options: [], answer: 'a', explain: '', t: k * 100 + i })));
+  const parts: QuizItem[][] = [0, 1, 2, 3].map((k) =>
+    Array.from({ length: 8 }, (_, i) => ({ q: `k${k}-q${i}`, type: 'short' as const, options: [], answer: 'a', explain: '', t: k * 100 + i }))
+  );
   const merged = quizMod.mergeChunkQuiz(parts);
   assert.equal(merged.length, 20);
-  assert.equal(new Set(merged.map((q: any) => q.q)).size, 20);
-  assert.equal(merged[0].t, 0);
-  assert.equal(merged[merged.length - 1].t, 307);
-  assert.ok(merged.some((q: any) => q.t >= 100 && q.t < 200));
-  assert.ok(merged.some((q: any) => q.t >= 200 && q.t < 300));
-  const times = merged.map((q: any) => q.t);
+  assert.equal(new Set(merged.map((q) => q.q)).size, 20);
+  assert.equal(merged[0]!.t, 0);
+  assert.equal(merged[merged.length - 1]!.t, 307);
+  assert.ok(merged.some((q) => q.t >= 100 && q.t < 200));
+  assert.ok(merged.some((q) => q.t >= 200 && q.t < 300));
+  const times = merged.map((q) => q.t);
   assert.deepEqual(
     times,
     [...times].sort((a, b) => a - b)
@@ -658,7 +715,7 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   const ac = new AbortController();
-  const progress: any[] = [];
+  const progress: ChunkProgress[] = [];
   const ctx = fakeCtx(notesResponder(tr));
   await assert.rejects(
     () =>
@@ -666,12 +723,12 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
         meta,
         transcript: tr,
         signal: ac.signal,
-        onProgress: (p: any) => {
+        onProgress: (p: ChunkProgress) => {
           progress.push(p);
           if (p.chunk === 1) ac.abort();
         },
       }),
-    (e: any) => e.name === 'AbortError' || e.code === 'ABORTED'
+    (e) => errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED'
   );
   assert.equal(ctx.calls.length, 1, 'must not run remaining chunks or reduce after abort');
   assert.deepEqual(progress, [{ chunk: 1, total }]);
@@ -680,11 +737,11 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
   assert.equal(partial.chunks[0].start, 0);
   // resume: cached first chunk is reused -> total-1 map calls + 1 reduce
   const ctx2 = fakeCtx(notesResponder(tr));
-  const progress2: any[] = [];
-  const resumed = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p: any) => progress2.push(p) });
+  const progress2: ChunkProgress[] = [];
+  const resumed = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p: ChunkProgress) => progress2.push(p) });
   assert.equal(ctx2.calls.length, total - 1 + 1, 'remaining chunks + reduce only');
-  assert.equal(ctx2.calls[0].system, prompts.NOTES_CHUNK_SYSTEM);
-  assert.ok(ctx2.calls[0].messages[0].content[0].text.includes(`第 2 / ${total} 块`));
+  assert.equal(ctx2.calls[0]!.system, prompts.NOTES_CHUNK_SYSTEM);
+  assert.ok(ctx2.calls[0]!.messages[0].content[0].text.includes(`第 2 / ${total} 块`));
   assert.equal(resumed.title, '全片总主题');
   const full = JSON.parse(await readFile(notesMod.notesChunksPath(id), 'utf8'));
   assert.equal(full.chunks.length, total);
@@ -701,7 +758,7 @@ test('a failed chunk keeps the already-finished chunks cached and a retry only r
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   let failedOnce = false;
-  const ctx = fakeCtx((options: any) => {
+  const ctx = fakeCtx((options) => {
     const info = chunkInfo(options);
     if (info.index === 2 && !failedOnce) {
       failedOnce = true;
@@ -711,16 +768,16 @@ test('a failed chunk keeps the already-finished chunks cached and a retry only r
   });
   await assert.rejects(
     () => cardsMod.buildCards(ctx, ROUTE, { meta, transcript: tr }),
-    (e: any) => e.code === 'LLM_FAILED' || /模型调用失败/.test(e.message)
+    (e) => errorLike(e).code === 'LLM_FAILED' || /模型调用失败/.test(errorLike(e).message ?? '')
   );
   assert.equal(ctx.calls.length, 2, 'stops after the failed second chunk');
   const partial = JSON.parse(await readFile(cardsMod.cardsChunksPath(id), 'utf8'));
   assert.equal(partial.chunks.length, 1, 'the first finished chunk is already on disk');
   // retry: chunk 1 from cache, chunks 2..total regenerate
-  const ctx2 = fakeCtx((options: any) => JSON.stringify(chunkCards(chunkInfo(options))));
+  const ctx2 = fakeCtx((options) => JSON.stringify(chunkCards(chunkInfo(options))));
   const cards = await cardsMod.buildCards(ctx2, ROUTE, { meta, transcript: tr });
   assert.equal(ctx2.calls.length, total - 1);
-  assert.ok(!ctx2.calls[0].messages[0].content[0].text.includes(`第 1 / ${total} 块`));
+  assert.ok(!ctx2.calls[0]!.messages[0].content[0].text.includes(`第 1 / ${total} 块`));
   assert.ok(cards.length > 0);
 });
 
@@ -729,18 +786,18 @@ test('an illegal chunk answer raises BAD_JSON after keeping previous chunks; qui
   const id = 'bad-json-quiz';
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.QUIZ_CHUNK_MAX_CHARS }).length;
-  const ctx = fakeCtx((options: any) => {
+  const ctx = fakeCtx((options) => {
     const info = chunkInfo(options);
     return info.index === 2 ? '不是 JSON' : JSON.stringify(chunkQuiz(info));
   });
   await assert.rejects(
     () => quizMod.buildQuiz(ctx, ROUTE, { meta, transcript: tr }),
-    (e: any) => e.code === 'BAD_JSON'
+    (e) => errorLike(e).code === 'BAD_JSON'
   );
   assert.equal(ctx.calls.length, 2);
   const partial = JSON.parse(await readFile(quizMod.quizChunksPath(id), 'utf8'));
   assert.equal(partial.chunks.length, 1);
-  const ctx2 = fakeCtx((options: any) => JSON.stringify(chunkQuiz(chunkInfo(options))));
+  const ctx2 = fakeCtx((options) => JSON.stringify(chunkQuiz(chunkInfo(options))));
   const quiz = await quizMod.buildQuiz(ctx2, ROUTE, { meta, transcript: tr });
   assert.equal(ctx2.calls.length, total - 1);
   assert.equal(quiz.length, 20);
@@ -748,8 +805,13 @@ test('an illegal chunk answer raises BAD_JSON after keeping previous chunks; qui
 
 test('pre-aborted signals make no LLM call for notes, cards and quiz', async () => {
   const tr = longTranscript();
-  /** @type {Array<[string, (ctx: any, route: any, opts: any) => Promise<any>]>} */
-  const tasks: Array<[string, (ctx: any, route: any, opts: any) => Promise<any>]> = [
+  interface CallOpts {
+    meta: VideoMeta;
+    transcript: Transcript;
+    signal: AbortSignal;
+  }
+  type InputBuilder = (ctx: TaskContext, route: LlmRoute, opts: CallOpts) => Promise<Notes | Card[] | QuizItem[]>;
+  const tasks: Array<[string, InputBuilder]> = [
     ['notes', notesMod.buildNotes],
     ['cards', cardsMod.buildCards],
     ['quiz', quizMod.buildQuiz],
@@ -760,7 +822,7 @@ test('pre-aborted signals make no LLM call for notes, cards and quiz', async () 
     const ctx = fakeCtx('x');
     await assert.rejects(
       () => fn(ctx, ROUTE, { meta: { ...META, id: `pre-abort-${name}` }, transcript: tr, signal: ac.signal }),
-      (e: any) => e.name === 'AbortError',
+      (e) => errorLike(e).name === 'AbortError',
       `${name} should reject with AbortError`
     );
     assert.equal(ctx.calls.length, 0, `${name} must not call the LLM`);
@@ -773,15 +835,16 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS }).length;
   const ac = new AbortController();
-  const ctx = {
-    calls: [] as any[],
+  const ctx: FakeCtx = {
+    calls: [],
     llm: {
-      stream(options: any) {
-        ctx.calls.push(options);
+      stream(options: LlmStreamOptions) {
+        const narrow = options as TestLlmOptions;
+        ctx.calls.push(narrow);
         return (async function* () {
           // abort mid-stream of the second chunk
           if (ctx.calls.length === 2) ac.abort();
-          yield { type: 'text-delta', text: JSON.stringify(chunkCards(chunkInfo(options))) };
+          yield { type: 'text-delta', text: JSON.stringify(chunkCards(chunkInfo(narrow))) };
           yield { type: 'finish', reason: { kind: 'stop' } };
         })();
       },
@@ -789,7 +852,7 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
   };
   await assert.rejects(
     () => cardsMod.buildCards(ctx, ROUTE, { meta, transcript: tr, signal: ac.signal }),
-    (e: any) => e.name === 'AbortError' || e.code === 'ABORTED'
+    (e) => errorLike(e).name === 'AbortError' || errorLike(e).code === 'ABORTED'
   );
   assert.equal(ctx.calls.length, 2);
   const partial = JSON.parse(await readFile(cardsMod.cardsChunksPath(id), 'utf8'));
@@ -802,7 +865,7 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
 
 test('notes/cards/quiz chunk prompts are bounded and public system prompts are untouched', async () => {
   const tr = longTranscript();
-  const ctx = fakeCtx((options: any) => {
+  const ctx = fakeCtx((options) => {
     if (options.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(chunkNotes(chunkInfo(options)));
     if (options.system === prompts.NOTES_SYSTEM) return JSON.stringify(finalNotes(tr));
     if (options.system === prompts.CARDS_CHUNK_SYSTEM) return JSON.stringify(chunkCards(chunkInfo(options)));
@@ -819,7 +882,7 @@ test('notes/cards/quiz chunk prompts are bounded and public system prompts are u
   }
   // reduce prompt respects the NOTES budget even when chunk digests are large
   const reduceCall = ctx.calls.find((c) => c.system === prompts.NOTES_SYSTEM);
-  assert.ok(reduceCall.messages[0].content[0].text.length <= chunks.NOTES_REDUCE_INPUT_BUDGET);
+  assert.ok(reduceCall!.messages[0].content[0].text.length <= chunks.NOTES_REDUCE_INPUT_BUDGET);
   // legacy prompts still exist as stable exports
   for (const key of [
     'SUMMARY_SYSTEM',
@@ -833,8 +896,9 @@ test('notes/cards/quiz chunk prompts are bounded and public system prompts are u
     'CARDS_CHUNK_SYSTEM',
     'QUIZ_CHUNK_SYSTEM',
   ]) {
-    assert.equal(typeof (prompts as any)[key], 'string');
-    assert.ok((prompts as any)[key].length > 20);
+    const value: unknown = (prompts as Record<string, unknown>)[key];
+    assert.equal(typeof value, 'string');
+    assert.ok((value as string).length > 20);
   }
   // summary promptVersion & cache schema are unchanged by the shared helper refactor
   assert.equal(sum.PROMPT_VERSION, 'summary-chunk-v1');
@@ -878,7 +942,7 @@ test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empt
   assert.equal(notes2.chapters[0]!.points[0]!.evidence[0]!.t, 3);
   // repairListTimestamps: score >= 0.5 snaps
   const cards = [{ q: '学习率太大会怎样', a: '学习率太大就会震荡', t: 1, tag: '' }];
-  repairListTimestamps(cards, { duration: 120, segments }, (c: any) => `${c.q} ${c.a}`);
+  repairListTimestamps(cards, { duration: 120, segments }, (c: Card) => `${c.q} ${c.a}`);
   assert.equal(cards[0]!.t, 10);
 });
 
@@ -888,7 +952,7 @@ test('long notes: merged/reduced evidence quoting the middle segment snaps to th
   const mid = tr.segments.find((s) => s.text.includes('中部关键标记MID'));
   assert.ok(mid);
   const expected = mid.start;
-  const ctx = fakeCtx((options: any) => {
+  const ctx = fakeCtx((options) => {
     if (options.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(chunkNotes(chunkInfo(options)));
     // reduce answers with a quote from the middle segment but a wrong (early) timestamp
     return JSON.stringify({
@@ -909,8 +973,8 @@ test('long notes: merged/reduced evidence quoting the middle segment snaps to th
     });
   });
   const notes = await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id }, transcript: tr });
-  assert.equal(notes.chapters[0].points[0].evidence[0].t, expected);
-  assert.equal(notes.chapters[0].start, expected, 'chapter start follows the snapped evidence timestamp');
+  assert.equal(notes.chapters[0]!.points[0]!.evidence[0]!.t, expected);
+  assert.equal(notes.chapters[0]!.start, expected, 'chapter start follows the snapped evidence timestamp');
 });
 
 test('quiz: changing the notes digest invalidates the quiz chunk cache (notes text is part of the map prompt)', async () => {
@@ -934,7 +998,7 @@ test('quiz: changing the notes digest invalidates the quiz chunk cache (notes te
 test('done-marker cache: re-running notes/cards/quiz with default options does not mutate previously saved artifacts', async () => {
   // A regression guard for existing callers that pass neither onProgress nor log.
   const tr = shortTranscript();
-  const ctx = fakeCtx((o: any) => {
+  const ctx = fakeCtx((o) => {
     if (o.system === prompts.NOTES_SYSTEM) return JSON.stringify(finalNotes(tr));
     if (o.system === prompts.CARDS_SYSTEM) return JSON.stringify([{ q: '梯度下降是什么', a: '优化方法', t: 0, tag: '概念' }]);
     return JSON.stringify([{ q: '学习率太大？', type: 'choice', options: ['A.震荡', 'B.收敛'], answer: 'A', explain: '太大震荡', t: 10 }]);
@@ -955,19 +1019,19 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 5);
-  const hugeNotes = (info: any) => {
+  const hugeNotes = (info: ChunkInfo) => {
     const n = chunkNotes(info);
     n.chapters[0]!.summary = '很长的本章摘要'.repeat(120);
     n.takeaways = [`结论${info.index} ${'延伸'.repeat(200)}`];
     return n;
   };
-  const ctx = fakeCtx((options: any) => {
+  const ctx = fakeCtx((options) => {
     if (options.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(hugeNotes(chunkInfo(options)));
     return JSON.stringify(finalNotes(tr));
   });
   const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr });
   assert.equal(ctx.calls.length, total + 1);
-  const reducePrompt = ctx.calls[total].messages[0].content[0].text;
+  const reducePrompt = ctx.calls[total]!.messages[0].content[0].text;
   assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET, `reduce prompt length=${reducePrompt.length}`);
   assert.ok(reducePrompt.includes(`第 1 / ${total} 块`), 'reduce prompt still covers the first chunk');
   assert.ok(reducePrompt.includes(`第 ${total} / ${total} 块`), 'reduce prompt still covers the last chunk');
@@ -976,7 +1040,7 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
 
 test('transcript just under each single-shot budget stays single-call; above it chunks', async () => {
   // 1 segment whose formatted line is just inside each budget's 88% head -> no chunking
-  const make = (budget: any) => {
+  const make = (budget: number) => {
     const fill = Math.floor(budget * 0.88) - 12;
     return { duration: 100, segments: [seg(0, 10, '甲'.repeat(fill))] };
   };
@@ -989,7 +1053,7 @@ test('transcript just under each single-shot budget stays single-call; above it 
   for (const [budget, sys] of budgets) {
     const tr = make(budget);
     assert.equal(chunks.transcriptNeedsChunking(tr, budget), false);
-    const ctx = fakeCtx((o: any) =>
+    const ctx = fakeCtx((o) =>
       o.system === sys ? (sys === prompts.NOTES_SYSTEM ? JSON.stringify(finalNotes(tr)) : JSON.stringify([{ q: 'q', a: 'a', t: 0 }])) : JSON.stringify([{ q: 'q', a: 'a', t: 0 }])
     );
     if (sys === prompts.NOTES_SYSTEM) await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id: 'edge-notes' }, transcript: tr });
@@ -1017,9 +1081,9 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
   const adapter = {
     id: 'long-learn-test',
     label: 'Long Learn Test',
-    matches: (input: any) => String(input ?? '').startsWith('longlearn://'),
+    matches: (input: unknown) => String(input ?? '').startsWith('longlearn://'),
     resolveId: async () => id,
-    async prepare(input: any, _opts: any) {
+    async prepare(input: string, _opts: Record<string, unknown>) {
       await storeMod.saveTranscript(id, tr);
       return storeMod.writeMeta(id, {
         id,
@@ -1034,7 +1098,7 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
     },
     capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),
   };
-  const responder = (o: any) => {
+  const responder = (o: TestLlmOptions) => {
     if (o.system === prompts.SUMMARY_CHUNK_SYSTEM) return '- [00:00] 摘要';
     if (o.system === prompts.SUMMARY_REDUCE_SYSTEM) return '最终总结';
     if (o.system === prompts.NOTES_CHUNK_SYSTEM) return JSON.stringify(chunkNotes(chunkInfo(o)));
@@ -1043,10 +1107,10 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
     if (o.system === prompts.QUIZ_CHUNK_SYSTEM) return JSON.stringify(chunkQuiz(chunkInfo(o)));
     throw new Error(`unexpected system ${String(o.system).slice(0, 60)}`);
   };
-  const ctxFor = () => ({
+  const ctxFor = (): TaskContext => ({
     llm: {
-      stream(o: any) {
-        const text = responder(o);
+      stream(o: LlmStreamOptions) {
+        const text = responder(o as TestLlmOptions);
         return (async function* () {
           yield { type: 'text-delta', text };
           yield { type: 'finish', reason: { kind: 'stop' } };
@@ -1055,7 +1119,7 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
     },
   });
   const settings = { provider: 'p', model: 'm', youtubeProxy: 'http://127.0.0.1:9', youtubeMaxHeight: 720, keepMedia: false, asrModel: 'tiny', language: 'zh' };
-  const runOpts = (ctx: any) => ({ settings, log: () => {}, ctx, signal: undefined, setProgress: () => {} });
+  const runOpts = (ctx: TaskContext) => ({ settings, log: () => {}, ctx, signal: undefined, setProgress: () => {} });
   registerAdapter(adapter);
   try {
     const first = await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false }, runOpts(ctxFor()));
@@ -1065,14 +1129,14 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
     const forced = await opsMod.opLearn({ input: 'longlearn://force', keepMedia: false, force: true }, runOpts(ctxFor()));
     assert.ok(forced.summary && forced.notes && forced.cards && forced.quiz);
     // Second (non-forced) run reuses all chunk caches. Re-run force on a fresh ctx and count calls:
-    const countCalls = async (force: any) => {
+    const countCalls = async (force: boolean) => {
       let n = 0;
       const base = ctxFor();
-      const ctx = {
+      const ctx: TaskContext = {
         llm: {
-          stream(o: any) {
+          stream(o: LlmStreamOptions) {
             n++;
-            return base.llm.stream(o);
+            return base.llm!.stream!(o);
           },
         },
       };

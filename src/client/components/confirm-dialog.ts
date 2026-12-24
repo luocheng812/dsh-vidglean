@@ -2,27 +2,30 @@
     const DIALOG_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
-     * @param {any} [container]
+     * @param {unknown} container
+     * @returns {VgFocusable[]}
      */
     function dialogFocusables(container) {
-      if (!container || typeof container.querySelectorAll !== 'function') return [];
+      if (!container || typeof container !== 'object') return [];
+      const q = /** @type {{ querySelectorAll?: (selector: string) => ArrayLike<unknown> }} */ (container).querySelectorAll;
+      if (typeof q !== 'function') return [];
       try {
-        return Array.prototype.slice.call(container.querySelectorAll(DIALOG_FOCUSABLE));
+        return /** @type {VgFocusable[]} */ (Array.prototype.slice.call(q.call(container, DIALOG_FOCUSABLE)));
       } catch (e) {
         return [];
       }
     }
 
 /**
-     * @param {any} [ev]
+     * @param {{ preventDefault?: (() => void) | undefined } | null | undefined} ev
      */
     function dialogPrevent(ev) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     }
 
     /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled.
-     * @param {any} [container]
-     * @param {any} [ev]
+     * @param {unknown} container
+     * @param {VgKeyEvent | null | undefined} ev
      */
     function trapDialogTab(container,ev) {
       if (!ev || ev.key !== 'Tab') return false;
@@ -31,10 +34,11 @@
         dialogPrevent(ev);
         return true;
       }
+      /** @type {VgFocusable | null} */
       const active = typeof document !== 'undefined' ? document.activeElement : null;
       const first = items[0];
       const last = items[items.length - 1];
-      const inside = items.indexOf(active) >= 0;
+      const inside = active !== null && items.indexOf(active) >= 0;
       if (ev.shiftKey) {
         if (active === first || !inside) {
           dialogPrevent(ev);
@@ -55,15 +59,15 @@
      * inside the dialog, Esc / backdrop click cancels, and focus returns to the
      * element that opened the dialog once it closes.
 
-      * @param {any} [props]
+      * @param {VgConfirmDialogProps} props
       */
     function ConfirmDialog(props) {
       const { dialog, onClose } = props;
-      const boxRef = useRef(/** @type {any} */ (null));
-      const cancelRef = useRef(/** @type {any} */ (null));
-      const confirmRef = useRef(/** @type {any} */ (null));
+      const boxRef = useRef(/** @type {HTMLElement | null} */ (null));
+      const cancelRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
+      const confirmRef = useRef(/** @type {HTMLButtonElement | null} */ (null));
       const openRef = useRef(false);
-      const returnFocusRef = useRef(/** @type {any} */ (null));
+      const returnFocusRef = useRef(/** @type {VgFocusable | null} */ (null));
 
       useEffect(() => {
         if (dialog) {
@@ -98,7 +102,7 @@
       const titleId = 'vg-confirm-title';
       const descId = 'vg-confirm-desc';
 /**
-       * @param {any} [ok]
+       * @param {boolean} ok
        */
       const close = (ok) => {
         if (typeof onClose === 'function') onClose(ok);
@@ -107,8 +111,8 @@
         'div',
         {
           className: 'vg-dialog-backdrop',
-          onClick: /** @param {any} [ev] */ (ev)=> {
-            if (ev.target === ev.currentTarget) close(false);
+          onClick: /** @param {VgMouseEvent} [ev] */ (ev)=> {
+            if (ev && ev.target === ev.currentTarget) close(false);
           },
         },
         h(
@@ -121,14 +125,15 @@
             'aria-describedby': dialog.description ? descId : undefined,
             tabIndex: -1,
             ref: boxRef,
-            onKeyDown: /** @param {any} [ev] */ (ev)=> {
+            onKeyDown: /** @param {VgKeyEvent} [ev] */ (ev)=> {
+              if (!ev) return;
               if (ev.key === 'Escape') {
                 dialogPrevent(ev);
                 if (typeof ev.stopPropagation === 'function') ev.stopPropagation();
                 close(false);
                 return;
               }
-              trapDialogTab(ev && ev.currentTarget ? ev.currentTarget : boxRef.current, ev);
+              trapDialogTab(ev.currentTarget ? ev.currentTarget : boxRef.current, ev);
             },
           },
           h('h2', { className: 'vg-dialog-title', id: titleId }, dialog.title || t('dialog.defaultTitle')),
