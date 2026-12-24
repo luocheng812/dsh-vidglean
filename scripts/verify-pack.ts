@@ -128,7 +128,8 @@ for (const f of paths) if (forbidden.test(f)) problems.push(`dev file in tarball
 for (const f of paths) if (f.startsWith('src/client/')) problems.push(`client source fragment in tarball: ${f}`);
 for (const gone of ['src/host/index.js', 'src/host/define-tool.js', 'client/client.js'])
   if (paths.includes(gone)) problems.push(`monolithic or vendored file still packed: ${gone}`);
-if (paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md was removed but is still packed');
+if (!paths.includes('docs/DETAIL.md')) problems.push('docs/DETAIL.md is missing from the tarball');
+if (!paths.includes('preview.svg')) problems.push('preview.svg is missing from the tarball');
 for (const f of [...paths, 'package.json']) {
   if (!/\.(js|mjs|json|md|yml|yaml|py)$/.test(f) && f !== 'package.json') continue;
   const text = f === 'package.json' ? JSON.stringify(pkg) : readFileSync(join(ROOT, f), 'utf8');
@@ -142,7 +143,8 @@ for (const locale of ['en', 'zh']) {
 if (!/^\^0\.3\.0-rc\.4$/.test(pkg.engines?.dsh || '')) problems.push(`engines.dsh must be ^0.3.0-rc.4, got ${pkg.engines?.dsh}`);
 if (pkg.engines?.node !== '>=22.18') problems.push(`engines.node must be >=22.18, got ${pkg.engines?.node}`);
 if (!pkg.dsh?.bundle?.patch || !pkg.dsh?.client?.platform) problems.push('package.json is missing the dsh bundle/client manifest');
-if (pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files still lists docs/DETAIL.md');
+if (!pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files must list docs/DETAIL.md');
+if (!pkg.files.includes('preview.svg')) problems.push('package.json files must list preview.svg');
 if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports['./icon'] || !pkg.exports['.']) problems.push('package.json exports are incomplete');
 if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
   problems.push('package entry points must be root index.js/client.js');

@@ -4,9 +4,11 @@
 
 一个 DSH 原生视频学习插件：B 站、YouTube 及任意 yt-dlp 支持的站点 → 字幕或本机转写 → AI 总结 / 知识点 / 思维导图 / 闪卡 / 自测 / 带时间戳追问 / 知识库。
 
+![观笺面板预览](preview.svg)
+
 ### 三个一眼能看到的亮点
 
-- **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习是按学习状态与最近复习时间排序的**静态清单，不是 SM-2 间隔重复**。
+- **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习由 **SM-2 间隔重复**调度：`dueAt` 到期优先，`dueToday` / `overdue` 统计，三档评分（忘了/模糊/记住了 → q=1/3/5）写回 `ease / intervalDays / reps / dueAt / lapses`。
 - **站内播放器**：选中视频后在 tabs 下方直接播放本机媒体（`<video>` / 仅音频时 `<audio>`，走支持 `Range` 的 `GET /media`）；点正文 / 笔记 / 闪卡 / 自测 / 引用里的**时间戳**就在原位跳进度（不再跳走到 B 站 / YouTube 开新标签）；没有本地媒体的知识包仍回退到 `window.open` 原片 `?t=`。资料库标题行有「知识库首页」可随时返回。
 - **YouTube 少登录一步**：多数公开视频**不用登录就能学**（直接粘贴链接 → 学习）。只有遇到「确认不是机器人」/ 私有 / 会员视频时，才在 设置 → YouTube 点「**用 Chrome 登录 YouTube**」：插件开一个独立临时 Chrome 窗口（临时配置，不动你平时用的浏览器与登录），在里面登录 Google/YouTube 后自动把登录态存进 DSH 凭据库并关闭窗口（15 分钟未完成自动关闭；找不到 Chrome 时回退 Edge）。也可选「从本机浏览器读取 YouTube 登录态」：由 yt-dlp `--cookies-from-browser` 直接读（旧版 Chrome/Edge 或 Firefox 可用；新版 Chrome/Edge 的 v20 Cookie 读不了），或继续用 cookies.txt（三者都有时以 cookies.txt 为准）。
 
@@ -259,7 +261,7 @@ shared  → node:* only
 ## 边界（诚实说明）
 
 - 0.6.0 已做：持久搜索索引（`cache/search-index.json`）、跨视频问答（`vidglean(action="ask")` 不带 id 或 `action="ask-all"`、`POST /ask-all`）、多进程 meta 文件锁、job 重启自动续跑（summary/notes/cards/quiz/export）、B 站 durl 多段拼接、per-site generic 代理/画质、a11y 专项（tablist/aria/方向键/闪回 aria-expanded/label）。
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）、主题树（合辑是平铺）、真实浏览器 E2E。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）。主题树（合辑 `父/子` 路径）已在 0.7 路上；真实浏览器 E2E 的最小 smoke（`pnpm run e2e`，headless Chrome + 真实 React 19）已加，尚不是全流程 E2E。
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（0.6.0 起；代理留空回退 YouTube 代理或自动探测；画质默认 720，**不**跟随 YouTube 的 youtubeMaxHeight）；**不再共享 cookies**。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
@@ -268,18 +270,19 @@ shared  → node:* only
 
 ## 文档地图
 
-| 文档                                               | 看什么                                                            |
-| -------------------------------------------------- | ----------------------------------------------------------------- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | 架构、模块职责、数据流、安全边界、已知缺口                        |
-| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)       | 开发环境、pnpm 强制、ESLint/TS 规范、测试分层、提交规范           |
-| [docs/SECURITY.md](docs/SECURITY.md)               | 威胁模型、凭据处理、路径与外部输入安全、漏洞报告                  |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 常见问题：FFmpeg / yt-dlp / Whisper / 代理 / cookies / LLM / 任务 |
-| [docs/GLOSSARY.md](docs/GLOSSARY.md)               | 术语表：action、job、meta、review、知识包、DASH、WBI…             |
-| [docs/PERFORMANCE.md](docs/PERFORMANCE.md)         | 性能基准（`pnpm run bench`）、优化前后数字、已知上限              |
-| [docs/ROADMAP.md](docs/ROADMAP.md)                 | 未实现能力推进计划：分阶段、验收标准、估算                        |
-| [docs/PUBLISHING.md](docs/PUBLISHING.md)           | 发版清单（bump → tag → CI → Release → npm）                       |
-| [docs/PROVENANCE.md](docs/PROVENANCE.md)           | 来源、第三方依赖与许可                                            |
-| [CHANGELOG.md](CHANGELOG.md)                       | 各版本变更                                                        |
+| 文档                                               | 看什么                                                             |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| [docs/DETAIL.md](docs/DETAIL.md)                   | 深度使用指南：SM-2 复习、主题树、per-site 设置、知识包 merge、导出 |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | 架构、模块职责、数据流、安全边界、已知缺口                         |
+| [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)       | 开发环境、pnpm 强制、ESLint/TS 规范、测试分层、提交规范            |
+| [docs/SECURITY.md](docs/SECURITY.md)               | 威胁模型、凭据处理、路径与外部输入安全、漏洞报告                   |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 常见问题：FFmpeg / yt-dlp / Whisper / 代理 / cookies / LLM / 任务  |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md)               | 术语表：action、job、meta、review、知识包、DASH、WBI…              |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md)         | 性能基准（`pnpm run bench`）、优化前后数字、已知上限               |
+| [docs/ROADMAP.md](docs/ROADMAP.md)                 | 未实现能力推进计划：分阶段、验收标准、估算                         |
+| [docs/PUBLISHING.md](docs/PUBLISHING.md)           | 发版清单（bump → tag → CI → Release → npm）                        |
+| [docs/PROVENANCE.md](docs/PROVENANCE.md)           | 来源、第三方依赖与许可                                             |
+| [CHANGELOG.md](CHANGELOG.md)                       | 各版本变更                                                         |
 
 **0.4.0 变更要点**：Agent 工具名改为 **`vidglean`**（Breaking，旧名不再注册）；pnpm 强制（`pnpm-workspace.yaml`；0.4.0 曾用 `preinstall` 守卫，0.4.1 起改为 `pnpm run check` 第一步 `pnpm run verify:pnpm`）；ESLint 正确性规则加严（`--max-warnings=0`）；tsconfig 启用 5 个 strict 子项；补 ingest / routes 覆盖率与性能基准；新增 CONTRIBUTING / SECURITY / TROUBLESHOOTING / GLOSSARY / PERFORMANCE 文档与文档一致性测试。
 

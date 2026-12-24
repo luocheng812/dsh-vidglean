@@ -120,7 +120,8 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.equal(/^version:/m.test(lock), false, 'pnpm-lock has no top-level root version field; package.json is the only version source');
   assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
   assert.equal(pkg.engines.node, '>=22.18');
-  assert.ok(!pkg.files.includes('docs/DETAIL.md'));
+  assert.ok(pkg.files.includes('docs/DETAIL.md'), 'DETAIL.md is back and shipped');
+  assert.ok(pkg.files.includes('preview.svg'), 'preview.svg ships with the plugin');
   assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
   // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node), and a proxy agent.
   assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'sherpa-onnx-node', 'uqr']);

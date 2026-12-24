@@ -29,7 +29,9 @@
     "THIRD-PARTY-NOTICES.md",
     "tsconfig.client.json",
     "tsconfig.shared.json",
-    "types"
+    "types",
+    "docs/DETAIL.md",
+    "preview.svg"
   ],
   "keywords": [
     "dsh",
@@ -77,7 +79,8 @@
     "bench": "node scripts/bench.ts",
     "verify:pnpm": "node scripts/check-pnpm.ts",
     "docs:counts": "node scripts/docs-counts.ts",
-    "coverage:gate": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80"
+    "coverage:gate": "node --test --experimental-test-coverage --test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80",
+    "e2e": "node e2e/run-browser-smoke.mjs"
   },
   "author": {
     "name": "klausluo",
@@ -100,6 +103,8 @@
     "espree": "^11.2.0",
     "globals": "^17.15.0",
     "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^7.1.2"
   },
   "peerDependencies": {

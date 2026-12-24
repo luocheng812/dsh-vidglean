@@ -4,6 +4,16 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (P0-B 文档树 + P3-A 真实浏览器 E2E — 2026-12-24)
+
+- `docs/DETAIL.md`（深度使用指南：生命周期、面板、导出/知识包 merge、SM-2、主题树、per-site、故障排查）与根目录 `preview.svg`（面板示意，README 头部引用）。两者加入 `package.json#files`，`scripts/verify-pack.ts` 改为要求二者且在 tarball 中，`test/host/release.test.ts` 相应断言；README 文档地图新增 DETAIL 行。
+- **真实浏览器 E2E 最小 smoke**：`pnpm run e2e`（`e2e/run-browser-smoke.mjs`）用 headless Chrome + DevTools 协议（Node 内建 fetch/WebSocket，无新增自动化依赖）、真实 React 19（devDependency `react`/`react-dom`，`e2e/build-react-bundle.mjs` 打包成浏览器可载的 CJS registry）和构建后的 `client.js`，用页面内 fetch stub 扮演 host。检查：首屏（知识库首页 + 资料库）、打开视频、知识点 tab、SM-2 评分按钮 POST `/video-review` 带 `grade=good`、切 EN locale 重渲染、设置 → 存储的导入模式勾选框、设置 → YouTube 的 per-site 编辑器、删除确认框 + Esc 关闭、无 console/page error。11 项检查全绿（本机 Chrome 158 / Node 26）。
+- E2E 抓到一个真实 bug：`src/client/app-shell.ts` 资料库标签按钮的 React `key` 误用翻译函数 `t`（导致重复 key，切换/删除后可能错乱），改为 `key: tag`。CI 加可选（`continue-on-error: true`）的 `e2e` job。`eslint.config.mjs` 为 `e2e/` 增加 node+browser globals 配置块。
+
+### Fixed
+
+- 资料库标签按钮 React key 重复（`key: t` → `key: tag`）。
+
 ### Added (主题树 / 多级合辑 — 2026-12-24)
 
 - 合辑支持 `父/子` 路径（`AI/检索` → `AI/检索/向量`）：新增 `src/host/library/collections.ts`（`normCollectionPath / normCollectionPaths / buildCollectionTree / collectionMatches`）；写入时统一归一（`#` 前缀、多余空格、空段），`POST /video-tags` 与知识包导入均用路径归一。
