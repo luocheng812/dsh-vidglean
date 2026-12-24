@@ -14,7 +14,8 @@ export interface HostRuntimeContext extends TaskContext {
 // Non-secret settings live in <DATA_ROOT>/settings.json (schema 3). Login secrets live in DSH's
 // credential store as grant records (see host/settings.js for the keys and migration).
 export const ctxRefRef: { current: HostRuntimeContext | null } = { current: null };
-function credentialsOf(ctx: HostRuntimeContext | null | undefined): CredentialsService | null {
+/** Test seam: the live credential service is read through this export. */
+export function credentialsOf(ctx: HostRuntimeContext | null | undefined): CredentialsService | null {
   if (!ctx) return null;
   let svc: unknown = null;
   try {
