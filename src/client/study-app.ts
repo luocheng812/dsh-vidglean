@@ -19,7 +19,7 @@
         setImportDir, setImportOverwrite, setImportBusy, setHomeAll, setSeek, mediaRef,
         ytFileRef, loadStatus, loadAccount, loadStorage, closeDialog,
         openSettings, backFromSettings, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
-        exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doDelete, ask, runJob,
+        exportKnowledgePack, openVideo, openHome, openFromHome, cancelJob, doLearn, doTabAction, doExport, doExportSrt, doDelete, ask, runJob,
         goKb, kbReturnRef, kbAskSeedRef,
         openBiliQr, closeBiliQr, testYoutube, ownBiliSave, ownYoutubeSave, ownTranscribeSave,
         biliLogout, saveYtCookieText, onPickYtCookieFile, clearYtCookies, cleanStorage, openFolder, copyPath, importKnowledgePack,
@@ -252,7 +252,7 @@
                       !current
                         ? h(viewHome, { home, library, openVideo, openFromHome, homeAll, setHomeAll, setSeek, openKb: goKb })
                         : tab === 'overview'
-                          ? h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
+                          ? h(viewOverview, { meta, busy, doDelete, doExport, doExportSrt, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                           : tab === 'summary'
                             ? h(viewSummary, { current, meta, busy, doTabAction })
                             : tab === 'notes'
@@ -267,7 +267,7 @@
                                       ? h(viewTranscript, { current, meta })
                                       : tab === 'ask'
                                         ? h(viewAsk, { current, meta, question, setQuestion, ask, askBusy })
-                                        : h(viewOverview, { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
+                                        : h(viewOverview, { meta, busy, doDelete, doExport, doExportSrt, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState })
                     )
             )
           ),

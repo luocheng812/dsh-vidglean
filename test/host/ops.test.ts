@@ -12,7 +12,7 @@ process.env['VIDGLEAN_HOME'] = HOME;
 const store = await import('../../src/host/library/store.ts');
 const ops = await import('../../src/host/ops.ts');
 const prompts = await import('../../src/host/ai/prompts.ts');
-const { renderNotesMarkdown } = await import('../../src/host/ai/markdown.ts');
+const { renderNotesMarkdown, renderSrt } = await import('../../src/host/ai/markdown.ts');
 const { NO_MATCH_ANSWER } = await import('../../src/host/ai/ask.ts');
 const { registerAdapter, unregisterAdapter } = await import('../../src/host/media/adapters.ts');
 import type {
@@ -551,6 +551,47 @@ test('opExport writes notes.md containing summary, notes, cards, quiz and transc
   assert.ok(md.includes(QUIZ_RESPONSE[0]!.q));
   assert.ok(md.includes('- [00:10] 学习率太大就会震荡'));
   assert.equal(opts.ctx.calls.length, 0, 'export is pure rendering: no LLM call');
+});
+
+test('renderSrt renders SubRip entries with comma milliseconds, skips empty text and clamps bad ranges', () => {
+  const srt = renderSrt({
+    segments: [
+      { start: 0, end: 1.5, text: '开场' },
+      { start: 2, end: 3, text: '   ' },
+      { start: 3661.234, end: 3662.5, text: '一小时以后\n第二行' },
+      { start: 10, end: 5, text: '倒挂' },
+    ],
+  });
+  assert.equal(
+    srt,
+    ['1', '00:00:00,000 --> 00:00:01,500', '开场', '', '2', '01:01:01,234 --> 01:01:02,500', '一小时以后\n第二行', '', '3', '00:00:10,000 --> 00:00:10,000', '倒挂', ''].join('\n')
+  );
+  assert.equal(renderSrt(null), '');
+  assert.equal(renderSrt({ segments: [] }), '');
+});
+
+test('opExport format=srt writes transcript.srt; default stays Markdown; unknown format is rejected', async () => {
+  const id = 'ops-export-srt';
+  await writeVideo(id, {});
+  const opts = runOpts(fakeCtx('unused'));
+  const res = await ops.opExport({ id, format: 'srt' }, opts);
+  assert.equal(res.id, id);
+  assert.equal(res.format, 'srt');
+  assert.equal(res.path, join(store.LIB_DIR, id, 'transcript.srt'));
+  const srt = await readFile(res.path, 'utf8');
+  assert.equal(res.chars, srt.length);
+  assert.match(srt, /^1\n\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n/);
+  assert.ok(srt.includes(SEGMENTS[0]!.text));
+  const md = await ops.opExport({ id }, opts);
+  assert.equal(md.format, 'md');
+  assert.equal(md.path, join(store.LIB_DIR, id, 'notes.md'));
+  await assert.rejects(() => ops.opExport({ id, format: 'txt' }, opts), /不支持的导出格式/);
+});
+
+test('opExport format=srt rejects a video with no transcript segments', async () => {
+  const id = 'ops-export-srt-empty';
+  await writeVideo(id, { transcript: { segments: [] } });
+  await assert.rejects(() => ops.opExport({ id, format: 'srt' }, runOpts(fakeCtx('unused'))), /没有可导出的转写段落/);
 });
 
 /* ------------------------------ opLearn ------------------------------ */

@@ -11,7 +11,7 @@ import { buildCards } from './ai/cards.ts';
 import { buildQuiz } from './ai/quiz.ts';
 import { answerQuestion, answerAcrossVideos, retrieveCrossSources, NO_CROSS_MATCH_ANSWER, CROSS_TOP_K } from './ai/ask.ts';
 import { forgetSearchVideo } from './library/knowledge.ts';
-import { renderNotesMarkdown } from './ai/markdown.ts';
+import { renderNotesMarkdown, renderSrt } from './ai/markdown.ts';
 import * as yt from './media/youtube.ts';
 import { needsYoutubeCookies, getAdapter } from './media/adapters.ts';
 import { withTempYoutubeCookies } from './settings/cookie-files.ts';
@@ -27,6 +27,9 @@ import type { JobLog, JobParams, JobProgressSetter } from './runtime/jobs.ts';
 
 import { loadVideo } from './library/store.ts';
 export { loadVideo };
+
+/** Export formats accepted by opExport: Markdown study notes (default) or SubRip captions. */
+export type ExportFormat = 'md' | 'srt';
 
 /** Parameters accepted by ops.* (HTTP body / persisted job params / tool args). */
 export interface OpParams extends JobParams {
@@ -83,6 +86,7 @@ export interface ExportResult {
   id: string;
   path: string;
   chars: number;
+  format: ExportFormat;
 }
 export interface DeleteResult {
   id: string;
@@ -470,9 +474,19 @@ export async function opLearn(params: OpParams, { settings, log, ctx, signal, se
 export async function opExport(params: OpParams, { settings: _settings, log: _log }: OpOptions): Promise<ExportResult> {
   const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
+  const raw = params['format'];
+  if (raw !== undefined && raw !== 'md' && raw !== 'srt') throw new Error(`不支持的导出格式：${String(raw)}（可选 md / srt）`);
+  const format: ExportFormat = raw === 'srt' ? 'srt' : 'md';
+  const id = params.id ?? '';
+  if (format === 'srt') {
+    const srt = renderSrt(data.transcript);
+    if (!srt) throw new Error('该视频没有可导出的转写段落');
+    const file = await store.writeVideoTranscriptSrt(id, srt);
+    return { id, path: file, chars: srt.length, format };
+  }
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
-  const file = await store.writeVideoNotes(params.id ?? '', md);
-  return { id: params.id ?? '', path: file, chars: md.length };
+  const file = await store.writeVideoNotes(id, md);
+  return { id, path: file, chars: md.length, format };
 }
 
 export async function opDelete(params: OpParams, _opts?: OpOptions): Promise<DeleteResult> {

@@ -64,3 +64,33 @@ export function renderNotesMarkdown(meta, transcript, summaryText, notes, quiz, 
   if (segs.length) lines.push('## 五、原文（带时间戳）', '', ...segs.map((s) => `- [${clock(s.start)}] ${s.text}`), '');
   return lines.join('\n');
 }
+/** Format seconds as an SRT timestamp (HH:MM:SS,mmm). Negative / non-finite input clamps to zero. */
+function srtTime(seconds) {
+  const n = Number(seconds);
+  const ms = Math.max(0, Math.round(Number.isFinite(n) ? n * 1000 : 0));
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const rest = ms % 1000;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(rest).padStart(3, '0')}`;
+}
+/**
+ * Render transcript segments as SubRip (.srt) text: 1-based ordinal, HH:MM:SS,mmm --> HH:MM:SS,mmm,
+ * then the segment text, separated by a blank line. Empty-text segments are skipped; a segment whose
+ * end is before its start is clamped to its start. Pure: depends only on its input.
+ */
+export function renderSrt(transcript) {
+  const out = [];
+  let n = 0;
+  for (const seg of transcript?.segments ?? []) {
+    const text = String(seg.text ?? '')
+      .replace(/\r\n?/g, '\n')
+      .trim();
+    if (!text) continue;
+    const start = Math.max(0, Number(seg.start) || 0);
+    const end = Math.max(start, Number(seg.end) || start);
+    n += 1;
+    out.push(String(n), `${srtTime(start)} --> ${srtTime(end)}`, text, '');
+  }
+  return out.join('\n');
+}

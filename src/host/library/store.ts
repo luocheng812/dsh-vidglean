@@ -621,6 +621,13 @@ export async function writeVideoNotes(id: string, markdown: string) {
   return file;
 }
 
+/** Write the SubRip transcript export (transcript.srt) next to the other per-video artifacts. */
+export async function writeVideoTranscriptSrt(id: string, srt: string) {
+  const file = join(videoDir(id), 'transcript.srt');
+  await atomicWrite(file, srt);
+  return file;
+}
+
 /** Read notes.md if present (empty string when absent). */
 export async function readVideoNotes(id: string) {
   try {

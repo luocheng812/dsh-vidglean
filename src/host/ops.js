@@ -11,7 +11,7 @@ import { buildCards } from './ai/cards.js';
 import { buildQuiz } from './ai/quiz.js';
 import { answerQuestion, answerAcrossVideos, retrieveCrossSources, NO_CROSS_MATCH_ANSWER, CROSS_TOP_K } from './ai/ask.js';
 import { forgetSearchVideo } from './library/knowledge.js';
-import { renderNotesMarkdown } from './ai/markdown.js';
+import { renderNotesMarkdown, renderSrt } from './ai/markdown.js';
 import * as yt from './media/youtube.js';
 import { needsYoutubeCookies, getAdapter } from './media/adapters.js';
 import { withTempYoutubeCookies } from './settings/cookie-files.js';
@@ -377,9 +377,19 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
 export async function opExport(params, { settings: _settings, log: _log }) {
   const data = await loadVideo(params.id ?? '');
   if (!data) throw new Error(`找不到视频：${params.id}`);
+  const raw = params['format'];
+  if (raw !== undefined && raw !== 'md' && raw !== 'srt') throw new Error(`不支持的导出格式：${String(raw)}（可选 md / srt）`);
+  const format = raw === 'srt' ? 'srt' : 'md';
+  const id = params.id ?? '';
+  if (format === 'srt') {
+    const srt = renderSrt(data.transcript);
+    if (!srt) throw new Error('该视频没有可导出的转写段落');
+    const file = await store.writeVideoTranscriptSrt(id, srt);
+    return { id, path: file, chars: srt.length, format };
+  }
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);
-  const file = await store.writeVideoNotes(params.id ?? '', md);
-  return { id: params.id ?? '', path: file, chars: md.length };
+  const file = await store.writeVideoNotes(id, md);
+  return { id, path: file, chars: md.length, format };
 }
 export async function opDelete(params, _opts) {
   if (!params?.id) throw new Error('缺少 id');

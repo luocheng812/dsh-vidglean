@@ -958,7 +958,8 @@ interface VgOverviewProps {
   meta: VgMeta | null | undefined;
   busy: string;
   doDelete: () => Promise<void>;
-  doExport: () => Promise<void>;
+  doExport: (format?: string) => Promise<void>;
+  doExportSrt: () => Promise<void>;
   doTabAction: (action: string) => Promise<void>;
   favBusy: boolean;
   reviewBusy: boolean;

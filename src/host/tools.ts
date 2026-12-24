@@ -74,6 +74,7 @@ interface ToolArgs {
   platform?: string;
   dir?: string;
   overwrite?: boolean;
+  format?: string;
   includeTranscript?: boolean;
   includeChat?: boolean;
   url?: string;
@@ -159,6 +160,7 @@ export function toolsFor(ctxRefArg: unknown, deps: ToolDeps = {}) {
       platform: { type: 'string', description: 'action=search 时按平台过滤：bilibili | youtube | generic（其他站点）' },
       dir: { type: 'string', description: 'action=import-pack 时知识包目录（含 manifest.json 与 videos/）' },
       overwrite: { type: 'boolean', description: 'action=import-pack 时是否覆盖已存在的本地视频（默认 false：跳过）' },
+      format: { type: 'string', description: 'action=export 时的输出格式：md（默认，学习笔记 notes.md）或 srt（逐字稿字幕 transcript.srt）' },
       includeTranscript: { type: 'boolean', description: 'action=pack 时是否包含逐字稿（默认不含）' },
       includeChat: { type: 'boolean', description: 'action=pack 时是否包含问答记录（默认不含）' },
       url: {
@@ -303,10 +305,11 @@ export function toolsFor(ctxRefArg: unknown, deps: ToolDeps = {}) {
         }
         if (a === 'export') {
           const id = await idOf(args);
+          const format = args.format === 'srt' ? 'srt' : 'md';
           const conflict = conflictOf(a, { id });
           if (conflict) return conflict;
-          const r = (await tracked('export', { id }, () => op.export({ id }, { settings, log }))) as ops.ExportResult;
-          return `已导出 Markdown：${r.path}（${r.chars} 字）`;
+          const r = (await tracked('export', { id, format }, () => op.export({ id, format }, { settings, log }))) as ops.ExportResult;
+          return format === 'srt' ? `已导出 SRT：${r.path}（${r.chars} 字）` : `已导出 Markdown：${r.path}（${r.chars} 字）`;
         }
         if (a === 'learn') {
           if (!args.url) return '缺少 url：请提供视频链接、BV 号或视频 ID';

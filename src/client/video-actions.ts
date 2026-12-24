@@ -382,14 +382,15 @@
         }
       }
 
-      async function doExport() {
+      async function doExport(format = 'md') {
         if (!current) return;
-        const done = await runJob('export', { id: current.meta.id }, t('job.label.export'));
+        const done = await runJob('export', { id: current.meta.id, ...(format === 'srt' ? { format } : {}) }, t(format === 'srt' ? 'job.label.exportSrt' : 'job.label.export'));
         if (done && done.result) {
           setError('');
           setPackMsg(t('pack.exported', { path: done.result.path }));
         }
       }
+      const doExportSrt = () => doExport('srt');
 
       async function doDelete() {
         if (!current) return;
@@ -441,6 +442,6 @@
       return {
         openSettings, backFromSettings, openHome, openFromHome, runKbSearch, clearKbSearch, saveTagsFor, saveCollectionsFor, setReviewState, toggleFavorite,
         exportKnowledgePack, openVideo, pollJob, runJob, cancelJob, doLearn, doTabAction,
-        doExport, doDelete, ask,
+        doExport, doExportSrt, doDelete, ask,
       };
     }

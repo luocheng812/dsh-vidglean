@@ -23,7 +23,7 @@
      * @param {VgOverviewProps} props
      */
     function viewOverview(props) {
-      const { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState } = props;
+      const { meta, busy, doDelete, doExport, doExportSrt, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
       const metaSafe = /** @type {VgMeta} */ (meta);
       return h(
@@ -57,6 +57,7 @@
               { className: 'vg-row', style: { marginTop: 8 } },
               isHttpUrl(meta.url) ? h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource')) : null,
               h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport, disabled: Boolean(busy) }, t('overview.exportMarkdown')),
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExportSrt, disabled: Boolean(busy) }, t('overview.exportSrt')),
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: toggleFavorite, disabled: favBusy, 'aria-pressed': Boolean(meta.favorite) },

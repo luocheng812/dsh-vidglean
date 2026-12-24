@@ -556,6 +556,7 @@ window.__ModuleLoader__.load({
       'overview.chipCards': '✓ {n} 张闪卡',
       'overview.openSource': '打开原片',
       'overview.exportMarkdown': '导出 Markdown',
+      'overview.exportSrt': '导出 SRT 字幕',
       'overview.favorited': '★ 已收藏',
       'overview.favorite': '☆ 收藏',
       'overview.redoSummary': '重做总结',
@@ -656,6 +657,7 @@ window.__ModuleLoader__.load({
       'job.label.cards': '生成闪卡...',
       'job.label.quiz': '生成自测题...',
       'job.label.export': '导出 Markdown...',
+      'job.label.exportSrt': '正在导出 SRT 字幕...',
       'pack.exported': '已导出：{path}',
       'confirm.delete.title': '删除视频',
       'confirm.delete.body': '从本地资料库删除《{title}》？这会删除已下载的音视频和笔记。',
@@ -1188,6 +1190,7 @@ window.__ModuleLoader__.load({
       'overview.chipCards': '✓ {n} flashcards',
       'overview.openSource': 'Open source video',
       'overview.exportMarkdown': 'Export Markdown',
+      'overview.exportSrt': 'Export SRT',
       'overview.favorited': '★ Favorited',
       'overview.favorite': '☆ Favorite',
       'overview.redoSummary': 'Regenerate summary',
@@ -1288,6 +1291,7 @@ window.__ModuleLoader__.load({
       'job.label.cards': 'Generating flashcards...',
       'job.label.quiz': 'Generating quiz...',
       'job.label.export': 'Exporting Markdown...',
+      'job.label.exportSrt': 'Exporting SRT captions...',
       'pack.exported': 'Exported: {path}',
       'confirm.delete.title': 'Delete video',
       'confirm.delete.body': 'Delete "{title}" from the local library? This removes downloaded media and notes.',
@@ -3189,14 +3193,15 @@ window.__ModuleLoader__.load({
         }
       }
 
-      async function doExport() {
+      async function doExport(format = 'md') {
         if (!current) return;
-        const done = await runJob('export', { id: current.meta.id }, t('job.label.export'));
+        const done = await runJob('export', { id: current.meta.id, ...(format === 'srt' ? { format } : {}) }, t(format === 'srt' ? 'job.label.exportSrt' : 'job.label.export'));
         if (done && done.result) {
           setError('');
           setPackMsg(t('pack.exported', { path: done.result.path }));
         }
       }
+      const doExportSrt = () => doExport('srt');
 
       async function doDelete() {
         if (!current) return;
@@ -3264,6 +3269,7 @@ window.__ModuleLoader__.load({
         doLearn,
         doTabAction,
         doExport,
+        doExportSrt,
         doDelete,
         ask,
       };
@@ -3952,6 +3958,7 @@ window.__ModuleLoader__.load({
         busy,
         doDelete,
         doExport,
+        doExportSrt,
         doTabAction,
         favBusy,
         reviewBusy,
@@ -3999,6 +4006,7 @@ window.__ModuleLoader__.load({
                 ? h('a', { className: 'vg-btn vg-btn-sm', href: meta.url, target: '_blank', rel: 'noreferrer', style: { textDecoration: 'none' } }, t('overview.openSource'))
                 : null,
               h('button', { className: 'vg-btn vg-btn-sm', onClick: doExport, disabled: Boolean(busy) }, t('overview.exportMarkdown')),
+              h('button', { className: 'vg-btn vg-btn-sm', onClick: doExportSrt, disabled: Boolean(busy) }, t('overview.exportSrt')),
               h(
                 'button',
                 { className: 'vg-btn vg-btn-sm', onClick: toggleFavorite, disabled: favBusy, 'aria-pressed': Boolean(meta.favorite) },
@@ -7384,6 +7392,7 @@ window.__ModuleLoader__.load({
         doLearn,
         doTabAction,
         doExport,
+        doExportSrt,
         doDelete,
         ask,
         runJob,
@@ -7702,6 +7711,7 @@ window.__ModuleLoader__.load({
                                 busy,
                                 doDelete,
                                 doExport,
+                                doExportSrt,
                                 doTabAction,
                                 favBusy,
                                 reviewBusy,
@@ -7733,6 +7743,7 @@ window.__ModuleLoader__.load({
                                               busy,
                                               doDelete,
                                               doExport,
+                                              doExportSrt,
                                               doTabAction,
                                               favBusy,
                                               reviewBusy,

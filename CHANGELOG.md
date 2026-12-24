@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (SRT 导出 — 2026-12-24)
+
+- **导出逐字稿 SRT**：`opExport` 新增 `format`（`md` 默认 / `srt`）；`srt` 用纯函数 `renderSrt()` 写 `transcript.srt`（`HH:MM:SS,mmm`，空段跳过、倒挂区间取起点）。工具 `vidglean action=export format=srt`、HTTP `POST /jobs {action:"export",format:"srt"}`；客户端概览页新增「导出 SRT 字幕」按钮（中英文 i18n）。无转写段落时明确报错。`renderSrt` 边界与 opExport 回归单测新增 3 例（651 用例）。
+
 ### Added (ROADMAP — 2026-12-24)
 
 - 新增 [`docs/ROADMAP.md`](docs/ROADMAP.md)：把 ARCHITECTURE §12 的已知缺口落成可执行计划（编号/价值/估算/前置/批次，逐项范围、数据与 API 设计、测试验收、风险）；README 文档地图与 ARCHITECTURE §12 已链接。
