@@ -10,7 +10,7 @@ const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const COUNTS = collectDocsCounts(ROOT);
 const CURRENT_BAND = pkg.version.split('.').slice(0, 2).join('.');
 
-function walk(dir, out = []) {
+function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
@@ -31,7 +31,7 @@ test('every relative markdown link in README/docs resolves to an existing file',
   for (const rel of docs) {
     const text = readFileSync(join(ROOT, rel), 'utf8');
     for (const m of text.matchAll(/\[[^\]]*\]\(([^)]+)\)/g)) {
-      const target = m[1].split('#')[0].trim();
+      const target = (m[1] ?? '').split('#')[0]?.trim() ?? '';
       if (!target || /^(https?:|mailto:)/i.test(target)) continue;
       const base = rel.startsWith('docs/') ? join(ROOT, 'docs') : ROOT;
       if (!existsSync(resolve(base, target))) missing.push(`${rel} -> ${target}`);
@@ -56,7 +56,7 @@ test('CHANGELOG top section is [Unreleased] and carries the batch entries (no bu
   const first = changelog.match(/^## \[([^\]]+)\]/m);
   assert.ok(first, 'CHANGELOG has at least one version heading');
   assert.equal(first[1], 'Unreleased', 'the newest CHANGELOG section must be [Unreleased] (no version bump in this batch)');
-  const head = changelog.slice(first.index + first[0].length).split(/^## \[/m)[0];
+  const head = changelog.slice((first.index ?? 0) + (first[0] ?? '').length).split(/^## \[/m)[0] ?? '';
   for (const needle of ['ask-all', '/cover', 'importKnowledgePack', 'docs.test.ts']) {
     assert.ok(head.includes(needle), `CHANGELOG [Unreleased] should mention ${needle}`);
   }

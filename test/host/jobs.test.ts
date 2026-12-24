@@ -666,7 +666,7 @@ test('recoverJobs skips running records owned by another live process: no resume
     return async () => ({ id: params.id, action });
   };
   try {
-    assert.ok(holder.pid > 0, 'child process has a pid');
+    assert.ok((holder.pid ?? 0) > 0, 'child process has a pid');
     await runningFixture(liveSummary, 'summary', { id: 'v-owner-live' }, { ownerPid: holder.pid });
     await runningFixture(liveAsk, 'ask', { id: 'v-owner-live-ask', question: 'q?' }, { ownerPid: holder.pid });
     const beforeSummary = await jobBytes(liveSummary);
@@ -695,7 +695,7 @@ test('recoverJobs skips running records owned by another live process: no resume
     for (let i = 0; i < 100; i++) {
       let alive = false;
       try {
-        process.kill(holder.pid, 0);
+        process.kill(holder.pid ?? 0, 0);
         alive = true;
       } catch {}
       if (!alive) break;
@@ -770,7 +770,7 @@ test('two-process: a job started by a live sibling process is left alone, then r
     for (let i = 0; i < 200; i++) {
       let alive = false;
       try {
-        process.kill(child.pid, 0);
+        process.kill(child.pid ?? 0, 0);
         alive = true;
       } catch {}
       if (!alive) break;

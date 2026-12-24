@@ -161,7 +161,7 @@ pnpm test               # node --test（无需网络）
 pnpm run test:coverage  # 覆盖率报告
 pnpm run verify:pack    # pnpm pack 清单校验（临时目录真实打包，不发布）
 pnpm run build:check    # 只读：校验 client.js 与 src/client 一致（CI 用；不会替你重写产物）
-pnpm run typecheck      # tsc --noEmit：host/test/scripts + host 全 strict 门禁（strict:true）+ client.js
+pnpm run typecheck      # tsc --noEmit：host/test/scripts（tests 开 strictNullChecks）+ host 全 strict 门禁（strict:true）+ client.js
 pnpm run verify:pnpm    # 校验当前用的是 pnpm（npm/yarn 运行的 `pnpm run` 会失败；check 的第一步）
 pnpm run check          # verify:pnpm + build:check + format:check + typecheck + lint + test + verify:pack（以上全部）
 ```
@@ -172,7 +172,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 - **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.ts`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
-- **TS 子项**：**host 源码 + 构建/校验脚本已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts`，0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。**现在的测试（35 个 `test/**/*.test.ts`）也是 TypeScript**（`tsconfig.json`，strict:false）；7 个 `scripts/*.ts` 与 host 一样走 `tsconfig.shared.json` 的 `strict:true`。`tsconfig.client.json`（client.js）同样为 strict:false 的渐进门禁。
+- **TS 子项**：**host 源码 + 构建/校验脚本已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts`，0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。**现在的测试（35 个 `test/**/*.test.ts`）也是 TypeScript**：`tsconfig.json` 已开启 `strictNullChecks:true`（tests 0 error，`noImplicitAny` 仍为 false）；7 个 `scripts/*.ts` 与 host 一样走 `tsconfig.shared.json` 的 `strict:true`。`tsconfig.client.json`（client.js）同样为 strict:false 的渐进门禁。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.ts` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。

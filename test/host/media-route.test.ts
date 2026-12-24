@@ -190,7 +190,7 @@ test('GET /media returns 404 JSON for unknown ids, missing files and out-of-libr
     ['vid-nofile', 'audio'],
     ['vid-audio', 'video'],
     ['vid-audio-conv', 'video'],
-  ]) {
+  ] as [string, string][]) {
     const { r, buf } = await getBytes(id, {}, kind);
     assert.equal(r.status, 404, `${id}/${kind}`);
     assert.deepEqual(JSON.parse(buf.toString('utf8')), { ok: false, error: 'not found' });

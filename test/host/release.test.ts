@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-function walkFiles(dir, out = []) {
+function walkFiles(dir: string, out: string[] = []): string[] {
   for (const rel of readdirSync(dir)) {
     const p = join(dir, rel);
     if (statSync(p).isDirectory()) walkFiles(p, out);
@@ -101,11 +101,11 @@ test('normalizeNotes tolerates null elements in chapters/concepts/points (0.4.1)
   });
   assert.ok(n, 'null array entries must be skipped, not throw');
   assert.equal(n.chapters.length, 1);
-  assert.equal(n.chapters[0].points.length, 1);
-  assert.equal(n.chapters[0].points[0].evidence.length, 1);
+  assert.equal(n.chapters[0]?.points.length, 1);
+  assert.equal(n.chapters[0]?.points[0]?.evidence.length, 1);
   assert.equal(n.concepts.length, 1);
   assert.equal(n.formulas.length, 1);
-  assert.equal(normalizeNotes({ title: 'only nulls', chapters: [null], concepts: [null], formulas: [null] }).chapters.length, 0);
+  assert.equal(normalizeNotes({ title: 'only nulls', chapters: [null], concepts: [null], formulas: [null] })?.chapters.length, 0);
 });
 
 test('package metadata is release-ready (version read dynamically)', () => {

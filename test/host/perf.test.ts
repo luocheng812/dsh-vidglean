@@ -41,7 +41,7 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await rm(process.env.VIDGLEAN_HOME, { recursive: true, force: true });
+  await rm(process.env.VIDGLEAN_HOME ?? '', { recursive: true, force: true });
 });
 
 test('listVideos reads all metas within budget (bounded concurrency, no N-serial round trips)', async () => {

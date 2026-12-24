@@ -35,7 +35,7 @@ test('generic ids drop utm_* tracking params but keep meaningful query params', 
 test('genericIdCandidates returns normalized first and legacy id only when they differ; adapter resolves existing legacy dir', async () => {
   const url = 'https://vimeo.com/76979871?utm_source=newsletter';
   const norm = extractUrlId(url);
-  const legacy = extractUrlIdLegacy(url);
+  const legacy = extractUrlIdLegacy(url) ?? '';
   assert.notEqual(norm, legacy);
   assert.deepEqual(genericIdCandidates(url), [norm, legacy]);
   assert.deepEqual(genericIdCandidates('https://vimeo.com/76979871'), [norm]);
@@ -61,7 +61,7 @@ test('opDelete removes the per-video cache dir (chunk summaries) as well as the 
   await writeFile(join(dir, 'cache', id, 'chunk-summaries.json'), '{"schema":"x"}');
   await opDelete({ id });
   assert.equal((await readdir(store.LIB_DIR)).includes(id), false);
-  const cacheNames = await readdir(join(dir, 'cache')).catch(() => []);
+  const cacheNames: string[] = await readdir(join(dir, 'cache')).catch(() => []);
   assert.equal(cacheNames.includes(id), false, 'cache/<id> must be removed by opDelete');
 });
 
@@ -119,7 +119,7 @@ test('storageClean also removes stale .part downloads but never completed media 
   await mkdir(join(vdir, '.durl-parts'), { recursive: true });
   await writeFile(join(vdir, '.durl-parts', 'part1.m4s'), 'x');
   await writeFile(join(vdir, '.durl-parts', 'merged.mp4'), 'y');
-  const state = { handler: null };
+  const state: { handler: ((req: any, res: any) => void) | null } = { handler: null };
   const ctx = {
     get: (name) => (name === 'credentials' ? undefined : undefined),
     inject(names, cb) {
@@ -137,7 +137,7 @@ test('storageClean also removes stale .part downloads but never completed media 
     },
   };
   mod.apply(ctx);
-  const server = http.createServer((req, res) => state.handler(req, res));
+  const server = http.createServer((req, res) => state.handler?.(req, res));
   await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;

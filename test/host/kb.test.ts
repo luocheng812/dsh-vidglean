@@ -124,16 +124,16 @@ test('setReview writes meta.review, increments count per accepted call and stamp
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'R', tags: ['keep'], createdAt: '2026-01-01T00:00:00.000Z' }));
   const before = Date.now();
-  const r1 = await store.setReview(id, 'learning');
+  const r1 = (await store.setReview(id, 'learning'))!;
   assert.equal(r1.id, id);
   assert.equal(r1.state, 'learning');
   assert.equal(r1.count, 1);
   assert.ok(r1.lastReviewedAt && Date.parse(r1.lastReviewedAt) >= before - 5, 'lastReviewedAt is an ISO timestamp');
   assert.deepEqual(await store.normalizeReview((await store.getVideo(id)).meta.review), { state: 'learning', count: 1, lastReviewedAt: r1.lastReviewedAt });
   // Same state again still counts as another review interaction.
-  const r2 = await store.setReview(id, 'learning');
+  const r2 = (await store.setReview(id, 'learning'))!;
   assert.equal(r2.count, 2);
-  const r3 = await store.setReview(id, 'mastered');
+  const r3 = (await store.setReview(id, 'mastered'))!;
   assert.equal(r3.state, 'mastered');
   assert.equal(r3.count, 3);
   // Tags and other meta survive.
@@ -223,8 +223,8 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   assert.deepEqual(r.imported, ['free-a']);
   assert.deepEqual(r.skipped, []);
   assert.equal(r.errors.length, 1);
-  assert.equal(r.errors[0].id, 'busy-a');
-  assert.match(r.errors[0].message, /任务正在运行/);
+  assert.equal(r.errors[0]!.id, 'busy-a');
+  assert.match(r.errors[0]!.message, /任务正在运行/);
   assert.equal(existsSync(store.videoDir('busy-a')), false, 'a busy fresh video directory is cleaned up');
   assert.equal(existsSync(join(store.videoDir('free-a'), 'meta.json')), true);
   assert.equal(existsSync(join(store.videoDir('free-a'), store.META_LOCK_FILE)), false, 'no lock file left behind');
@@ -236,7 +236,7 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   await writeFile(join(store.videoDir('busy-b'), 'meta.json'), JSON.stringify({ id: 'busy-b', title: 'Local B', tags: ['keep'] }));
   const dir2 = await writePack(['busy-b'], { meta: { title: 'Pack B' } });
   const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id) => id === 'busy-b' });
-  assert.equal(r2.errors[0].id, 'busy-b');
+  assert.equal(r2.errors[0]!.id, 'busy-b');
   assert.equal((await store.getVideo('busy-b')).meta.title, 'Local B', 'busy overwrite does not touch local meta');
 });
 
@@ -262,8 +262,8 @@ test('importKnowledgePack waits on the cross-process meta lock (overwrite) and t
     await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other-process' }), 'utf8');
     const blocked = await kb.importKnowledgePack(dir, { overwrite: true });
     assert.deepEqual(blocked.imported, []);
-    assert.equal(blocked.errors[0].id, id);
-    assert.match(blocked.errors[0].message, /锁等待超时|稍后重试/);
+    assert.equal(blocked.errors[0]!.id, id);
+    assert.match(blocked.errors[0]!.message, /锁等待超时|稍后重试/);
     assert.equal((await store.getVideo(id)).meta.title, 'Old', 'no meta write while another process holds the lock');
     assert.equal((await store.getVideo(id)).summary.text, 'old summary', 'no artifact write while locked');
     assert.equal(existsSync(lock), true, 'the holder’s lock file is left for it to release');
@@ -369,9 +369,9 @@ test('importKnowledgePack tolerates missing optional files, chat import and erro
     r.errors.map((e) => e.id),
     ['missing-meta', 'bad-id', 'bad-cards']
   );
-  assert.match(r.errors[0].message, /meta\.json/);
-  assert.match(r.errors[1].message, /id/);
-  assert.match(r.errors[2].message, /cards\.json/);
+  assert.match(r.errors[0]!.message, /meta\.json/);
+  assert.match(r.errors[1]!.message, /id/);
+  assert.match(r.errors[2]!.message, /cards\.json/);
   const got = await store.getVideo('good-empty');
   assert.equal(got.meta.title, 'Only meta');
   assert.equal(got.notes, null);
@@ -486,7 +486,7 @@ function fakeCreds(initial = {}) {
 
 async function startServer() {
   const mod = await import('../../index.ts');
-  const state = { tools: [], handler: null, disposers: [] };
+  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
       register: (t) => {
@@ -521,7 +521,7 @@ async function startServer() {
     },
   };
   mod.apply(ctx);
-  const server = http.createServer((req, res) => state.handler(req, res));
+  const server = http.createServer((req, res) => state.handler?.(req, res));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
@@ -727,9 +727,9 @@ test('listVideos: a meta.json that parses to a non-object (null/array) is also f
   for (const [id, body] of [
     ['null-meta', 'null'],
     ['array-meta', '[1,2]'],
-  ]) {
+  ] as [string, string][]) {
     await mkdir(join(store.LIB_DIR, id), { recursive: true });
-    await writeFile(join(store.LIB_DIR, id, 'meta.json'), body);
+    await writeFile(join(store.LIB_DIR, id, 'meta.json'), body!);
   }
   const origWarn = console.warn;
   console.warn = () => {};

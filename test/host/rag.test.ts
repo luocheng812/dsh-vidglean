@@ -121,9 +121,9 @@ test('citationsFromAnswer: extracts only [mm:ss] actually in the answer and maps
     cites.map((c) => c.t),
     [20, 60]
   );
-  assert.equal(cites[0].text, TRANSCRIPT.segments[1].text.slice(0, 120));
-  assert.equal(cites[0].end, 40);
-  assert.deepEqual(Object.keys(cites[0]).sort(), ['end', 't', 'text']);
+  assert.equal(cites[0]?.text, TRANSCRIPT.segments[1]?.text.slice(0, 120));
+  assert.equal(cites[0]?.end, 40);
+  assert.deepEqual(Object.keys(cites[0] ?? {}).sort(), ['end', 't', 'text']);
   assert.deepEqual(ask.citationsFromAnswer('没有任何时间戳的回答', TRANSCRIPT.segments), []);
   assert.deepEqual(ask.citationsFromAnswer('[00:10] 但片段列表为空', []), []);
   // h:mm:ss supported
@@ -164,7 +164,7 @@ test('answerQuestion: retrieves BM25 top <=10, returns retrieved with score, cit
     res.citations.map((c) => c.t),
     [20, 100]
   );
-  assert.equal(res.citations[0].text, TRANSCRIPT.segments[1].text);
+  assert.equal(res.citations[0]?.text, TRANSCRIPT.segments[1]?.text);
 });
 
 test('answerQuestion: answer with no timestamps yields citations=[] while still returning text and retrieved', async () => {
@@ -204,8 +204,8 @@ test('chunkTranscript: every chunk <= maxChars, keeps timestamps and time ranges
     assert.ok(c.text.startsWith('['));
     assert.ok(c.end >= c.start);
   }
-  assert.equal(cs[0].start, 0);
-  assert.equal(cs[cs.length - 1].end, tr.segments[tr.segments.length - 1].end);
+  assert.equal(cs[0]?.start, 0);
+  assert.equal(cs[cs.length - 1]?.end, tr.segments[tr.segments.length - 1].end);
   assert.equal(
     cs.reduce((a, c) => a + c.segments, 0),
     tr.segments.length

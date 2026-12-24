@@ -138,7 +138,7 @@ test('concurrent updateMeta callbacks run one after another (no interleaved read
 
 /** Minimal plugin harness from api.test.ts, just for the HTTP routes. */
 function fakeCtx() {
-  const state = { tools: [], handler: null, disposers: [] };
+  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
       register: (t) => {
@@ -186,7 +186,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
   const mod = await import('../../index.ts');
   const fake = fakeCtx();
   mod.apply(fake.ctx);
-  const server = http.createServer((req, res) => fake.state.handler(req, res));
+  const server = http.createServer((req, res) => fake.state.handler?.(req, res));
   await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
@@ -205,7 +205,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
     await new Promise((doneClose) => server.close(doneClose));
     for (const d of fake.state.disposers)
       try {
-        d();
+        d?.();
       } catch {}
   }
 });
@@ -449,7 +449,7 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
       ['empty', ''],
       ['garbage', 'not json'],
       ['partial-token', '{"pid":'],
-    ]) {
+    ] as [string, string][]) {
       await writeFile(lock, body, 'utf8');
       const old = new Date(Date.now() - 1000);
       await utimes(lock, old, old);
@@ -470,7 +470,7 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
       ['VIDGLEAN_META_LOCK_WAIT_MS', prevWait],
       ['VIDGLEAN_META_LOCK_RETRY_MS', prevRetry],
       ['VIDGLEAN_META_LOCK_STALE_MS', prevStale],
-    ]) {
+    ] as [string, string | undefined][]) {
       if (v === undefined) delete process.env[k];
       else process.env[k] = v;
     }

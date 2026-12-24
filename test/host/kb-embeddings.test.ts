@@ -43,7 +43,7 @@ function toyVec(text) {
 }
 /** Fake fetch for Ollama /api/embed and /api/tags. */
 /** @returns {any} */
-function fakeOllama({ tags = ['fake-embed'], fail = false, embedCalls = [] } = {}) {
+function fakeOllama({ tags = ['fake-embed'], fail = false, embedCalls = [] }: any = {}) {
   const fn = async (url, init) => {
     const u = String(url);
     if (fail) throw new Error('connect ECONNREFUSED 127.0.0.1:11434');
@@ -157,7 +157,7 @@ test('embeddings: config defaults, vector encode/decode round-trip, cosine & nor
   const enc = emb.encodeVector(vec);
   const dec = emb.decodeVector(enc);
   assert.equal(dec.length, 3);
-  assert.ok(Math.abs(dec[0] - 0.6) < 1e-6 && Math.abs(dec[1] - 0.8) < 1e-6);
+  assert.ok(Math.abs(dec[0]! - 0.6) < 1e-6 && Math.abs(dec[1]! - 0.8) < 1e-6);
   assert.deepEqual(emb.decodeVector('not-base64!!'), []);
   assert.deepEqual(emb.decodeVector(''), []);
   assert.ok(Math.abs(emb.cosine([1, 0], [1, 0]) - 1) < 1e-9);
@@ -169,7 +169,7 @@ test('embeddings: config defaults, vector encode/decode round-trip, cosine & nor
 
 test('embedTexts: batches inputs to POST /api/embed, preserves order and parses vectors', async () => {
   const calls: any[] = [];
-  const fetch = fakeOllama({ embedCalls: calls });
+  const fetch: any = fakeOllama({ embedCalls: calls });
   const texts = Array.from({ length: 5 }, (_, i) => `text ${i}`);
   const vecs = await emb.embedTexts(texts, { baseUrl: 'http://h', model: 'fake-embed', fetchImpl: fetch, batchSize: 2 });
   assert.equal(vecs.length, 5);
@@ -383,8 +383,8 @@ test('hybridSearch keyword: BM25 over chunks works with no embedding service and
   assert.ok(res.hits.length >= 1);
   assert.ok(res.hits.every((h) => h.kind && h.id && typeof h.text === 'string'));
   assert.ok(res.hits.some((h) => h.id === 'v1'));
-  assert.equal(res.hits[0].semantic, null);
-  assert.ok(res.hits[0].score > 0 && res.hits[0].score <= 1);
+  assert.equal(res.hits[0]!.semantic, null);
+  assert.ok(res.hits[0]!.score > 0 && res.hits[0]!.score <= 1);
   assert.equal(res.requestedMode, 'keyword');
   const empty = await vector.hybridSearch('   ', { settings: {}, limit: 5 });
   assert.deepEqual(empty.hits, []);
@@ -400,7 +400,7 @@ test('hybridSearch hybrid: fuses cosine + BM25, filters by platform, and returns
   assert.ok(res.hits.length > 0);
   assert.ok(res.hits.some((h) => h.id === 'v1' && h.kind === 'transcript' && h.semantic !== null));
   assert.ok(res.hits.every((h) => h.semantic !== null || h.lexical !== null));
-  assert.ok(res.hits[0].score >= res.hits[res.hits.length - 1].score, 'sorted by fused score');
+  assert.ok(res.hits[0]!.score >= res.hits[res.hits.length - 1]!.score, 'sorted by fused score');
   const semantic = await vector.hybridSearch('学习率太大了应该怎么办', { settings: SETTINGS, mode: 'semantic', limit: 5, fetchImpl: fetch });
   assert.equal(semantic.mode, 'semantic');
   assert.ok(semantic.hits.every((h) => h.semantic !== null));
@@ -617,10 +617,10 @@ test('opReindex: rebuilds the embedding index through a cancellable job and reje
 test('embedding settings: validation accepts ollama/off + http(s) URL and rejects bad values', () => {
   assert.equal(validateSettingsPatch({ embeddingProvider: 'ollama' }), null);
   assert.equal(validateSettingsPatch({ embeddingProvider: 'off', embeddingBaseUrl: 'http://127.0.0.1:11434', embeddingModel: 'qwen3-embedding:0.6b' }), null);
-  assert.match(validateSettingsPatch({ embeddingProvider: 'openai' }), /embeddingProvider/);
-  assert.match(validateSettingsPatch({ embeddingBaseUrl: 'ftp://x' }), /embeddingBaseUrl/);
-  assert.match(validateSettingsPatch({ embeddingModel: 'a b' }), /embeddingModel/);
-  assert.match(validateSettingsPatch({ embeddingModel: 'x'.repeat(201) }), /embeddingModel/);
+  assert.match(validateSettingsPatch({ embeddingProvider: 'openai' }) ?? '', /embeddingProvider/);
+  assert.match(validateSettingsPatch({ embeddingBaseUrl: 'ftp://x' }) ?? '', /embeddingBaseUrl/);
+  assert.match(validateSettingsPatch({ embeddingModel: 'a b' }) ?? '', /embeddingModel/);
+  assert.match(validateSettingsPatch({ embeddingModel: 'x'.repeat(201) }) ?? '', /embeddingModel/);
 });
 
 test('embedding settings: normalizeSettings round-trips embedding fields for schema 2 and 3', async () => {

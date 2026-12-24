@@ -103,7 +103,7 @@ test('resolveIdFromUrl: YouTube and generic ids resolve without any network call
     assert.equal(await resolveIdFromUrl('dQw4w9WgXcQ'), 'yt-dQw4w9WgXcQ');
     const generic = await resolveIdFromUrl(GENERIC_URL);
     assert.equal(generic, extractUrlId(GENERIC_URL));
-    assert.match(generic, /^web-/);
+    assert.match(generic ?? '', /^web-/);
     // Deterministic per URL, namespaced per site.
     assert.equal(await resolveIdFromUrl(GENERIC_URL), generic);
     assert.notEqual(await resolveIdFromUrl('https://vimeo.com/76979872'), generic);

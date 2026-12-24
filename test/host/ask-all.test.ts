@@ -513,7 +513,7 @@ test('askAll HTTP handler: a client disconnect (res close before end) aborts the
   const url = new URL('http://x/ask-all');
   let release: any = null;
   const ctx = {
-    calls: [],
+    calls: [] as any[],
     llm: {
       stream(options) {
         ctx.calls.push(options);
@@ -541,12 +541,12 @@ test('askAll HTTP handler: a client disconnect (res close before end) aborts the
   for (let i = 0; i < 400 && !release; i++) await tick(5);
   assert.ok(release, 'LLM call started');
   assert.equal(ctx.calls.length, 1);
-  assert.ok(ctx.calls[0].signal, 'the LLM call receives the HTTP handler AbortSignal');
-  assert.equal(ctx.calls[0].signal.aborted, false, 'no false abort before a real disconnect');
+  assert.ok(ctx.calls[0]?.signal, 'the LLM call receives the HTTP handler AbortSignal');
+  assert.equal(ctx.calls[0]?.signal.aborted, false, 'no false abort before a real disconnect');
   res.clientGone = true;
   res.writableEnded = false;
   res.emit('close');
-  assert.equal(ctx.calls[0].signal.aborted, true, 'res close (not ended) aborts the signal forwarded to the op');
+  assert.equal(ctx.calls[0]?.signal.aborted, true, 'res close (not ended) aborts the signal forwarded to the op');
   release();
   await pending;
   assert.equal(wroteAfterAbort, false, 'nothing is written to the response after the client disconnected');

@@ -1406,7 +1406,7 @@ test('static contract: styles.js removes dsw-alias fallbacks and confines brand 
   for (const line of brandLines) assert.ok(/\.vg-platform\.(bili|yt|gen)\{/.test(line), `brand literal only allowed in a platform badge rule: ${line.trim()}`);
   const whiteLines = css.split('\n').filter((l) => l.includes('#fff'));
   assert.equal(whiteLines.length, 1, 'only the QR image background keeps #fff');
-  assert.ok(whiteLines[0].includes('.vg-qr-img{'));
+  assert.ok(whiteLines[0]?.includes('.vg-qr-img{'));
   for (const token of [
     '--dsw-alias-button-primary-fill',
     '--dsw-alias-button-primary-hover',
@@ -1555,7 +1555,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
     const src = fragmentSource(name);
     for (const token of espreeTokenize(src, { ecmaVersion: 'latest', loc: true, comment: false })) {
       if (token.type !== 'String' && token.type !== 'Template') continue;
-      if (/[\u4e00-\u9fff]/.test(token.value)) offenders.push(`${name}:${token.loc.start.line} ${JSON.stringify(token.value.slice(0, 60))}`);
+      if (/[\u4e00-\u9fff]/.test(token.value)) offenders.push(`${name}:${token.loc?.start.line} ${JSON.stringify(token.value.slice(0, 60))}`);
     }
   }
   assert.deepEqual(offenders, [], `hard-coded Chinese copy outside i18n dictionaries: ${offenders.join(' | ')}`);
@@ -2833,8 +2833,8 @@ test('A10: vg-h1 wraps long titles, dead CSS removed, and en aboutLine carries t
   const enSrc = fragmentSource('lib/i18n-en.ts');
   const aboutLine = /"st\.aboutLine":\s*"([^"]+)"/.exec(enSrc);
   assert.ok(aboutLine, 'en st.aboutLine exists');
-  assert.ok(/^Guanjian · VidGlean v\{version\}/.test(aboutLine[1]), `en aboutLine carries brand prefix: ${aboutLine[1]}`);
-  assert.equal(aboutLine[1].includes('{version}'), true);
+  assert.ok(/^Guanjian · VidGlean v\{version\}/.test(aboutLine[1] ?? ''), `en aboutLine carries brand prefix: ${aboutLine[1]}`);
+  assert.equal(aboutLine[1]?.includes('{version}'), true);
 });
 
 // ---------------------------------------------------------------------------
@@ -3095,7 +3095,7 @@ test('a11y no-nested-controls: the new toggle/open buttons get focus rings and a
   for (const cls of ['.vg-flash-toggle', '.vg-lib-open']) {
     const body = rule(cls);
     for (const decl of ['display:block', 'width:100%', 'border:0', 'background:none', 'color:inherit', 'font:inherit', 'text-align:left', 'cursor:pointer']) {
-      assert.ok(body.includes(decl), `${cls} resets ${decl}`);
+      assert.ok(body?.includes(decl), `${cls} resets ${decl}`);
     }
   }
   assert.ok(/\.vg-flash\{[^}]*min-height:90px/.test(css), '.vg-flash keeps its card container layout');

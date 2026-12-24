@@ -50,7 +50,7 @@ test('parseJson3 still parses YouTube caption events', () => {
 test('formatArgs restricts every video fallback to height<=maxHeight (no bare /best)', () => {
   for (const h of [360, 480, 720, 1080]) {
     const args = yt.formatArgs('video', h);
-    const fmt = args[args.indexOf('-f') + 1];
+    const fmt = args[args.indexOf('-f') + 1]!;
     const branches = fmt.split('/');
     assert.ok(branches.length >= 3, 'expected a fallback chain');
     for (const b of branches) {
@@ -66,7 +66,7 @@ test('formatArgs restricts every video fallback to height<=maxHeight (no bare /b
 
 test('formatArgs defaults to 720 and audio mode stays unrestricted', () => {
   const a = yt.formatArgs('video');
-  assert.ok(a[a.indexOf('-f') + 1].includes('height<=720'));
+  assert.ok(a[a.indexOf('-f') + 1]!.includes('height<=720'));
   const audio = yt.formatArgs('audio', 360);
   assert.equal(audio[0], '-f');
   assert.equal(audio[1], 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best');
@@ -93,11 +93,11 @@ test('downloadArgs passes retries and keeps yt-dlp partial downloads enabled', (
 });
 
 test('friendlyError maps missing formats to NO_FORMATS with maxHeight advice', () => {
-  const e1 = yt.friendlyError('ERROR: Requested format is not available. Use --list-formats', 480);
+  const e1 = yt.friendlyError('ERROR: Requested format is not available. Use --list-formats', 480)!;
   assert.equal(e1.code, 'NO_FORMATS');
   assert.match(e1.message, /≤480p/);
   assert.match(e1.message, /设置/);
-  const e2 = yt.friendlyError('ERROR: No video formats found', 1080);
+  const e2 = yt.friendlyError('ERROR: No video formats found', 1080)!;
   assert.equal(e2.code, 'NO_FORMATS');
   assert.match(e2.message, /≤1080p/);
   assert.equal(yt.friendlyError('some other failure', 720), null);
@@ -124,24 +124,24 @@ test('netArgs and downloadArgs pass --cookies-from-browser only when no cookies 
 });
 
 test('friendlyError maps browser cookie read failures to actionable Chinese messages', () => {
-  const locked = yt.friendlyError('ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info');
+  const locked = yt.friendlyError('ERROR: Could not copy Chrome cookie database. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info')!;
   assert.equal(locked.code, 'YOUTUBE_COOKIE_DB_LOCKED');
   assert.match(locked.message, /退出/);
   assert.match(locked.message, /cookies\.txt/);
   assert.match(locked.message, /Edge|Firefox/);
-  const locked2 = yt.friendlyError('ERROR: failed to copy chrome cookie database');
+  const locked2 = yt.friendlyError('ERROR: failed to copy chrome cookie database')!;
   assert.equal(locked2.code, 'YOUTUBE_COOKIE_DB_LOCKED');
-  const decrypt = yt.friendlyError('ERROR: Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info');
+  const decrypt = yt.friendlyError('ERROR: Failed to decrypt with DPAPI. See https://github.com/yt-dlp/yt-dlp/issues/7271 for more info')!;
   assert.equal(decrypt.code, 'YOUTUBE_COOKIE_DECRYPT');
   assert.match(decrypt.message, /DPAPI/);
   assert.match(decrypt.message, /cookies\.txt/);
-  const missing = yt.friendlyError('ERROR: could not find edge cookies database in "C:\\Users\\x\\AppData\\Local\\Microsoft\\Edge\\User Data"');
+  const missing = yt.friendlyError('ERROR: could not find edge cookies database in "C:\\Users\\x\\AppData\\Local\\Microsoft\\Edge\\User Data"')!;
   assert.equal(missing.code, 'YOUTUBE_COOKIE_DB_MISSING');
   assert.match(missing.message, /没安装|配置文件/);
-  const missing2 = yt.friendlyError('ERROR: cookies database not found');
+  const missing2 = yt.friendlyError('ERROR: cookies database not found')!;
   assert.equal(missing2.code, 'YOUTUBE_COOKIE_DB_MISSING');
   // The bot-check message now suggests the browser-cookie shortcut first and keeps the code stable.
-  const bot = yt.friendlyError('ERROR: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser');
+  const bot = yt.friendlyError('ERROR: Sign in to confirm you\u2019re not a bot. Use --cookies-from-browser')!;
   assert.equal(bot.code, 'YOUTUBE_BOT');
   assert.match(bot.message, /从浏览器读取/);
   assert.ok(bot.message.indexOf('从浏览器读取') < bot.message.indexOf('cookies.txt'), 'browser shortcut comes before manual cookies.txt');

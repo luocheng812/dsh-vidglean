@@ -205,9 +205,9 @@ test('0.6.0 validateSettingsPatch accepts generic fields and rejects bad values'
   const { validateSettingsPatch } = await import('../../src/host/settings/validate.ts');
   assert.equal(validateSettingsPatch({ genericProxy: 'http://127.0.0.1:7890', genericMaxHeight: 480 }), null);
   assert.equal(validateSettingsPatch({ genericProxy: '' }), null);
-  assert.match(validateSettingsPatch({ genericProxy: 'not a proxy' }), /genericProxy/);
-  assert.match(validateSettingsPatch({ genericMaxHeight: 999 }), /genericMaxHeight/);
-  assert.match(validateSettingsPatch({ genericMaxHeight: '720' }), /genericMaxHeight/);
+  assert.match(validateSettingsPatch({ genericProxy: 'not a proxy' }) ?? '', /genericProxy/);
+  assert.match(validateSettingsPatch({ genericMaxHeight: 999 }) ?? '', /genericMaxHeight/);
+  assert.match(validateSettingsPatch({ genericMaxHeight: '720' }) ?? '', /genericMaxHeight/);
 });
 
 test('youtubeBrowser: choices validation, schema 3 round-trip and legacy-schema fallback', async () => {
@@ -221,8 +221,8 @@ test('youtubeBrowser: choices validation, schema 3 round-trip and legacy-schema 
   for (const b of YOUTUBE_BROWSER_CHOICES) assert.equal(validateSettingsPatch({ youtubeBrowser: b }), null, b);
   assert.equal(validateSettingsPatch({ youtubeBrowser: 'safari' }), 'youtubeBrowser 不支持：safari');
   assert.equal(validateSettingsPatch({ youtubeBrowser: 'Chrome' }), 'youtubeBrowser 不支持：Chrome');
-  assert.match(validateSettingsPatch({ youtubeBrowser: 123 }), /youtubeBrowser 必须是字符串/);
-  assert.match(validateSettingsPatch({ youtubeBrowser: true }), /youtubeBrowser 必须是字符串/);
+  assert.match(validateSettingsPatch({ youtubeBrowser: 123 }) ?? '', /youtubeBrowser 必须是字符串/);
+  assert.match(validateSettingsPatch({ youtubeBrowser: true }) ?? '', /youtubeBrowser 必须是字符串/);
   const dir = await makeTempDir();
   const store = createSettingsStore({ dataRoot: dir, getCredentials: () => fakeCreds() });
   assert.equal((await store.loadSettings()).youtubeBrowser, '');

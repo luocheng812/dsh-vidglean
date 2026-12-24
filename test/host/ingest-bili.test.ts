@@ -65,11 +65,11 @@ function viewOf(overrides: Record<string, any> = {}) {
 function makeDeps(cfg: any = {}) {
   const view = cfg.view || viewOf();
   const calls = {
-    resolveInput: [],
-    getView: [],
-    pickPage: [],
-    getSubtitleList: [],
-    fetchSubtitleSegments: [],
+    resolveInput: [] as any[],
+    getView: [] as any[],
+    pickPage: [] as any[],
+    getSubtitleList: [] as any[],
+    fetchSubtitleSegments: [] as any[],
     getDash: 0,
     getDurl: 0,
     downloads: [] as any[],
@@ -177,15 +177,15 @@ test('prepareBili: happy path 通过字幕接口保存 B 站字幕并写全 meta
 
   assert.deepEqual(calls.resolveInput, [{ input: 'BV1test00001', opts: { cookie: 'SESSDATA=abc', signal: ac.signal } }]);
   assert.equal(calls.getView.length, 1);
-  assert.deepEqual(calls.getView[0].ref, { bvid: BVID, page: 1 });
-  assert.deepEqual(calls.getView[0].opts, { cookie: 'SESSDATA=abc', signal: ac.signal });
+  assert.deepEqual(calls.getView[0]!.ref, { bvid: BVID, page: 1 });
+  assert.deepEqual(calls.getView[0]!.opts, { cookie: 'SESSDATA=abc', signal: ac.signal });
   assert.deepEqual(calls.pickPage, [1]);
   assert.equal(calls.getSubtitleList.length, 1);
-  assert.equal(calls.getSubtitleList[0].cid, CID);
-  assert.deepEqual(calls.getSubtitleList[0].opts, { cookie: 'SESSDATA=abc', signal: ac.signal });
+  assert.equal(calls.getSubtitleList[0]!.cid, CID);
+  assert.deepEqual(calls.getSubtitleList[0]!.opts, { cookie: 'SESSDATA=abc', signal: ac.signal });
   assert.equal(calls.fetchSubtitleSegments.length, 1);
-  assert.deepEqual(calls.fetchSubtitleSegments[0].item, subs[0]);
-  assert.deepEqual(calls.fetchSubtitleSegments[0].opts, { signal: ac.signal });
+  assert.deepEqual(calls.fetchSubtitleSegments[0]!.item, subs[0]);
+  assert.deepEqual(calls.fetchSubtitleSegments[0]!.opts, { signal: ac.signal });
   assert.equal(calls.getDash, 0);
   assert.equal(calls.downloads.length, 0);
 
@@ -226,7 +226,7 @@ test('prepareBili: page=2 使用分 P 的 cid/标题/时长并保留分 P 链接
   const meta = await prepareBili('BV1test00001?p=2', { page: 2, keepMedia: false }, deps);
   const id = `${BVID}-p2`;
   assert.deepEqual(calls.pickPage, [2]);
-  assert.equal(calls.getSubtitleList[0].cid, PAGE2_CID);
+  assert.equal(calls.getSubtitleList[0]!.cid, PAGE2_CID);
   assert.equal(meta.id, id);
   assert.equal(meta.page, 2);
   assert.equal(meta.cid, PAGE2_CID);
@@ -285,7 +285,7 @@ test('prepareBili: 字幕逐条回退——首条抛错、次条空，第三条�
   });
   const meta = await prepareBili('BV1test00001', { keepMedia: false }, deps);
   assert.equal(calls.fetchSubtitleSegments.length, 3);
-  assert.equal(calls.fetchSubtitleSegments[2].item.lan, 'ja');
+  assert.equal(calls.fetchSubtitleSegments[2]!.item.lan, 'ja');
   assert.equal(meta.transcriptSource, 'bilibili-subtitle:ja');
   assert.equal(meta.transcriptChars, '第三条可用'.length);
   assert.equal(calls.getDash, 0);
@@ -787,8 +787,8 @@ test('ensureMedia 已有 DASH 音频 + keepMedia 多段 durl：拼接到 video.m
     return { path: dest, bytes: 2 };
   };
   const out = await ensureMedia({ bvid: BVID, aid: 1 }, CID, id, { keepMedia: true, log: () => {} }, deps);
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'DASH-AUDIO');
-  assert.equal(await readFile(out.mp4Path, 'utf8'), 'V0V1');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'DASH-AUDIO');
+  assert.equal(await readFile(out.mp4Path!, 'utf8'), 'V0V1');
   assert.equal(out.videoPath, out.mp4Path);
   assert.deepEqual(
     calls.downloads.map((d) => d.dest),
@@ -826,7 +826,7 @@ test('ensureMedia 多段 durl：某段主地址失败时回退该段备用地址
   );
   assert.equal(calls.concat.length, 1);
   assert.deepEqual(calls.concat[0].partPaths, [join(dir, '.durl-parts', 'part0.m4s'), join(dir, '.durl-parts', 'part1.m4s')]);
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'AB');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'AB');
   assert.equal(existsSync(join(dir, '.durl-parts')), false);
 });
 
@@ -1025,8 +1025,8 @@ test('concatDurlParts: non-zero ffmpeg → {ok:false, error tail}, list cleaned;
       }
     );
     assert.equal(res.ok, false);
-    assert.equal(res.error.length, 400);
-    assert.ok(res.error.endsWith('TAIL-ERROR'));
+    assert.equal(res.error!.length, 400);
+    assert.ok(res.error!.endsWith('TAIL-ERROR'));
     assert.equal(existsSync(seenList), false, 'list file is removed after failure');
 
     const ran = { value: false };

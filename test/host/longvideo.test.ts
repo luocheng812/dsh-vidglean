@@ -159,7 +159,7 @@ test('long-video budgets: chunk limits split above each single-shot budget and s
     [chunks.NOTES_INPUT_BUDGET, chunks.NOTES_CHUNK_MAX_CHARS],
     [chunks.CARDS_INPUT_BUDGET, chunks.CARDS_CHUNK_MAX_CHARS],
     [chunks.QUIZ_INPUT_BUDGET, chunks.QUIZ_CHUNK_MAX_CHARS],
-  ]) {
+  ] as [number, number][]) {
     assert.equal(chunks.transcriptNeedsChunking(tr, budget), true);
     const cs = chunks.chunkTranscript(tr, { maxChars });
     assert.ok(cs.length >= 2, `must split: ${maxChars}`);
@@ -168,9 +168,9 @@ test('long-video budgets: chunk limits split above each single-shot budget and s
       cs.reduce((a, c) => a + c.segments, 0),
       tr.segments.length
     );
-    assert.ok(cs[0].text.includes('第0段'));
+    assert.ok(cs[0]!.text.includes('第0段'));
     assert.ok(cs.some((c) => c.text.includes('中部关键标记MID')));
-    assert.ok(cs[cs.length - 1].text.includes(`第${tr.segments.length - 1}段`));
+    assert.ok(cs[cs.length - 1]!.text.includes(`第${tr.segments.length - 1}段`));
   }
 });
 
@@ -236,7 +236,7 @@ test('cards: short transcript keeps single call with CARDS_SYSTEM + outline, nor
   assert.ok(ctx.calls[0].messages[0].content[0].text.includes('【章节大纲】'));
   assert.equal(cards.length, 40);
   assert.equal(cards[0].q, '问题0');
-  assert.equal(cards[0].t, 10);
+  assert.equal(cards[0]!.t, 10);
 });
 
 test('quiz: short transcript keeps single call with QUIZ_SYSTEM and existing field constraints', async () => {
@@ -501,7 +501,7 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
 test('cards: merge caps at 40 by even sampling so head/middle/tail stay covered', () => {
   const parts = [0, 1, 2].map((k) => Array.from({ length: 30 }, (_, i) => ({ q: `k${k}-q${i}`, a: 'a', t: k * 1000 + i, tag: '' })));
   // add cross-chunk duplicates
-  parts[1].push({ q: 'k0-q0', a: 'dup', t: 1000, tag: '' });
+  parts[1]!.push({ q: 'k0-q0', a: 'dup', t: 1000, tag: '' });
   const merged = cardsMod.mergeChunkCards(parts);
   assert.equal(merged.length, 40);
   assert.equal(new Set(merged.map((c) => c.q)).size, 40);
@@ -774,7 +774,7 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS }).length;
   const ac = new AbortController();
   const ctx = {
-    calls: [],
+    calls: [] as any[],
     llm: {
       stream(options) {
         ctx.calls.push(options);
@@ -796,7 +796,7 @@ test('abort while a chunk LLM call is streaming surfaces AbortError and does not
   assert.equal(partial.chunks.length, 1, 'mid-stream abort must not persist the aborted chunk');
   assert.equal(partial.promptVersion, chunks.CARDS_CHUNK_PROMPT_VERSION);
   assert.equal(partial.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
-  assert.equal(partial.chunks[0].hash, chunks.chunkHash(chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS })[0].text));
+  assert.equal(partial.chunks[0].hash, chunks.chunkHash(chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS })[0]!.text));
   assert.ok(total >= 3);
 });
 
@@ -850,7 +850,7 @@ test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empt
   const hit = snapToTranscript('学习率太大就会震荡', segments);
   assert.ok(hit && hit.t === 10 && hit.score > 0.9, JSON.stringify(hit));
   assert.equal(snapToTranscript('', segments), null);
-  assert.equal(snapToTranscript('完全无关的内容zzz', segments).score < 0.1, true);
+  assert.equal(snapToTranscript('完全无关的内容zzz', segments)!.score < 0.1, true);
   // repairNotesTimestamps: evidence quote with score >= 0.38 snaps its timestamp to the segment start
   const notes = {
     title: 't',
@@ -862,8 +862,8 @@ test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empt
     takeaways: [],
   };
   repairNotesTimestamps(notes, { duration: 120, segments });
-  assert.equal(notes.chapters[0].points[0].evidence[0].t, 10);
-  assert.equal(notes.chapters[0].start, 10);
+  assert.equal(notes.chapters[0]!.points[0]!.evidence[0]!.t, 10);
+  assert.equal(notes.chapters[0]!.start, 10);
   // low-similarity quote keeps its own (clamped) timestamp instead of snapping
   const notes2 = {
     title: 't',
@@ -875,11 +875,11 @@ test('snapToTranscript: bigram Dice score now matches (Map size bug fixed), empt
     takeaways: [],
   };
   repairNotesTimestamps(notes2, { duration: 120, segments });
-  assert.equal(notes2.chapters[0].points[0].evidence[0].t, 3);
+  assert.equal(notes2.chapters[0]!.points[0]!.evidence[0]!.t, 3);
   // repairListTimestamps: score >= 0.5 snaps
   const cards = [{ q: '学习率太大会怎样', a: '学习率太大就会震荡', t: 1, tag: '' }];
   repairListTimestamps(cards, { duration: 120, segments }, (c) => `${c.q} ${c.a}`);
-  assert.equal(cards[0].t, 10);
+  assert.equal(cards[0]!.t, 10);
 });
 
 test('long notes: merged/reduced evidence quoting the middle segment snaps to the real middle timestamp', async () => {
@@ -957,7 +957,7 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
   assert.ok(total >= 5);
   const hugeNotes = (info) => {
     const n = chunkNotes(info);
-    n.chapters[0].summary = '很长的本章摘要'.repeat(120);
+    n.chapters[0]!.summary = '很长的本章摘要'.repeat(120);
     n.takeaways = [`结论${info.index} ${'延伸'.repeat(200)}`];
     return n;
   };

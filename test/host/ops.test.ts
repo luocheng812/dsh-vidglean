@@ -334,8 +334,8 @@ test('opCards writes cards.json, sets meta.cardCount and refreshes notes.md', as
 
   const md = await readFile(join(store.LIB_DIR, id, 'notes.md'), 'utf8');
   assert.ok(md.includes('## 三、复习闪卡（主动回忆）'));
-  assert.ok(md.includes(CARDS_RESPONSE[0].q));
-  assert.ok(md.includes(`答案：${CARDS_RESPONSE[0].a}`));
+  assert.ok(md.includes(CARDS_RESPONSE[0]!.q));
+  assert.ok(md.includes(`答案：${CARDS_RESPONSE[0]!.a}`));
   assert.deepEqual(
     opts.progress.map((p) => p.phase),
     ['生成闪卡']
@@ -383,8 +383,8 @@ test('opQuiz writes quiz.json with normalized items and refreshes notes.md', asy
 
   const md = await readFile(join(store.LIB_DIR, id, 'notes.md'), 'utf8');
   assert.ok(md.includes('## 四、自测题'));
-  assert.ok(md.includes(`**1. ${QUIZ_RESPONSE[0].q}`));
-  assert.ok(md.includes(`解析：${QUIZ_RESPONSE[0].explain}`));
+  assert.ok(md.includes(`**1. ${QUIZ_RESPONSE[0]!.q}`));
+  assert.ok(md.includes(`解析：${QUIZ_RESPONSE[0]!.explain}`));
   assert.deepEqual(
     opts.progress.map((p) => p.phase),
     ['生成自测题']
@@ -469,8 +469,8 @@ test('opExport writes notes.md containing summary, notes, cards, quiz and transc
   }
   assert.ok(md.includes(SUMMARY_TEXT));
   assert.ok(md.includes(`**主题**：${NOTES_RESPONSE.title}`));
-  assert.ok(md.includes(CARDS_RESPONSE[0].q));
-  assert.ok(md.includes(QUIZ_RESPONSE[0].q));
+  assert.ok(md.includes(CARDS_RESPONSE[0]!.q));
+  assert.ok(md.includes(QUIZ_RESPONSE[0]!.q));
   assert.ok(md.includes('- [00:10] 学习率太大就会震荡'));
   assert.equal(opts.ctx.calls.length, 0, 'export is pure rendering: no LLM call');
 });

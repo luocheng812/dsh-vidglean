@@ -66,18 +66,18 @@ test('normalizeNotes: trims and truncates fields to their documented limits', ()
   assert.equal(n.title.length, 80);
   assert.equal(n.title, 't'.repeat(80));
   assert.equal(n.overview, 'overview');
-  assert.equal(n.chapters[0].title.length, 60);
-  assert.equal(n.chapters[0].start, 5);
-  assert.equal(n.chapters[0].summary, 's');
-  assert.equal(n.chapters[0].points[0].title.length, 80);
-  assert.equal(n.chapters[0].points[0].detail, 'd');
-  assert.equal(n.chapters[0].points[0].evidence[0].quote.length, 120);
-  assert.equal(n.chapters[0].points[0].evidence[0].t, 7);
-  assert.equal(n.concepts[0].term.length, 60);
-  assert.equal(n.concepts[0].t, 3);
-  assert.equal(n.formulas[0].name.length, 80);
-  assert.equal(n.formulas[0].value, 'v');
-  assert.equal(n.formulas[0].t, 1);
+  assert.equal(n.chapters[0]!.title.length, 60);
+  assert.equal(n.chapters[0]!.start, 5);
+  assert.equal(n.chapters[0]!.summary, 's');
+  assert.equal(n.chapters[0]!.points[0]!.title.length, 80);
+  assert.equal(n.chapters[0]!.points[0]!.detail, 'd');
+  assert.equal(n.chapters[0]!.points[0]!.evidence[0]!.quote.length, 120);
+  assert.equal(n.chapters[0]!.points[0]!.evidence[0]!.t, 7);
+  assert.equal(n.concepts[0]!.term.length, 60);
+  assert.equal(n.concepts[0]!.t, 3);
+  assert.equal(n.formulas[0]!.name.length, 80);
+  assert.equal(n.formulas[0]!.value, 'v');
+  assert.equal(n.formulas[0]!.t, 1);
 });
 
 test('normalizeNotes: coerces numbers, defaults missing numeric fields to 0, drops empty entries', () => {
@@ -101,12 +101,12 @@ test('normalizeNotes: coerces numbers, defaults missing numeric fields to 0, dro
   });
   assert.ok(n);
   assert.equal(n.chapters.length, 2, 'a chapter with a title or points survives; empty chapter is dropped');
-  assert.equal(n.chapters[0].start, 0);
-  assert.equal(n.chapters[0].title, 'ok');
-  assert.equal(n.chapters[1].points.length, 1);
+  assert.equal(n.chapters[0]!.start, 0);
+  assert.equal(n.chapters[0]!.title, 'ok');
+  assert.equal(n.chapters[1]!.points.length, 1);
   assert.deepEqual(n.concepts, [{ term: 'keep', meaning: 'm', t: 0 }]);
   assert.equal(n.formulas.length, 1);
-  assert.equal(n.formulas[0].name, 'F');
+  assert.equal(n.formulas[0]!.name, 'F');
   assert.deepEqual(n.tips, ['a', 'b']);
   assert.deepEqual(n.takeaways, ['x', 'y']);
 });

@@ -26,8 +26,16 @@ function fakeChild() {
 }
 
 /** Build a fake login environment whose CDP cookie jar is `state.jar` and whose browser is 'alive'. */
-function harness({ jar = [], browser = 'chrome' } = {}) {
-  const state = { jar, alive: true, closed: 0, removed: [], saved: null, spawnArgs: null, t: 1000 };
+function harness({ jar = [], browser = 'chrome' }: any = {}) {
+  const state: { jar: any[]; alive: boolean; closed: number; removed: any[]; saved: string | null; spawnArgs: any; t: number } = {
+    jar,
+    alive: true,
+    closed: 0,
+    removed: [],
+    saved: null,
+    spawnArgs: null,
+    t: 1000,
+  };
   const child = fakeChild();
   const deps = {
     env: { VIDGLEAN_CHROME_BIN: 'C:/fake/chrome.exe' },
@@ -35,10 +43,10 @@ function harness({ jar = [], browser = 'chrome' } = {}) {
     existsSync: (p) => p === 'C:/fake/chrome.exe',
     getFreePort: async () => 9333,
     mkdtemp: async (prefix) => `${prefix}TEST`,
-    rmrf: async (dir) => {
+    rmrf: async (dir: string) => {
       state.removed.push(dir);
     },
-    spawn: (bin, args) => {
+    spawn: (bin: string, args: any) => {
       state.spawnArgs = { bin, args };
       return child;
     },
@@ -55,7 +63,7 @@ function harness({ jar = [], browser = 'chrome' } = {}) {
       }
       return {};
     },
-    saveCookies: async (content) => {
+    saveCookies: async (content: string) => {
       state.saved = content;
     },
     now: () => state.t,
@@ -84,7 +92,7 @@ test('findChrome picks an installed browser from env override and returns null w
 test('toNetscapeCookies emits a valid 7-column Netscape file for youtube/google cookies only', () => {
   const out = toNetscapeCookies([...AUTH, ...OTHER]);
   const lines = out.trim().split('\n');
-  assert.match(lines[0], /^# Netscape HTTP Cookie File/);
+  assert.match(lines[0] ?? '', /^# Netscape HTTP Cookie File/);
   const rows = lines.filter((l) => !l.startsWith('# ') && l.includes('\t'));
   assert.equal(rows.length, 4, '3 youtube + 1 google, example.com dropped');
   assert.equal(
@@ -92,11 +100,11 @@ test('toNetscapeCookies emits a valid 7-column Netscape file for youtube/google 
     true,
     'HttpOnly rows keep the #HttpOnly_ prefix'
   );
-  const sid = rows.find((r) => r.includes('\tSID\t'));
+  const sid = rows.find((r) => r.includes('\tSID\t')) ?? '';
   assert.ok(sid.startsWith('#HttpOnly_.youtube.com\t'), 'HttpOnly marker prefixed to the domain');
   assert.equal(sid.split('\t').length, 7);
   assert.equal(sid.split('\t')[6], 'sid-v');
-  const li = rows.find((r) => r.includes('LOGIN_INFO'));
+  const li = rows.find((r) => r.includes('LOGIN_INFO')) ?? '';
   assert.equal(li.split('\t')[4], '0', 'session cookies have expiry 0');
   assert.equal(li.split('\t')[1], 'TRUE', 'domain cookies are not host-only');
   // Host-only cookie (no leading dot) -> FALSE and no marker when not HttpOnly.
@@ -120,15 +128,15 @@ test('chrome login session: start opens a temp profile window, waits, then finis
   assert.equal(s.loggedIn, false);
   const args = state.spawnArgs.args;
   assert.ok(
-    args.some((a) => a.startsWith('--user-data-dir=') && a.includes('vg-yt-login-')),
+    args.some((a: any) => a.startsWith('--user-data-dir=') && a.includes('vg-yt-login-')),
     'uses a throwaway profile'
   );
   assert.ok(
-    args.some((a) => a.startsWith('--remote-debugging-port=')),
+    args.some((a: any) => a.startsWith('--remote-debugging-port=')),
     'exposes a CDP port'
   );
   assert.ok(
-    args.some((a) => a.includes('accounts.google.com')),
+    args.some((a: any) => a.includes('accounts.google.com')),
     'opens the Google sign-in page'
   );
   assert.equal(args.includes('--profile-directory=Default'), false, 'never points at the default profile');
@@ -148,10 +156,11 @@ test('chrome login session: start opens a temp profile window, waits, then finis
   assert.equal(r.value.configured, true);
   assert.equal(r.value.ytCookieCount, 4);
   assert.ok(r.value.bytes > 100);
-  assert.ok(state.saved && state.saved.includes('# Netscape HTTP Cookie File'));
-  assert.ok(state.saved.includes('\tSID\tsid-v'));
-  assert.equal(state.saved.includes('example.com'), false);
-  assert.equal(state.saved.includes('VISITOR_INFO1_LIVE'), true, 'visitor cookies are kept too');
+  const savedText = state.saved as string | null;
+  assert.ok(savedText && savedText.includes('# Netscape HTTP Cookie File'));
+  assert.ok(savedText.includes('\tSID\tsid-v'));
+  assert.equal(savedText.includes('example.com'), false);
+  assert.equal(savedText.includes('VISITOR_INFO1_LIVE'), true, 'visitor cookies are kept too');
   assert.equal(state.closed, 1, 'the Chrome window is closed through Browser.close');
   assert.equal(state.removed.length, 1, 'the temp profile is deleted');
   const after = await login.status();

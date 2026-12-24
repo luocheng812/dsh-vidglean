@@ -111,8 +111,8 @@ test('downloadTo writes via .part and renames only after a complete 200 body', a
     assert.equal(r.resumed, false);
     assert.deepEqual(await readFile(dest), body);
     assert.equal(existsSync(`${dest}.part`), false);
-    assert.ok(progress.length > 0 && progress.at(-1).got === body.length && progress.at(-1).total === body.length);
-    assert.equal(srv.seen[0].headers.range, undefined);
+    assert.ok(progress.length > 0 && progress.at(-1)!.got === body.length && progress.at(-1)!.total === body.length);
+    assert.equal(srv.seen[0]?.headers.range, undefined);
   } finally {
     await srv.close();
   }
@@ -562,7 +562,7 @@ test('ensureMedia falls back to durl when getDash fails and reuses the single fi
   const id = 'bv-fallback-1';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls = { dash: 0, durl: 0, downloads: [], mux: 0 };
+  const calls = { dash: 0, durl: 0, downloads: [] as any[], mux: 0 };
   const api = {
     async getDash() {
       calls.dash += 1;
@@ -598,7 +598,7 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
   const id = 'bv-dash-ok';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls = { durl: 0, downloads: [], mux: 0 };
+  const calls = { durl: 0, downloads: [] as any[], mux: 0 };
   const api = {
     async getDash() {
       return {
@@ -635,9 +635,9 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
   assert.equal(calls.durl, 0);
   assert.deepEqual(calls.downloads, ['https://cdn/a.m4s', 'https://cdn/v.m4s']);
   assert.equal(calls.mux, 1);
-  assert.equal(await readFile(out.mp4Path, 'utf8'), 'MUXED');
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'AUDIO');
-  assert.equal(await readFile(out.videoPath, 'utf8'), 'VIDEO');
+  assert.equal(await readFile(out.mp4Path!, 'utf8'), 'MUXED');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'AUDIO');
+  assert.equal(await readFile(out.videoPath!, 'utf8'), 'VIDEO');
 });
 
 test('ensureMedia uses a backup URL when the primary audio URL fails (DASH path)', async () => {
@@ -662,7 +662,7 @@ test('ensureMedia uses a backup URL when the primary audio URL fails (DASH path)
   };
   const out = await ensureMedia({ bvid: 'BV1backup', aid: 1 }, 2, id, { keepMedia: false, log: () => {} }, { api });
   assert.deepEqual(downloads, ['https://cdn/a-primary', 'https://cdn/a-backup']);
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'FROM-BACKUP');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'FROM-BACKUP');
   assert.equal(out.mp4Path, null);
 });
 
@@ -690,7 +690,7 @@ test('ensureMedia falls back to durl when the DASH audio download fails, and pre
   };
   const out = await ensureMedia({ bvid: 'BV1audiofail', aid: 1 }, 2, id, { keepMedia: false, log: () => {} }, { api });
   assert.deepEqual(calls, ['dash', 'download:https://cdn/a', 'durl', 'download:https://cdn/durl']);
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'DURL');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'DURL');
 
   const id2 = 'bv-both-fail';
   await mkdir(store.videoDir(id2), { recursive: true });
@@ -781,7 +781,7 @@ test('ensureMedia removes a stale DASH .part before downloading the durl fallbac
     partPath: bili.partPath,
   };
   const out = await ensureMedia({ bvid: 'BV1stalepart', aid: 1 }, 2, id, { keepMedia: false, log: () => {} }, { api });
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'DURL-OK');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'DURL-OK');
 });
 
 test('ensureMedia reuses a durl single-file artifact from the ASR pass instead of re-downloading DASH', async () => {
@@ -803,7 +803,7 @@ test('ensureMedia reuses a durl single-file artifact from the ASR pass instead o
     partPath: bili.partPath,
   };
   const first = await ensureMedia({ bvid: 'BV1reuse', aid: 1 }, 2, id, { keepMedia: false, log: () => {} }, { api: api1 });
-  assert.equal(await readFile(first.audioPath, 'utf8'), 'COMBINED');
+  assert.equal(await readFile(first.audioPath!, 'utf8'), 'COMBINED');
   assert.equal(existsSync(join(dir, '.durl-single')), true);
   // keepMedia pass: must not call the network again, just materialize video.mp4
   let networkCalls = 0;
@@ -851,8 +851,8 @@ test('ensureMedia with existing DASH audio and keepMedia downloads the durl sing
   };
   const out = await ensureMedia({ bvid: 'BV1existingaudio', aid: 1 }, 2, id, { keepMedia: true, log: () => {} }, { api });
   assert.deepEqual(downloads, ['https://cdn/single.mp4']);
-  assert.equal(await readFile(out.audioPath, 'utf8'), 'DASH-AUDIO', 'existing DASH audio must be preserved for ASR/subtitles timestamps');
-  assert.equal(await readFile(out.mp4Path, 'utf8'), 'SINGLE-WITH-VIDEO');
+  assert.equal(await readFile(out.audioPath!, 'utf8'), 'DASH-AUDIO', 'existing DASH audio must be preserved for ASR/subtitles timestamps');
+  assert.equal(await readFile(out.mp4Path!, 'utf8'), 'SINGLE-WITH-VIDEO');
   assert.equal(out.videoPath, out.mp4Path);
   assert.equal(existsSync(join(dir, '.durl-single')), false);
 });

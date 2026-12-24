@@ -38,7 +38,7 @@ function fakeCreds(initial: any = {}) {
 }
 
 async function startServer(creds: any) {
-  const state = { tools: [], handler: null, disposers: [] };
+  const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
       register: (t) => {
@@ -78,7 +78,7 @@ async function startServer(creds: any) {
     },
   };
   mod.apply(ctx);
-  const server = http.createServer((req, res) => state.handler(req, res));
+  const server = http.createServer((req, res) => state.handler?.(req, res));
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
   const port = typeof addr === 'object' && addr ? addr.port : 0;
@@ -342,7 +342,7 @@ test('real opDelete deletes under a temp VIDGLEAN_HOME and rejects a running job
   assert.equal((await readdir(join(dir, 'library'))).includes(vid), false);
   // Validation helper never throws and returns a message for malformed input.
   assert.equal(typeof validateSettingsPatch({}), 'object');
-  assert.match(validateSettingsPatch({ youtubeMaxHeight: 1 }), /360/);
+  assert.match(validateSettingsPatch({ youtubeMaxHeight: 1 }) ?? '', /360/);
   assert.equal(validateSettingsPatch({ youtubeMaxHeight: 720 }), null);
   assert.equal(validateSettingsPatch({ youtubeBrowser: 'vivaldi' }), null);
   assert.equal(validateSettingsPatch({ youtubeBrowser: 'safari' }), 'youtubeBrowser 不支持：safari');
@@ -364,9 +364,9 @@ test('jobConflict serializes mutating jobs per video and blocks delete while a j
   };
   jobs.set(fake.id, fake);
   try {
-    assert.match(jobConflict('summary', { id: 'vid-A' }), /正在运行|已有任务/);
-    assert.match(jobConflict('delete', { id: 'vid-A' }), /正在运行/);
-    assert.match(jobConflict('export', { id: 'vid-A' }), /已有任务/);
+    assert.match(jobConflict('summary', { id: 'vid-A' }) ?? '', /正在运行|已有任务/);
+    assert.match(jobConflict('delete', { id: 'vid-A' }) ?? '', /正在运行/);
+    assert.match(jobConflict('export', { id: 'vid-A' }) ?? '', /已有任务/);
     assert.equal(jobConflict('summary', { id: 'vid-B' }), null);
     assert.equal(jobConflict('delete', { id: 'vid-B' }), null);
     assert.equal(jobConflict('tag', { id: 'vid-A' }), null, 'non-mutating actions are not blocked');

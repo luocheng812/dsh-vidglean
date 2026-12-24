@@ -280,7 +280,7 @@ test('downloadModelFile: retries after a short 206 range body', async () => {
 test('downloadModelFile: a sha256 mismatch rejects, removes the partial file, and clears inflight for a later retry', async () => {
   const good = makeData(2000, 7);
   const bad = Buffer.from(good);
-  bad[0] ^= 0xff;
+  bad[0] = (bad[0] ?? 0) ^ 0xff;
   const meta = { size: good.length, sha256: sha256(good), label: 'm.onnx' };
   const dest = join(DL_DIR, 'sha', 'm.onnx');
   let badServed = true;
@@ -435,7 +435,7 @@ test('downloadModelFile: an invalid proxy string falls back to a direct connecti
 test('downloadModelFile: a shared download failure rejects every waiting subscriber', async () => {
   const data = makeData(1024, 14);
   const wrong = Buffer.from(data);
-  wrong[0] ^= 0x55;
+  wrong[0] = (wrong[0] ?? 0) ^ 0x55;
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'shared-fail', 'm.onnx');
   let hits = 0;

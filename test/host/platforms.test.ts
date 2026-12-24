@@ -26,7 +26,7 @@ test('generic local id is deterministic and namespaced', () => {
   const a = extractUrlId('https://vimeo.com/76979871');
   const b = extractUrlId('https://vimeo.com/76979871');
   assert.equal(a, b);
-  assert.match(a, /^web-/);
+  assert.match(a ?? '', /^web-/);
   assert.notEqual(a, extractUrlId('https://vimeo.com/76979872'));
   assert.equal(extractId('https://vimeo.com/76979871'), null);
 });

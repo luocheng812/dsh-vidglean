@@ -362,8 +362,8 @@ test('list renders one compact line per video with platform, transcript, summary
   const out = String(await tool.execute({ action: 'list' }));
   const rows = out.split('\n');
   assert.equal(rows.length, 2, 'one line per video, newest first');
-  assert.match(rows[0], /list-b \[B站\] · 列表乙（未知作者，1:01:40）· 转写:无 · 总结:无 · 笔记:无 · 卡片:0/);
-  assert.match(rows[1], /list-a \[YouTube\] · 列表甲（甲作者，01:05）· 转写:youtube-auto:en · 总结:有 · 笔记:有 · 卡片:3/);
+  assert.match(rows[0] ?? '', /list-b \[B站\] · 列表乙（未知作者，1:01:40）· 转写:无 · 总结:无 · 笔记:无 · 卡片:0/);
+  assert.match(rows[1] ?? '', /list-a \[YouTube\] · 列表甲（甲作者，01:05）· 转写:youtube-auto:en · 总结:有 · 笔记:有 · 卡片:3/);
   assert.ok(out.includes(a.id));
 });
 

@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (tests now pass strictNullChecks — 2026-12-24)
+
+- **`tsconfig.json` 开启 `strictNullChecks: true`**：tests（35 个 `test/**/*.test.ts`）在 strictNullChecks 下 **0 error**（上一条记录的 243 条全部清掉）。`noImplicitAny` 仍为 false（tests 里还有 ~990 条隐式 any），`strict:true` 尚未开；host/scripts 的 `tsconfig.shared.json` 保持 `strict:true`。
+- 清债方式（大多是把「运行时已断言非空」的索引/查找结果显式告诉类型系统，不改断言与行为）：`groups[i]!`/`calls[0]!` 非空断言、断言里的 `?? ''`（`assert.match(x ?? '', …)`、`validateSettingsPatch(…) ?? ''`）、`[string, string][]]` 元组标注、`as any[]`/`as any` 标注 helper state、`state: { handler: (…)|null; … }`、`fakeOllama(...: any = {})`、`state.saved as string | null` 收窄。
+- `tsconfig.json` 的 `strictNullChecks` 与 `tsconfig.shared.json` 的 `strict:true` 并存：主配置负责 tests，shared 负责 host + scripts。`tsconfig.client.json`（生成的 client.js）仍是 strict:false（strictNullChecks 下还有 90 条，在 src/client 分片补类型后可以再单独开）。
+
 ### Changed (test files prepared for strictNullChecks — 2026-12-24)
 
 - 把 tests 里的 `const x = []`（133 处）与 `x = null`（18 处）幂等地标成 `any[]` / `any`（`(\b(?:const|let|var)\s+\w+)\s*=\s*\[\s*\]\s*;` → `: any[] = []` 等），strictNullChecks 下的 tests 错误 **674 → 243**（-64%）。属于为最终打开 `strictNullChecks` 扫清「推断成 `never[]`/`null`」的机械债，不改断言与运行行为；全部 648 用例仍过。

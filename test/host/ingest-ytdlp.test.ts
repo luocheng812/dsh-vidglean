@@ -242,8 +242,7 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
 });
 
 test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites', async () => {
-  /** @type {Record<string, any[]>} */
-  const seen: Record<string, any[]> = { yt: [], generic: [] };
+  const seen: { yt: any[]; generic: any[] } = { yt: [], generic: [] };
   const ytDeps = makeDeps({
     getMeta: async (url, opts) => {
       seen.yt.push({ kind: 'meta', opts });

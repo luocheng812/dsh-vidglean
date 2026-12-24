@@ -385,12 +385,12 @@ test('recent lists the five most recently updated videos with quiz counts and su
     hasSummary: false,
     hasNotes: false,
   });
-  const r5 = out.recent[1];
+  const r5 = out.recent[1]!;
   assert.equal(r5.hasSummary, true);
   assert.equal(r5.hasNotes, true);
   assert.equal(r5.quiz, 5);
   assert.equal(r5.platform, 'youtube');
   assert.equal(r5.state, 'new');
-  assert.equal(out.recent[2].hasSummary, false);
-  assert.equal(out.recent[2].hasNotes, false);
+  assert.equal(out.recent[2]!.hasSummary, false);
+  assert.equal(out.recent[2]!.hasNotes, false);
 });
