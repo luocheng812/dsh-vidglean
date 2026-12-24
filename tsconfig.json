@@ -16,7 +16,12 @@
     "resolveJsonModule": true,
     "forceConsistentCasingInFileNames": true,
     "types": ["node"],
-    "allowImportingTsExtensions": true
+    "allowImportingTsExtensions": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noUncheckedSideEffectImports": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true
   },
   "include": ["index.ts", "src/host/**/*.ts", "scripts/**/*.ts", "test/host/**/*.ts", "test/client/**/*.ts", "eslint.config.mjs", "bump.config.mjs"],
   "exclude": ["node_modules", "client.js", "src/client"]

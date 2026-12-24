@@ -108,8 +108,8 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
-- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strict:true`**（`useUnknownInCatchVariables:false`），0 error）。三个均 0 error。
-- - **已知债**：`tsconfig.json`、`tsconfig.shared.json`、`tsconfig.client.json` 现已 **全部 `strict:true`**（host + scripts + tests + client.js，全 0 error）。剩余的是迁移时为过 tsc 补的显式 `any` 标注，可按域逐步换成更具体的类型（不是编译错误）。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
+- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strict:true`**，0 error）。三个均 0 error；三份配置的 strict 子项（含 `useUnknownInCatchVariables` / `noImplicitThis`）全部开启。
+- - **已知债**：`tsconfig.json`、`tsconfig.shared.json`、`tsconfig.client.json` 现已 **全部 `strict:true`**（host + scripts + tests + client.js，全 0 error；`useUnknownInCatchVariables` / `noImplicitThis` 也开启）。剩余的是迁移时为过 tsc 补的显式 `any` 标注，可按域逐步换成更具体的类型（不是编译错误）。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 

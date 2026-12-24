@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (strict 子项补全 + 额外严格开关 — 2026-12-24)
+
+- **`useUnknownInCatchVariables: true` 在三份 tsconfig 全开**：host/scripts 的 79 个 catch 变量改为显式 `catch (e: any)`（与开启前等价）；client 的 5 处 catch 用 JSDoc 收窄（`/** @type {any} */ (e).code`、`err.message`）。主配置 & shared 从 114 条降到 0。
+- **`client` 的 `noImplicitThis: true`** 开启（0 error）。
+- **两份 tsconfig 追加零成本严格开关**（均 0 error，不改运行行为）：`exactOptionalPropertyTypes`、`noImplicitOverride`、`noUncheckedSideEffectImports`、`erasableSyntaxOnly`（保证 Node type stripping 能跑 TS 源）、`isolatedModules`。试过 `verbatimModuleSyntax` 会改 `shared/types.js` 的 emit（typedef 注释被保留），已移除。
+- 文档：GLOSSARY 的 `strict` 词条（此前仍写 strict:false）与 README/CONTRIBUTING/ARCHITECTURE 的 strict 说明同步为「全部 strict 子项开启」。
+
 ### Changed (client noImplicitAny cleared →全部 tsconfig strict:true — 2026-12-24)
 
 - **`tsconfig.client.json` 升为 `strict:true`**（`useUnknownInCatchVariables:false`，与主配置一致）：`client.js` 在 strict 下 **0 error**（此前 noImplicitAny 293 条）。至此三份 tsconfig 全部 strict:true，全仓 0 error。

@@ -14,7 +14,12 @@
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"],
     "types": [],
-    "useUnknownInCatchVariables": true
+    "useUnknownInCatchVariables": true,
+    "exactOptionalPropertyTypes": true,
+    "noImplicitOverride": true,
+    "noUncheckedSideEffectImports": true,
+    "erasableSyntaxOnly": true,
+    "isolatedModules": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }
