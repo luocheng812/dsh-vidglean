@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { createChromeLogin, findChrome, toNetscapeCookies, summarizeCookies } from '../../src/host/media/chrome-login.ts';
 import type { RouteContext } from '../../src/host/http/http.ts';
+import type { ChromeLoginDeps } from '../../src/host/media/chrome-login.ts';
 
 const AUTH = [
   { name: 'SID', value: 'sid-v', domain: '.youtube.com', path: '/', secure: true, httpOnly: true, expires: 1900000000, hostOnly: false },
@@ -61,6 +62,76 @@ function fakeChild(): FakeChild {
     c.killed = true;
   };
   return c;
+}
+
+type ScriptedSocketMode = 'noise' | 'error-reply' | 'error-event' | 'close' | 'throw-send' | 'ctor-throw' | 'timeout';
+
+/** Minimal WebSocket stand-in so the module's non-injected default CDP request can be exercised offline. */
+function makeScriptedSockets(mode: ScriptedSocketMode) {
+  class ScriptedSocket extends EventTarget {
+    static created = 0;
+    static instances: ScriptedSocket[] = [];
+    readonly url: string;
+    readonly index: number;
+    sent: string[] = [];
+    closed = 0;
+
+    constructor(url: string) {
+      super();
+      this.index = ++ScriptedSocket.created;
+      if (mode === 'ctor-throw' && this.index === 2) throw new Error('invalid websocket url');
+      this.url = url;
+      ScriptedSocket.instances.push(this);
+      queueMicrotask(() => this.dispatchEvent(new Event('open')));
+    }
+
+    send(data: string): void {
+      this.sent.push(String(data));
+      const req = JSON.parse(String(data)) as { method?: string };
+      if (mode === 'noise' && this.index === 1) {
+        this.deliver('not json');
+        this.deliver(JSON.stringify([]));
+        this.deliver(JSON.stringify({ id: 2, result: { cookies: VISITOR } }));
+        this.deliver(JSON.stringify({ id: 1, result: { cookies: AUTH } }));
+        return;
+      }
+      if (this.index === 2) {
+        if (mode === 'error-reply') {
+          this.deliver(JSON.stringify({ id: 1, error: { message: 'boom' } }));
+          return;
+        }
+        if (mode === 'error-event') {
+          this.dispatchEvent(new Event('error'));
+          return;
+        }
+        if (mode === 'close') {
+          this.dispatchEvent(new Event('close'));
+          return;
+        }
+        if (mode === 'throw-send') throw new Error('send failed');
+        if (mode === 'timeout') return;
+      }
+      const result = req.method === 'Storage.getCookies' ? { cookies: AUTH } : {};
+      this.deliver(JSON.stringify({ id: 1, result }));
+    }
+
+    close(): void {
+      this.closed++;
+    }
+
+    private deliver(data: string): void {
+      const ev = new Event('message');
+      Object.defineProperty(ev, 'data', { value: data });
+      this.dispatchEvent(ev);
+    }
+  }
+  return { ScriptedSocket, instances: ScriptedSocket.instances };
+}
+
+function depsWithout(h: ReturnType<typeof harness>, omit: Array<'request' | 'fetchJson' | 'getFreePort'>): ChromeLoginDeps {
+  const deps: ChromeLoginDeps = { ...h.deps };
+  for (const key of omit) delete deps[key];
+  return deps;
 }
 
 /** Build a fake login environment whose CDP cookie jar is `state.jar` and whose browser is 'alive'. */
@@ -407,4 +478,291 @@ test('chrome login routes: start/status/finish/cancel are wired and never echo c
   } finally {
     routes.setChromeLogin();
   }
+});
+
+test('default CDP WebSocket request: reads Storage.getCookies, ignores non-JSON/wrong-id messages, closes the socket', async () => {
+  const { ScriptedSocket, instances } = makeScriptedSockets('noise');
+  const realWebSocket = globalThis.WebSocket;
+  globalThis.WebSocket = ScriptedSocket as unknown as typeof WebSocket;
+  try {
+    const h = harness({ jar: AUTH });
+    const login = createChromeLogin(depsWithout(h, ['request']));
+    await login.start();
+    const s = await login.status();
+    assert.equal(s.phase, 'waiting');
+    assert.equal(s.loggedIn, true);
+    assert.equal(s.cookieCount, 3);
+    assert.equal(s.ytCookieCount, 3);
+    assert.equal(instances.length, 1, 'status sent one CDP request');
+    const sock = instances[0]!;
+    assert.equal(sock.url, 'ws://127.0.0.1:9333/devtools/browser/x');
+    assert.deepEqual(JSON.parse(sock.sent[0] ?? ''), { id: 1, method: 'Storage.getCookies', params: {} });
+    assert.equal(sock.closed, 1, 'the socket is closed after the matching response');
+    await login.cancel();
+  } finally {
+    globalThis.WebSocket = realWebSocket;
+  }
+});
+
+test('default CDP WebSocket request: protocol errors surface as YT_LOGIN_CDP without saving cookies', async () => {
+  const realWebSocket = globalThis.WebSocket;
+  try {
+    for (const mode of ['error-reply', 'error-event', 'close', 'throw-send', 'ctor-throw'] as const) {
+      globalThis.WebSocket = makeScriptedSockets(mode).ScriptedSocket as unknown as typeof WebSocket;
+      const h = harness({ jar: AUTH });
+      const login = createChromeLogin(depsWithout(h, ['request']));
+      await login.start();
+      const r = await login.finish();
+      assert.equal(r.ok, false, `${mode}: finish must fail`);
+      assert.equal(r.code, 'YT_LOGIN_CDP', `${mode}: CDP failure code`);
+      assert.equal(h.state.saved, null, `${mode}: nothing saved`);
+      await login.cancel();
+    }
+  } finally {
+    globalThis.WebSocket = realWebSocket;
+  }
+});
+
+test('default CDP WebSocket request: a silent DevTools socket times out after 6s', async (t) => {
+  const { ScriptedSocket, instances } = makeScriptedSockets('timeout');
+  const realWebSocket = globalThis.WebSocket;
+  globalThis.WebSocket = ScriptedSocket as unknown as typeof WebSocket;
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const h = harness({ jar: AUTH });
+    const login = createChromeLogin(depsWithout(h, ['request']));
+    await login.start();
+    const pending = login.finish();
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(instances.length, 2, 'probe then cookie import both opened a socket');
+    t.mock.timers.tick(6000);
+    const r = await pending;
+    assert.equal(r.ok, false);
+    assert.equal(r.code, 'YT_LOGIN_CDP');
+    assert.equal(h.state.saved, null);
+    assert.equal(instances[1]!.closed, 1, 'timed-out socket is closed');
+    await login.cancel();
+  } finally {
+    t.mock.timers.reset();
+    globalThis.WebSocket = realWebSocket;
+  }
+});
+
+test('default getFreePort allocates a local port that start passes to Chrome and the CDP probe', async () => {
+  const h = harness({ jar: VISITOR });
+  const versions: string[] = [];
+  h.deps.fetchJson = async (url) => {
+    versions.push(url);
+    return { webSocketDebuggerUrl: 'ws://127.0.0.1:1/devtools/browser/port' };
+  };
+  const login = createChromeLogin(depsWithout(h, ['getFreePort']));
+  const s = await login.start();
+  assert.equal(s.phase, 'waiting');
+  const m = /^http:\/\/127\.0\.0\.1:(\d+)\/json\/version$/.exec(versions[0] ?? '');
+  assert.ok(m, 'the probe URL uses the allocated loopback port');
+  const port = Number(m[1]);
+  assert.ok(Number.isInteger(port) && port > 0 && port <= 65535);
+  assert.equal(h.state.spawnArgs!.args.includes(`--remote-debugging-port=${port}`), true);
+  await login.cancel();
+});
+
+test('default fetchJson fetches /json/version with a timeout signal and parses its JSON', async () => {
+  const h = harness({ jar: VISITOR });
+  const realFetch = globalThis.fetch;
+  const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify({ webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/fetch' }), { status: 200 });
+  }) as unknown as typeof globalThis.fetch;
+  try {
+    const login = createChromeLogin(depsWithout(h, ['fetchJson']));
+    const s = await login.start();
+    assert.equal(s.phase, 'waiting');
+    assert.equal(calls[0]!.url, 'http://127.0.0.1:9333/json/version');
+    assert.ok(calls[0]!.init?.signal instanceof AbortSignal, 'fetch is bounded by an AbortSignal timeout');
+    assert.equal(calls[0]!.init?.signal?.aborted, false);
+    await login.cancel();
+    assert.equal(h.state.removed.length, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('chrome login session: temp-profile removal retries after transient Windows locks and gives up after 5 failures', async () => {
+  const h = harness({ jar: VISITOR });
+  let attempts = 0;
+  const sleeps: number[] = [];
+  h.deps.rmrf = async () => {
+    attempts++;
+    if (attempts < 3) throw new Error('EBUSY');
+  };
+  h.deps.sleep = async (ms) => {
+    sleeps.push(ms);
+  };
+  const login = createChromeLogin({ ...h.deps });
+  await login.start();
+  assert.deepEqual(await login.cancel(), { active: false, phase: 'idle' });
+  assert.equal(attempts, 3, 'removal is retried until the lock clears');
+  assert.deepEqual(sleeps, [300, 300]);
+
+  const h2 = harness({ jar: VISITOR });
+  let failed = 0;
+  const waits: number[] = [];
+  h2.deps.rmrf = async () => {
+    failed++;
+    throw new Error('EPERM');
+  };
+  h2.deps.sleep = async (ms) => {
+    waits.push(ms);
+  };
+  const login2 = createChromeLogin({ ...h2.deps });
+  await login2.start();
+  assert.deepEqual(await login2.cancel(), { active: false, phase: 'idle' }, 'cancel still resolves when removal never succeeds');
+  assert.equal(failed, 5);
+  assert.equal(waits.length, 5);
+});
+
+test('chrome login session: a browser error event marks the session failed; a later start disposes it and relaunches', async () => {
+  const h = harness({ jar: AUTH });
+  const children: FakeChild[] = [];
+  h.deps.spawn = () => {
+    const c = fakeChild();
+    children.push(c);
+    return c;
+  };
+  h.deps.request = async (_ws, method) => {
+    if (method === 'Browser.close') {
+      h.state.closed++;
+      return {};
+    }
+    return { cookies: h.state.jar };
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  assert.equal(children.length, 1);
+  const again = await login.start();
+  assert.equal(again.active, true);
+  assert.equal(again.phase, 'waiting');
+  assert.equal(children.length, 1, 'start on the live session reuses it instead of spawning another browser');
+  children[0]!.emit('error', new Error('renderer failed'));
+  let s = await login.status();
+  assert.equal(s.phase, 'error');
+  assert.equal(s.active, false);
+  const restarted = await login.start();
+  assert.equal(restarted.phase, 'waiting');
+  assert.equal(children.length, 2, 'a failed session is replaced');
+  assert.equal(children[0]!.killed, true);
+  assert.equal(h.state.closed, 1, 'old window closed through CDP first');
+  assert.equal(h.state.removed.length, 1, 'old temp profile removed');
+  children[0]!.emit('error', new Error('late error from the old browser'));
+  s = await login.status();
+  assert.equal(s.phase, 'waiting', 'a stale child error must not poison the new session');
+  assert.equal(s.active, true);
+  await login.cancel();
+  assert.equal(children[1]!.killed, true);
+  assert.deepEqual(await login.status(), { active: false, phase: 'idle' });
+});
+
+test('chrome login session: start after the window closed disposes the old profile and opens a fresh session', async () => {
+  const h = harness({ jar: VISITOR });
+  const children: FakeChild[] = [];
+  h.deps.spawn = () => {
+    const c = fakeChild();
+    children.push(c);
+    return c;
+  };
+  h.deps.request = async (_ws, method) => {
+    if (method === 'Browser.close') {
+      h.state.closed++;
+      return {};
+    }
+    return { cookies: h.state.jar };
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  children[0]!.exitCode = 0;
+  children[0]!.emit('exit', 0, null);
+  assert.equal((await login.status()).phase, 'closed');
+  const r = await login.start();
+  assert.equal(r.phase, 'waiting');
+  assert.equal(children.length, 2);
+  assert.equal(h.state.closed, 1);
+  assert.equal(h.state.removed.length, 1);
+  await login.cancel();
+});
+
+test('chrome login session: status keeps a starting session alive through CDP failures, then detects a dead child', async () => {
+  const h = harness({ jar: VISITOR });
+  h.deps.fetchJson = async () => {
+    throw new Error('ECONNREFUSED');
+  };
+  h.deps.sleep = async (ms) => {
+    h.state.t += ms + 20000; // let the start wait loop hit its 12s deadline without real waiting
+  };
+  const login = createChromeLogin(h.deps);
+  let s = await login.start();
+  assert.equal(s.phase, 'starting');
+  assert.equal(s.active, true);
+  s = await login.status();
+  assert.equal(s.phase, 'starting', 'a failed probe while booting leaves the phase as starting');
+  await login.cancel();
+});
+
+test('chrome login session: a browser that dies while a waiting session is probed is reported closed', async () => {
+  const h = harness({ jar: VISITOR });
+  let dieDuringFetch = false;
+  h.deps.fetchJson = async () => {
+    if (dieDuringFetch) {
+      h.child.exitCode = 1; // the browser dies while the CDP probe is in flight
+      throw new Error('ECONNREFUSED');
+    }
+    return { webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/x' };
+  };
+  const login = createChromeLogin(h.deps);
+  let s = await login.start();
+  assert.equal(s.phase, 'waiting');
+  dieDuringFetch = true;
+  s = await login.status();
+  assert.equal(s.phase, 'closed', 'a dead child discovered in the probe catch path becomes closed');
+  assert.equal(s.active, false);
+  assert.equal((await login.finish()).code, 'YT_LOGIN_CLOSED');
+  await login.cancel();
+});
+
+test('chrome login session: status degrades to waiting when a live browser is temporarily unreachable on CDP', async () => {
+  const h = harness({ jar: VISITOR });
+  let fail = false;
+  h.deps.fetchJson = async () => {
+    if (fail) throw new Error('ECONNREFUSED');
+    return { webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/x' };
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  fail = true;
+  const s = await login.status();
+  assert.equal(s.phase, 'waiting');
+  assert.equal(s.active, true, 'a transient CDP failure does not close a live browser session');
+  await login.cancel();
+});
+
+test('chrome login session: cookies that stop looking signed in between probe and import are rejected as not ready', async () => {
+  const h = harness({ jar: AUTH });
+  let getCookies = 0;
+  h.deps.request = async (_ws, method) => {
+    if (method === 'Storage.getCookies') {
+      getCookies++;
+      return { cookies: getCookies === 1 ? AUTH : VISITOR };
+    }
+    return {};
+  };
+  const login = createChromeLogin(h.deps);
+  await login.start();
+  const r = await login.finish();
+  assert.equal(r.ok, false);
+  assert.equal(r.code, 'YT_LOGIN_NOT_READY');
+  assert.equal(r.phase, 'waiting');
+  assert.equal(getCookies, 2, 'probe saw auth, the import re-read the now-visitor jar');
+  assert.equal(h.state.saved, null, 'a jar without auth cookies must never be persisted');
+  assert.equal(h.state.removed.length, 0, 'the window stays open so the user can sign in again and retry');
+  await login.cancel();
 });

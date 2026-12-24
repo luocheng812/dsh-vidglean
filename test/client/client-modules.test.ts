@@ -4051,7 +4051,23 @@ test('P1-C ASR models: tiny and large-v3 are offered, selecting persists, and an
 // ---------------------------------------------------------------------------
 
 const HOME_FIXTURE = {
-  stats: { videos: 3, reviewed: 1, learning: 1, mastered: 1, reviewCount: 9, cards: 64, quiz: 33, chapters: 18, concepts: 20, chat: 3, favorites: 2, collections: 4 },
+  stats: {
+    videos: 3,
+    reviewed: 1,
+    learning: 1,
+    mastered: 1,
+    reviewCount: 9,
+    cards: 64,
+    quiz: 33,
+    chapters: 18,
+    concepts: 20,
+    chat: 3,
+    favorites: 2,
+    collections: 4,
+    reviewsToday: 2,
+    reviewsLast7Days: 5,
+  },
+  reviewHistory: Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-0${(i % 9) + 1}`, count: i === 13 ? 2 : i === 12 ? 1 : 0 })),
   queue: [
     {
       id: 'v1',
@@ -4093,6 +4109,11 @@ test('knowledge home: renders stats, the static review queue, concept index and 
   assert.equal(stats.length, 6, 'six stat tiles');
   assert.ok(text.includes('今日复习'));
   assert.ok(text.includes('SM-2 间隔重复'), 'the SM-2 queue semantics are stated explicitly');
+  assert.ok(text.includes('复习记录（近 14 天）'), 'the review activity strip labels its history window');
+  assert.ok(text.includes('今日 2 次') && text.includes('近 7 天 5 次'), 'today and 7-day review counters render');
+  const bars = collectNodes(app.tree, (n) => classHas(n, 'vg-review-bar'));
+  assert.equal(bars.length, 14, 'one bar per day of the 14-day window');
+  assert.equal(bars.filter((b) => classHas(b, 'vg-review-bar-on')).length, 2, 'only days with reviews are highlighted');
   assert.ok(text.includes('新学') && text.includes('待复习'), 'queue reasons localized');
   // Clicking the review button jumps straight to the cards tab.
   const reviewBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '去复习')[0];

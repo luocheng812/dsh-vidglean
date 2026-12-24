@@ -74,6 +74,16 @@ export interface HomeStats {
   overdue: number;
   /** Earliest future dueAt across the library (absent when nothing is scheduled). */
   nextDueAt?: string | null | undefined;
+  /** Review actions recorded today (local date, from reviews.jsonl). */
+  reviewsToday: number;
+  /** Review actions recorded over the current local day + the previous 6 days. */
+  reviewsLast7Days: number;
+}
+
+/** One day of the review-activity history (local calendar date, oldest first). */
+export interface HomeReviewDay {
+  date: string;
+  count: number;
 }
 
 /** One of the newest videos on the home page. */
@@ -97,6 +107,8 @@ export interface KnowledgeHome {
   queue: HomeQueueItem[];
   concepts: HomeConcept[];
   recent: HomeRecentItem[];
+  /** Review counts for the last 14 local days (oldest first, zero-filled). */
+  reviewHistory: HomeReviewDay[];
 }
 
 /** Options for knowledgeHome(); now is injectable for deterministic tests. */
@@ -121,6 +133,21 @@ function countOf(v: unknown) {
 function toCount(v: unknown) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
+}
+
+/** Local calendar day of a timestamp as YYYY-MM-DD (the same clock the UI shows). */
+function dayKey(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** A local day shifted by `delta` days: reuse Date's calendar arithmetic without DST surprises. */
+function shiftDay(ms: number, delta: number): string {
+  const d = new Date(ms);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + delta);
+  return dayKey(d.getTime());
 }
 
 /** Shapes of the optional artifact fields read here; every field is validated at use. */
@@ -277,6 +304,8 @@ export async function knowledgeHome({ now = new Date() }: KnowledgeHomeOptions =
     lastReviewedAt: null,
     dueToday: 0,
     overdue: 0,
+    reviewsToday: 0,
+    reviewsLast7Days: 0,
   };
   const collectionSet = new Set<string>();
   const conceptMap = new Map<string, HomeConcept>();
@@ -358,6 +387,26 @@ export async function knowledgeHome({ now = new Date() }: KnowledgeHomeOptions =
   queue.sort((a, b) => compareQueue(a, b, nowValue));
   if (nextDueAt !== null) (stats as HomeStats & { nextDueAt?: string | null }).nextDueAt = nextDueAt;
 
+  // Review activity history from the best-effort reviews.jsonl log (0 on legacy libraries).
+  const historyCounts = new Map<string, number>();
+  try {
+    for (const e of await store.readReviewLog(5000)) {
+      const ms = Date.parse(e.at);
+      if (!Number.isFinite(ms)) continue;
+      const key = dayKey(ms);
+      historyCounts.set(key, (historyCounts.get(key) ?? 0) + 1);
+    }
+  } catch {
+    /* history is best-effort: an unreadable log must not fail the home payload */
+  }
+  const reviewHistory: HomeReviewDay[] = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = shiftDay(nowValue, -i);
+    reviewHistory.push({ date, count: historyCounts.get(date) ?? 0 });
+  }
+  stats.reviewsToday = historyCounts.get(shiftDay(nowValue, 0)) ?? 0;
+  stats.reviewsLast7Days = reviewHistory.slice(-7).reduce((sum, d) => sum + d.count, 0);
+
   const recent: HomeRecentItem[] = rows.slice(0, RECENT_LIMIT).map(({ summary: s, counts }) => ({
     id: s.id,
     title: s.title ?? '',
@@ -372,7 +421,7 @@ export async function knowledgeHome({ now = new Date() }: KnowledgeHomeOptions =
     hasNotes: Boolean(s.hasNotes),
   }));
 
-  return { stats, queue: queue.slice(0, QUEUE_LIMIT), concepts, recent };
+  return { stats, queue: queue.slice(0, QUEUE_LIMIT), concepts, recent, reviewHistory };
 }
 
 /** Alias kept for the route/handler naming in the original contract. */

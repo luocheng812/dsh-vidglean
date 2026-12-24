@@ -1038,6 +1038,92 @@ test('notes reduce prompt compaction stays within budget and keeps chunk coverag
   assert.equal(notes.title, '全片总主题');
 });
 
+test('notes reduce prompt marks excerpted blocks and evenly samples head+tail when even one short digest per block cannot fit', async () => {
+  const tr = longTranscript(120, 900); // 3 map chunks
+  const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
+  assert.equal(total, 3);
+  const chunkHeaders = (promptText: string): string[] => [...promptText.matchAll(/### 第 (\d+) \/ (\d+) 块/g)].map((m) => m[1]!);
+  /** Huge per-chunk digests: every block is far larger than the per-block allowance. */
+  const hugeDigest = (info: ChunkInfo): Notes => {
+    const n = chunkNotes(info);
+    n.chapters[0]!.summary = '很长的本章摘要'.repeat(4500);
+    return n;
+  };
+  /** A long video description enlarges the reduce header and leaves room for only 2 / 1 blocks. */
+  const run = async (descLen: number, id: string) => {
+    const meta = { ...META, id, desc: '简'.repeat(descLen) };
+    const ctx = fakeCtx((options) => (options.system === prompts.NOTES_CHUNK_SYSTEM ? JSON.stringify(hugeDigest(chunkInfo(options))) : JSON.stringify(finalNotes(tr))));
+    const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr });
+    assert.equal(ctx.calls.length, total + 1);
+    assert.equal(notes.title, '全片总主题', 'the reduce answer is still what is returned');
+    const reducePrompt = ctx.calls[total]!.messages[0].content[0].text;
+    assert.ok(reducePrompt.length <= chunks.NOTES_REDUCE_INPUT_BUDGET, `reduce prompt length=${reducePrompt.length}`);
+    assert.ok(reducePrompt.includes(prompts.metaBlock(meta)), 'compaction keeps the metadata header');
+    assert.ok(reducePrompt.includes('【分块笔记】'));
+    assert.ok(reducePrompt.includes('…[本块笔记节选]…'), 'oversized blocks are marked as excerpts');
+    return { reducePrompt, headers: chunkHeaders(reducePrompt) };
+  };
+  // budget allows the marker alone for 2 blocks (240 chars each) -> evenly sampled picks [0, 2]
+  const two = await run(51200, 'notes-compact-two');
+  assert.deepEqual(two.headers, ['1', '3'], 'keeps the first and last block instead of only leading blocks');
+  assert.equal(two.reducePrompt.split('…[本块笔记节选]…').length - 1, 2, 'each kept block carries exactly one excerpt marker');
+  // budget allows only 1 block -> picks [0] instead of sampling to an empty set
+  const one = await run(51400, 'notes-compact-one');
+  assert.deepEqual(one.headers, ['1'], 'with room for one block only the first block survives');
+  assert.equal(one.reducePrompt.split('…[本块笔记节选]…').length - 1, 1);
+});
+
+test('notes: chunks<=1 despite transcriptNeedsChunking falls back to the single-shot prompt (no chunk cache) and repairs timestamps', async () => {
+  // 5100 blank segments make transcriptNeedsChunking() true while chunkTranscript() emits just one chunk.
+  const tr: Transcript = {
+    language: 'zh',
+    duration: 3600,
+    segments: [...Array.from({ length: 5100 }, () => seg(0, 0, '   ')), seg(3600, 3610, '结尾真实转写内容FINAL')],
+  };
+  assert.equal(chunks.transcriptNeedsChunking(tr, chunks.NOTES_INPUT_BUDGET), true);
+  assert.equal(chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length, 1);
+  const id = 'notes-single-chunk-fallback';
+  const ctx = fakeCtx(() =>
+    JSON.stringify({
+      title: '回退成功',
+      overview: '单块回退',
+      chapters: [{ start: 3600, title: '结尾章', summary: '结尾', points: [] }],
+      concepts: [],
+      formulas: [],
+      tips: [],
+      takeaways: [],
+    })
+  );
+  const notes = await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id }, transcript: tr });
+  assert.equal(ctx.calls.length, 1, 'fallback makes one plain NOTES_SYSTEM call, not map/reduce');
+  assert.equal(ctx.calls[0]!.system, prompts.NOTES_SYSTEM);
+  assert.equal(ctx.calls[0]!.maxTokens, 6144);
+  const prompt = ctx.calls[0]!.messages[0].content[0].text;
+  assert.ok(prompt.includes('【转写稿（带时间戳）】'));
+  assert.ok(prompt.includes('因上下文限制被省略'), 'the fallback reuses the budgeted transcriptForPrompt output');
+  assert.ok(prompt.includes('结尾真实转写内容FINAL'), 'the tail transcript survives the fallback budget');
+  assert.equal(notes.title, '回退成功');
+  assert.equal(notes.chapters[0]!.start, 3599, 'timestamp repair clamps the fallback answer to the transcript duration');
+  await assert.rejects(() => readFile(notesMod.notesChunksPath(id), 'utf8'), 'the fallback path never creates a per-chunk cache');
+});
+
+test('notes: chunks<=1 fallback with illegal JSON raises BAD_JSON after a single single-shot call', async () => {
+  const tr: Transcript = {
+    language: 'zh',
+    duration: 3600,
+    segments: [...Array.from({ length: 5100 }, () => seg(0, 0, '')), seg(3600, 3610, '结尾真实转写内容FINAL')],
+  };
+  assert.equal(chunks.transcriptNeedsChunking(tr, chunks.NOTES_INPUT_BUDGET), true);
+  assert.equal(chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length, 1);
+  const ctx = fakeCtx(() => '完全不是 JSON');
+  await assert.rejects(
+    () => notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id: 'notes-single-chunk-bad-json' }, transcript: tr }),
+    (e) => errorLike(e).code === 'BAD_JSON' && /不是合法 JSON/.test(errorLike(e).message ?? '')
+  );
+  assert.equal(ctx.calls.length, 1);
+  assert.equal(ctx.calls[0]!.system, prompts.NOTES_SYSTEM);
+});
+
 test('transcript just under each single-shot budget stays single-call; above it chunks', async () => {
   // 1 segment whose formatted line is just inside each budget's 88% head -> no chunking
   const make = (budget: number) => {

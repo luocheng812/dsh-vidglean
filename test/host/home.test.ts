@@ -56,10 +56,16 @@ test('empty library returns zeroed stats and empty queue/concepts/recent', async
       lastReviewedAt: null,
       dueToday: 0,
       overdue: 0,
+      reviewsToday: 0,
+      reviewsLast7Days: 0,
     },
     queue: [],
     concepts: [],
     recent: [],
+    reviewHistory: Array.from({ length: 14 }, (_, i) => ({
+      date: new Date(NOW.getTime() - (13 - i) * 86400000).toISOString().slice(0, 10),
+      count: 0,
+    })),
   });
 });
 
@@ -123,6 +129,8 @@ test('stats aggregates states, counts, favorites, unique collections and latest 
     lastReviewedAt: '2026-01-05T00:00:00.000Z',
     dueToday: 0,
     overdue: 0,
+    reviewsToday: 0,
+    reviewsLast7Days: 0,
   });
 });
 

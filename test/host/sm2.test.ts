@@ -117,3 +117,50 @@ test('knowledgeHome: dueToday/overdue/nextDueAt count SM-2 dueAt and sort overdu
   assert.equal(out.queue[2]!.id, 'h-future');
   assert.equal(out.queue[0]!.dueAt, '2026-05-20T00:00:00.000Z');
 });
+
+test('setReview appends one reviews.jsonl line per accepted review (grade recorded when given)', async () => {
+  const id = 'sm2-log';
+  await mkdir(join(store.LIB_DIR, id), { recursive: true });
+  await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: 'Log', createdAt: '2026-01-01T00:00:00.000Z' }));
+  await store.setReview(id, '', 'good');
+  await store.setReview(id, 'reviewed');
+  await assert.rejects(() => store.setReview(id, 'learning', 'bogus'), /无效的复习评分/);
+  const entries = (await store.readReviewLog()).filter((e) => e.id === id);
+  assert.equal(entries.length, 2, 'only accepted reviews are logged (the invalid grade is not)');
+  assert.equal(entries[0]!.grade, 5, 'a grade-aware review records the normalized quality');
+  assert.equal(entries[0]!.state, 'reviewed');
+  assert.equal(entries[1]!.grade, null, 'a legacy state-only review records a null grade');
+  assert.ok(
+    entries.every((e) => Number.isFinite(Date.parse(e.at))),
+    'each line carries an ISO timestamp'
+  );
+});
+
+test('knowledgeHome builds a zero-filled 14-day review history and today/7-day counters from reviews.jsonl', async () => {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const now = new Date(2026, 5, 15, 12, 0, 0);
+  const at = (daysAgo: number, hour: number) => new Date(2026, 5, 15 - daysAgo, hour, 0, 0).toISOString();
+  const lines = [
+    JSON.stringify({ at: at(0, 9), id: 'h1', state: 'reviewed', grade: 5 }),
+    JSON.stringify({ at: at(0, 10), id: 'h2', state: 'learning', grade: 1 }),
+    JSON.stringify({ at: at(1, 9), id: 'h1', state: 'reviewed', grade: 4 }),
+    JSON.stringify({ at: at(6, 9), id: 'h3', state: 'reviewed', grade: 3 }),
+    JSON.stringify({ at: at(10, 9), id: 'h2', state: 'reviewed', grade: null }),
+    JSON.stringify({ at: at(20, 9), id: 'h1', state: 'reviewed', grade: 5 }),
+    'not json at all',
+    JSON.stringify({ at: 'garbage', id: 'h1', state: 'reviewed' }),
+  ];
+  await writeFile(store.REVIEW_LOG_FILE, `${lines.join('\n')}\n`, 'utf8');
+  const out = await knowledgeHome({ now });
+  assert.equal(out.reviewHistory.length, 14);
+  assert.equal(out.reviewHistory[13]!.date, day(now));
+  assert.equal(out.reviewHistory[0]!.date, day(new Date(2026, 5, 2)));
+  assert.deepEqual(
+    out.reviewHistory.map((d) => d.count),
+    [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2],
+    '2 today, 1 yesterday, 1 six days ago (inside 7d), 1 ten days ago, 1 twenty days ago (outside window)'
+  );
+  assert.equal(out.stats.reviewsToday, 2);
+  assert.equal(out.stats.reviewsLast7Days, 4);
+});

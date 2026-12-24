@@ -299,7 +299,7 @@ test('router registers GET /knowledge-home and only GET /media; POST gets 404', 
   assert.equal(home.status, 200);
   const body = await home.json();
   assert.equal(body.ok, true);
-  assert.deepEqual(Object.keys(body.value).sort(), ['concepts', 'queue', 'recent', 'stats']);
+  assert.deepEqual(Object.keys(body.value).sort(), ['concepts', 'queue', 'recent', 'reviewHistory', 'stats']);
   assert.equal(body.value.stats.videos, 13);
   assert.equal(body.value.queue.length, 0, 'seeded fixture videos have no cards/quiz');
   assert.equal(body.value.recent.length, 5);

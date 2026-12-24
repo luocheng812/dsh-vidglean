@@ -4,6 +4,18 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (复习历史 reviews.jsonl + 冲突值明细 — 2026-12-24)
+
+- **每日复习统计**：`store.setReview` 每次被接受的复习都会向数据根 `reviews.jsonl` 追加一行 `{ at, id, state, grade }`（grade 为归一后的 SM-2 质量或 `null`；best-effort，写失败不影响复习本身）。`readReviewLog(max=5000)` 读取并跳过坏行；`knowledgeHome()` 新增 `stats.reviewsToday` / `stats.reviewsLast7Days` 与 `reviewHistory`（近 14 个本地自然日，按天计数、零填充）；首页 hero 新增「复习记录（近 14 天）」细条与今日/近 7 天徽标（i18n zh/en 各 +3 key）。不是连续打卡 streak，也不在删除视频时改写历史。
+- **知识包 merge 冲突带值**：`ImportConflict` 追加可选 `local` / `incoming`（单行、最多 160 字的紧凑预览）——保留的本地值与未采用的包内值都能看到。notes 的条目冲突改为具体字段 `notes.chapters` / `notes.concepts` / `notes.formulas` / `notes.tips` / `notes.takeaways`（不再是一行笼统的 `notes.entries`）；`summary` / `notes.overview` / `notes.title` 也带两边的值；cards/quiz/chat 仍按字段记一行且带首条冲突值。
+- 测试：新增 reviews.jsonl 写入/读取与 14 天历史聚合 2 例、冲突值明细断言、首页复习记录条客户端断言；kb/sm2/home/client 测试同步。
+
+### Fixed (覆盖补测 + bili 两处真实缺陷 — 2026-12-24)
+
+- **`bilibili` 短链丢分 P**：`resolveInput` 跟随 b23.tv 重定向后 `page: extractPage(loc) || extractPage(raw)` 的兜底此前永远不生效（`extractPage()` 无 `p=` 时返回 1 而非 0），重定向丢掉 `?p=` 时短链的 `p=2` 会变成第 1 P。`extractPage(text, fallback=1)` 增加可选回退值，`resolveInput` 改传 `extractPage(raw)`；无 `p=` 的普通链接仍为 1（向后兼容）。
+- **中文字幕排序**：`getSubtitleList` 的 `rank()` 先把 `lan` 小写再与 `zh-CN` / `zh-Hans` 比较，精确中文轨永远拿不到 90 分，导致 `zh-CN` 与 `zh-Hant` 同分、AI 字幕排第一。比较改用小写字面量后 `zh-CN` 稳定领先 `ai-zh`，`zh-Hant` 随后。
+- **覆盖补测**（不涉行为）：`youtube.ts` 9→35 用例（行覆盖约 84%）、`chrome-login.ts` 11→23 用例（行约 99.4%）、`bili.ts` 29 个新用例（行约 98.9%）、`notes.ts` 3 个长视频压缩/回退用例（行约 99.6%）；`node:test` 用例 673 → 745（38 文件）。仍未覆盖的多是真联网/真 Chrome 才能走到的分支（yt-dlp 下载与校验、ws 超时等已用 fake 时钟覆盖）。
+
 ### Fixed (收尾复盘 — 2026-12-24)
 
 - **perSite 设置回填**：`loadStatus` 之前没有把 `status.settings.perSite` 合入客户端 settings，导致页面刷新/重新加载状态后逐站点覆盖被清空（保存才会写回，但加载不显示）；已加入 `perSite` 的脏检查回填与 `DRAFT_FIELDS`（编辑中不被 loadStatus 覆盖），记录在 `types/client-globals.d.ts::VgStatusSettings`；新增客户端用例。

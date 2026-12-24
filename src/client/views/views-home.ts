@@ -106,6 +106,22 @@
               )
             )
           ),
+          h(
+            'div',
+            { className: 'vg-home-review-activity', 'aria-label': t('home.reviewActivity') },
+            h('span', { className: 'vg-home-sec-h' }, t('home.reviewActivity')),
+            h('span', { className: 'vg-badge' }, t('home.reviewToday', { n: homeCount(stats['reviewsToday']) })),
+            h('span', { className: 'vg-badge' }, t('home.review7d', { n: homeCount(stats['reviewsLast7Days']) })),
+            h(
+              'span',
+              { className: 'vg-home-review-bars', 'aria-hidden': 'true' },
+              homeList(hh['reviewHistory']).map((d, i) => {
+                const o = homeObj(d);
+                const n = homeCount(o['count']);
+                return h('span', { key: String(o['date'] || i), className: 'vg-review-bar' + (n > 0 ? ' vg-review-bar-on' : ''), title: String(o['date'] || '') + ' · ' + n });
+              })
+            )
+          ),
           h('button', { type: 'button', className: 'vg-btn vg-btn-kb vg-kb-enter', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open'))
         ),
         libCount

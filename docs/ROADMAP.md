@@ -1,6 +1,6 @@
 # VidGlean 观笺 — 未实现能力推进计划（ROADMAP）
 
-> **执行状态（2026-12-24 更新）**：除 **P0-A 发布收尾**（等用户确认版本号 + npm 登录，不自动 bump/push/发布）外，其余各项已落地：P0-B、P1-A、P1-B、P1-C、P2-A、P2-B、P2-C、P3-A、P3-B（随功能补测，gate 通过）。逐项交付见 CHANGELOG [Unreleased] 与各 commit；下面保留原计划作为验收记录。
+> **执行状态（2026-12-24 更新）**：除 **P0-A 发布收尾**（等用户确认版本号 + npm 登录，不自动 bump/push/发布）外，其余各项已落地：P0-B、P1-A（含每日复习历史 `reviews.jsonl`）、P1-B、P1-C（merge 冲突带 local/incoming 值预览）、P2-A、P2-B、P2-C、P3-A、P3-B（随功能补测，gate 通过）。逐项交付见 CHANGELOG [Unreleased] 与各 commit；下面保留原计划作为验收记录。
 > 本轮未 push、未打 tag、未发 npm（版本仍 0.6.0）。
 
 > 制定于 2026-12-24，基于 0.6.0 + 当前 main（67c15ed，显式 any 清零）。

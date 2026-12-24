@@ -25,6 +25,19 @@ function toCount(v) {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? Math.trunc(n) : 0;
 }
+/** Local calendar day of a timestamp as YYYY-MM-DD (the same clock the UI shows). */
+function dayKey(ms) {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+/** A local day shifted by `delta` days: reuse Date's calendar arithmetic without DST surprises. */
+function shiftDay(ms, delta) {
+  const d = new Date(ms);
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + delta);
+  return dayKey(d.getTime());
+}
 /** A plain JSON object viewed as T (not null, not an array); callers validate each field. */
 function asObject(v) {
   return v && typeof v === 'object' && !Array.isArray(v) ? v : null;
@@ -160,6 +173,8 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     lastReviewedAt: null,
     dueToday: 0,
     overdue: 0,
+    reviewsToday: 0,
+    reviewsLast7Days: 0,
   };
   const collectionSet = new Set();
   const conceptMap = new Map();
@@ -236,6 +251,25 @@ export async function knowledgeHome({ now = new Date() } = {}) {
   }
   queue.sort((a, b) => compareQueue(a, b, nowValue));
   if (nextDueAt !== null) stats.nextDueAt = nextDueAt;
+  // Review activity history from the best-effort reviews.jsonl log (0 on legacy libraries).
+  const historyCounts = new Map();
+  try {
+    for (const e of await store.readReviewLog(5000)) {
+      const ms = Date.parse(e.at);
+      if (!Number.isFinite(ms)) continue;
+      const key = dayKey(ms);
+      historyCounts.set(key, (historyCounts.get(key) ?? 0) + 1);
+    }
+  } catch {
+    /* history is best-effort: an unreadable log must not fail the home payload */
+  }
+  const reviewHistory = [];
+  for (let i = 13; i >= 0; i--) {
+    const date = shiftDay(nowValue, -i);
+    reviewHistory.push({ date, count: historyCounts.get(date) ?? 0 });
+  }
+  stats.reviewsToday = historyCounts.get(shiftDay(nowValue, 0)) ?? 0;
+  stats.reviewsLast7Days = reviewHistory.slice(-7).reduce((sum, d) => sum + d.count, 0);
   const recent = rows.slice(0, RECENT_LIMIT).map(({ summary: s, counts }) => ({
     id: s.id,
     title: s.title ?? '',
@@ -249,7 +283,7 @@ export async function knowledgeHome({ now = new Date() } = {}) {
     hasSummary: Boolean(s.hasSummary),
     hasNotes: Boolean(s.hasNotes),
   }));
-  return { stats, queue: queue.slice(0, QUEUE_LIMIT), concepts, recent };
+  return { stats, queue: queue.slice(0, QUEUE_LIMIT), concepts, recent, reviewHistory };
 }
 /** Alias kept for the route/handler naming in the original contract. */
 export const buildKnowledgeHome = knowledgeHome;

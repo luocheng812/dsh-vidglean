@@ -118,6 +118,10 @@ export interface KnowledgePackItemError {
 export interface ImportConflict {
   id: string;
   field: string;
+  /** Compact preview of the value that was kept (local). Absent only when a caller strips it. */
+  local?: string | undefined;
+  /** Compact preview of the pack's differing value that was not applied. */
+  incoming?: string | undefined;
 }
 
 /** Result of importKnowledgePack(). */
@@ -1143,40 +1147,54 @@ function mergeKey(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A compact, human-readable preview of a conflicting value (single line, bounded length). */
+function conflictPreview(value: unknown, max: number = 160): string {
+  const text = typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
 /**
  * Append the entries of `incoming` that are not already in `local` (by key). Local entries win on
- * collision; each collision whose payload differs is reported as one conflict (field name only).
+ * collision; each collision whose payload differs yields the pair of local/incoming values so the
+ * caller can report both what was kept and what was discarded.
  */
-function mergeByKey<T>(local: T[], incoming: T[] | null | undefined, keyOf: (item: T) => string): { out: T[]; conflicts: number } {
+function mergeByKey<T>(local: T[], incoming: T[] | null | undefined, keyOf: (item: T) => string): { out: T[]; conflicts: Array<{ local: T; incoming: T }> } {
   const out = local.slice();
   const seen = new Map<string, T>();
   for (const item of local) seen.set(keyOf(item), item);
-  let conflicts = 0;
+  const conflicts: Array<{ local: T; incoming: T }> = [];
   for (const item of incoming ?? []) {
     const key = keyOf(item);
     const prev = seen.get(key);
     if (prev === undefined) {
       out.push(item);
       seen.set(key, item);
-    } else if (mergeKey(prev) !== mergeKey(item)) conflicts += 1;
+    } else if (mergeKey(prev) !== mergeKey(item)) conflicts.push({ local: prev, incoming: item });
   }
   return { out, conflicts };
 }
 
+/** One conflict row without the id (the import loop adds the video id). */
+type ConflictDetail = Pick<ImportConflict, 'field' | 'local' | 'incoming'>;
+
+function entryConflicts<T>(field: string, conflicts: Array<{ local: T; incoming: T }>): ConflictDetail[] {
+  return conflicts.map(({ local, incoming }) => ({ field, local: conflictPreview(local), incoming: conflictPreview(incoming) }));
+}
+
 /** Merge `incoming` notes into the local notes, keeping local values on conflicts. */
-function mergeNotes(local: Notes, incoming: Notes | null): { notes: Notes; conflicts: string[] } {
-  const conflicts: string[] = [];
-  let c = 0;
+function mergeNotes(local: Notes, incoming: Notes | null): { notes: Notes; conflicts: ConflictDetail[] } {
+  const conflicts: ConflictDetail[] = [];
   const chapters = mergeByKey(local.chapters ?? [], incoming?.chapters, (x) => `${x.start}|${x.title}`);
-  c += chapters.conflicts;
+  conflicts.push(...entryConflicts('notes.chapters', chapters.conflicts));
   const concepts = mergeByKey(local.concepts ?? [], incoming?.concepts, (x) => x.term);
-  c += concepts.conflicts;
+  conflicts.push(...entryConflicts('notes.concepts', concepts.conflicts));
   const formulas = mergeByKey(local.formulas ?? [], incoming?.formulas, (x) => x.name);
-  c += formulas.conflicts;
+  conflicts.push(...entryConflicts('notes.formulas', formulas.conflicts));
   const tips = mergeByKey(local.tips ?? [], incoming?.tips, (x) => x);
-  c += tips.conflicts;
+  conflicts.push(...entryConflicts('notes.tips', tips.conflicts));
   const takeaways = mergeByKey(local.takeaways ?? [], incoming?.takeaways, (x) => x);
-  c += takeaways.conflicts;
+  conflicts.push(...entryConflicts('notes.takeaways', takeaways.conflicts));
   const notes: Notes = {
     ...local,
     chapters: chapters.out,
@@ -1185,11 +1203,14 @@ function mergeNotes(local: Notes, incoming: Notes | null): { notes: Notes; confl
     tips: tips.out,
     takeaways: takeaways.out,
   };
-  if (incoming && incoming.overview && local.overview && incoming.overview !== local.overview) conflicts.push('notes.overview');
+  if (incoming && incoming.overview && local.overview && incoming.overview !== local.overview) {
+    conflicts.push({ field: 'notes.overview', local: conflictPreview(local.overview), incoming: conflictPreview(incoming.overview) });
+  }
   if (!notes.overview && incoming?.overview) notes.overview = incoming.overview;
-  if (incoming && incoming.title && local.title && incoming.title !== local.title) conflicts.push('notes.title');
+  if (incoming && incoming.title && local.title && incoming.title !== local.title) {
+    conflicts.push({ field: 'notes.title', local: conflictPreview(local.title), incoming: conflictPreview(incoming.title) });
+  }
   if (!notes.title && incoming?.title) notes.title = incoming.title;
-  if (c > 0) conflicts.push('notes.entries');
   return { notes, conflicts };
 }
 
@@ -1335,21 +1356,23 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
           ]);
           const localHasSummary = Boolean(localSummary?.text);
           const packSummary = summaryText || '';
-          if (localHasSummary && packSummary && localSummary?.text !== packSummary) out.conflicts.push({ id, field: 'summary' });
+          if (localHasSummary && packSummary && localSummary?.text !== packSummary) {
+            out.conflicts.push({ id, field: 'summary', local: conflictPreview(localSummary?.text ?? ''), incoming: conflictPreview(packSummary) });
+          }
           effSummary = localHasSummary ? (localSummary?.text ?? null) : packSummary || null;
           if (localNotes && notes) {
             const merged = mergeNotes(localNotes, notes);
             effNotes = merged.notes;
-            for (const field of merged.conflicts) out.conflicts.push({ id, field });
+            for (const c of merged.conflicts) out.conflicts.push({ id, ...c });
           } else if (notes) effNotes = notes;
           else if (localNotes) effNotes = localNotes; // pack has no notes.json: keep the local notes
 
           const mergedCards = mergeByKey<Card>(Array.isArray(localCards) ? localCards : [], cards, (c) => `${c.q}|${c.a}`);
-          if (mergedCards.conflicts > 0) out.conflicts.push({ id, field: 'cards' });
+          for (const c of entryConflicts('cards', mergedCards.conflicts)) out.conflicts.push({ id, ...c });
           const mergedQuiz = mergeByKey<QuizItem>(Array.isArray(localQuiz) ? localQuiz : [], quiz, (q) => q.q);
-          if (mergedQuiz.conflicts > 0) out.conflicts.push({ id, field: 'quiz' });
+          for (const c of entryConflicts('quiz', mergedQuiz.conflicts)) out.conflicts.push({ id, ...c });
           const mergedChat = mergeByKey<ChatEntry>(Array.isArray(localChat) ? localChat : [], chat, (c) => `${c.q}|${c.at}`);
-          if (mergedChat.conflicts > 0) out.conflicts.push({ id, field: 'chat' });
+          for (const c of entryConflicts('chat', mergedChat.conflicts)) out.conflicts.push({ id, ...c });
           effCards = Array.isArray(localCards) || cards ? mergedCards.out : localCards;
           effQuiz = Array.isArray(localQuiz) || quiz ? mergedQuiz.out : localQuiz;
           effChat = Array.isArray(localChat) || chat ? mergedChat.out : localChat;

@@ -84,9 +84,9 @@ export function extractBvid(text) {
   if (av) return { aid: Number(av[1]) };
   return null;
 }
-export function extractPage(text) {
+export function extractPage(text, fallback = 1) {
   const m = String(text ?? '').match(/[?&]p=(\d+)/);
-  return m ? Number(m[1]) : 1;
+  return m ? Number(m[1]) : fallback;
 }
 function toBiliRef(target, raw) {
   return typeof target === 'string' ? { bvid: target, page: extractPage(raw) } : { bvid: '', aid: target.aid, page: extractPage(raw) };
@@ -105,7 +105,8 @@ export async function resolveInput(input, opts) {
     const loc = r.headers.get('location') || '';
     const got = extractBvid(loc);
     if (!got) throw new BiliError('BAD_INPUT', '短链接没有解析出 BV 号');
-    return { ...toBiliRef(got, loc), page: extractPage(loc) || extractPage(raw) };
+    // A redirect often drops the ?p= part of a short link: fall back to the original URL's page.
+    return { ...toBiliRef(got, loc), page: extractPage(loc, extractPage(raw)) };
   }
   throw new BiliError('BAD_INPUT', '不是可识别的 B 站视频链接或 BV 号');
 }
@@ -196,7 +197,7 @@ export async function getSubtitleList(view, cid, opts) {
     const doc = `${asString(s['lan_doc'])} ${lan}`;
     let score = 0;
     if (lan.startsWith('ai-zh') || /中文.*自动|中文.*AI/i.test(doc)) score += 100;
-    if (lan === 'zh-CN' || lan === 'zh-Hans') score += 90;
+    if (lan === 'zh-cn' || lan === 'zh-hans') score += 90; // `lan` is already lower-cased
     if (lan.startsWith('zh')) score += 60;
     if (/auto|自动|ai/i.test(doc)) score += 10;
     return score;

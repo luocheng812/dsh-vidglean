@@ -8,7 +8,7 @@
 
 ### 三个一眼能看到的亮点
 
-- **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习由 **SM-2 间隔重复**调度：`dueAt` 到期优先，`dueToday` / `overdue` 统计，三档评分（忘了/模糊/记住了 → q=1/3/5）写回 `ease / intervalDays / reps / dueAt / lapses`。
+- **知识库首页（默认视图）**：没选视频时看到的是「现在该学什么」——视频 / 闪卡 / 自测题 / 章节 / 概念 / 复习次数的统计瓦片，「今日复习」清单（每项带「新学 / 待复习 / 该回顾了」原因与「去复习」按钮，直达闪卡或自测），跨视频的**概念索引**（显示出现于几个视频，点来源直达笔记），以及最近更新的 5 条视频。今日复习由 **SM-2 间隔重复**调度：`dueAt` 到期优先，`dueToday` / `overdue` 统计，三档评分（忘了/模糊/记住了 → q=1/3/5）写回 `ease / intervalDays / reps / dueAt / lapses`。每次复习追加进 `reviews.jsonl`，首页有「复习记录（近 14 天）」细条与今日 / 近 7 天计数。
 - **站内播放器**：选中视频后在 tabs 下方直接播放本机媒体（`<video>` / 仅音频时 `<audio>`，走支持 `Range` 的 `GET /media`）；点正文 / 笔记 / 闪卡 / 自测 / 引用里的**时间戳**就在原位跳进度（不再跳走到 B 站 / YouTube 开新标签）；没有本地媒体的知识包仍回退到 `window.open` 原片 `?t=`。资料库标题行有「知识库首页」可随时返回。
 - **YouTube 少登录一步**：多数公开视频**不用登录就能学**（直接粘贴链接 → 学习）。只有遇到「确认不是机器人」/ 私有 / 会员视频时，才在 设置 → YouTube 点「**用 Chrome 登录 YouTube**」：插件开一个独立临时 Chrome 窗口（临时配置，不动你平时用的浏览器与登录），在里面登录 Google/YouTube 后自动把登录态存进 DSH 凭据库并关闭窗口（15 分钟未完成自动关闭；找不到 Chrome 时回退 Edge）。也可选「从本机浏览器读取 YouTube 登录态」：由 yt-dlp `--cookies-from-browser` 直接读（旧版 Chrome/Edge 或 Firefox 可用；新版 Chrome/Edge 的 v20 Cookie 读不了），或继续用 cookies.txt（三者都有时以 cookies.txt 为准）。
 
@@ -261,7 +261,7 @@ shared  → node:* only
 ## 边界（诚实说明）
 
 - 0.6.0 已做：持久搜索索引（`cache/search-index.json`）、跨视频问答（`vidglean(action="ask")` 不带 id 或 `action="ask-all"`、`POST /ask-all`）、多进程 meta 文件锁、job 重启自动续跑（summary/notes/cards/quiz/export）、B 站 durl 多段拼接、per-site generic 代理/画质、a11y 专项（tablist/aria/方向键/闪回 aria-expanded/label）。
-- 未做：播放列表、直播、弹幕/评论、分镜抽帧、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）。主题树（合辑 `父/子` 路径）、SM-2 间隔重复、SRT 导出、知识包 merge、逐站点设置、倒排索引 `schema@2` 均在本轮 `[Unreleased]` 里（版本仍 0.6.0，未发布）；真实浏览器 E2E 的最小 smoke（`pnpm run e2e`，headless Chrome + 真实 React 19）已加，尚不是全流程 E2E。
+- 未做：播放列表、直播、弹幕/评论、分镜抽帧、多账号、knowledge.json 唯一真源迁移（刻意保留多文件真源）。主题树（合辑 `父/子` 路径）、SM-2 间隔重复 + 每日复习历史、SRT 导出、知识包 merge（冲突带 local/incoming 值预览）、逐站点设置、倒排索引 `schema@2` 均在本轮 `[Unreleased]` 里（版本仍 0.6.0，未发布）；真实浏览器 E2E 的最小 smoke（`pnpm run e2e`，headless Chrome + 真实 React 19）已加，尚不是全流程 E2E。
 - generic 是尽力而为：需登录/DRM/付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（0.6.0 起；代理留空回退 YouTube 代理或自动探测；画质默认 720，**不**跟随 YouTube 的 youtubeMaxHeight）；**不再共享 cookies**。
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。

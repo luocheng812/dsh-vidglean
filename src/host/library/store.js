@@ -405,6 +405,43 @@ export async function listVideos() {
 }
 /** Allowed spaced-repetition / study states for a video (见 POST /video-review). */
 export const REVIEW_STATES = ['new', 'learning', 'reviewed', 'mastered'];
+/** Append-only review history under the data root; read with readReviewLog(). */
+export const REVIEW_LOG_FILE = join(DATA_ROOT, 'reviews.jsonl');
+/** Best-effort append of one review action; never breaks the review itself. */
+export async function appendReviewLog(entry) {
+  try {
+    await fs.mkdir(DATA_ROOT, { recursive: true });
+    await fs.appendFile(REVIEW_LOG_FILE, `${JSON.stringify(entry)}\n`, 'utf8');
+  } catch {
+    /* history is best-effort: a failed log write must not fail the review */
+  }
+}
+/** Read the newest `max` valid review-log entries (oldest first); malformed lines are skipped. */
+export async function readReviewLog(max = 5000) {
+  let text = '';
+  try {
+    text = await fs.readFile(REVIEW_LOG_FILE, 'utf8');
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const raw = JSON.parse(line);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+      const r = raw;
+      const at = typeof r['at'] === 'string' ? r['at'] : '';
+      const id = typeof r['id'] === 'string' ? r['id'] : '';
+      if (!at || !id || !Number.isFinite(Date.parse(at))) continue;
+      const grade = typeof r['grade'] === 'number' && Number.isFinite(r['grade']) ? r['grade'] : null;
+      out.push({ at, id, state: typeof r['state'] === 'string' ? r['state'] : 'new', grade });
+    } catch {
+      /* skip a torn or hand-edited line */
+    }
+  }
+  return max > 0 ? out.slice(-max) : out;
+}
 /**
  * Normalize the persisted review state. Legacy metas without `review` fall back to
  * new / 0 / null, so listVideos() and summaryOf() never leak `undefined`.
@@ -445,6 +482,7 @@ export async function setReview(id, state, grade) {
   });
   const result = next;
   if (!meta || !result) return null;
+  await appendReviewLog({ at: result.lastReviewedAt || new Date().toISOString(), id: String(meta.id ?? id), state: result.state, grade: q });
   return {
     id: String(meta.id ?? id),
     state: result.state,

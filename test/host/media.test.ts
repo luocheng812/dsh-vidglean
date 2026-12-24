@@ -1,9 +1,9 @@
 /** Media layer regression tests: DASH->durl fallback, ASR language, yt-dlp height limit, resumable downloads. */
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { mkdtemp, mkdir, writeFile, readFile, stat, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, truncateSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { errorLike } from '../../src/host/shared/errors.ts';
@@ -864,6 +864,879 @@ test('ensureMedia with existing DASH audio and keepMedia downloads the durl sing
   assert.equal(out.videoPath, out.mp4Path);
   assert.equal(existsSync(join(dir, '.durl-single')), false);
 });
+/* ---------------------------------- bili client: api() / parsing / WBI / subtitles ---------------------------------- */
+
+type FetchStub = (url: string, init: RequestInit) => Promise<Response> | Response;
+
+/** Install a fetch stub for one scope and always restore the real fetch. */
+async function withFetchStub<T>(stub: FetchStub, body: () => Promise<T>): Promise<T> {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => stub(String(input), init ?? {})) as typeof fetch;
+  try {
+    return await body();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+const jsonReply = (value: unknown, status = 200): Response => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+const isAbort = (e: unknown): boolean => errorLike(e).name === 'AbortError' && errorLike(e).code === 'ABORTED';
+const waitUntil = async (pred: () => boolean): Promise<void> => {
+  for (let i = 0; i < 200 && !pred(); i++) await new Promise((r) => setTimeout(r, 2));
+};
+
+const WBI_NAV = {
+  code: 0,
+  data: {
+    wbi_img: {
+      img_url: 'https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png',
+      sub_url: 'https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png',
+    },
+  },
+};
+const WBI_MIXIN = 'ea1db124af3c7062474693fa704f4ff8';
+
+test('api: non-JSON and non-object bodies are rejected or normalized, and HTTP failures keep the HTTP_<status> code', async () => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
+    if (req.url?.endsWith('/not-json')) {
+      res.writeHead(200, { 'content-type': 'text/html', connection: 'close' });
+      res.end('<html>oops</html>');
+      return;
+    }
+    if (req.url?.endsWith('/array')) {
+      res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+      res.end('[]');
+      return;
+    }
+    res.writeHead(503, { 'content-type': 'text/plain', connection: 'close' });
+    res.end('down');
+  });
+  try {
+    const item = { lan: 'zh-CN', lanDoc: '中文', url: `${srv.url}/not-json` };
+    await assert.rejects(bili.fetchSubtitleSegments(item, {}), (e) => errorLike(e).code === 'BAD_RESPONSE' && /不是 JSON/.test(errorLike(e).message ?? ''));
+    assert.deepEqual(await bili.fetchSubtitleSegments({ ...item, url: `${srv.url}/array` }, {}), { segments: [], meta: { lan: 'zh-CN', lanDoc: '中文' } });
+    await assert.rejects(
+      bili.fetchSubtitleSegments({ ...item, url: `${srv.url}/down` }, {}),
+      (e) => errorLike(e).code === 'HTTP_503' && /HTTP 503/.test(errorLike(e).message ?? '')
+    );
+    assert.equal(srv.seen.length, 3);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('api: transport failures become NETWORK with the underlying cause and stay non-retryable', async () => {
+  await withFetchStub(
+    () => Promise.reject(Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } })),
+    async () => {
+      await assert.rejects(bili.getView({ bvid: 'BV1testtest1' }, {}), (e) => {
+        const err = errorLike(e);
+        return err.name === 'BiliError' && err.code === 'NETWORK' && /ECONNREFUSED/.test(err.message ?? '') && err.retryable === false;
+      });
+    }
+  );
+  await withFetchStub(
+    () => Promise.reject(new TypeError('socket hung up')),
+    async () => {
+      await assert.rejects(
+        bili.fetchSubtitleSegments({ lan: 'en', lanDoc: 'English', url: 'https://example.invalid/x.json' }, {}),
+        (e) => errorLike(e).code === 'NETWORK' && /TypeError/.test(errorLike(e).message ?? '')
+      );
+    }
+  );
+});
+
+test('api: a stalled response times out as TIMEOUT both before and after headers under mocked timers', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    await withFetchStub(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        }),
+      async () => {
+        const p = bili.getView({ bvid: 'BV1testtest1' }, {});
+        await new Promise((r) => setImmediate(r));
+        mock.timers.tick(20000);
+        await assert.rejects(p, (e) => errorLike(e).code === 'TIMEOUT' && /超时/.test(errorLike(e).message ?? ''));
+      }
+    );
+    await withFetchStub(
+      (_url, init) =>
+        ({
+          ok: true,
+          status: 200,
+          json: () =>
+            new Promise((_resolve, reject) => {
+              init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+            }),
+        }) as unknown as Response,
+      async () => {
+        const p = bili.getView({ bvid: 'BV1testtest1' }, {});
+        await new Promise((r) => setImmediate(r));
+        mock.timers.tick(20000);
+        await assert.rejects(p, (e) => errorLike(e).code === 'TIMEOUT' && /超时/.test(errorLike(e).message ?? ''));
+      }
+    );
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('api: caller abort before a request, mid-flight, and during body parsing raises AbortError instead of NETWORK/TIMEOUT', async () => {
+  let called = 0;
+  await withFetchStub(
+    () => {
+      called += 1;
+      return jsonReply({ code: 0, data: {} });
+    },
+    async () => {
+      const ac = new AbortController();
+      ac.abort();
+      await assert.rejects(bili.getView({ bvid: 'BV1testtest1' }, { signal: ac.signal }), isAbort);
+      assert.equal(called, 0, 'an already-aborted signal never reaches fetch');
+    }
+  );
+  await withFetchStub(
+    (_url, init) =>
+      new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      }),
+    async () => {
+      const ac = new AbortController();
+      const p = bili.getView({ bvid: 'BV1testtest1' }, { signal: ac.signal });
+      await new Promise((r) => setImmediate(r));
+      ac.abort();
+      await assert.rejects(p, isAbort);
+    }
+  );
+  await withFetchStub(
+    (_url, init) =>
+      ({
+        ok: true,
+        status: 200,
+        json: () =>
+          new Promise((_resolve, reject) => {
+            init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+          }),
+      }) as unknown as Response,
+    async () => {
+      const ac = new AbortController();
+      const p = bili.getView({ bvid: 'BV1testtest1' }, { signal: ac.signal });
+      await new Promise((r) => setImmediate(r));
+      ac.abort();
+      await assert.rejects(p, isAbort);
+    }
+  );
+});
+
+test('getView requests view with the bvid/aid query and sends a normalized SESSDATA cookie only when given', async () => {
+  const calls: Array<{ url: string; headers: Record<string, string>; method: string | undefined }> = [];
+  await withFetchStub(
+    (url, init) => {
+      calls.push({ url, headers: { ...(init.headers as Record<string, string>) }, method: init.method });
+      return jsonReply({ code: 0, data: { bvid: 'BV1testtest1', cid: 8 } });
+    },
+    async () => {
+      const view = await bili.getView({ bvid: 'BV1testtest1' }, {});
+      assert.equal(view.cid, 8);
+      await bili.getView({ bvid: 'BV1testtest1', page: 2 }, { cookie: 'SESSDATA=abc' });
+      await bili.getView({ bvid: '', aid: 123 }, { cookie: 'raw-token' });
+      await bili.getView({ bvid: 'BV1testtest1' }, { cookie: 'SESSDATA=full; bili_jct=c1' });
+    }
+  );
+  assert.equal(calls.length, 4);
+  assert.match(calls[0]!.url, /\/x\/web-interface\/view\?bvid=BV1testtest1$/);
+  assert.equal(calls[0]!.headers['cookie'], undefined);
+  assert.match(calls[0]!.headers['user-agent'] ?? '', /Chrome/);
+  assert.equal(calls[0]!.headers['referer'], 'https://www.bilibili.com/');
+  assert.equal(calls[0]!.headers['origin'], 'https://www.bilibili.com');
+  assert.equal(calls[0]!.method, 'GET');
+  assert.equal(calls[1]!.headers['cookie'], 'SESSDATA=abc');
+  assert.match(calls[1]!.url, /bvid=BV1testtest1$/);
+  assert.match(calls[2]!.url, /\/x\/web-interface\/view\?aid=123$/);
+  assert.equal(calls[2]!.headers['cookie'], 'SESSDATA=raw-token');
+  assert.equal(calls[3]!.headers['cookie'], 'SESSDATA=full; bili_jct=c1');
+});
+
+test('getView maps API error codes to stable BiliError codes and returns non-object data as {}', async () => {
+  const replies: unknown[] = [
+    { code: -404 },
+    { code: -403 },
+    { code: -352 },
+    { code: -400, message: '请求错误' },
+    { code: -1 },
+    { code: 0, data: { bvid: 'BV1testtest1', cid: 9 } },
+    { code: 0, data: null },
+  ];
+  let i = 0;
+  await withFetchStub(
+    () => jsonReply(replies[i++]),
+    async () => {
+      const ref = { bvid: 'BV1testtest1' };
+      await assert.rejects(bili.getView(ref, {}), (e) => errorLike(e).name === 'BiliError' && errorLike(e).code === 'NOT_FOUND' && errorLike(e).retryable === false);
+      await assert.rejects(bili.getView(ref, {}), (e) => errorLike(e).code === 'FORBIDDEN' && /不可见/.test(errorLike(e).message ?? ''));
+      await assert.rejects(bili.getView(ref, {}), (e) => errorLike(e).code === 'RISK' && /-352/.test(errorLike(e).message ?? ''));
+      await assert.rejects(bili.getView(ref, {}), (e) => errorLike(e).code === 'API_-400' && /请求错误/.test(errorLike(e).message ?? ''));
+      await assert.rejects(bili.getView(ref, {}), (e) => errorLike(e).code === 'API_-1' && /未知错误/.test(errorLike(e).message ?? ''));
+      assert.deepEqual(await bili.getView(ref, {}), { bvid: 'BV1testtest1', cid: 9 });
+      assert.deepEqual(await bili.getView(ref, {}), {});
+    }
+  );
+  assert.equal(i, replies.length);
+});
+
+test('extractBvid/extractPage parse BV ids, av ids and page numbers from Bilibili URLs and noisy text', () => {
+  assert.equal(bili.extractBvid('https://www.bilibili.com/video/BV1testtest1?p=2'), 'BV1testtest1');
+  assert.equal(bili.extractBvid('BV1testtest1'), 'BV1testtest1');
+  assert.deepEqual(bili.extractBvid('https://www.bilibili.com/video/av123/'), { aid: 123 });
+  assert.deepEqual(bili.extractBvid('AV123'), { aid: 123 });
+  assert.equal(bili.extractBvid('xav123'), null, 'av inside a word is not an av id');
+  assert.equal(bili.extractBvid('hello'), null);
+  assert.equal(bili.extractBvid(null), null);
+  assert.equal(bili.extractBvid(undefined), null);
+  assert.equal(bili.extractPage('https://www.bilibili.com/video/BV1testtest1?p=3'), 3);
+  assert.equal(bili.extractPage('https://www.bilibili.com/video/BV1testtest1?x=1&p=12'), 12);
+  assert.equal(bili.extractPage('https://www.bilibili.com/video/BV1testtest1'), 1);
+  assert.equal(bili.extractPage('?p=abc'), 1);
+  assert.equal(bili.extractPage(null), 1);
+});
+
+test('resolveInput keeps direct BV/av pages, follows b23.tv Location headers, and rejects unrecognizable input', async () => {
+  await assert.rejects(bili.resolveInput('', {}), (e) => errorLike(e).code === 'BAD_INPUT' && /请提供/.test(errorLike(e).message ?? ''));
+  await assert.rejects(bili.resolveInput('   ', {}), (e) => errorLike(e).code === 'BAD_INPUT');
+  await assert.rejects(bili.resolveInput('https://example.com/watch?v=1', {}), (e) => errorLike(e).code === 'BAD_INPUT' && /不是可识别/.test(errorLike(e).message ?? ''));
+  assert.deepEqual(await bili.resolveInput('https://www.bilibili.com/video/BV1testtest1?p=3', {}), { bvid: 'BV1testtest1', page: 3 });
+  assert.deepEqual(await bili.resolveInput('https://www.bilibili.com/video/av123?p=2', {}), { bvid: '', aid: 123, page: 2 });
+
+  let seen: { url: string; redirect: string | undefined; getHeader: boolean } | undefined;
+  let location = 'https://m.bilibili.com/video/BV1testtest1?p=4';
+  await withFetchStub(
+    (url, init) => {
+      const headers = init.headers as Record<string, string>;
+      seen = { url, redirect: init.redirect, getHeader: /Mozilla/.test(headers['user-agent'] ?? '') && headers['referer'] === 'https://www.bilibili.com/' };
+      return new Response(null, { status: 302, headers: location ? { location } : {} });
+    },
+    async () => {
+      assert.deepEqual(await bili.resolveInput('https://b23.tv/abc', {}), { bvid: 'BV1testtest1', page: 4 });
+      assert.equal(seen?.url, 'https://b23.tv/abc');
+      assert.equal(seen?.redirect, 'manual');
+      assert.equal(seen?.getHeader, true);
+      location = 'https://m.bilibili.com/video/BV1testtest1';
+      // A redirect that drops ?p= falls back to the page in the original short URL.
+      assert.deepEqual(await bili.resolveInput('https://b23.tv/abc?p=2', {}), { bvid: 'BV1testtest1', page: 2 });
+      location = 'https://www.bilibili.com/';
+      await assert.rejects(bili.resolveInput('https://b23.tv/abc', {}), (e) => errorLike(e).code === 'BAD_INPUT' && /短链接/.test(errorLike(e).message ?? ''));
+      location = '';
+      await assert.rejects(bili.resolveInput('https://bili2233.cn/xyz', {}), (e) => errorLike(e).code === 'BAD_INPUT' && /短链接/.test(errorLike(e).message ?? ''));
+    }
+  );
+});
+
+test('pickPage returns the requested part or the top-level cid, and BAD_PAGE reports the real part count', () => {
+  const view = {
+    bvid: 'BV1testtest1',
+    cid: 11,
+    title: 'T',
+    duration: 30,
+    pages: [
+      { page: 1, cid: 11, part: 'P1' },
+      { page: 2, cid: 22, part: 'P2' },
+    ],
+  };
+  assert.deepEqual(bili.pickPage(view), { page: 1, cid: 11, part: 'P1' });
+  assert.deepEqual(bili.pickPage(view, 2), { page: 2, cid: 22, part: 'P2' });
+  assert.throws(
+    () => bili.pickPage(view, 3),
+    (e) => errorLike(e).code === 'BAD_PAGE' && /第 3 P/.test(errorLike(e).message ?? '') && /共 2 P/.test(errorLike(e).message ?? '')
+  );
+  const single = { bvid: 'BV1testtest1', cid: 77, title: 'One', duration: 42 };
+  assert.deepEqual(bili.pickPage(single), { page: 1, cid: 77, part: 'One', duration: 42 });
+  assert.deepEqual(bili.pickPage({ ...single, pages: [] }, 0), { page: 1, cid: 77, part: 'One', duration: 42 }, '0/NaN page numbers default to 1');
+  assert.deepEqual(bili.pickPage({}, Number.NaN), { page: 1, cid: 0, part: undefined, duration: undefined });
+});
+
+test('wbiMixin derives the documented mixin from nav image URLs and caches it until the 30-minute window expires', async () => {
+  const realNow = Date.now;
+  let now = realNow() + 24 * 60 * 60_000;
+  Date.now = () => now;
+  try {
+    let navs = 0;
+    let seenCookie = '';
+    let img = 'a'.repeat(32);
+    await withFetchStub(
+      (url, init) => {
+        assert.match(url, /\/x\/web-interface\/nav$/);
+        navs += 1;
+        seenCookie = String((init.headers as Record<string, string>)['cookie'] ?? '');
+        if (navs === 1) return jsonReply(WBI_NAV);
+        return jsonReply({
+          code: 0,
+          data: { wbi_img: { img_url: `https://i0.hdslb.com/bfs/wbi/${img}.png`, sub_url: 'https://i0.hdslb.com/bfs/wbi/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.png' } },
+        });
+      },
+      async () => {
+        const first = await bili.wbiMixin('SESSDATA=abc');
+        assert.equal(first, WBI_MIXIN);
+        assert.equal(seenCookie, 'SESSDATA=abc');
+        assert.equal(await bili.wbiMixin(), WBI_MIXIN);
+        assert.equal(navs, 1, 'cached for 30 minutes');
+        now += 31 * 60_000;
+        img = 'a'.repeat(32);
+        const second = await bili.wbiMixin();
+        assert.equal(navs, 2, 'an expired cache refetches nav');
+        assert.notEqual(second, WBI_MIXIN);
+        assert.match(second, /^[ab]{32}$/);
+      }
+    );
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('wbiMixin rejects unusable nav key material as WBI and does not cache the failure', async () => {
+  const realNow = Date.now;
+  const now = realNow() + 72 * 60 * 60_000;
+  Date.now = () => now;
+  try {
+    let navs = 0;
+    await withFetchStub(
+      () => {
+        navs += 1;
+        if (navs === 1) return jsonReply({ code: 0, data: { wbi_img: { img_url: 'https://i0.hdslb.com/bfs/wbi/short.png', sub_url: 'https://i0.hdslb.com/bfs/wbi/a.png' } } });
+        return jsonReply(WBI_NAV);
+      },
+      async () => {
+        await assert.rejects(bili.wbiMixin(), (e) => errorLike(e).code === 'WBI' && /签名密钥/.test(errorLike(e).message ?? ''));
+        assert.equal(await bili.wbiMixin(), WBI_MIXIN);
+        assert.equal(navs, 2);
+      }
+    );
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test(`signWbi sorts params, replaces wts, strips !'()* and appends an md5 w_rid over query+mixin`, () => {
+  const realNow = Date.now;
+  Date.now = () => 1700000000000;
+  try {
+    assert.equal(
+      bili.signWbi({ z: 'a b!*', a: "x!y'z(1)*", cn: '中文', empty: null, undef: undefined, wts: 1 }, WBI_MIXIN),
+      'a=xyz1&cn=%E4%B8%AD%E6%96%87&empty=&undef=&wts=1700000000&z=a%20b&w_rid=f5f8f731758c50f35979c0ffcf389a67'
+    );
+    assert.equal(bili.signWbi({ bvid: 'BV1testtest1', aid: 123, cid: 456 }, WBI_MIXIN), 'aid=123&bvid=BV1testtest1&cid=456&wts=1700000000&w_rid=2fa67ec3e6492d108794ffb991e68a74');
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+test('getSubtitleList merges WBI and legacy candidates, drops unusable rows, ranks Chinese first and normalizes protocol-relative URLs', async () => {
+  const requested: Array<{ url: string; cookie: string }> = [];
+  await withFetchStub(
+    (url, init) => {
+      requested.push({ url, cookie: String((init.headers as Record<string, string>)['cookie'] ?? '') });
+      if (url.includes('/x/web-interface/nav')) return jsonReply(WBI_NAV);
+      if (url.includes('/x/player/wbi/v2?')) {
+        return jsonReply({
+          code: 0,
+          data: {
+            subtitle: {
+              subtitles: [
+                { lan: 'en', lan_doc: 'English', subtitle_url: '//i0/en.json' },
+                { lan: 'ai-zh', lan_doc: '中文（自动生成）', subtitle_url: '//i0/ai-zh.json' },
+                { lan: 'zh-Hant', lan_doc: '中文（繁体）', subtitle_url: 'https://i0/hant.json' },
+                { lan: 'zh-CN', lan_doc: '中文（简体）', subtitle_url: '' },
+                { lan: 'ja', lan_doc: '日本語' },
+                'not-a-record',
+                null,
+              ],
+            },
+          },
+        });
+      }
+      if (url.includes('/x/player/v2?')) {
+        return jsonReply({
+          code: 0,
+          data: {
+            subtitle: {
+              subtitles: [
+                { lan: 'zh-CN', lan_doc: '中文（简体）', subtitle_url: '//i0/zh.json' },
+                { lan: 'en', lan_doc: 'English', subtitle_url: 'https://i0/en2.json' },
+                { lan: 'de', subtitle_url: 'https://i0/de.json' },
+              ],
+            },
+          },
+        });
+      }
+      throw new Error(`unexpected request ${url}`);
+    },
+    async () => {
+      const subs = await bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, { cookie: 'SESSDATA=abc' });
+      // zh-CN (90 + 60 = 150) ranks above ai-zh (100 + 10 = 110); zh-Hant follows at 60.
+      assert.deepEqual(
+        subs.map((s) => s.lan),
+        ['zh-CN', 'ai-zh', 'zh-Hant', 'en', 'en', 'de']
+      );
+      assert.deepEqual(
+        subs.map((s) => s.url),
+        ['https://i0/zh.json', 'https://i0/ai-zh.json', 'https://i0/hant.json', 'https://i0/en.json', 'https://i0/en2.json', 'https://i0/de.json']
+      );
+      assert.equal(subs[5]!.lanDoc, 'de', 'lanDoc falls back to lan');
+      assert.equal(subs[0]!.lanDoc, '中文（简体）', 'the exact zh-CN track now outranks the AI-generated one');
+      assert.equal(subs[1]!.lanDoc, '中文（自动生成）');
+    }
+  );
+  const playerCalls = requested.filter((r) => r.url.includes('/x/player/'));
+  assert.equal(playerCalls.length, 2);
+  assert.match(playerCalls[0]!.url, /\/x\/player\/wbi\/v2\?aid=123&bvid=BV1testtest1&cid=456&wts=\d+&w_rid=[0-9a-f]{32}$/);
+  assert.match(playerCalls[1]!.url, /\/x\/player\/v2\?bvid=BV1testtest1&aid=123&cid=456$/);
+  for (const r of requested) assert.equal(r.cookie, 'SESSDATA=abc');
+});
+
+test('getSubtitleList falls back to the legacy endpoint when WBI fails and returns [] when both endpoints fail', async () => {
+  let calls: string[] = [];
+  await withFetchStub(
+    (url) => {
+      calls.push(url);
+      if (url.includes('/x/web-interface/nav')) return jsonReply(WBI_NAV);
+      if (url.includes('/x/player/wbi/v2?')) return new Response('upstream down', { status: 500 });
+      if (url.includes('/x/player/v2?'))
+        return jsonReply({ code: 0, data: { subtitle: { subtitles: [{ lan: 'zh-CN', lan_doc: '中文（简体）', subtitle_url: 'https://i0/zh.json' }] } } });
+      throw new Error(`unexpected ${url}`);
+    },
+    async () => {
+      assert.deepEqual(await bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, {}), [{ lan: 'zh-CN', lanDoc: '中文（简体）', url: 'https://i0/zh.json' }]);
+    }
+  );
+  assert.ok(calls.some((u) => u.includes('/x/player/wbi/v2?')));
+  assert.ok(calls.some((u) => u.includes('/x/player/v2?')));
+
+  calls = [];
+  await withFetchStub(
+    (url) => {
+      calls.push(url);
+      if (url.includes('/x/web-interface/nav')) return jsonReply(WBI_NAV);
+      if (url.includes('/x/player/wbi/v2?'))
+        return jsonReply({ code: -400, message: 'bad', data: { subtitle: { subtitles: [{ lan: 'zh-CN', subtitle_url: 'https://i0/never.json' }] } } });
+      if (url.includes('/x/player/v2?')) return new Response('boom', { status: 502 });
+      throw new Error(`unexpected ${url}`);
+    },
+    async () => {
+      assert.deepEqual(await bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, {}), [], 'non-zero code rows are dropped even when a subtitle list is present');
+    }
+  );
+  assert.equal(calls.filter((u) => u.includes('/x/player/')).length, 2);
+});
+
+test('getSubtitleList propagates abort from either endpoint without falling through to the fallback', async () => {
+  const pre = new AbortController();
+  pre.abort();
+  let calls = 0;
+  await withFetchStub(
+    () => {
+      calls += 1;
+      return jsonReply({ code: 0, data: {} });
+    },
+    async () => {
+      await assert.rejects(bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, { signal: pre.signal }), isAbort);
+    }
+  );
+  assert.equal(calls, 0);
+
+  let players = 0;
+  await withFetchStub(
+    (url, init) => {
+      if (url.includes('/x/web-interface/nav')) return jsonReply(WBI_NAV);
+      players += 1;
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    },
+    async () => {
+      const ac = new AbortController();
+      const p = bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, { signal: ac.signal });
+      await waitUntil(() => players === 1);
+      ac.abort();
+      await assert.rejects(p, isAbort);
+    }
+  );
+  assert.equal(players, 1, 'a WBI abort must not try the legacy endpoint');
+
+  players = 0;
+  await withFetchStub(
+    (url, init) => {
+      if (url.includes('/x/web-interface/nav')) return jsonReply(WBI_NAV);
+      players += 1;
+      if (url.includes('/x/player/wbi/v2?')) return jsonReply({ code: 0, data: { subtitle: { subtitles: [] } } });
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    },
+    async () => {
+      const ac = new AbortController();
+      const p = bili.getSubtitleList({ bvid: 'BV1testtest1', aid: 123 }, 456, { signal: ac.signal });
+      await waitUntil(() => players === 2);
+      ac.abort();
+      await assert.rejects(p, isAbort);
+    }
+  );
+  assert.equal(players, 2, 'a legacy-endpoint abort is rethrown');
+});
+
+test('fetchSubtitleSegments accepts from/to/content or start/end/text, strips CR, trims text and drops empty rows', async () => {
+  const replies: unknown[] = [
+    { body: [{ from: 1.5, to: 3.25, content: ' hello\r\n' }, { start: 4, end: 5, text: '  world  ' }, { from: 6, to: 7, content: '   ' }, { content: 'tail' }, 'junk', null] },
+    { body: 'not-an-array' },
+    [],
+  ];
+  let i = 0;
+  await withFetchStub(
+    () => jsonReply(replies[i++]),
+    async () => {
+      const item = { lan: 'zh-CN', lanDoc: '中文', url: 'https://i0/sub.json' };
+      assert.deepEqual(await bili.fetchSubtitleSegments(item, {}), {
+        segments: [
+          { start: 1.5, end: 3.25, text: 'hello' },
+          { start: 4, end: 5, text: 'world' },
+          { start: 0, end: 0, text: 'tail' },
+        ],
+        meta: { lan: 'zh-CN', lanDoc: '中文' },
+      });
+      assert.deepEqual(await bili.fetchSubtitleSegments(item, {}), { segments: [], meta: { lan: 'zh-CN', lanDoc: '中文' } });
+      assert.deepEqual(await bili.fetchSubtitleSegments(item, {}), { segments: [], meta: { lan: 'zh-CN', lanDoc: '中文' } });
+    }
+  );
+  assert.equal(i, 3);
+});
+
+test('getDash prefers the highest-resolution AVC video and the highest-bandwidth audio', async () => {
+  const requested: string[] = [];
+  await withFetchStub(
+    (url) => {
+      requested.push(url);
+      return jsonReply({
+        code: 0,
+        data: {
+          dash: {
+            duration: 321,
+            video: [
+              { id: 120, codecs: 'hev1.1', baseUrl: 'https://cdn/hevc' },
+              { id: 80, codecs: 'avc1.640', baseUrl: 'https://cdn/avc-low', bandwidth: 100, width: 1920, height: 1080, mime_type: 'video/mp4' },
+              { id: 64, codecs: 'avc1', baseUrl: 'https://cdn/avc-64', bandwidth: 99 },
+              {
+                id: 80,
+                codecs: 'avc1',
+                baseUrl: 'https://cdn/avc-high',
+                bandwidth: 500,
+                width: 1920,
+                height: 1080,
+                mime_type: 'video/mp4',
+                backup_url: ['https://cdn/avc-high.bak'],
+              },
+              { id: 80, codecs: 'avc1', baseUrl: '', bandwidth: 999 },
+            ],
+            audio: [
+              { id: 30280, baseUrl: 'https://cdn/a-low', bandwidth: 100, mime_type: 'audio/mp4' },
+              { id: 30250, baseUrl: 'https://cdn/a-high', bandwidth: 500, mimeType: 'audio/mp4', backupUrl: ['https://cdn/a-high.bak'] },
+              { id: 30249, baseUrl: '', bandwidth: 900 },
+            ],
+          },
+        },
+      });
+    },
+    async () => {
+      const d = await bili.getDash({ bvid: 'BV1testtest1', aid: 123, duration: 999 }, 456);
+      assert.deepEqual(d.video, { id: 80, width: 1920, height: 1080, codecs: 'avc1', mime: 'video/mp4', url: 'https://cdn/avc-high', backupUrls: ['https://cdn/avc-high.bak'] });
+      assert.deepEqual(d.audio, { id: 30250, codecs: '', mime: 'audio/mp4', url: 'https://cdn/a-high', backupUrls: ['https://cdn/a-high.bak'] });
+      assert.equal(d.duration, 321);
+    }
+  );
+  assert.match(requested[0]!, /playurl\?bvid=BV1testtest1&aid=123&cid=456&qn=80&fnval=4048&fnver=0&fourk=1$/);
+});
+
+test('getDash falls back to non-AVC tracks and reports a missing video track as null', async () => {
+  let reply: unknown = {
+    code: 0,
+    data: {
+      dash: {
+        duration: 10,
+        video: [{ id: 100, codecs: 'hev1', baseUrl: 'https://cdn/hevc', width: 3840, height: 2160, mimeType: 'video/mp4' }],
+        audio: [{ id: 1, codecs: 'mp4a', baseUrl: 'https://cdn/a', mimeType: 'audio/mp4' }],
+      },
+    },
+  };
+  await withFetchStub(
+    () => jsonReply(reply),
+    async () => {
+      const d = await bili.getDash({ bvid: 'BV1testtest1', aid: 123, duration: 20 }, 456);
+      assert.deepEqual(d.video, { id: 100, width: 3840, height: 2160, codecs: 'hev1', mime: 'video/mp4', url: 'https://cdn/hevc', backupUrls: [] });
+      assert.deepEqual(d.audio, { id: 1, codecs: 'mp4a', mime: 'audio/mp4', url: 'https://cdn/a', backupUrls: [] });
+      assert.equal(d.duration, 10);
+      reply = { code: 0, data: { dash: { audio: [{ id: 2, baseUrl: 'https://cdn/a2' }] } } };
+      const noVideo = await bili.getDash({ bvid: 'BV1testtest1', aid: 123, duration: 42 }, 456);
+      assert.equal(noVideo.video, null);
+      assert.equal(noVideo.audio.url, 'https://cdn/a2');
+      assert.equal(noVideo.audio.mime, '');
+      assert.deepEqual(noVideo.audio.backupUrls, []);
+      assert.equal(noVideo.duration, 42);
+    }
+  );
+});
+
+test('planDownload rejects unexpected HTTP statuses with http-<status> and keeps transient statuses retryable', () => {
+  assert.deepEqual(bili.planDownload({ status: 404 }), { mode: 'reject', retryable: false, reason: 'http-404' });
+  assert.deepEqual(bili.planDownload({ status: 503 }), { mode: 'reject', retryable: true, reason: 'http-503' });
+  assert.deepEqual(bili.planDownload({ status: 429, partBytes: 10 }), { mode: 'reject', retryable: true, reason: 'http-429' });
+});
+
+test('downloadTo discards a .part when a 416 range cannot satisfy it and reports DOWNLOAD_RANGE', async () => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
+    assert.equal(req.headers.range, 'bytes=64-');
+    res.writeHead(416, { 'content-range': 'bytes */100', connection: 'close' });
+    res.end();
+  });
+  try {
+    const dir = await tmpDir('range-416-stale');
+    const dest = join(dir, 'audio.m4a');
+    await writeFile(`${dest}.part`, Buffer.alloc(64, 7));
+    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD_RANGE' && errorLike(e).retryable === true);
+    assert.equal(existsSync(`${dest}.part`), false, 'stale .part is removed so a retry starts clean');
+    assert.equal(existsSync(dest), false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('downloadTo reports an empty 200 body as non-retryable DOWNLOAD_EMPTY and leaves no artifact', async () => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.writeHead(200, { 'content-length': '0', connection: 'close' });
+    res.end();
+  });
+  try {
+    const dir = await tmpDir('empty-200');
+    const dest = join(dir, 'audio.m4a');
+    await assert.rejects(bili.downloadTo(srv.url, dest, { retries: 2, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD_EMPTY' && errorLike(e).retryable === false);
+    assert.equal(srv.seen.length, 1, 'an empty body is not retried');
+    assert.equal(existsSync(dest), false);
+    assert.equal(existsSync(`${dest}.part`), false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('downloadTo follows up to five redirects and fails as DOWNLOAD_NETWORK when the chain loops', async () => {
+  const srv = await withServer((req: http.IncomingMessage, res: http.ServerResponse) => {
+    if (req.url === '/media/hop') {
+      res.writeHead(302, { location: '/media/final', 'content-length': '0', connection: 'close' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-length': '2', connection: 'close' });
+    res.end('OK');
+  });
+  try {
+    const dir = await tmpDir('redirect-ok');
+    const dest = join(dir, 'audio.m4a');
+    const out = await bili.downloadTo(`${srv.url}/hop`, dest, { retries: 0, retryDelayMs: 0 });
+    assert.equal(out.bytes, 2);
+    assert.equal(await readFile(dest, 'utf8'), 'OK');
+  } finally {
+    await srv.close();
+  }
+
+  let hops = 0;
+  const loop = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    hops += 1;
+    res.writeHead(302, { location: '/media/loop', 'content-length': '0', connection: 'close' });
+    res.end();
+  });
+  try {
+    const dir = await tmpDir('redirect-loop');
+    const dest = join(dir, 'audio.m4a');
+    await assert.rejects(bili.downloadTo(loop.url, dest, { retries: 0, retryDelayMs: 0 }), (e) => errorLike(e).code === 'DOWNLOAD_NETWORK' && errorLike(e).retryable === true);
+    assert.equal(hops, 6, 'initial request + 5 followed redirects; the 6th redirect is refused');
+    assert.equal(existsSync(dest), false);
+  } finally {
+    await loop.close();
+  }
+});
+
+test('downloadTo wraps an invalid URL as retryable DOWNLOAD_NETWORK', async () => {
+  const dir = await tmpDir('invalid-url');
+  const dest = join(dir, 'audio.m4a');
+  await assert.rejects(
+    bili.downloadTo('not a valid url', dest, { retries: 0, retryDelayMs: 0 }),
+    (e) => errorLike(e).code === 'DOWNLOAD_NETWORK' && errorLike(e).retryable === true && /ERR_INVALID_URL/.test(errorLike(e).message ?? '')
+  );
+  assert.equal(existsSync(dest), false);
+});
+
+test('downloadTo abort during retry backoff rejects with AbortError right away and does not retry again', async () => {
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.writeHead(500, { 'content-length': '0', connection: 'close' });
+    res.end();
+  });
+  try {
+    const dir = await tmpDir('backoff-abort');
+    const dest = join(dir, 'audio.m4a');
+    const ac = new AbortController();
+    const p = bili.downloadTo(srv.url, dest, { signal: ac.signal, retries: 2, retryDelayMs: 5000 });
+    setTimeout(() => ac.abort(), 100);
+    const started = Date.now();
+    await assert.rejects(p, isAbort);
+    assert.ok(Date.now() - started < 3000, 'backoff was interrupted instead of sleeping the full delay');
+    assert.equal(srv.seen.length, 1);
+    assert.equal(existsSync(dest), false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('downloadTo retries immediately when retryDelayMs is zero', async () => {
+  let hits = 0;
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    hits += 1;
+    if (hits === 1) {
+      res.writeHead(503, { 'content-length': '0', connection: 'close' });
+      res.end();
+      return;
+    }
+    res.writeHead(200, { 'content-length': '5', connection: 'close' });
+    res.end('hello');
+  });
+  try {
+    const dir = await tmpDir('zero-delay');
+    const dest = join(dir, 'audio.m4a');
+    const out = await bili.downloadTo(srv.url, dest, { retries: 1, retryDelayMs: 0 });
+    assert.equal(hits, 2);
+    assert.equal(out.bytes, 5);
+    assert.equal(await readFile(dest, 'utf8'), 'hello');
+  } finally {
+    await srv.close();
+  }
+});
+
+test('downloadTo rejects a .part that shrank on disk after all bytes were counted and keeps it for inspection', async () => {
+  const body = Buffer.from('0123456789');
+  const srv = await withServer((_req: http.IncomingMessage, res: http.ServerResponse) => {
+    res.writeHead(200, { 'content-length': String(body.length), connection: 'close' });
+    res.end(body);
+  });
+  try {
+    const dir = await tmpDir('part-shrink');
+    const dest = join(dir, 'audio.m4a');
+    await assert.rejects(
+      bili.downloadTo(srv.url, dest, {
+        retries: 0,
+        retryDelayMs: 0,
+        onProgress: (p: { got: number; total: number }) => {
+          if (p.total > 0 && p.got === p.total) truncateSync(`${dest}.part`, 4);
+        },
+      }),
+      (e) => errorLike(e).code === 'DOWNLOAD_INCOMPLETE' && /实际 4 字节/.test(errorLike(e).message ?? '') && errorLike(e).retryable === true
+    );
+    assert.equal((await stat(`${dest}.part`)).size, 4);
+    assert.equal(existsSync(dest), false);
+  } finally {
+    await srv.close();
+  }
+});
+
+test('qrPoll falls back to the success URL cookies when Set-Cookie headers are unavailable', async () => {
+  let requested = '';
+  await withFetchStub(
+    (url) => {
+      requested = url;
+      return {
+        ok: true,
+        status: 200,
+        headers: {
+          getSetCookie: () => {
+            throw new Error('not exposed');
+          },
+        },
+        json: async () => ({ code: 0, data: { code: 0, message: '', url: 'https://www.bilibili.com/?SESSDATA=s1&bili_jct=c1&DedeUserID=42&other=drop' } }),
+      } as unknown as Response;
+    },
+    async () => {
+      const out = await bili.qrPoll('k/1');
+      assert.deepEqual(out, { state: 'ok', cookie: 'SESSDATA=s1; bili_jct=c1; DedeUserID=42', userId: '42', cookies: { SESSDATA: 's1', bili_jct: 'c1', DedeUserID: '42' } });
+      assert.match(requested, /qrcode_key=k%2F1$/);
+    }
+  );
+});
+
+test('qrGenerate maps passport payload/HTTP errors and qrPoll keeps only whitelisted Set-Cookie names', async () => {
+  await withFetchStub(
+    (url) => {
+      assert.match(url, /passport-login\/web\/qrcode\/generate$/);
+      return jsonReply({ code: 0, data: { url: 'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key=k1', qrcode_key: 'k1' } });
+    },
+    async () => {
+      assert.deepEqual(await bili.qrGenerate(), { url: 'https://passport.bilibili.com/h5-app/passport/login/scan?qrcode_key=k1', key: 'k1' });
+    }
+  );
+  await withFetchStub(
+    () => jsonReply({ code: -101, message: '账号未登录' }),
+    async () => {
+      await assert.rejects(bili.qrGenerate(), (e) => errorLike(e).code === 'QR_GENERATE' && /账号未登录/.test(errorLike(e).message ?? ''));
+    }
+  );
+  await withFetchStub(
+    () => new Response('no', { status: 502 }),
+    async () => {
+      await assert.rejects(bili.qrGenerate(), (e) => errorLike(e).code === 'QR_HTTP' && /HTTP 502/.test(errorLike(e).message ?? ''));
+    }
+  );
+
+  await withFetchStub(
+    () =>
+      new Response(JSON.stringify({ code: 0, data: { code: 0, message: '', url: 'https://www.bilibili.com/' } }), {
+        status: 200,
+        headers: [
+          ['set-cookie', 'SESSDATA=s1; Path=/; HttpOnly'],
+          ['set-cookie', 'bili_jct=c1; Path=/'],
+          ['set-cookie', 'DedeUserID=42; Path=/'],
+          ['set-cookie', 'UNRELATED=nope; Path=/'],
+          ['set-cookie', 'malformed'],
+        ],
+      }),
+    async () => {
+      assert.deepEqual(await bili.qrPoll('k1'), {
+        state: 'ok',
+        cookie: 'SESSDATA=s1; bili_jct=c1; DedeUserID=42',
+        userId: '42',
+        cookies: { SESSDATA: 's1', bili_jct: 'c1', DedeUserID: '42' },
+      });
+    }
+  );
+});
+
+test('getLoginInfo returns loggedIn=false without a cookie and maps nav failures to a readable error', async () => {
+  let calls = 0;
+  await withFetchStub(
+    () => {
+      calls += 1;
+      return jsonReply({ code: 0, data: { isLogin: true, uname: 'tester', mid: 7, face: 'https://i0/face.jpg', level_info: { current_level: 5 } } });
+    },
+    async () => {
+      assert.deepEqual(await bili.getLoginInfo('  '), { loggedIn: false });
+      assert.equal(calls, 0);
+      assert.deepEqual(await bili.getLoginInfo('SESSDATA=s1'), { loggedIn: true, uname: 'tester', mid: 7, face: 'https://i0/face.jpg', level: 5 });
+      assert.equal(calls, 1);
+    }
+  );
+  await withFetchStub(
+    () => Promise.reject(new TypeError('fetch failed')),
+    async () => {
+      const out = await bili.getLoginInfo('SESSDATA=s1');
+      assert.equal(out.loggedIn, false);
+      assert.match(out.error ?? '', /连不上 B 站/);
+    }
+  );
+});
+
 // keep the module-level temp dir for inspection on failure; nothing needs explicit cleanup here.
 test.after(async () => {
   await rm(HOME, { recursive: true, force: true }).catch(() => {});

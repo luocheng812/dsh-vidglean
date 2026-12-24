@@ -34,7 +34,7 @@
 | `merge`                      | 同 id 视频的 cards（按 q+a）、quiz（按 q）、chat（按 q+at）去重合并；notes 章节按 (start,title)、概念按 term、公式按 name、tips / takeaways 按字符串合并；冲突保留本地并计入 `conflicts` |
 | `replace`                    | 旧 `overwrite: true` 语义：用包内产物整体覆盖                                                                                                                                            |
 
-连续 merge 同一个包两次不会产生重复条目；`result.merged` 列出本次合并过的视频，`result.conflicts` 是 `{id, field}` 列表。merge 只合并同 id 视频的产物，不是跨设备自动同步。
+连续 merge 同一个包两次不会产生重复条目；`result.merged` 列出本次合并过的视频。`result.conflicts` 每项 `{id, field, local?, incoming?}`：`local` 是保留的本地值、`incoming` 是未采用的包内值（单行、≤160 字的紧凑预览）；notes 的条目冲突按具体列表记 `notes.chapters` / `notes.concepts` / `notes.formulas` / `notes.tips` / `notes.takeaways`，条目多的列表每一条冲突各一行，cards/quiz/chat 每个字段记一行。merge 只合并同 id 视频的产物，不是跨设备自动同步。
 
 ## 4. 复习：SM-2 间隔重复
 
@@ -43,6 +43,7 @@
 - 记不住 → `reps=0`、间隔重置为 1 天；记得住 → 第一次 1 天、第二次 6 天、之后按 `round(旧间隔 × ease)` 增长；间隔 ≥ 30 天进入 `mastered`。
 - 不传 `grade` 的旧调用仍有效：按 state 映射到 1 / 7 / 30 天（`new` 为立刻到期）。
 - 知识库首页的队列按 `dueAt` 排序：已到期在前，再按 ease、卡片数；统计里有 `dueToday` 与 `overdue`，接口还会返回 `nextDueAt`。没有 `dueAt` 的旧数据沿用原来的启发式排序。
+- 每次被接受的复习还向 `~/.dsh/vidglean/reviews.jsonl` 追加一行 `{at,id,state,grade}`（grade 是归一后的 0–5 或 `null`）；首页统计有 `reviewsToday` / `reviewsLast7Days`，并返回近 14 个本地自然日的 `reviewHistory:[{date,count}]`（没有记录的日子为 0），首页 hero 用细条和徽标展示。历史是追加日志、删除视频不改写，不是连续打卡或掌握度分析；日志损坏的行会被跳过。
 
 ## 5. 合辑：主题树
 

@@ -383,13 +383,22 @@ test('importKnowledgePack merge mode merges artifacts by content, keeps local co
   assert.deepEqual(r.imported, [id]);
   assert.deepEqual(r.skipped, []);
   assert.deepEqual(r.merged, [id]);
-  assert.ok(
-    r.conflicts.some((c) => c.id === id && c.field === 'summary'),
-    'local summary conflict recorded'
-  );
-  assert.ok(
-    r.conflicts.some((c) => c.field === 'quiz'),
-    'local quiz conflict recorded'
+  const summaryConflict = r.conflicts.find((c) => c.id === id && c.field === 'summary');
+  assert.ok(summaryConflict, 'local summary conflict recorded');
+  assert.equal(summaryConflict!.local, '本地总结', 'conflict names the kept local value');
+  assert.match(summaryConflict!.incoming ?? '', /总结正文第一条/, 'conflict names the discarded incoming value');
+  const quizConflict = r.conflicts.find((c) => c.field === 'quiz');
+  assert.ok(quizConflict, 'local quiz conflict recorded');
+  assert.match(quizConflict!.local ?? '', /本地解析/, 'quiz conflict previews the local item');
+  assert.match(quizConflict!.incoming ?? '', /包内解析/, 'quiz conflict previews the incoming item');
+  const overviewConflict = r.conflicts.find((c) => c.id === id && c.field === 'notes.overview');
+  assert.ok(overviewConflict, 'notes.overview conflict recorded with its own field');
+  assert.equal(overviewConflict!.local, 'local overview');
+  assert.equal(overviewConflict!.incoming, 'pack overview');
+  assert.equal(
+    r.conflicts.some((c) => c.field === 'notes.entries'),
+    false,
+    'entry conflicts now name the concrete notes list instead of one opaque notes.entries row'
   );
   const v = await store.getVideo(id);
   assert.equal(v!.meta.title, `Pack ${id}`, 'pack meta fields still apply');

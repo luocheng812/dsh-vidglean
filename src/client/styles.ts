@@ -224,8 +224,8 @@
       .vg-home-head{margin-bottom:14px}
       .vg-home-eyebrow{font-size:10px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--dsw-alias-state-business-primary);margin-bottom:4px}
       .vg-home-title{margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:.2px}
-      .vg-home-sub{font-size:13px;opacity:.7;line-height:1.7;margin:2px 0}
-      .vg-home-sub-dim{opacity:.6}
+      .vg-home-sub{font-size:13px;opacity:.7;line-height:1.7;margin:2px 0}.vg-home-sub-dim{opacity:.6}
+      .vg-home-review-activity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;opacity:.85}.vg-home-review-bars{display:inline-flex;align-items:flex-end;gap:2px;height:16px;margin-left:2px}.vg-review-bar{display:block;width:5px;height:3px;border-radius:1px;background:var(--dsw-alias-border-l1)}.vg-review-bar-on{height:14px;background:var(--dsw-alias-state-success-primary)}
       .vg-stat-grid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:4px 0 0}
       .vg-stat{position:relative;padding:12px 13px 11px;border-radius:13px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);transition:transform .15s ease,border-color .15s ease}
       .vg-stat:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 40%,transparent)}

@@ -238,8 +238,8 @@ window.__ModuleLoader__.load({
       .vg-home-head{margin-bottom:14px}
       .vg-home-eyebrow{font-size:10px;font-weight:650;letter-spacing:.16em;text-transform:uppercase;color:var(--dsw-alias-state-business-primary);margin-bottom:4px}
       .vg-home-title{margin:0 0 6px;font-size:24px;font-weight:700;letter-spacing:.2px}
-      .vg-home-sub{font-size:13px;opacity:.7;line-height:1.7;margin:2px 0}
-      .vg-home-sub-dim{opacity:.6}
+      .vg-home-sub{font-size:13px;opacity:.7;line-height:1.7;margin:2px 0}.vg-home-sub-dim{opacity:.6}
+      .vg-home-review-activity{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;opacity:.85}.vg-home-review-bars{display:inline-flex;align-items:flex-end;gap:2px;height:16px;margin-left:2px}.vg-review-bar{display:block;width:5px;height:3px;border-radius:1px;background:var(--dsw-alias-border-l1)}.vg-review-bar-on{height:14px;background:var(--dsw-alias-state-success-primary)}
       .vg-stat-grid{grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:4px 0 0}
       .vg-stat{position:relative;padding:12px 13px 11px;border-radius:13px;border:1px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 88%,transparent);transition:transform .15s ease,border-color .15s ease}
       .vg-stat:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--dsw-alias-state-business-primary) 40%,transparent)}
@@ -922,6 +922,9 @@ window.__ModuleLoader__.load({
       'home.queueHint': 'SM-2 间隔重复：按到期日优先排序（已到期 → 即将到期），无到期日的旧记录回退到状态排序。',
       'home.stat.dueToday': '今日到期',
       'home.queueEmpty': '还没有可复习的闪卡或自测题。',
+      'home.reviewActivity': '复习记录（近 14 天）',
+      'home.reviewToday': '今日 {n} 次',
+      'home.review7d': '近 7 天 {n} 次',
       'home.reason.new': '新学',
       'home.reason.due': '待复习',
       'home.reason.stale': '该回顾了',
@@ -1581,6 +1584,9 @@ window.__ModuleLoader__.load({
       'home.queueHint': 'SM-2 spaced repetition: due items first (due now → due soon); legacy records without a due date fall back to state order.',
       'home.stat.dueToday': 'Due today',
       'home.queueEmpty': 'No flashcards or quiz questions to review yet.',
+      'home.reviewActivity': 'Review activity (last 14 days)',
+      'home.reviewToday': 'Today {n}',
+      'home.review7d': 'Last 7 days {n}',
       'home.reason.new': 'New',
       'home.reason.due': 'Due',
       'home.reason.stale': 'Stale',
@@ -4638,6 +4644,22 @@ window.__ModuleLoader__.load({
                 h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
+            )
+          ),
+          h(
+            'div',
+            { className: 'vg-home-review-activity', 'aria-label': t('home.reviewActivity') },
+            h('span', { className: 'vg-home-sec-h' }, t('home.reviewActivity')),
+            h('span', { className: 'vg-badge' }, t('home.reviewToday', { n: homeCount(stats['reviewsToday']) })),
+            h('span', { className: 'vg-badge' }, t('home.review7d', { n: homeCount(stats['reviewsLast7Days']) })),
+            h(
+              'span',
+              { className: 'vg-home-review-bars', 'aria-hidden': 'true' },
+              homeList(hh['reviewHistory']).map((d, i) => {
+                const o = homeObj(d);
+                const n = homeCount(o['count']);
+                return h('span', { key: String(o['date'] || i), className: 'vg-review-bar' + (n > 0 ? ' vg-review-bar-on' : ''), title: String(o['date'] || '') + ' · ' + n });
+              })
             )
           ),
           h('button', { type: 'button', className: 'vg-btn vg-btn-kb vg-kb-enter', onClick: () => openKb && openKb(), title: t('kb.subtitle') }, '◈ ' + t('kb.open'))
