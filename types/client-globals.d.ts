@@ -156,6 +156,7 @@ interface VgStatusSettings {
   youtubeBrowser?: string | undefined;
   genericProxy?: string | undefined;
   genericMaxHeight?: number | undefined;
+  perSite?: Record<string, { proxy?: string | undefined; maxHeight?: number | undefined }> | undefined;
   asrModel: string;
   language: string;
   keepMedia: boolean;

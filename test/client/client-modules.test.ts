@@ -2160,6 +2160,48 @@ test('settings → youtube: per-site overrides editor renders and edits settings
   app.hooks.dispose();
 });
 
+test('perSite: loadStatus adopts host perSite overrides and marks the edited draft dirty', async () => {
+  let statusCalls = 0;
+  const fetch = recordingFetch((u: string) => {
+    if (u.startsWith('api/vidglean/status')) {
+      statusCalls++;
+      return {
+        ...STATUS,
+        settings: {
+          ...STATUS.settings,
+          perSite: statusCalls > 1 ? { 'ted.com': { proxy: 'http://host-ted:1', maxHeight: 1080 } } : { 'vimeo.com': { proxy: 'http://host-vimeo:1', maxHeight: 480 } },
+        },
+      };
+    }
+    return baseApiValue(u);
+  });
+  const app = createAppHarness({ fetch });
+  await app.render();
+  assert.deepEqual(app.hooks.state('settings')['perSite'], { 'vimeo.com': { proxy: 'http://host-vimeo:1', maxHeight: 480 } }, 'loadStatus adopts perSite from the host');
+  // Edit perSite through the editor and trigger a loadStatus (saving another pane): the draft must survive.
+  app.set('tab', 'settings');
+  app.set('settingsTab', 'youtube');
+  await app.render();
+  const hostInput = collectNodes(app.tree, (n) => n.type === 'input' && n.props['aria-label'] === '站点 host')[0];
+  hostInput.props.onChange({ target: { value: 'archive.org' } });
+  await app.render();
+  const addBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children) === '添加站点')[0];
+  await addBtn.props.onClick();
+  await app.render();
+  const perSite = () => app.hooks.state('settings')['perSite'] as Record<string, unknown> | undefined;
+  assert.ok(perSite()?.['archive.org'], 'edited perSite has the new host');
+  app.set('settingsTab', 'bili');
+  await app.render();
+  const saveBtn = collectNodes(app.tree, (n) => n.type === 'button' && String(n.props.children).includes('保存 B 站设置'))[0];
+  await saveBtn.props.onClick();
+  await app.render();
+  await app.render();
+  assert.ok(statusCalls >= 2);
+  assert.ok(perSite()?.['archive.org'], 'unsaved perSite draft survives a later loadStatus');
+  assert.deepEqual(perSite()?.['vimeo.com'], { proxy: 'http://host-vimeo:1', maxHeight: 480 }, 'the rest of the perSite draft is kept while dirty');
+  app.hooks.dispose();
+});
+
 test('settings → storage: import knowledge pack UI renders, calls POST /knowledge-pack-import and reports counts', async () => {
   const fetch = kbFetchStub();
   const app = createAppHarness({ fetch });

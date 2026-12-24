@@ -1016,6 +1016,7 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy, mode
     const rawId = isPackObject(item) ? item['id'] : '';
     const id = typeof rawId === 'string' ? rawId : '';
     let cleanupDir = '';
+    const conflictsMark = out.conflicts.length;
     try {
       if (!isPackObject(item)) throw new Error('manifest item 应为对象');
       if (!isSafePackId(id)) throw new Error(`非法的视频 ID（含不安全字符或路径穿越）：${String(rawId)}`);
@@ -1124,6 +1125,7 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy, mode
             effNotes = merged.notes;
             for (const field of merged.conflicts) out.conflicts.push({ id, field });
           } else if (notes) effNotes = notes;
+          else if (localNotes) effNotes = localNotes; // pack has no notes.json: keep the local notes
           const mergedCards = mergeByKey(Array.isArray(localCards) ? localCards : [], cards, (c) => `${c.q}|${c.a}`);
           if (mergedCards.conflicts > 0) out.conflicts.push({ id, field: 'cards' });
           const mergedQuiz = mergeByKey(Array.isArray(localQuiz) ? localQuiz : [], quiz, (q) => q.q);
@@ -1217,6 +1219,7 @@ export async function importKnowledgePack(dir, { overwrite = false, isBusy, mode
         if (localMeta && mode === 'merge') out.merged.push(id);
       });
     } catch (e) {
+      out.conflicts.length = conflictsMark;
       if (cleanupDir) {
         try {
           await fs.rm(cleanupDir, { recursive: true, force: true });

@@ -13,7 +13,7 @@ import http from 'node:http';
 const HOME = await mkdtemp(join(tmpdir(), 'vg-metalock-'));
 process.env['VIDGLEAN_HOME'] = HOME;
 after(async () => {
-  await rm(HOME, { recursive: true, force: true });
+  await rmRetry(HOME);
 });
 
 import { errorLike } from '../../src/host/shared/errors.ts';
@@ -21,6 +21,21 @@ import type { TaskContext } from '../../src/host/shared/types.ts';
 
 const store = await import('../../src/host/library/store.ts');
 const ops = await import('../../src/host/ops.ts');
+
+/** Windows can briefly report ENOTEMPTY/EBUSY while a released lock/file handle is still closing. */
+async function rmRetry(path: string) {
+  for (let i = 0; i < 8; i++) {
+    try {
+      await rm(path, { recursive: true, force: true });
+      return;
+    } catch (e) {
+      const code = errorLike(e).code;
+      if (code !== 'ENOTEMPTY' && code !== 'EBUSY' && code !== 'EPERM') throw e;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+  }
+  await rm(path, { recursive: true, force: true });
+}
 
 interface StoredMeta {
   id: string;
@@ -525,13 +540,13 @@ test('a video directory deleted while a writer waits for .meta.lock does not sur
     const pending = store.patchMeta(id, { shouldNotThrow: true });
     // Wait until the writer is actually waiting on the held lock, then delete the video dir like opDelete does.
     await new Promise((r) => setTimeout(r, 60));
-    await rm(join(store.LIB_DIR, id), { recursive: true, force: true });
+    await rmRetry(join(store.LIB_DIR, id));
     const ret = await pending;
     assert.equal(ret, null, 'a vanished video is treated as no-meta, not a thrown ENOENT');
   } finally {
     if (waitMs === undefined) delete process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
     else process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = waitMs;
     child.kill();
-    await rm(join(store.LIB_DIR, id), { recursive: true, force: true }).catch(() => {});
+    await rmRetry(join(store.LIB_DIR, id)).catch(() => {});
   }
 });

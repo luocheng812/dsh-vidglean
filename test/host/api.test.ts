@@ -169,6 +169,33 @@ test('apply registers vidglean and the HTTP handler in a temp VIDGLEAN_HOME', as
   }
 });
 
+test('POST /site-cookies validates host/content, stores per-host cookies in credentials and clears them', async () => {
+  const creds = fakeCreds();
+  const { server, base } = await startServer(creds);
+  try {
+    const cookie = '# Netscape HTTP Cookie File\nvimeo.com\tTRUE\t/\tTRUE\t0\tsid\tabc\n';
+    assert.equal((await post(base, '/site-cookies', { host: '', content: cookie })).status, 400);
+    assert.equal((await post(base, '/site-cookies', { host: 'bad host', content: cookie })).status, 400);
+    assert.equal((await post(base, '/site-cookies', { host: 'vimeo.com', content: 'short' })).status, 400);
+    assert.equal((await post(base, '/site-cookies', { host: 'vimeo.com', content: 'not a cookie file' })).status, 400);
+    const saved = await post(base, '/site-cookies', { host: 'Vimeo.com', content: cookie });
+    assert.equal(saved.status, 200);
+    assert.equal(saved.json.value.configured, true);
+    assert.equal((await post(base, '/site-cookies', { host: 'ted.com', content: cookie.replaceAll('vimeo.com', 'ted.com') })).status, 200);
+    const stored = await settingsStore.readSecrets();
+    assert.ok(stored.sites?.['vimeo.com']?.content.includes('sid'));
+    assert.ok(stored.sites?.['ted.com']?.content.includes('sid'));
+    const cleared = await post(base, '/site-cookies', { host: 'vimeo.com', clear: true });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.json.value.configured, false);
+    const after = await settingsStore.readSecrets();
+    assert.equal(after.sites?.['vimeo.com'], undefined);
+    assert.ok(after.sites?.['ted.com'], 'other hosts survive a clear');
+  } finally {
+    server.close();
+  }
+});
+
 test('/settings rejects secret fields and never writes cookies into settings.json', async () => {
   const creds = fakeCreds();
   const { server, base } = await startServer(creds);

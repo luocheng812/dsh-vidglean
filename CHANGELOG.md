@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Fixed (收尾复盘 — 2026-12-24)
+
+- **perSite 设置回填**：`loadStatus` 之前没有把 `status.settings.perSite` 合入客户端 settings，导致页面刷新/重新加载状态后逐站点覆盖被清空（保存才会写回，但加载不显示）；已加入 `perSite` 的脏检查回填与 `DRAFT_FIELDS`（编辑中不被 loadStatus 覆盖），记录在 `types/client-globals.d.ts::VgStatusSettings`；新增客户端用例。
+- **知识包 merge 保本地笔记**：当包内没有 `notes.json` 时，merge 模式之前会把本地笔记覆盖为空（`effNotes = notes` = null）；现在没有包内 notes 时保留本地 notes；写入失败/条目出错时回滚已累积的 `conflicts`，不留半条冲突。新增 kb 用例。
+- **逐站点 cookies 路由覆盖**：新增 `POST /site-cookies` 的 HTTP 测试（host/content 校验、按 host 存取与清除、清一个不影响其他 host）。
+- 文档滞后修正：GLOSSARY 的 review/collections/settings/凭据四条改为 SM-2、主题树、perSite、site-cookies 后的真实描述；ARCHITECTURE §5/§9/§12 去掉「静态清单，不是 SM-2」「无 per-site 凭据」「0.7 起」等过期表述；README 边界同步。
+
 ### Added (P0-B 文档树 + P3-A 真实浏览器 E2E — 2026-12-24)
 
 - `docs/DETAIL.md`（深度使用指南：生命周期、面板、导出/知识包 merge、SM-2、主题树、per-site、故障排查）与根目录 `preview.svg`（面板示意，README 头部引用）。两者加入 `package.json#files`，`scripts/verify-pack.ts` 改为要求二者且在 tarball 中，`test/host/release.test.ts` 相应断言；README 文档地图新增 DETAIL 行。

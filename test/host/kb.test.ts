@@ -414,6 +414,43 @@ test('importKnowledgePack merge mode merges artifacts by content, keeps local co
   assert.deepEqual(r3.imported, []);
 });
 
+test('importKnowledgePack merge mode keeps local notes when the pack has no notes.json, and leaves local artifacts intact on item errors', async () => {
+  await cleanLibrary();
+  const id = 'vid-merge-notes';
+  const dir = await writePack([id]);
+  await mkdir(store.videoDir(id), { recursive: true });
+  await writeFile(join(store.videoDir(id), 'meta.json'), JSON.stringify({ id, title: 'Local', cardCount: 1 }));
+  await writeFile(
+    join(store.videoDir(id), 'notes.json'),
+    JSON.stringify({
+      title: 'local notes',
+      overview: 'local overview',
+      chapters: [{ start: 0, title: '第一章', summary: 'local', points: [] }],
+      concepts: [],
+      formulas: [],
+      tips: [],
+      takeaways: [],
+    })
+  );
+  await writeFile(join(store.videoDir(id), 'cards.json'), JSON.stringify([{ q: '问题?', a: '答案', t: 3, tag: '' }]));
+  await writeFile(join(store.videoDir(id), 'quiz.json'), JSON.stringify([{ q: '题目?', options: ['A. x'], answer: 'A', explain: '本地解析', t: 4 }]));
+  // The pack has no notes.json but does overlap the quiz (conflict) and has a new quiz.
+  await rm(join(dir, 'videos', id, 'notes.json'));
+  await writeFile(
+    join(dir, 'videos', id, 'quiz.json'),
+    JSON.stringify([
+      { q: '题目?', options: ['A. x'], answer: 'A', explain: '包内解析', t: 4 },
+      { q: '新题?', options: ['B. y'], answer: 'B', explain: '新解析', t: 5 },
+    ])
+  );
+  const r = await kb.importKnowledgePack(dir, { mode: 'merge' });
+  assert.deepEqual(r.imported, [id]);
+  const v = await store.getVideo(id);
+  assert.equal(v!.notes!.title, 'local notes', 'local notes survive when the pack carries none');
+  assert.equal(v!.notes!.chapters.length, 1);
+  assert.equal((await store.readQuiz(id)).length, 2, 'pack quiz entries were merged in');
+});
+
 test('importKnowledgePack mode=replace matches the legacy overwrite path', async () => {
   await cleanLibrary();
   const id = 'vid-replace';

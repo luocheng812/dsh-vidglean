@@ -143,6 +143,7 @@
             if (!dirty['youtubeMaxHeight']) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
             if (!dirty['genericProxy']) next.genericProxy = s.settings.genericProxy || '';
             if (!dirty['genericMaxHeight']) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
+            if (!dirty['perSite'] && s.settings.perSite !== undefined) next.perSite = s.settings.perSite || {};
             if (!dirty['youtubeBrowser']) next.youtubeBrowser = s.settings.youtubeBrowser || '';
             if (!dirty['asrModel']) next.asrModel = s.settings.asrModel;
             if (!dirty['language']) next.language = s.settings.language;
@@ -157,7 +158,7 @@
       // concurrent loadStatus does not clobber unsaved edits. Transient inputs (the
       // SESSDATA text field) are not a draft and must not freeze settings sync.
       /** @type {string[]} */
-      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
+      const DRAFT_FIELDS = ['youtubeProxy', 'youtubeMaxHeight', 'genericProxy', 'genericMaxHeight', 'perSite', 'youtubeBrowser', 'asrModel', 'language', 'keepMedia'];
       const editSettings = useCallback(/** @param {VgSettingsUpdater} updater */ (updater) => {
         const prev = settingsRef.current || {};
         const next = typeof updater === 'function' ? updater(prev) : updater;

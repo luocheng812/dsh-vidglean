@@ -133,12 +133,12 @@ export interface ImportKnowledgePackResult {
   conflicts: ImportConflict[];
 }
 
-/** Import modes: merge (default when neither flag is set), replace and skip. */
+/** Import modes: merge (explicit mode='merge'), replace and skip (legacy default when neither flag is set). */
 export type ImportMode = 'merge' | 'replace' | 'skip';
 
 /** Options for importKnowledgePack(). isBusy is an optional running-job probe. */
 export interface ImportKnowledgePackOptions {
-  /** Legacy overwrite flag: true means replace, false/undefined means the default merge mode. */
+  /** Legacy overwrite flag: true means replace, false/undefined means skip (legacy default). */
   overwrite?: boolean | undefined;
   /** Explicit mode; takes precedence over overwrite when both are given. */
   mode?: ImportMode | undefined;
@@ -1233,6 +1233,7 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
     const rawId = isPackObject(item) ? item['id'] : '';
     const id = typeof rawId === 'string' ? rawId : '';
     let cleanupDir = '';
+    const conflictsMark = out.conflicts.length;
     try {
       if (!isPackObject(item)) throw new Error('manifest item 应为对象');
       if (!isSafePackId(id)) throw new Error(`非法的视频 ID（含不安全字符或路径穿越）：${String(rawId)}`);
@@ -1341,6 +1342,8 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
             effNotes = merged.notes;
             for (const field of merged.conflicts) out.conflicts.push({ id, field });
           } else if (notes) effNotes = notes;
+          else if (localNotes) effNotes = localNotes; // pack has no notes.json: keep the local notes
+
           const mergedCards = mergeByKey<Card>(Array.isArray(localCards) ? localCards : [], cards, (c) => `${c.q}|${c.a}`);
           if (mergedCards.conflicts > 0) out.conflicts.push({ id, field: 'cards' });
           const mergedQuiz = mergeByKey<QuizItem>(Array.isArray(localQuiz) ? localQuiz : [], quiz, (q) => q.q);
@@ -1434,6 +1437,7 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
         if (localMeta && mode === 'merge') out.merged.push(id);
       });
     } catch (e) {
+      out.conflicts.length = conflictsMark;
       if (cleanupDir) {
         try {
           await fs.rm(cleanupDir, { recursive: true, force: true });
