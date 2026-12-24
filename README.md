@@ -131,7 +131,7 @@ winget install Gyan.FFmpeg
 - **DSH 宿主**：只使用公开的 `tools` / `llm` / `agentDefaultModel` / `webServer` / `credentials` 与客户端 `slots` / `locale`，不依赖其他 DSH 插件。
 - **运行期依赖（3 个 npm 包）**：`uqr@^0.1.3`（二维码，纯 JS）、`sherpa-onnx-node@^1.13.8`（本地 Whisper 的 ONNX Runtime 原生绑定，按平台自动安装预编译包）、`https-proxy-agent@^9.1.0`（模型下载走系统代理）。peer 依赖只有官方 `@deepseek-ai/dsh-tools@0.3.0-rc.4`（`defineTool`，MIT，由 DSH 安装提供）。客户端是原生 React `h()`，源码按功能拆成 `src/client/*.js`，由本地构建脚本拼成 `client.js`（无 bundler）。
 - **外部二进制 / 模型**：yt-dlp 2026.12.12 独立发布版自动下载到 `bin/`；sherpa-onnx Whisper ONNX int8 + Silero VAD 自动下载到 `models/`。二者都不经 npm 打包。
-- **TypeScript 源码**：`index.ts` 与 `src/host/**/*.ts` 是唯一手写真源，`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译并 Prettier 成同目录 `.js`（随包提交，DSH 加载器与 npm 包运行 `.js`；Node 不允许从 `node_modules` 做类型剥离）。`src/client/**/*.ts` 是客户端分片，`scripts/build-client.ts` 用 Node `stripTypeScriptTypes` 去掉类型后按 `CLIENT_ORDER` 拼接为根 `client.js`。**改任何 `.ts` 后必须 `pnpm run build`，`build:check` 会拒绝过期产物。** `pnpm run typecheck` 用三套 tsconfig（`tsconfig.json` 覆盖 host/test/scripts；`tsconfig.shared.json` 对 shared+settings 开 `strictNullChecks`；`tsconfig.client.json` 检查构建后的 `client.js`）。
+- **TypeScript 源码**：`index.ts` 与 `src/host/**/*.ts` 是唯一手写真源，`pnpm run build` 用 `tsc -p tsconfig.build.json` 编译并 Prettier 成同目录 `.js`（随包提交，DSH 加载器与 npm 包运行 `.js`；Node 不允许从 `node_modules` 做类型剥离）。`src/client/**/*.ts` 是客户端分片，`scripts/build-client.ts` 用 Node `stripTypeScriptTypes` 去掉类型后按 `CLIENT_ORDER` 拼接为根 `client.js`。**改任何 `.ts` 后必须 `pnpm run build`，`build:check` 会拒绝过期产物。** `pnpm run typecheck` 用三套 tsconfig（`tsconfig.json` 覆盖 host/test/scripts；`tsconfig.shared.json` 只含 host + scripts；`tsconfig.client.json` 检查构建后的 `client.js`），三套都是 `strict:true`。
 - **系统**：FFmpeg（`winget Gyan.FFmpeg`）、Node ≥ 22.18（DSH 自带）。
 - **数据源**：B 站非官方 web API；YouTube 与 generic 通过 yt-dlp；均非官方开放平台。
 
@@ -172,7 +172,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 - **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.ts`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
-- **TS 子项**：**host 源码 + 脚本 + tests 已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts`；`tsconfig.json` 覆盖 tests，均 0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。**现在的测试（35 个 `test/**/*.test.ts`）也是 TypeScript**：`tsconfig.json` 已开启 `strictNullChecks:true`（tests 0 error，`noImplicitAny` 仍为 false）；7 个 `scripts/*.ts` 与 host 一样走 `tsconfig.shared.json` 的 `strict:true`。`tsconfig.client.json`（client.js）同样为 strict:false 的渐进门禁。
+- **TS 子项**：**全部源码、脚本、测试、client 都是 TypeScript 且三份 tsconfig 均 `strict: true`**（0 error）：`tsconfig.shared.json` 覆盖 `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`；`tsconfig.json` 覆盖 tests + 两份 `.mjs` 配置；`tsconfig.client.json` 覆盖构建产物 `client.js`（`useUnknownInCatchVariables:false`、`noImplicitThis:false`）。static 开关还有 `noImplicitReturns`、`noUncheckedIndexedAccess`、`noUnusedLocals`、`noFallthroughCasesInSwitch`。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.ts` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
@@ -264,7 +264,7 @@ shared  → node:* only
 - AI 生成内容可能有误，全部带时间戳可回查。
 - 已知缺陷与后续改进见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)「已知缺口」。
 - 0.1.0 评审后的 UI 合规设计与架构演进路线稿已移出插件仓库（归档于插件仓库之外），当前实现以本文与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 为准。
-- 0.3.0 已知未验证项：真实浏览器里的 locale 切换 / 对话框 / 复习按钮点击（client 为 React stub 测试）；真实 notes/cards/quiz 分块 LLM 全链路（mock 测试）与真实 VTT/SRT 下载；`src/client` 纳入 tsc 但为 strict:false。已做真实联网冒烟：B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask。
+- 0.3.0 已知未验证项：真实浏览器里的 locale 切换 / 对话框 / 复习按钮点击（client 为 React stub 测试）；真实 notes/cards/quiz 分块 LLM 全链路（mock 测试）与真实 VTT/SRT 下载；`src/client` 纳入 tsc（0.3.0 时 strict:false；现已 strict:true）。已做真实联网冒烟：B 站 live view/getDash/getDurl 下载、yt-dlp live getMeta、真实 LLM 分块 summary 与 ask。
 
 ## 文档地图
 
