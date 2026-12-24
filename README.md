@@ -1,6 +1,6 @@
 # VidGlean（观笺）
 
-> `dsh-vidglean` 0.6.0 — 把看过的视频，变成留得下的知识。
+> `dsh-vidglean` 0.6.1 — 把看过的视频，变成留得下的知识。
 
 一个 DeepSeek Harness 原生插件：B 站、YouTube 及其他 yt-dlp 支持的站点 → 站方字幕或本机转写 → AI 总结、知识点、闪卡、自测题、带时间戳追问，全部沉淀进可检索的本机资料库。
 
@@ -118,7 +118,7 @@ dsh plugin --profile desktop add dsh-vidglean
 - **未做**：播放列表、直播、弹幕/评论、分镜抽帧、多账号、`knowledge.json` 唯一真源迁移（刻意保留多文件真源）、完整 WCAG 审计；真实浏览器 E2E 目前只是最小 smoke，不是全流程 E2E。
 - **generic 是尽力而为**：需登录 / DRM / 付费站点不可用；字幕支持 json3 / vtt / srt（优先 json3），多数落本机 ASR；有独立 `genericProxy` / `genericMaxHeight`（代理留空回退 YouTube 代理或自动探测，画质默认 720 且不跟随 YouTube 的 `youtubeMaxHeight`），**不共享 cookies**。
 - **AI 生成内容可能有误**，全部带时间戳可回查。已知缺口与后续方向见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §12 与 [docs/ROADMAP.md](docs/ROADMAP.md)。
-- 本轮 `[Unreleased]` 已落地主题树合辑、SM-2 + 每日复习历史、SRT 导出、知识包 merge、逐站点设置与凭据、倒排索引 `schema@2`、`docs/DETAIL.md` + `preview.svg`、真实浏览器 E2E smoke 与全量 TS / strict 迁移；**版本仍 0.6.0，本批未发布**（npm registry 上 `dsh-vidglean` 尚不存在，最新 GitHub Release 是 `v0.6.0`）。
+- **0.6.1 已发布**：本批落地主题树合辑、SM-2 + 每日复习历史、SRT 导出、知识包 merge、逐站点设置与凭据、倒排索引 `schema@2`、`docs/DETAIL.md` + `preview.svg`、真实浏览器 E2E smoke 与全量 TS / strict 迁移；npm registry 上 `dsh-vidglean` 尚不存在，最新 GitHub Release 是 `v0.6.1`。
 
 ## 文档地图
 

@@ -1,6 +1,6 @@
-# 架构（VidGlean / 观笺 0.6.0）
+# 架构（VidGlean / 观笺 0.6.1）
 
-> 以 0.6.0 为准（当前版本）。以下按时间顺序的沿革数字均为当时版本，不代表当前；0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）；0.3.2/0.3.3：修 job 清理与落盘竞态（0.3.2 把删除排到 `writeChain`；0.3.3 找到真根因：`status` 先变 `done` 而 `finishedAt` 在 `finally` 才设，另一 job 的 `pruneJobs` 会先删掉 `finishedAt` 仍为 null 的项，随后它的 finalizer 又把文件写回来——现在 `finishedAt` 与状态同微任务设置、`pruneJobs` 只算有 `finishedAt` 的 settled job、`settleState` 对已被 prune 的 job 不再落盘）。
+> 以 0.6.1 为准（当前版本）。以下按时间顺序的沿革数字均为当时版本，不代表当前；0.1.0 是首个公开版本（此前内部版本号 0.5.0/0.6.0 未发布）。0.6.0 完成了全量去旧名与数据目录统一到 `~/.dsh/vidglean`；0.1.1 修复路径/取消/缓存/校验问题并补 Windows CI；0.1.2 去掉 Python（uqr / 独立 yt-dlp / sherpa-onnx Whisper）+ JSDoc 类型门禁 + 结构重构；0.2.0 可靠性 / 可见质量：任务持久化与进度、搜索 / RAG、长视频分块总结、PlatformAdapter、下载续传、客户端 i18n / 对话框 / 主题 token；0.3.0 长视频分块产物、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕、utm 归一 + 旧 id 别名、缓存清理、client tsc；0.3.1：meta 并发写锁（`withMetaLock` / `updateMeta` / `patchMeta` / `mergeIngestMeta`）+ pnpm 迁移 + ops 测试 + 文档对码（无新功能、无 schema 变更）；0.3.2/0.3.3：修 job 清理与落盘竞态（0.3.2 把删除排到 `writeChain`；0.3.3 找到真根因：`status` 先变 `done` 而 `finishedAt` 在 `finally` 才设，另一 job 的 `pruneJobs` 会先删掉 `finishedAt` 仍为 null 的项，随后它的 finalizer 又把文件写回来——现在 `finishedAt` 与状态同微任务设置、`pruneJobs` 只算有 `finishedAt` 的 settled job、`settleState` 对已被 prune 的 job 不再落盘）。
 >
 > 0.1.1 之后做了一轮**不改行为的结构重构**：宿主原 `lib/index.js`（1389 行）拆成根 `index.js` + `src/host/*` 模块；客户端 `client/client.js`（2195 行）拆成 `src/client/*` 分片并由 `scripts/build-client.ts` 构建成根 `client.js`；原 `lib/define-tool.js` 的 vendored 副本删除，改用官方 `@deepseek-ai/dsh-tools` peer 依赖；设计稿移出仓库。**随后按域再分层**：`lib/` → `src/host/`，`py/` → `python/`，宿主模块再分 `shared/ library/ media/ ai/ settings/ runtime/ http/` 七个域（原 `analyze.js` → `ai/*`，原 `pipeline.js` → `media/*` + 21 行分发器）。版本号仍为 0.1.1。
 >
@@ -355,7 +355,7 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 - 类型检查：`tsc -p tsconfig.json`（host/test，TS 源码）+ `tsc -p tsconfig.shared.json` + `tsc -p tsconfig.client.json`（client.js）。
 - 任务：`progress: {mode, phase, phaseKey?, phaseParams?, current?, total?}`（0.5.0 起带 `phaseKey` 供 client 本地化；`phase` 中文保留向后兼容）；jobs 持久化；`setProgress` 第 3 参数；`GET /job` 带 `progress`/`resultRef`。
 - 适配器：`media/adapters.js` 的 `getAdapter/getAdapterById/registerAdapter`；`capabilities.acceptsYoutubeCookies`；`needsYoutubeCookies(input)`。
-- 版本：package.json 0.6.0；`/status.version` 读 package.json。
+- 版本：package.json 0.6.1；`/status.version` 读 package.json。
 - 发布：`pnpm run release`（bumpp）→ `git push --follow-tags` → `gh release create`（notes 用 `node scripts/release-notes.ts --out notes.md`，UTF-8）→ `npm publish --access public`；发布前 `pnpm run check`；完整清单见 `docs/PUBLISHING.md`。
 - 构建：`pnpm run build`（host .ts → .js；src/client .ts → client.js）；`pnpm run check` 先 `verify:pnpm`，再只读的 `build:check`，然后 format/typecheck/lint/test/verify:pack（**不会**替你重写产物）；`pnpm run typecheck` 同时查 host 与 client。
 - 其他文档：`README.md`（使用）、`docs/PROVENANCE.md`（来源与出处）、`CHANGELOG.md`（变更）。

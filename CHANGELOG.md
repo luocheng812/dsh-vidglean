@@ -2,9 +2,9 @@
 
 All notable changes to this plugin are documented here.
 
-## [Unreleased]
+## [0.6.1] - 2026-12-25
 
-> 本段汇总自 v0.6.0 之后（2026-12-23 ~ 2026-12-24）的未发布提交。逐提交细节以 git log 为准；这里只按「用户可见变化」分组。**无 Breaking API 变化**；新增 action / 路由 / 设置字段均向后兼容。版本仍 0.6.0，尚未发布。
+> 汇总 v0.6.0 之后（2026-12-23 ~ 2026-12-25）的提交；逐提交细节以 git log 为准，这里只按「用户可见变化」分组。**无 Breaking API 变化**：新增 action / 路由 / 设置字段 / 数据结构均向后兼容，旧数据自动归一。按维护者指定以 patch 版号发布（本批含多项新功能，严格 SemVer 下可视为 minor）；npm 仍未发布，本次为 tag + GitHub Release。
 
 ### Added
 

@@ -8,15 +8,20 @@ import { collectDocsCounts } from '../../scripts/docs-counts.ts';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
 const COUNTS = collectDocsCounts(ROOT);
-const nextMinor = `${pkg.version.split('.')[0]}.${Number(pkg.version.split('.')[1]) + 1}.0`;
-// Package version is the single source; docs may lead it by one minor during release prep.
+// Package version is the single source; docs may lead it by exactly one patch or one minor
+// during release prep (bumpp's `execute` runs check before committing the bump).
+const [major, minor, patch] = pkg.version.split('.').map(Number) as [number, number, number];
+const releasePrep: string[] = [`${major}.${minor}.${patch + 1}`, `${major}.${minor + 1}.0`];
 const archHeader = () => readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8').split('\n')[0] ?? '';
 const readmeHeader = () => readFileSync(join(ROOT, 'README.md'), 'utf8').split('\n')[2] ?? '';
 const pubHeader = () => readFileSync(join(ROOT, 'docs/PUBLISHING.md'), 'utf8').split('\n')[3] ?? '';
 const changelogHeader = () => readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').match(/^## \[[^\]]+\]/m)?.[0] ?? '';
+const prepVersion = (): string | null => {
+  const headers = [archHeader(), readmeHeader(), pubHeader(), changelogHeader()];
+  return releasePrep.find((v) => headers.some((h) => h.includes(v))) ?? null;
+};
 function currentBand(): string {
-  const leading = [archHeader(), readmeHeader(), pubHeader(), changelogHeader()].some((h) => h.includes(nextMinor));
-  return (leading ? nextMinor : pkg.version).split('.').slice(0, 2).join('.');
+  return (prepVersion() ?? pkg.version).split('.').slice(0, 2).join('.');
 }
 const CURRENT_BAND = currentBand();
 
@@ -51,29 +56,29 @@ test('every relative markdown link in README/docs resolves to an existing file',
 });
 
 test('all docs agree on the current version string', () => {
+  const claimed = prepVersion() ?? pkg.version;
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
-  assert.ok(arch.includes(pkg.version), 'ARCHITECTURE names the package version');
+  assert.ok(arch.includes(claimed), 'ARCHITECTURE names the package or release-prep version');
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
-  assert.ok(readme.includes(pkg.version), 'README names the package version');
+  assert.ok(readme.includes(claimed), 'README names the package or release-prep version');
   const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
-  assert.ok(changelog.includes(`## [${pkg.version}]`), 'CHANGELOG has an entry for the current version');
+  assert.ok(changelog.includes(`## [${claimed}]`), 'CHANGELOG has an entry for the current or release-prep version');
   const pub = readFileSync(join(ROOT, 'docs/PUBLISHING.md'), 'utf8');
-  assert.ok(pub.includes(`v${pkg.version}`), 'PUBLISHING names the current release');
-  // During release prep the docs describe the *next* version while package.json still holds the
-  // published one (bumpp's execute runs `pnpm run check` before it commits the bump). Accept that
-  // one-minor-ahead state so the gate cannot deadlock the documented release order.
-  // Only the version-bearing headers count; an example command in PUBLISHING must not look like release prep.
-  const claims = [archHeader(), readmeHeader(), pubHeader(), changelogHeader()].map((text) => text.includes(nextMinor));
-  if (claims.some(Boolean)) assert.ok(claims.every(Boolean), `release-prep headers must all name either ${pkg.version} or ${nextMinor}`);
+  assert.ok(pub.includes(`v${claimed}`), 'PUBLISHING names the current or release-prep release');
+  // Only version-bearing headers count; an example command in PUBLISHING must not look like release prep.
+  if (prepVersion()) {
+    const claims = [archHeader(), readmeHeader(), pubHeader(), changelogHeader()].map((text) => text.includes(claimed));
+    assert.ok(claims.every(Boolean), `release-prep headers must all name ${claimed}`);
+  }
 });
 
 test('CHANGELOG top section is [Unreleased] and carries the batch entries (no bump per release-cadence rule)', () => {
   const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8');
   const first = changelog.match(/^## \[([^\]]+)\]/m);
   assert.ok(first, 'CHANGELOG has at least one version heading');
-  assert.ok(['Unreleased', pkg.version].includes(first[1] ?? ''), 'the newest CHANGELOG section is [Unreleased], or the just-released version');
+  assert.ok(['Unreleased', pkg.version, ...releasePrep].includes(first[1] ?? ''), 'the newest CHANGELOG section is [Unreleased] or a released / release-prep version');
   const head = changelog.slice((first.index ?? 0) + (first[0] ?? '').length).split(/^## \[/m)[0] ?? '';
-  if (first[1] === pkg.version) return; // release notes body, not an unreleased batch
+  if (first[1] !== 'Unreleased') return; // release notes body, not an unreleased batch
   for (const needle of ['ask-all', '/cover', 'importKnowledgePack', 'docs.test.ts']) {
     assert.ok(head.includes(needle), `CHANGELOG [Unreleased] should mention ${needle}`);
   }

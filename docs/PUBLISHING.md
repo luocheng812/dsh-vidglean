@@ -1,7 +1,7 @@
 # 发布流程（PUBLISHING）
 
 > 适用于 dsh-vidglean / 观笺。维护者按本清单发版：**先绿门禁 → 再 bump → 再验证 tag → 建 Release → 最后才是 npm publish**。
-> 当前最新：**v0.6.0**（2026-12-22；npm 尚未发布）。
+> 当前最新：**v0.6.1**（2026-12-25；npm 尚未发布）。
 
 ## 0. 一句话
 
@@ -24,9 +24,9 @@ npm publish --access public                    # 需已 npm login；prepublishOn
 - **不再「每轮做完就 bump」**：0.1.0 → 0.6.0 曾在约 40 小时内按批次连发 12 个 tag（含 10 分钟连发 3 个），用户已明确要求改节奏。
 - **平时**：改动 + 测试直接进 `main`（commit message 带类型即可）；CHANGELOG 只写顶部 `## [Unreleased]` 段；不改版本号、不打 tag、不建 Release。**不要每轮都 bump。**
 - **只在有意义的里程碑、且用户确认后才发版**：把 `[Unreleased]` 改成 `[X.Y.Z] - YYYY-MM-DD`，同步版本文档，再走本清单 §3 的 bump / tag / CI / Release。
-- **已发布的 tag / Release 不回改、不删除**（v0.1.0–v0.6.0 保留原样；不为了合并版本重写历史）。
+- **已发布的 tag / Release 不回改、不删除**（v0.1.0–v0.6.1 保留原样；不为了合并版本重写历史）。
 
-- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.6.0；破坏性变更会升 minor。
+- 语义化版本 `MAJOR.MINOR.PATCH`；功能/行为变化 → minor；修复/文档 → patch。当前 0.6.1；破坏性变更会升 minor。
 - `CHANGELOG.md` 用 Keep a Changelog 风格：**日常改动先记在顶部 `## [Unreleased]` 段，不因此升版本**；发版时把该段改成 `## [X.Y.Z] - YYYY-MM-DD` 并补一段导语；下面按 `### Added/Changed/Fixed/Removed` 分组。
 - **必须同步的版本串**（`release.test.ts` 与文档一致性靠人工+断言）：
   1. `package.json` → 由 bumpp 改；
