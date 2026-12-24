@@ -536,10 +536,13 @@ const JSON3_OK = JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 1000, seg
 test('getCaptions falls back to an srt-only download and passes the caption flags/output template', async () => {
   const outDir = join(HOME, 'cap-srt');
   await withFakeYtdlp(
-    (run) => {
+    async (run) => {
       run.stdout('some log');
       run.stdout('[info] Writing video subtitles\n');
-      void writeFile(join(outDir, 'cap.en.srt'), SRT_OK).then(() => run.close(0));
+      // Await the write: withFakeYtdlp auto-closes the child when the handler resolves, so a
+      // fire-and-forget write raced the 'close' event under a loaded full-suite run.
+      await writeFile(join(outDir, 'cap.en.srt'), SRT_OK);
+      run.close(0);
     },
     async (runs) => {
       const cap = await yt.getCaptions(YT_URL, { outDir, langs: ['en'] });

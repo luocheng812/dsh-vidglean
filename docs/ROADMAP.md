@@ -41,7 +41,7 @@
 
 ### P0-B 文档树
 
-- **已交付（原计划保留作为验收记录）**：按 A 方案 + 清单约定补齐全部三件——`docs/DETAIL.md`（深度使用指南）与 `preview.svg` 已加入 `package.json#files`、README 文档地图与 `verify-pack` 校验；`README.zh.md` 作为中文入口标识同样随包。详情页仍**不声明** `meta.detail`，回退到 `README.md`（官方允许），故这两个文件不属于官方单图详情规格；`docs/DETAIL.md` 开头已写明定位。
+- **已交付（原计划保留作为验收记录）**：按 A 方案 + 清单约定补齐全部三件——`docs/DETAIL.md`（深度使用指南）与 `preview.svg` 已加入 `package.json#files`、README 文档地图与 `verify-pack` 校验；`README.zh.md` 作为中文速查页同样随包。详情页仍**不声明** `meta.detail`，回退到 `README.md`（官方允许），故这两个文件不属于官方单图详情规格；`docs/DETAIL.md` 开头已写明定位。
 - 验收：pnpm run check 全绿；README 文档地图含该行；docs.test 的链接/标题/表格一致性通过；verify-pack 要求三者随包。
 
 ## 2. P1-A SM-2 间隔重复（最高价值）
