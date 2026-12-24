@@ -20,7 +20,7 @@ let base = '';
 // 64 distinguishable bytes: [0, 1, ..., 63].
 const FULL = Buffer.from(Array.from({ length: 64 }, (_, i) => i));
 
-async function seedVideo(id, meta = {}, files = {}) {
+async function seedVideo(id: any, meta = {}, files = {}) {
   const dir = join(LIB, id);
   await mkdir(dir, { recursive: true });
   const doc = { id, title: `Media ${id}`, platform: 'bilibili', duration: 10, ...meta };

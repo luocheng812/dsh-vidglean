@@ -42,21 +42,21 @@ function fakeCreds(initial: any = {}) {
   const map = new Map<string, any>(Object.entries(initial));
   return {
     map,
-    readRecord: async (key) => map.get(key),
-    modifyRecord: async (key, mutate) => {
+    readRecord: async (key: any) => map.get(key),
+    modifyRecord: async (key: any, mutate: any) => {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    deleteRecord: async (key) => {
+    deleteRecord: async (key: any) => {
       map.delete(key);
     },
   };
 }
 
 function makeCtx(creds: any) {
-  return { get: (name) => (name === 'credentials' ? creds : undefined), credentials: creds, agentDefaultModel: null };
+  return { get: (name: any) => (name === 'credentials' ? creds : undefined), credentials: creds, agentDefaultModel: null };
 }
 
 /** Bind a fresh credential store to the process-wide host state used by loadSettings/readSecrets. */
@@ -73,11 +73,11 @@ const address = server.address();
 const port = typeof address === 'object' && address ? address.port : 0;
 const base = `http://127.0.0.1:${port}/api/vidglean`;
 
-async function apiGet(path) {
+async function apiGet(path: any) {
   const r = await realFetch(`${base}${path}`);
   return { status: r.status, json: await r.json() };
 }
-async function apiPost(path, body = {}) {
+async function apiPost(path: any, body = {}) {
   const r = await realFetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: r.status, json: await r.json() };
 }
@@ -102,7 +102,7 @@ async function seedVideo(id: any, meta: any = {}, files: any = {}) {
 }
 
 /** Replace global fetch for one test body; our own HTTP helpers keep using realFetch. */
-function withFetch(handlerFetch, fn) {
+function withFetch(handlerFetch: any, fn: any) {
   globalThis.fetch = async (input, init) => handlerFetch(String(input), init) as any;
   return Promise.resolve()
     .then(() => fn())
@@ -112,11 +112,11 @@ function withFetch(handlerFetch, fn) {
 }
 
 /** Patch child_process.spawn with an in-process child that reports canned stdout/stderr/exit. */
-function withFakeSpawn(plan, fn) {
+function withFakeSpawn(plan: any, fn: any) {
   const calls: any[] = [];
   const cp = childProcess as any;
   const original = cp.spawn;
-  cp.spawn = (cmd, args = [], opts = {}) => {
+  cp.spawn = (cmd: any, args = [], opts = {}) => {
     calls.push({ cmd, args: [...args], opts });
     const outcome = typeof plan === 'function' ? plan(cmd, args, opts) : plan || {};
     if (outcome && outcome.throws) throw outcome.throws;
@@ -148,7 +148,7 @@ function spawnPlan(overrides: any = {}) {
   const ffmpeg = overrides.ffmpeg ?? { code: 0, stdout: 'ffmpeg version 7.0-test\n' };
   const version = overrides.version ?? { code: 0, stdout: '2026.12.12\n' };
   const meta = overrides.meta ?? { code: 0, stdout: JSON.stringify({ title: 'Fake Video', duration: 42 }) };
-  return (cmd, args) => {
+  return (cmd: any, args: any) => {
     if (args.includes('-version')) return ffmpeg;
     if (args.includes('--version')) return version;
     if (args.includes('-J')) return meta;
@@ -157,7 +157,7 @@ function spawnPlan(overrides: any = {}) {
 }
 
 /** Temporary override of process.platform (restored even when the body throws). */
-async function withPlatform(platform, fn) {
+async function withPlatform(platform: any, fn: any) {
   const desc = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: platform, configurable: true });
   try {
@@ -172,11 +172,11 @@ function fakeRes() {
   const out = { status: 0, headers: {} as Record<string, string>, body: '' };
   return {
     out,
-    writeHead(code, headers) {
+    writeHead(code: any, headers: any) {
       out.status = code;
       out.headers = headers || {};
     },
-    end(body) {
+    end(body: any) {
       out.body = body;
     },
   };
@@ -194,7 +194,7 @@ test('GET /status returns version, env probe, settings and unconfigured account;
   await resetSettings();
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890' });
   await cleanLibrary();
-  await withFakeSpawn(spawnPlan(), async (calls) => {
+  await withFakeSpawn(spawnPlan(), async (calls: any) => {
     const r = await apiGet('/status?fresh=1');
     assert.equal(r.status, 200);
     const v = r.json.value;
@@ -222,11 +222,11 @@ test('GET /status returns version, env probe, settings and unconfigured account;
     assert.equal(v.credentials.migration, 'clean');
     assert.equal(v.count, 0);
     assert.ok(
-      calls.some((c) => c.args.includes('-version')),
+      calls.some((c: any) => c.args.includes('-version')),
       'ffmpeg -version was invoked'
     );
     assert.ok(
-      calls.some((c) => c.args.includes('--version')),
+      calls.some((c: any) => c.args.includes('--version')),
       'yt-dlp --version was invoked'
     );
     const cached = await apiGet('/status');
@@ -250,7 +250,7 @@ test('GET /status renders Bilibili login title variants, profile fallbacks and Y
   const urls: any[] = [];
   /** @type {{ isLogin: boolean, uname?: string, mid?: number }} */
   let navReply: { isLogin: boolean; uname?: string; mid?: number } = { isLogin: true, uname: 'Alice', mid: 123 };
-  const navFetch = async (url) => {
+  const navFetch = async (url: any) => {
     urls.push(url);
     return new Response(JSON.stringify({ code: 0, data: navReply }), { status: 200, headers: { 'content-type': 'application/json' } });
   };
@@ -410,7 +410,7 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890' });
   await rm(join(HOME, '.yt-test'), { recursive: true, force: true });
   try {
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', {});
       assert.equal(r.status, 200);
       assert.equal(r.json.ok, true);
@@ -419,24 +419,24 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
       assert.equal(r.json.value.title, 'Fake Video');
       assert.equal(r.json.value.duration, 42);
       assert.equal(typeof r.json.value.ms, 'number');
-      const metaCall = calls.find((c) => c.args.includes('-J'));
+      const metaCall = calls.find((c: any) => c.args.includes('-J'));
       assert.ok(metaCall, 'yt-dlp -J was invoked');
       assert.ok(metaCall && metaCall.args.includes('https://www.youtube.com/watch?v=dQw4w9WgXcQ'));
       assert.equal(metaCall && metaCall.opts && metaCall.opts.cwd, join(HOME, '.yt-test'));
       await assert.rejects(stat(join(HOME, '.yt-test')), 'the probe temp dir is removed after success');
-      assert.equal(calls.filter((c) => c.args.includes('--version')).length, 1, 'ytdlpVersion checks the binary once');
+      assert.equal(calls.filter((c: any) => c.args.includes('--version')).length, 1, 'ytdlpVersion checks the binary once');
     });
 
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { proxy: '  http://127.0.0.1:9999  ' });
       assert.equal(r.json.value.ok, true);
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:9999');
-      const metaCall = calls.find((c) => c.args.includes('-J'));
+      const metaCall = calls.find((c: any) => c.args.includes('-J'));
       assert.ok(metaCall && metaCall.args.includes('--proxy'));
       assert.equal(metaCall && metaCall.args[metaCall.args.indexOf('--proxy') + 1], 'http://127.0.0.1:9999');
     });
 
-    await withFakeSpawn(spawnPlan({ version: { code: 1, stderr: 'not installed' } }), async (calls) => {
+    await withFakeSpawn(spawnPlan({ version: { code: 1, stderr: 'not installed' } }), async (calls: any) => {
       const r = await apiPost('/yt-test', {});
       assert.equal(r.status, 200);
       assert.equal(r.json.ok, true);
@@ -445,7 +445,7 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
       assert.match(r.json.value.message, /yt-dlp 不可用：not installed/);
       assert.equal(r.json.value.code, undefined);
       assert.equal(
-        calls.some((c) => c.args.includes('-J')),
+        calls.some((c: any) => c.args.includes('-J')),
         false,
         'no metadata probe after a missing yt-dlp'
       );
@@ -483,31 +483,31 @@ test('POST /yt-test picks genericProxy for platform:generic and youtubeProxy oth
   bind();
   await resetSettings();
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', genericProxy: 'http://127.0.0.1:7897' });
-  const lastProxy = (calls) => {
-    const metaCall = calls.find((c) => c.args.includes('-J'));
+  const lastProxy = (calls: any) => {
+    const metaCall = calls.find((c: any) => c.args.includes('-J'));
     assert.ok(metaCall, 'yt-dlp -J was invoked');
     return metaCall.args[metaCall.args.indexOf('--proxy') + 1];
   };
   try {
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { platform: 'generic' });
       assert.equal(r.json.value.ok, true);
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:7897', 'generic probe prefers genericProxy');
       assert.equal(lastProxy(calls), 'http://127.0.0.1:7897');
     });
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', {});
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:7890', 'plain YouTube probe never uses genericProxy');
       assert.equal(lastProxy(calls), 'http://127.0.0.1:7890');
     });
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { platform: 'generic', proxy: 'http://127.0.0.1:9999' });
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:9999', 'explicit body.proxy wins even for generic');
       assert.equal(lastProxy(calls), 'http://127.0.0.1:9999');
     });
     // genericProxy blank → generic probe falls back to youtubeProxy.
     await saveSettings({ genericProxy: '' });
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { platform: 'generic' });
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:7890');
       assert.equal(lastProxy(calls), 'http://127.0.0.1:7890');
@@ -560,14 +560,14 @@ test('POST /yt-test passes browser to yt-dlp, prefers explicit body.browser, rep
   bind();
   await resetSettings();
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', youtubeBrowser: 'edge' });
-  const metaArgs = (calls) => {
-    const metaCall = calls.find((c) => c.args.includes('-J'));
+  const metaArgs = (calls: any) => {
+    const metaCall = calls.find((c: any) => c.args.includes('-J'));
     assert.ok(metaCall, 'yt-dlp -J was invoked');
     return metaCall.args;
   };
   try {
     // Saved browser is used when the body has no browser (no cookies file -> browser mode).
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', {});
       assert.equal(r.status, 200);
       assert.equal(r.json.value.ok, true);
@@ -578,14 +578,14 @@ test('POST /yt-test passes browser to yt-dlp, prefers explicit body.browser, rep
       assert.equal(args.includes('--cookies'), false);
     });
     // Explicit body.browser overrides the saved one; an empty string explicitly disables browser cookies.
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { browser: 'chrome' });
       assert.equal(r.json.value.browser, 'chrome');
       assert.equal(r.json.value.mode, 'browser');
       const args = metaArgs(calls);
       assert.equal(args[args.indexOf('--cookies-from-browser') + 1], 'chrome');
     });
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { browser: '' });
       assert.equal(r.json.value.browser, '');
       assert.equal(r.json.value.mode, 'none');
@@ -593,20 +593,20 @@ test('POST /yt-test passes browser to yt-dlp, prefers explicit body.browser, rep
       assert.equal(args.includes('--cookies-from-browser'), false);
     });
     // Invalid browser is a 400 BAD_SETTING and never reaches yt-dlp.
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', { browser: 'safari' });
       assert.equal(r.status, 400);
       assert.equal(r.json.ok, false);
       assert.equal(r.json.code, 'BAD_SETTING');
       assert.match(r.json.error, /youtubeBrowser 不支持：safari/);
       assert.equal(
-        calls.some((c) => c.args.includes('-J')),
+        calls.some((c: any) => c.args.includes('-J')),
         false
       );
     });
     // A stored cookies file wins over browser inside netArgs, while the browser still reaches getMeta.
     bind(fakeCreds(cookieCreds));
-    await withFakeSpawn(spawnPlan(), async (calls) => {
+    await withFakeSpawn(spawnPlan(), async (calls: any) => {
       const r = await apiPost('/yt-test', {});
       assert.equal(r.json.value.ok, true);
       assert.equal(r.json.value.browser, 'edge');
@@ -669,23 +669,23 @@ test('GET /library returns summaries and GET /search filters, defaults and clamp
   const lib = await apiGet('/library');
   assert.equal(lib.status, 200);
   assert.deepEqual(
-    lib.json.value.map((v) => v.id),
+    lib.json.value.map((v: any) => v.id),
     ['lib-c', 'lib-b', 'lib-a']
   );
   const alpha = await apiGet('/search?q=Alpha');
   assert.equal(alpha.status, 200);
   assert.deepEqual(
-    alpha.json.value.map((v) => v.id),
+    alpha.json.value.map((v: any) => v.id),
     ['lib-a', 'lib-b']
   ); // title of lib-a plus the alpha tag on lib-b
   const alphaBili = await apiGet('/search?q=Alpha&platform=bilibili');
   assert.deepEqual(
-    alphaBili.json.value.map((v) => v.id),
+    alphaBili.json.value.map((v: any) => v.id),
     ['lib-a']
   );
   const filtered = await apiGet('/search?q=video&platform=youtube&tag=alpha&collection=colA&limit=1');
   assert.deepEqual(
-    filtered.json.value.map((v) => v.id),
+    filtered.json.value.map((v: any) => v.id),
     ['lib-b']
   );
   for (const limit of ['0', '-1', 'abc', '']) {
@@ -698,7 +698,7 @@ test('GET /library returns summaries and GET /search filters, defaults and clamp
   assert.equal(huge.json.value.length, 3);
   const tagged = await apiGet('/search?tag=beta');
   assert.deepEqual(
-    tagged.json.value.map((v) => v.id),
+    tagged.json.value.map((v: any) => v.id),
     ['lib-c']
   );
   const none = await apiGet('/search?q=zzzzno-match');
@@ -755,7 +755,7 @@ test('POST /video-review validates state, records reviews and 404s when meta dis
   const fsAny = fsp as any;
   const realReadFile = fsAny.readFile;
   let reads = 0;
-  fsAny.readFile = async (file, ...args) => {
+  fsAny.readFile = async (file: any, ...args) => {
     if (typeof file === 'string' && file === metaFile && ++reads === 2) await rm(metaFile, { force: true });
     return realReadFile.call(fsp, file, ...args);
   };
@@ -871,7 +871,7 @@ test('POST /knowledge-pack builds selected packs and returns 500 when the export
   assert.deepEqual(all.json.value.manifest.includes, { transcript: false, chat: false, media: false, cookies: false });
   const fsAny = fsp as any;
   const realMkdir = fsAny.mkdir;
-  fsAny.mkdir = async (dirPath, opts) => {
+  fsAny.mkdir = async (dirPath: any, opts: any) => {
     if (String(dirPath).includes('knowledge-pack-')) throw new Error('disk full');
     return realMkdir.call(fsp, dirPath, opts);
   };
@@ -945,7 +945,7 @@ test('GET /cover serves local webp first, fetches remote only for bilibili and m
   // bilibili metadata still proxies its remote cover with the expected headers.
   let seen: any = null;
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       seen = { url, headers: init.headers, redirect: init.redirect, signal: init.signal };
       return new Response(new Uint8Array([9, 8, 7]), { status: 200, headers: { 'content-type': 'image/png' } });
     },
@@ -1053,7 +1053,7 @@ test('GET /cover remote fetch enforces timeout, size cap and image/* content-typ
   );
   // A stalling upstream is aborted by the timeout (short test override of the 8s default).
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       return new Promise((resolve, reject) => {
         const t = setTimeout(() => reject(new Error('should have timed out first')), 1500);
         init.signal.addEventListener('abort', () => {
@@ -1068,7 +1068,7 @@ test('GET /cover remote fetch enforces timeout, size cap and image/* content-typ
   );
   // Redirects are disabled.
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       assert.equal(init.redirect, 'error');
       throw Object.assign(new Error('redirect blocked'), { name: 'TypeError' });
     },
@@ -1086,7 +1086,7 @@ test('GET /cover remote fetch enforces timeout, size cap and image/* content-typ
 });
 
 /** POST a raw (non-JSON) request body; readBody() normalizes malformed JSON to {} and primitives to {} too. */
-async function apiPostRaw(path, raw) {
+async function apiPostRaw(path: any, raw: any) {
   const r = await realFetch(`${base}${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw });
   return { status: r.status, json: await r.json() };
 }
@@ -1111,7 +1111,7 @@ test('POST /video-tags and /video-review treat malformed bodies as empty payload
 });
 
 /** Direct handler call with a JSON body stream, for branch coverage that does not need the router. */
-async function invokeWithBody(fn, path, body, settings) {
+async function invokeWithBody(fn: any, path: any, body: any, settings: any) {
   const res = fakeRes();
   const raw = body === undefined ? '' : JSON.stringify(body);
   const req = (async function* () {
@@ -1190,7 +1190,7 @@ test('GET /account reports Bilibili cookie state, login cache fallback and YouTu
   await resetSettings();
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', youtubeBrowser: 'firefox' });
   await withFetch(
-    async (url) => {
+    async (url: any) => {
       if (url.includes('/x/web-interface/nav')) return jsonResponse({ code: 0, data: { isLogin: true, uname: 'LiveName', mid: 77 } });
       throw new Error(`unexpected fetch: ${url}`);
     },
@@ -1261,7 +1261,7 @@ test('POST /bili-sessdata verifies via nav, stores uid/uname and tolerates probe
   await resetSettings();
   let seenCookie = '';
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       assert.match(url, /x\/web-interface\/nav/);
       seenCookie = init.headers.cookie;
       return jsonResponse({ code: 0, data: { isLogin: true, uname: 'Verified', mid: 88 } });
@@ -1281,7 +1281,7 @@ test('POST /bili-sessdata verifies via nav, stores uid/uname and tolerates probe
 
   // A bare token is normalized to SESSDATA=... before verification.
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       seenCookie = init.headers.cookie;
       return jsonResponse({ code: 0, data: { isLogin: true, uname: '', mid: 0 } });
     },
@@ -1323,7 +1323,7 @@ test('POST /bili-sessdata verifies via nav, stores uid/uname and tolerates probe
 test('POST /bili-qr returns a rendered QR and reports generation failures as ok:false', async () => {
   bind();
   await withFetch(
-    async (url) => {
+    async (url: any) => {
       assert.match(url, /passport-login\/web\/qrcode\/generate/);
       return jsonResponse({ code: 0, data: { url: 'https://passport.bilibili.com/h5-app/passport/login/scan?navhide=1&qrcode_key=qrkey', qrcode_key: 'qrkey' } });
     },
@@ -1364,7 +1364,7 @@ test('POST /bili-qr returns a rendered QR and reports generation failures as ok:
 test('POST /bili-qr-poll covers waiting/scanned states, successful login with nav enrichment and failures', async () => {
   const creds = bind();
   await resetSettings();
-  const poll = async (data) => jsonResponse({ code: 0, data });
+  const poll = async (data: any) => jsonResponse({ code: 0, data });
   await withFetch(
     async () => poll({ code: 86101 }),
     async () => {
@@ -1395,7 +1395,7 @@ test('POST /bili-qr-poll covers waiting/scanned states, successful login with na
   ];
   let navCookie = '';
   await withFetch(
-    async (url, init) => {
+    async (url: any, init: any) => {
       if (url.includes('qrcode/poll')) return jsonResponse({ code: 0, data: { code: 0, url: 'https://www.bilibili.com/', message: '' } }, { headers });
       if (url.includes('/x/web-interface/nav')) {
         navCookie = init.headers.cookie;
@@ -1420,7 +1420,7 @@ test('POST /bili-qr-poll covers waiting/scanned states, successful login with na
   // Success where the nav enrichment fails: the poll's own userId is kept.
   invalidateBiliLoginCache();
   await withFetch(
-    async (url) => {
+    async (url: any) => {
       if (url.includes('qrcode/poll')) return jsonResponse({ code: 0, data: { code: 0, url: 'https://www.bilibili.com/' } }, { headers });
       throw new Error('nav down');
     },
@@ -1434,7 +1434,7 @@ test('POST /bili-qr-poll covers waiting/scanned states, successful login with na
 
   // Nav answers loggedIn=false: keep the poll userId and empty uname.
   await withFetch(
-    async (url) => {
+    async (url: any) => {
       if (url.includes('qrcode/poll')) return jsonResponse({ code: 0, data: { code: 0, url: 'https://www.bilibili.com/' } }, { headers });
       return jsonResponse({ code: 0, data: { isLogin: false } });
     },
@@ -1496,7 +1496,7 @@ test('POST /open-folder spawns the platform file manager and reports spawn failu
   bind();
   await withFakeSpawn(
     () => ({ code: 0 }),
-    async (calls) => {
+    async (calls: any) => {
       const r = await apiPost('/open-folder', { which: 'library' });
       assert.equal(r.status, 200);
       assert.equal(r.json.ok, true);
@@ -1515,7 +1515,7 @@ test('POST /open-folder spawns the platform file manager and reports spawn failu
   await withPlatform('darwin', async () => {
     await withFakeSpawn(
       () => ({ code: 0 }),
-      async (calls) => {
+      async (calls: any) => {
         const r = await apiPost('/open-folder', { which: 'dataRoot' });
         assert.equal(r.status, 200);
         assert.equal(calls[0]?.cmd, 'open');
@@ -1525,7 +1525,7 @@ test('POST /open-folder spawns the platform file manager and reports spawn failu
   await withPlatform('linux', async () => {
     await withFakeSpawn(
       () => ({ code: 0 }),
-      async (calls) => {
+      async (calls: any) => {
         const r = await apiPost('/open-folder', { which: 'dataRoot' });
         assert.equal(r.status, 200);
         assert.equal(calls[0]?.cmd, 'xdg-open');
@@ -1535,14 +1535,14 @@ test('POST /open-folder spawns the platform file manager and reports spawn failu
   // Being unable to mkdir the target is tolerated; the spawn still happens.
   const fsAny = fsp as any;
   const realMkdir = fsAny.mkdir;
-  fsAny.mkdir = async (dir, opts) => {
+  fsAny.mkdir = async (dir: any, opts: any) => {
     if (String(dir) === store.LIB_DIR) throw new Error('cannot mkdir');
     return realMkdir.call(fsp, dir, opts);
   };
   try {
     await withFakeSpawn(
       () => ({ code: 0 }),
-      async (calls) => {
+      async (calls: any) => {
         const r = await apiPost('/open-folder', { which: 'library' });
         assert.equal(r.status, 200);
         assert.equal(calls.length, 1);
@@ -1684,7 +1684,7 @@ test('POST /storage/clean re-checks hasRunningJobs after listing and leaves temp
   const fsAny = fsp as any;
   const realReaddir = fsAny.readdir;
   let injected = false;
-  fsAny.readdir = async (dirPath, ...args) => {
+  fsAny.readdir = async (dirPath: any, ...args) => {
     const out = await realReaddir.call(fsp, dirPath, ...args);
     if (!injected && String(dirPath) === store.DATA_ROOT) {
       injected = true;
@@ -1744,7 +1744,7 @@ test('GET /jobs includes synthetic running rows for tool-side active ops without
     const r = await apiGet('/jobs');
     assert.equal(r.status, 200);
     const rows = r.json.value;
-    const row = rows.find((j) => j.id && j.id.startsWith('tool-') && j.action === 'summary');
+    const row = rows.find((j: any) => j.id && j.id.startsWith('tool-') && j.action === 'summary');
     assert.ok(row, 'active tool op is listed');
     assert.equal(row.status, 'running');
     assert.equal(row.synthetic, true);
@@ -1755,7 +1755,7 @@ test('GET /jobs includes synthetic running rows for tool-side active ops without
   }
   const afterRelease = await apiGet('/jobs');
   assert.equal(
-    afterRelease.json.value.some((j) => j.id && j.id.startsWith('tool-') && j.action === 'summary'),
+    afterRelease.json.value.some((j: any) => j.id && j.id.startsWith('tool-') && j.action === 'summary'),
     false
   );
 });

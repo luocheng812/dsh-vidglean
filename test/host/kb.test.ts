@@ -25,8 +25,8 @@ after(async () => {
   for (const d of packDirs) await rm(d, { recursive: true, force: true });
   await rm(HOME, { recursive: true, force: true });
 });
-const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
-const fileExists = async (file) => {
+const readJson = async (file: any) => JSON.parse(await readFile(file, 'utf8'));
+const fileExists = async (file: any) => {
   try {
     await readFile(file);
     return true;
@@ -214,7 +214,7 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   const dir = await writePack(['busy-a', 'free-a']);
   const seenLocks: any[] = [];
   const r = await kb.importKnowledgePack(dir, {
-    isBusy: (id) => {
+    isBusy: (id: any) => {
       // The callback runs while the per-video lock is held: a fresh video directory must exist and carry .meta.lock.
       seenLocks.push({ id, dir: existsSync(store.videoDir(id)), lock: existsSync(join(store.videoDir(id), store.META_LOCK_FILE)) });
       return id === 'busy-a';
@@ -235,7 +235,7 @@ test('importKnowledgePack reports busy videos via isBusy in errors (not skipped)
   await mkdir(store.videoDir('busy-b'), { recursive: true });
   await writeFile(join(store.videoDir('busy-b'), 'meta.json'), JSON.stringify({ id: 'busy-b', title: 'Local B', tags: ['keep'] }));
   const dir2 = await writePack(['busy-b'], { meta: { title: 'Pack B' } });
-  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id) => id === 'busy-b' });
+  const r2 = await kb.importKnowledgePack(dir2, { overwrite: true, isBusy: (id: any) => id === 'busy-b' });
   assert.equal(r2.errors[0]!.id, 'busy-b');
   assert.equal((await store.getVideo('busy-b')).meta.title, 'Local B', 'busy overwrite does not touch local meta');
 });
@@ -450,7 +450,7 @@ test('importKnowledgePack is idempotent on schema-valid round trips and keeps th
 
 test('searchLibrary supports a backward-compatible collection filter', async () => {
   await cleanLibrary();
-  const mk = async (id, collections) => {
+  const mk = async (id: any, collections: any) => {
     await mkdir(join(store.LIB_DIR, id), { recursive: true });
     await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify({ id, title: `T ${id}`, tags: ['shared'], collections }));
   };
@@ -471,14 +471,14 @@ function fakeCreds(initial = {}) {
   const map = new Map(Object.entries(initial));
   return {
     map,
-    readRecord: async (key) => map.get(key),
-    modifyRecord: async (key, mutate) => {
+    readRecord: async (key: any) => map.get(key),
+    modifyRecord: async (key: any, mutate: any) => {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    deleteRecord: async (key) => {
+    deleteRecord: async (key: any) => {
       map.delete(key);
     },
   };
@@ -489,13 +489,13 @@ async function startServer() {
   const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t) => {
+      register: (t: any) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts) => {
+      register: (opts: any) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -504,18 +504,18 @@ async function startServer() {
     agentDefaultModel: null,
   };
   const ctx = {
-    get: (name) => (name === 'credentials' ? fakeCreds() : (services[name] ?? undefined)),
+    get: (name: any) => (name === 'credentials' ? fakeCreds() : (services[name] ?? undefined)),
     credentials: fakeCreds(),
-    inject(names, cb) {
+    inject(names: any, cb: any) {
       cb({
-        effect: (fn) => {
+        effect: (fn: any) => {
           const d = fn();
           if (typeof d === 'function') state.disposers.push(d);
         },
         ...services,
       });
     },
-    effect(fn) {
+    effect(fn: any) {
       const d = fn();
       if (typeof d === 'function') state.disposers.push(d);
     },
@@ -525,7 +525,7 @@ async function startServer() {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(undefined)));
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
-  const post = async (path, body) => {
+  const post = async (path: any, body: any) => {
     const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
     return { status: r.status, json: await r.json() };
   };
@@ -600,26 +600,26 @@ test('HTTP: GET /library exposes review fields and GET /search accepts collectio
   try {
     const lib = await (await fetch(`${base}/library`)).json();
     assert.equal(lib.ok, true);
-    const a = lib.value.find((v) => v.id === 's-a');
+    const a = lib.value.find((v: any) => v.id === 's-a');
     assert.equal(a.state, 'learning');
     assert.equal(a.reviewCount, 1);
     assert.ok(a.lastReviewedAt);
-    const b = lib.value.find((v) => v.id === 's-b');
+    const b = lib.value.find((v: any) => v.id === 's-b');
     assert.equal(b.state, 'new');
     assert.equal(b.reviewCount, 0);
     assert.equal(b.lastReviewedAt, null);
     const col = await (await fetch(`${base}/search?collection=${encodeURIComponent('主题乙')}`)).json();
     assert.equal(col.ok, true);
     assert.deepEqual(
-      col.value.map((h) => h.id),
+      col.value.map((h: any) => h.id),
       ['s-b']
     );
     const all = await (await fetch(`${base}/search?collection=`)).json();
     assert.equal(all.value.length, 2);
     await post('/video-review', { id: 's-b', state: 'mastered' });
     const lib2 = await (await fetch(`${base}/library`)).json();
-    assert.equal(lib2.value.find((v) => v.id === 's-b').state, 'mastered');
-    assert.equal(lib2.value.find((v) => v.id === 's-b').reviewCount, 1);
+    assert.equal(lib2.value.find((v: any) => v.id === 's-b').state, 'mastered');
+    assert.equal(lib2.value.find((v: any) => v.id === 's-b').reviewCount, 1);
   } finally {
     server.close();
   }

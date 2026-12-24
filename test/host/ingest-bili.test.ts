@@ -29,7 +29,7 @@ const err = (e: unknown) => e as any;
 function logSink() {
   /** @type {string[]} */
   const lines: string[] = [];
-  return { lines, log: (m) => lines.push(m) };
+  return { lines, log: (m: any) => lines.push(m) };
 }
 
 const BVID = 'BV1test00001';
@@ -79,23 +79,23 @@ function makeDeps(cfg: any = {}) {
     concat: [] as any[],
   };
   const api = {
-    resolveInput: async (input, opts) => {
+    resolveInput: async (input: any, opts: any) => {
       calls.resolveInput.push({ input, opts });
       return cfg.ref || { bvid: BVID, page: 1 };
     },
-    getView: async (ref, opts) => {
+    getView: async (ref: any, opts: any) => {
       calls.getView.push({ ref, opts });
       return view;
     },
-    pickPage: (v, page) => {
+    pickPage: (v: any, page: any) => {
       calls.pickPage.push(page);
       return bili.pickPage(v, page);
     },
-    getSubtitleList: async (v, cid, opts) => {
+    getSubtitleList: async (v: any, cid: any, opts: any) => {
       calls.getSubtitleList.push({ view: v, cid, opts });
       return cfg.subs || [];
     },
-    fetchSubtitleSegments: async (item, opts) => {
+    fetchSubtitleSegments: async (item: any, opts: any) => {
       calls.fetchSubtitleSegments.push({ item, opts });
       if (cfg.segments) return cfg.segments(item);
       return { segments: [{ start: 0, end: 1, text: '默认字幕' }] };
@@ -114,7 +114,7 @@ function makeDeps(cfg: any = {}) {
       if (cfg.getDurl) return cfg.getDurl(...args);
       throw new bili.BiliError('NO_DURL', '没有 durl');
     },
-    downloadTo: async (url, dest, opts) => {
+    downloadTo: async (url: any, dest: any, opts: any) => {
       calls.downloads.push({ url, dest, opts });
       if (cfg.downloadTo) return cfg.downloadTo(url, dest, opts);
       await writeFile(dest, url.includes('audio') ? 'AUDIO-BYTES' : 'VIDEO-BYTES');
@@ -124,25 +124,25 @@ function makeDeps(cfg: any = {}) {
   };
   const deps = {
     api,
-    asrTranscribe: async (wav, outJson, opts) => {
+    asrTranscribe: async (wav: any, outJson: any, opts: any) => {
       calls.asr.push({ wav, outJson, opts });
       if (cfg.asrTranscribe) return cfg.asrTranscribe(wav, outJson, opts);
       await writeFile(outJson, '{"partial":true}');
       return { language: 'en', duration: 95, segments: [{ start: 0, end: 1.5, text: 'hello asr' }] };
     },
-    extractAudioWav: async (audioPath, wav, opts) => {
+    extractAudioWav: async (audioPath: any, wav: any, opts: any) => {
       calls.extract.push({ audioPath, wav, opts });
       if (cfg.extractAudioWav) return cfg.extractAudioWav(audioPath, wav, opts);
       await writeFile(wav, 'WAV-BYTES');
       return true;
     },
-    mux: async (audioPath, videoPath, outPath, opts) => {
+    mux: async (audioPath: any, videoPath: any, outPath: any, opts: any) => {
       calls.mux += 1;
       if (cfg.mux) return cfg.mux(audioPath, videoPath, outPath, opts);
       await writeFile(outPath, 'MUXED');
       return { ok: true };
     },
-    concatDurlParts: async (partPaths, outPath, opts) => {
+    concatDurlParts: async (partPaths: any, outPath: any, opts: any) => {
       if (cfg.concatDurlParts) return cfg.concatDurlParts(partPaths, outPath, opts, calls);
       calls.concat.push({ partPaths, outPath, opts });
       let text = '';
@@ -165,7 +165,7 @@ test('prepareBili: happy path 通过字幕接口保存 B 站字幕并写全 meta
   ];
   const { deps, calls } = makeDeps({
     subs,
-    segments: (item) => ({
+    segments: (item: any) => ({
       segments: [
         { start: 0, end: 1.2, text: item.lan === 'zh-Hans' ? '向量加法' : 'vector addition' },
         { start: 1.2, end: 2.4, text: '满足交换律' },
@@ -461,11 +461,11 @@ test('prepareBili: 无字幕且 ASR 失败映射错误码——NO_AUDIO / ASR_FA
     let jsonSeen = '';
     const { deps } = makeDeps({
       subs: [],
-      asrTranscribe: async (_wav, outJson) => {
+      asrTranscribe: async (_wav: any, outJson: any) => {
         await writeFile(outJson, '{}');
         return { segments: [] };
       },
-      extractAudioWav: async (_in, wav) => {
+      extractAudioWav: async (_in: any, wav: any) => {
         await writeFile(wav, 'WAV');
         return true;
       },
@@ -645,7 +645,7 @@ test('ensureMedia: durl 单文件复用时 fs.link 失败则回退 copyFile 生�
 /* ------------------------------ durl multi-part concat ------------------------------ */
 
 /** @param {number} n */
-function multiDurl(n, prefix = 'https://cdn/seg') {
+function multiDurl(n: any, prefix = 'https://cdn/seg') {
   return {
     url: `${prefix}0.mp4`,
     backupUrls: [`${prefix}0.bak`],
@@ -854,7 +854,7 @@ test('ensureMedia 多段 durl：拼接失败或未产出文件 → StudyError DU
   for (const concatImpl of [
     async () => ({ ok: false, error: `${'x'.repeat(500)}TAIL-FFMPEG` }),
     async () => ({ ok: true }),
-    async (_paths, outPath) => {
+    async (_paths: any, outPath: any) => {
       await writeFile(outPath, '');
       return { ok: true };
     },
@@ -930,7 +930,7 @@ test('ensureMedia 多段 durl：拼接阶段被取消 → 抛 AbortError 并清�
     subs: [],
     getDash: dashFails,
     getDurl: async () => multiDurl(2),
-    concatDurlParts: async (_paths, outPath, opts) => {
+    concatDurlParts: async (_paths: any, outPath: any, opts: any) => {
       await writeFile(outPath, 'partial');
       assert.equal(opts.signal, ac.signal);
       ac.abort();
@@ -967,10 +967,10 @@ test('concatDurlParts: injectable ffmpeg run gets concat demuxer args and an exi
     const res = await concatDurlParts(
       [p0, p1],
       out,
-      { log: (m) => logs.push(m), signal: ac.signal },
+      { log: (m: any) => logs.push(m), signal: ac.signal },
       {
         findFfmpeg: () => 'C:/fake/ffmpeg.exe',
-        run: async (ff, args, opts) => {
+        run: async (ff: any, args: any, opts: any) => {
           runs.push({ ff, args, opts });
           const listIdx = args.indexOf('-i');
           const listPath = args[listIdx + 1];
@@ -1018,7 +1018,7 @@ test('concatDurlParts: non-zero ffmpeg → {ok:false, error tail}, list cleaned;
       {},
       {
         findFfmpeg: () => 'ffmpeg',
-        run: async (_ff, args) => {
+        run: async (_ff: any, args: any) => {
           seenList = args[args.indexOf('-i') + 1];
           return { code: 1, stdout: '', stderr: `${'e'.repeat(900)}TAIL-ERROR` };
         },
@@ -1100,7 +1100,7 @@ test('concatDurlParts: pre-aborted signal never spawns ffmpeg; aborted run throw
         {},
         {
           findFfmpeg: () => 'ffmpeg',
-          run: async (_ff, args) => {
+          run: async (_ff: any, args: any) => {
             seenList = args[args.indexOf('-i') + 1];
             return { code: -1, stdout: '', stderr: '', aborted: true };
           },

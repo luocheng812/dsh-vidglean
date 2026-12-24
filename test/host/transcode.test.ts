@@ -13,7 +13,7 @@ after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 const { asrTranscribe, muxAudioVideo, extractAudioWav } = await import('../../src/host/media/transcode.ts');
 
 /** @param {unknown} e */
-const isAbort = (e) => (e as any)?.name === 'AbortError';
+const isAbort = (e: any) => (e as any)?.name === 'AbortError';
 
 const OUT = join(HOME, 'asr-out.json');
 const WAV = join(HOME, 'audio.wav');
@@ -51,10 +51,10 @@ function asrDeps(overrides: Record<string, any> = {}) {
   /** @type {any} */
   const deps: any = {
     sherpaAvailable: () => true,
-    ensureWhisperModel: async (model, opts) => {
+    ensureWhisperModel: async (model: any, opts: any) => {
       calls.ensure = [model, opts];
     },
-    spawn: (cmd, args, opts) => {
+    spawn: (cmd: any, args: any, opts: any) => {
       calls.spawn = { cmd, args, opts };
       return fakeChild();
     },
@@ -70,12 +70,12 @@ test('asrTranscribe: spawns the whisper worker, forwards options, and returns pa
   const logs: any[] = [];
   const ac = new AbortController();
   const { deps, calls } = asrDeps({
-    spawn: (cmd, args, opts) => {
+    spawn: (cmd: any, args: any, opts: any) => {
       calls.spawn = { cmd, args, opts };
       return fakeChild({ stderr: 'worker log line\n', onClose: async () => writeFile(OUT, JSON.stringify(RESULT)) });
     },
   });
-  const data = await asrTranscribe(WAV, OUT, { model: 'base', language: 'en', log: (m) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
+  const data = await asrTranscribe(WAV, OUT, { model: 'base', language: 'en', log: (m: any) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
   assert.deepEqual(data, RESULT);
   assert.equal(calls.ensure[0], 'base');
   calls.ensure[1].log('ensure-log-line');
@@ -183,10 +183,10 @@ test('muxAudioVideo: invokes ffmpeg with copy-map-shortest and returns ok on exi
     WAV,
     VIDEO,
     MP4,
-    { log: (m) => logs.push(m), signal: ac.signal },
+    { log: (m: any) => logs.push(m), signal: ac.signal },
     {
       findFfmpeg: () => 'C:/fake/ffmpeg.exe',
-      run: async (ff, args, opts) => {
+      run: async (ff: any, args: any, opts: any) => {
         runs.push({ ff, args, opts });
         return { code: 0, stdout: '', stderr: '' };
       },
@@ -239,7 +239,7 @@ test('muxAudioVideo: default findFfmpeg is used when only run is injected', asyn
     MP4,
     {},
     {
-      run: async (ff) => {
+      run: async (ff: any) => {
         seen = ff;
         return { code: 0, stdout: '', stderr: '' };
       },
@@ -259,7 +259,7 @@ test('extractAudioWav: builds 16 kHz mono s16le PCM args and returns true on exi
     { signal: ac.signal },
     {
       findFfmpeg: () => 'C:/fake/ffmpeg.exe',
-      run: async (ff, args, opts) => {
+      run: async (ff: any, args: any, opts: any) => {
         runs.push({ ff, args, opts });
         return { code: 0, stdout: '', stderr: '' };
       },
@@ -284,7 +284,7 @@ test('extractAudioWav: default findFfmpeg is used when only run is injected', as
     'out.wav',
     {},
     {
-      run: async (ff) => {
+      run: async (ff: any) => {
         seen = ff;
         return { code: 0, stdout: '', stderr: '' };
       },

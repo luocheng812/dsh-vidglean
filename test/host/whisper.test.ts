@@ -87,16 +87,16 @@ test('readWav16k rejects non-WAV and non-16k-mono input clearly', async () => {
 /* ---------- downloadModelFile: local HTTP server tests (Range, retries, abort, shared inflight) ---------- */
 
 const CHUNK = 4 * 1024 * 1024;
-const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
+const sha256 = (buf: any) => createHash('sha256').update(buf).digest('hex');
 const DL_DIR = join(HOME, 'downloads');
 
-function makeData(size, seed = 0) {
+function makeData(size: any, seed = 0) {
   const b = Buffer.alloc(size);
   for (let i = 0; i < size; i++) b[i] = (i * 31 + seed) & 0xff;
   return b;
 }
 
-async function withServer(handler, fn) {
+async function withServer(handler: any, fn: any) {
   const server = createServer(handler);
   await new Promise((resolve) => server.listen({ port: 0, host: '127.0.0.1' }, () => resolve(undefined)));
   const addr = server.address();
@@ -110,7 +110,7 @@ async function withServer(handler, fn) {
 }
 
 /** True when a rejection is the cooperative AbortError from shared/abort.js. */
-function isAbort(e) {
+function isAbort(e: any) {
   const x = e as any;
   return x?.name === 'AbortError';
 }
@@ -140,7 +140,7 @@ function sendBuffer(data: Buffer, req: any, res: any, { short = 0, status }: any
   res.end(slice);
 }
 
-async function waitFor(fn, timeoutMs = 3000) {
+async function waitFor(fn: any, timeoutMs = 3000) {
   const until = Date.now() + timeoutMs;
   while (!fn()) {
     if (Date.now() > until) throw new Error('waitFor timed out');
@@ -156,13 +156,13 @@ test('downloadModelFile: single-chunk Range download verifies sha256 and creates
   let hits = 0;
   let seenRange = '';
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       seenRange = req.headers.range || '';
       sendBuffer(data, req, res);
     },
-    async (url) => {
-      assert.equal(await w.downloadModelFile(url, dest, meta, { log: (m) => logs.push(m) }), dest);
+    async (url: any) => {
+      assert.equal(await w.downloadModelFile(url, dest, meta, { log: (m: any) => logs.push(m) }), dest);
     }
   );
   assert.equal(hits, 1);
@@ -181,11 +181,11 @@ test('downloadModelFile: accepts a plain 200 for a single full-body chunk when t
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'plain200', 'm.onnx');
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       res.writeHead(200, { 'content-type': 'application/octet-stream' });
       res.end(data);
     },
-    async (url) => {
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url, dest, meta), dest);
     }
   );
@@ -198,11 +198,11 @@ test('downloadModelFile: multi-chunk (>4 MiB) downloads issue parallel Range req
   const dest = join(DL_DIR, 'multi', 'big.onnx');
   const ranges: any[] = [];
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       ranges.push(req.headers.range);
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url, dest, meta), dest);
     }
   );
@@ -217,11 +217,11 @@ test('downloadModelFile: skips the network when a matching dest exists; replaces
   const dest = join(DL_DIR, 'cache', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       await mkdir(join(DL_DIR, 'cache'), { recursive: true });
       await writeFile(dest, 'tiny');
       assert.equal(await w.downloadModelFile(url, dest, meta), dest);
@@ -242,7 +242,7 @@ test('downloadModelFile: retries after a transient HTTP 500 and succeeds', async
   const dest = join(DL_DIR, 'retry', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       if (hits === 1) {
         res.writeHead(500);
@@ -251,7 +251,7 @@ test('downloadModelFile: retries after a transient HTTP 500 and succeeds', async
       }
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url, dest, meta), dest);
     }
   );
@@ -265,11 +265,11 @@ test('downloadModelFile: retries after a short 206 range body', async () => {
   const dest = join(DL_DIR, 'short', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       sendBuffer(data, req, res, { short: hits === 1 ? 1 : 0 });
     },
-    async (url) => {
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url, dest, meta), dest);
     }
   );
@@ -286,11 +286,11 @@ test('downloadModelFile: a sha256 mismatch rejects, removes the partial file, an
   let badServed = true;
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       sendBuffer(badServed ? bad : good, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       await assert.rejects(w.downloadModelFile(url, dest, meta), /模型文件校验失败：m\.onnx/);
       assert.equal(existsSync(`${dest}.part`), false);
       assert.equal(existsSync(dest), false);
@@ -308,11 +308,11 @@ test('downloadModelFile: a pre-aborted signal rejects with AbortError before any
   const dest = join(DL_DIR, 'preabort', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       const ac = new AbortController();
       ac.abort();
       await assert.rejects(w.downloadModelFile(url, dest, meta, { signal: ac.signal }), (e) => isAbort(e) && (e as any).code === 'ABORTED');
@@ -331,7 +331,7 @@ test('downloadModelFile: aborting the owner mid-download rejects and removes the
     () => {
       hits++;
     },
-    async (url) => {
+    async (url: any) => {
       const ac = new AbortController();
       const p = w.downloadModelFile(url, dest, meta, { signal: ac.signal });
       await waitFor(() => hits === 1);
@@ -349,12 +349,12 @@ test('downloadModelFile: an abort during the retry backoff rejects promptly with
   const dest = join(DL_DIR, 'abort-retry', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       hits++;
       res.writeHead(500);
       res.end('fail');
     },
-    async (url) => {
+    async (url: any) => {
       const ac = new AbortController();
       const started = Date.now();
       setTimeout(() => ac.abort(), 100);
@@ -376,12 +376,12 @@ test('downloadModelFile: a second subscriber aborting does not cancel the shared
     release = r;
   });
   await withServer(
-    async (req, res) => {
+    async (req: any, res: any) => {
       hits++;
       await gate;
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       const first = w.downloadModelFile(url, dest, meta);
       await waitFor(() => hits === 1);
       const ac = new AbortController();
@@ -404,7 +404,7 @@ test('downloadModelFile: follows a 302 redirect for the range request', async ()
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'redirect', 'm.onnx');
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       if (req.url === '/redirect') {
         res.writeHead(302, { location: '/model.bin' });
         res.end();
@@ -412,7 +412,7 @@ test('downloadModelFile: follows a 302 redirect for the range request', async ()
       }
       sendBuffer(data, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url.replace('/model.bin', '/redirect'), dest, meta), dest);
     }
   );
@@ -424,8 +424,8 @@ test('downloadModelFile: an invalid proxy string falls back to a direct connecti
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'badproxy', 'm.onnx');
   await withServer(
-    (req, res) => sendBuffer(data, req, res),
-    async (url) => {
+    (req: any, res: any) => sendBuffer(data, req, res),
+    async (url: any) => {
       assert.equal(await w.downloadModelFile(url, dest, meta, { proxy: 'not a url' }), dest);
     }
   );
@@ -445,12 +445,12 @@ test('downloadModelFile: a shared download failure rejects every waiting subscri
   });
   const got: any[] = [];
   await withServer(
-    async (req, res) => {
+    async (req: any, res: any) => {
       hits++;
       await gate;
       sendBuffer(wrong, req, res);
     },
-    async (url) => {
+    async (url: any) => {
       const first = w.downloadModelFile(url, dest, meta).catch((e) => {
         got.push(['first', e.message]);
       });
@@ -501,14 +501,14 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
   const calls: any[] = [];
   try {
     const deps = {
-      downloadModelFile: async (url, dest, meta, opts) => {
+      downloadModelFile: async (url: any, dest: any, meta: any, opts: any) => {
         calls.push({ url, dest, meta, opts });
         return dest;
       },
     };
     const ac = new AbortController();
     const logs: any[] = [];
-    const got = await w.ensureWhisperModel('tiny', { log: (m) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
+    const got = await w.ensureWhisperModel('tiny', { log: (m: any) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
     assert.equal(got.modelDir, w.whisperModelDir('tiny'));
     assert.equal(got.vadPath, w.whisperVadPath());
     assert.equal(calls.length, 4, 'encoder, decoder, tokens + VAD');
@@ -554,7 +554,7 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
   };
   const prefix = '/csukuangfj/';
   await withServer(
-    (req, res) => {
+    (req: any, res: any) => {
       seenUrls.push(req.url);
       const name = Object.keys(payloads).find((n) => req.url === `${prefix}sherpa-onnx-whisper-tiny/resolve/main/${n}` || req.url === `${prefix}vad/resolve/main/${n}`);
       if (!name) {
@@ -564,11 +564,11 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
       }
       sendBuffer(payloads[name], req, res);
     },
-    async (url) => {
+    async (url: any) => {
       process.env.HF_ENDPOINT = url.replace('/model.bin', '');
       /** @type {any} */
       const deps: any = {
-        downloadModelFile: async (u, dest, meta, opts) => {
+        downloadModelFile: async (u: any, dest: any, meta: any, opts: any) => {
           // Derive per-file pinned meta from the payload so the real size/sha256 can be verified.
           const name = u.slice(u.lastIndexOf('/') + 1);
           return w.downloadModelFile(u, dest, { ...meta, size: payloads[name].length, sha256: sha256(payloads[name]) }, opts);
@@ -593,7 +593,7 @@ test('ensureWhisperModel passes the abort signal through to the downloader and r
   const ac = new AbortController();
   let seen = 0;
   const deps = {
-    downloadModelFile: async (_url, _dest, _meta, opts) => {
+    downloadModelFile: async (_url: any, _dest: any, _meta: any, opts: any) => {
       seen++;
       if (seen === 2) {
         // Abort while this own download is in flight; the real downloader observes the same signal.
@@ -619,7 +619,7 @@ test('ensureWhisperModel without deps downloads via the default downloader (pre-
 /* ---------- transcribeWav: injected fake sherpa-onnx native layer ---------- */
 
 /** Build a valid 16 kHz mono s16le WAV with `sampleCount` zero samples. */
-function wavOf(sampleCount) {
+function wavOf(sampleCount: any) {
   const buf = Buffer.alloc(44 + sampleCount * 2);
   buf.write('RIFF', 0);
   buf.writeUInt32LE(36 + sampleCount * 2, 4);
@@ -647,13 +647,13 @@ function fakeSherpa({ results = [], speech = [] }: any = {}) {
   /** @type {any[]} */
   const queue: any[] = [];
   class FakeRecognizer {
-    constructor(cfg) {
+    constructor(cfg: any) {
       log.recognizerCfg = cfg;
     }
     createStream() {
       log.streams = (log.streams || 0) + 1;
       return {
-        acceptWaveform(wave) {
+        acceptWaveform(wave: any) {
           log.lastStreamWave = wave;
         },
       };
@@ -666,7 +666,7 @@ function fakeSherpa({ results = [], speech = [] }: any = {}) {
     }
   }
   class FakeVad {
-    constructor(cfg, buffer) {
+    constructor(cfg: any, buffer: any) {
       log.vadCfg = cfg;
       log.vadBuffer = buffer;
     }
@@ -677,14 +677,14 @@ function fakeSherpa({ results = [], speech = [] }: any = {}) {
     isEmpty() {
       return queue.length === 0;
     }
-    front(arg) {
+    front(arg: any) {
       log.frontArg = arg;
       return queue[0];
     }
     pop() {
       queue.shift();
     }
-    acceptWaveform(chunk) {
+    acceptWaveform(chunk: any) {
       log.acceptCount = (log.acceptCount || 0) + 1;
       log.chunkSizes.push(chunk.length);
       for (const s of speech) if (s.at === log.acceptCount) queue.push({ start: s.start, samples: new Float32Array(s.samples) });
@@ -733,7 +733,7 @@ test('transcribeWav: wires the whisper/VAD native config and maps timestamped se
   assert.equal(log.chunkSizes[0], 512);
   assert.equal(log.chunkSizes[log.chunkSizes.length - 1], 16000 - 31 * 512);
   assert.equal(
-    log.chunkSizes.reduce((a, b) => a + b, 0),
+    log.chunkSizes.reduce((a: any, b: any) => a + b, 0),
     16000
   );
   assert.equal(log.frontArg, false, 'front(false) copies the native buffer');

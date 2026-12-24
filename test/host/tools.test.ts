@@ -17,11 +17,11 @@ function harness(overrides = {}) {
   const calls: any[] = [];
   const meta = { id: 'yt-abc', title: 'T', author: 'A', duration: 65, url: 'https://example.test/v', transcriptSource: 'youtube-auto:en', transcriptChars: 10, files: {} };
   const deps = {
-    opIngest: async (p, o) => {
+    opIngest: async (p: any, o: any) => {
       calls.push(['ingest', p]);
       return { id: 'yt-abc', meta };
     },
-    opLearn: async (p, o) => {
+    opLearn: async (p: any, o: any) => {
       calls.push(['learn', p]);
       return {
         id: 'yt-abc',
@@ -32,31 +32,31 @@ function harness(overrides = {}) {
         quiz: { quiz: [{ q: 'Q', options: ['a'], answer: 'A', explain: 'E' }] },
       };
     },
-    opSummary: async (p, o) => {
+    opSummary: async (p: any, o: any) => {
       calls.push(['summary', p]);
       return { text: 'S' };
     },
-    opNotes: async (p, o) => {
+    opNotes: async (p: any, o: any) => {
       calls.push(['notes', p]);
       return { notes: { title: 'N', chapters: [] } };
     },
-    opCards: async (p, o) => {
+    opCards: async (p: any, o: any) => {
       calls.push(['cards', p]);
       return { cards: [] };
     },
-    opQuiz: async (p, o) => {
+    opQuiz: async (p: any, o: any) => {
       calls.push(['quiz', p]);
       return { quiz: [] };
     },
-    opAsk: async (p, o) => {
+    opAsk: async (p: any, o: any) => {
       calls.push(['ask', p]);
       return { text: 'A', citations: [] };
     },
-    opExport: async (p, o) => {
+    opExport: async (p: any, o: any) => {
       calls.push(['export', p]);
       return { path: '/tmp/notes.md', chars: 1 };
     },
-    opDelete: async (p, o) => {
+    opDelete: async (p: any, o: any) => {
       calls.push(['delete', p]);
       return { deleted: true };
     },
@@ -108,7 +108,7 @@ test('learn routes to opLearn (which orchestrates ingest and the AI steps)', asy
 
 test('learn keeps other results when one step fails', async () => {
   const { tool, calls } = harness({
-    opLearn: async (p, o) => {
+    opLearn: async (p: any, o: any) => {
       calls.push(['learn', p]);
       const meta = { id: 'yt-abc', title: 'T', author: 'A', duration: 65, url: 'u', transcriptSource: 'x', transcriptChars: 1 };
       return { id: 'yt-abc', meta, summary: { text: 'S' }, notesError: 'notes failed' };
@@ -137,7 +137,7 @@ test('ask, export, delete route to their own ops', async () => {
 test('pack passes ids through and defaults to null', async () => {
   const seen: any[] = [];
   const { tool } = harness({
-    buildKnowledgePack: async (ids, opts) => {
+    buildKnowledgePack: async (ids: any, opts: any) => {
       seen.push([ids, opts]);
       return { dir: '/tmp/pack', manifest: { count: 1 } };
     },
@@ -166,7 +166,7 @@ test('unknown action and missing url return friendly errors', async () => {
 test('execute forwards the caller-owned AbortSignal to operations and rethrows AbortError', async () => {
   const seen: any[] = [];
   const { tool } = harness({
-    opAsk: async (p, o) => {
+    opAsk: async (p: any, o: any) => {
       seen.push(o.signal);
       return { text: 'A', citations: [] };
     },
@@ -190,7 +190,7 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
   const ac = new AbortController();
   ac.abort();
   const { tool } = harness({
-    opIngest: async (_p, o) => {
+    opIngest: async (_p: any, o: any) => {
       if (o.signal?.aborted) {
         const e = new Error('cancelled');
         e.name = 'AbortError';
@@ -204,7 +204,7 @@ test('execute turns a pre-aborted signal into a rejected AbortError, not an erro
 
 /* ---------- jobConflict before tool actions (P2): the agent tool shares the per-video job mutex ---------- */
 
-const waitJobSettled = async (id, ms = 2000) => {
+const waitJobSettled = async (id: any, ms = 2000) => {
   const start = Date.now();
   while (Date.now() - start < ms) {
     const j = jm.jobs.get(id);
@@ -220,7 +220,8 @@ test('tool: running job blocks conflicting write actions before any op is called
   const blocker = jm.startJob(
     'summary',
     { id: 'yt-abcdefghijk' },
-    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (log: any, signal: any) =>
+      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     const { tool, calls } = harness();
@@ -252,7 +253,7 @@ test('tool: running job blocks conflicting write actions before any op is called
     // ask-all is read-only and never checks jobConflict.
     const crossCalls: any[] = [];
     const askAll = harness({
-      opAskAll: async (p) => {
+      opAskAll: async (p: any) => {
         crossCalls.push(['askAll', p]);
         return { text: '跨视频答案', citations: [], sources: [], retrieved: 0 };
       },
@@ -282,7 +283,8 @@ test('tool: url-started ingest job conflicts with same-video tool actions via no
   const blocker = jm.startJob(
     'ingest',
     { url: 'https://www.youtube.com/watch?v=abcdefghijk' },
-    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (log: any, signal: any) =>
+      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     const { tool, calls } = harness();

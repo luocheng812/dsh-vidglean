@@ -16,17 +16,17 @@ const prompts = await import('../../src/host/ai/prompts.ts');
 
 const ROUTE = { provider: 'p', model: 'm' };
 
-function seg(start, end, text) {
+function seg(start: any, end: any, text: any) {
   return { start, end, text };
 }
 
 /** Fake ctx.llm.stream: records every request, yields the provided text in chunks. */
-function fakeCtx(responder) {
+function fakeCtx(responder: any) {
   const calls: any[] = [];
   return {
     calls,
     llm: {
-      stream(options) {
+      stream(options: any) {
         calls.push(options);
         const text = typeof responder === 'function' ? responder(options, calls.length - 1) : responder;
         return (async function* () {
@@ -234,13 +234,13 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   const tr = longTranscript();
   const id = 'long1';
   const meta = { ...META, id };
-  const ctx = fakeCtx((options, i) => {
+  const ctx = fakeCtx((options: any, i: any) => {
     if (options.system === prompts.SUMMARY_CHUNK_SYSTEM) return `- [00:00] 分块摘要 ${i}`;
     return '## 一句话总结\n最终总结';
   });
   const progress: any[] = [];
   const logs: any[] = [];
-  const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}`, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
+  const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}`, log: (m: any) => logs.push(m), onProgress: (p: any) => progress.push(p) });
   assert.equal(out, '## 一句话总结\n最终总结');
   const total = chunks.chunkTranscript(tr, { maxChars: CHUNK_MAX_CHARS_FOR_TEST() }).length;
   assert.ok(total >= 2);
@@ -267,7 +267,7 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
   assert.equal(cache.promptVersion, sum.PROMPT_VERSION);
   assert.equal(cache.signature, `${chunks.transcriptSignature(tr)}+${chunks.chunkHash(prompts.metaBlock(meta))}`);
   assert.equal(cache.chunks.length, total);
-  assert.ok(cache.chunks.every((c) => c.summary.startsWith('- [00:00] 分块摘要')));
+  assert.ok(cache.chunks.every((c: any) => c.summary.startsWith('- [00:00] 分块摘要')));
 
   // Second run: every chunk summary comes from cache; only the reduce call hits the LLM.
   const ctx2 = fakeCtx('## 一句话总结\n第二次总结');
@@ -289,15 +289,15 @@ test('summarize: corrupt chunk cache is tolerated and rebuilt', async () => {
   const cacheFile = sum.chunkSummariesPath(id);
   await mkdir(join(HOME, 'cache', id), { recursive: true });
   await writeFile(cacheFile, '{ not valid json !!!');
-  const ctx = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 新摘要' : '最终'));
+  const ctx = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 新摘要' : '最终'));
   const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: 's' });
   assert.equal(out, '最终');
   assert.ok(ctx.calls.length >= 3);
   const cache = JSON.parse(await readFile(cacheFile, 'utf8'));
   assert.ok(cache.chunks.length >= 2);
-  assert.ok(cache.chunks.every((c) => c.summary === '- [00:00] 新摘要'));
+  assert.ok(cache.chunks.every((c: any) => c.summary === '- [00:00] 新摘要'));
   // wrong promptVersion is also a miss
-  const ctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 再摘要' : '最终2'));
+  const ctx2 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 再摘要' : '最终2'));
   await writeFile(cacheFile, JSON.stringify({ ...cache, promptVersion: 'other-version' }));
   await sum.summarize(ctx2, ROUTE, { meta, transcript: tr, sessionId: 's' });
   assert.ok(ctx2.calls.length >= 3);
@@ -307,22 +307,22 @@ test('summarize: changed transcript signature invalidates chunk cache; partial c
   const tr = longTranscript();
   const id = 'invalidate1';
   const meta = { ...META, id };
-  const ctx = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 原摘要' : '最终'));
+  const ctx = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 原摘要' : '最终'));
   await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: 's' });
   const firstCalls = ctx.calls.length;
   assert.ok(firstCalls >= 3);
   // change a segment: signature differs -> every chunk is regenerated
   const tr2 = { ...tr, segments: tr.segments.map((s, i) => (i === 0 ? { ...s, text: `${s.text} 改` } : s)) };
-  const ctx2 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 改后摘要' : '最终改'));
+  const ctx2 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 改后摘要' : '最终改'));
   await sum.summarize(ctx2, ROUTE, { meta, transcript: tr2, sessionId: 's' });
   assert.equal(ctx2.calls.length, firstCalls);
   // abort after the first chunk finished: that chunk is already cached, the rest do not run
   const id2 = 'abort1';
   const meta2 = { ...META, id: id2 };
   const ac = new AbortController();
-  const ctx3 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 第一块' : '最终'));
+  const ctx3 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 第一块' : '最终'));
   await assert.rejects(
-    () => sum.summarize(ctx3, ROUTE, { meta: meta2, transcript: tr, signal: ac.signal, sessionId: 's', onProgress: (p) => p.chunk === 1 && ac.abort() }),
+    () => sum.summarize(ctx3, ROUTE, { meta: meta2, transcript: tr, signal: ac.signal, sessionId: 's', onProgress: (p: any) => p.chunk === 1 && ac.abort() }),
     (e: any) => e.name === 'AbortError' || e.code === 'ABORTED'
   );
   assert.equal(ctx3.calls.length, 1, 'must not run remaining chunks after abort');
@@ -330,7 +330,7 @@ test('summarize: changed transcript signature invalidates chunk cache; partial c
   assert.equal(partial.chunks.length, 1);
   assert.equal(partial.chunks[0].summary, '- [00:00] 第一块');
   // resume: only the remaining chunks are generated, cached first chunk is reused
-  const ctx4 = fakeCtx((options) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 续跑摘要' : '最终'));
+  const ctx4 = fakeCtx((options: any) => (options.system === prompts.SUMMARY_CHUNK_SYSTEM ? '- [00:00] 续跑摘要' : '最终'));
   await sum.summarize(ctx4, ROUTE, { meta: meta2, transcript: tr, sessionId: 's' });
   assert.equal(ctx4.calls.length, firstCalls - 1, 'remaining chunks + reduce only');
   const resumed = JSON.parse(await readFile(sum.chunkSummariesPath(id2), 'utf8'));

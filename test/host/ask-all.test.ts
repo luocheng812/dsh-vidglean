@@ -33,11 +33,11 @@ function mkRes() {
   res.headers = {};
   res.body = '';
   res.writableEnded = false;
-  res.writeHead = function (status, headers) {
+  res.writeHead = function (status: any, headers: any) {
     this.status = status;
     this.headers = headers;
   };
-  res.end = function (body) {
+  res.end = function (body: any) {
     this.body = String(body || '');
     this.writableEnded = true;
     this.emit('close'); // real responses emit close after end; the handler must NOT treat this as a disconnect
@@ -45,7 +45,7 @@ function mkRes() {
   return res;
 }
 /** Minimal req double: async-iterable JSON body + EventEmitter for 'aborted'. */
-function reqFor(body) {
+function reqFor(body: any) {
   /** @type {any} */
   const req: any = new EventEmitter();
   req[Symbol.asyncIterator] = async function* () {
@@ -54,7 +54,7 @@ function reqFor(body) {
   return req;
 }
 
-async function waitJobSettled(id, ms = 3000) {
+async function waitJobSettled(id: any, ms = 3000) {
   const start = Date.now();
   while (Date.now() - start < ms) {
     const j = jm.jobs.get(id);
@@ -65,12 +65,12 @@ async function waitJobSettled(id, ms = 3000) {
 }
 
 /** Fake ctx.llm.stream: records every request; responder(options) returns text or an Error. */
-function fakeCtx(responder) {
+function fakeCtx(responder: any) {
   const calls: any[] = [];
   return {
     calls,
     llm: {
-      stream(options) {
+      stream(options: any) {
         calls.push(options);
         const text = typeof responder === 'function' ? responder(options, calls.length - 1) : responder;
         return (async function* () {
@@ -94,7 +94,7 @@ const SEG_B = [
 ];
 const SEG_C = [{ start: 0, end: 20, text: 'B 加树索引与事务隔离' }];
 
-async function seedVideo(id, title, segments, extra = {}) {
+async function seedVideo(id: any, title: any, segments: any, extra = {}) {
   const dir = join(store.LIB_DIR, id);
   await mkdir(dir, { recursive: true });
   const meta = {
@@ -147,12 +147,12 @@ test('retrieveCrossSources: partial-match ranking pulls evidence from several vi
   assert.equal(sources[0].platform, 'bilibili');
   assert.equal(sources[0].segments.length, 2);
   assert.deepEqual(
-    sources[0].segments.map((s) => s.start).sort((x, y) => x - y),
+    sources[0].segments.map((s: any) => s.start).sort((x: any, y: any) => x - y),
     [0, 20],
     'segments come back chronological'
   );
-  assert.ok(sources[0].segments.every((s) => typeof s.text === 'string' && s.text.length > 0));
-  assert.ok(sources[1].segments.some((s) => s.start === 20 && s.text.includes('学习率太大')));
+  assert.ok(sources[0].segments.every((s: any) => typeof s.text === 'string' && s.text.length > 0));
+  assert.ok(sources[1].segments.some((s: any) => s.start === 20 && s.text.includes('学习率太大')));
   // Cross-video answer context: the weaker video is only kept because its transcript matches the question.
   assert.ok(sources[1].score < sources[0].score);
 });
@@ -216,7 +216,7 @@ test('opAskAll answers across two videos and returns source-attributed verified 
   const answer = '预热让学习率从很小逐渐升高 [#1 00:05]；学习率太大会震荡 [#2 00:25]。';
   const ctx = fakeCtx(answer);
   const logs: any[] = [];
-  const res = await ops.opAskAll({ question: 'warmup 预热怎么影响学习率？' }, { settings: SETTINGS, log: (m) => logs.push(m), ctx });
+  const res = await ops.opAskAll({ question: 'warmup 预热怎么影响学习率？' }, { settings: SETTINGS, log: (m: any) => logs.push(m), ctx });
   assert.equal(ctx.calls.length, 1, 'one LLM call for the whole cross-video answer');
   const call = ctx.calls[0];
   assert.equal(call.system, ask.CROSS_ASK_SYSTEM);
@@ -233,7 +233,7 @@ test('opAskAll answers across two videos and returns source-attributed verified 
   assert.match(prompt, /\[00:00\] warmup 预热/);
   assert.equal(res.text, answer);
   assert.deepEqual(
-    res.sources.map((s) => s.id),
+    res.sources.map((s: any) => s.id),
     [b, a]
   );
   assert.equal(res.sources[0].label, 1);
@@ -275,8 +275,8 @@ test('opAskAll sources carry url from meta.url and fall back to an empty string 
   const res = await ops.opAskAll({ question: 'warmup 预热怎么影响学习率？', topK: 2, perVideo: 1 }, { settings: SETTINGS, log: () => {}, ctx });
   assert.equal(res.sources.length, 2);
   for (const s of res.sources) assert.equal(typeof s.url, 'string', `${s.id} source.url is always a string`);
-  assert.equal(res.sources.find((s) => s.id === 'xu1').url, 'https://example.test/xu1');
-  assert.equal(res.sources.find((s) => s.id === 'xu2').url, '', 'missing meta.url becomes an empty url, not undefined');
+  assert.equal(res.sources.find((s: any) => s.id === 'xu1').url, 'https://example.test/xu1');
+  assert.equal(res.sources.find((s: any) => s.id === 'xu2').url, '', 'missing meta.url becomes an empty url, not undefined');
   const { sources } = await ask.retrieveCrossSources('学习率调整', { topK: 2 });
   const noUrl = sources.find((s) => s.id === 'xu2');
   assert.ok(noUrl, 'xu2 is still retrieved by its transcript');
@@ -331,11 +331,11 @@ test('opAskAll forwards topK/platform/tag/collection filters and caps the contex
 function harness(overrides = {}) {
   const calls: any[] = [];
   const deps = {
-    opAsk: async (p, o) => {
+    opAsk: async (p: any, o: any) => {
       calls.push(['ask', p, o]);
       return { text: 'A', citations: [{ t: 10, end: 20, text: '片段' }] };
     },
-    opAskAll: async (p, o) => {
+    opAskAll: async (p: any, o: any) => {
       calls.push(['askAll', p, o]);
       return {
         text: '跨视频答案 [#1 00:20]。',
@@ -426,7 +426,7 @@ test('askAll HTTP handler: 400 on missing question, 200 with value+logs, 400 wit
   assert.equal(body.ok, true);
   assert.match(body.value.text, /学习率太大会震荡/);
   assert.equal(body.value.citations[0].id, 'xa');
-  assert.ok(body.logs.some((l) => l.includes('检索全库')));
+  assert.ok(body.logs.some((l: any) => l.includes('检索全库')));
   assert.equal(ctx.calls.length, 1);
   const boom = fakeCtx(new Error('boom'));
   res = mkRes();
@@ -480,7 +480,10 @@ test('opAskAll reports measured retrieval progress through setProgress and passe
   const ctx = fakeCtx('学习率太大会震荡 [#1 00:25]。');
   /** @type {any[]} */
   const progress: any[] = [];
-  const res = await ops.opAskAll({ question: '学习率太大时会发生什么？', topK: 1, perVideo: 1 }, { settings: SETTINGS, log: () => {}, ctx, setProgress: (p) => progress.push(p) });
+  const res = await ops.opAskAll(
+    { question: '学习率太大时会发生什么？', topK: 1, perVideo: 1 },
+    { settings: SETTINGS, log: () => {}, ctx, setProgress: (p: any) => progress.push(p) }
+  );
   assert.equal(res.sources.length, 1);
   assert.equal(res.sources[0].segments.length, 1, 'perVideo=1 caps each video at one segment');
   assert.ok(
@@ -504,7 +507,7 @@ test('askAll HTTP handler: body perVideo is forwarded to retrieval and changes t
   const body = JSON.parse(res.body);
   assert.equal(body.value.retrieved, 2, 'perVideo=1 keeps one segment per source (without it xh1 would contribute 2)');
   assert.equal(body.value.sources.length, 2);
-  assert.ok(body.value.sources.every((s) => s.segments.length === 1));
+  assert.ok(body.value.sources.every((s: any) => s.segments.length === 1));
 });
 
 test('askAll HTTP handler: a client disconnect (res close before end) aborts the op and no response is written after abort', async () => {
@@ -515,7 +518,7 @@ test('askAll HTTP handler: a client disconnect (res close before end) aborts the
   const ctx = {
     calls: [] as any[],
     llm: {
-      stream(options) {
+      stream(options: any) {
         ctx.calls.push(options);
         return (async function* () {
           await new Promise((r) => (release = r));
@@ -533,7 +536,7 @@ test('askAll HTTP handler: a client disconnect (res close before end) aborts the
   const res = mkRes();
   let wroteAfterAbort = false;
   const origWriteHead = res.writeHead.bind(res);
-  res.writeHead = function (status, headers) {
+  res.writeHead = function (status: any, headers: any) {
     if (res.clientGone) wroteAfterAbort = true;
     origWriteHead(status, headers);
   };
@@ -596,7 +599,7 @@ test('POST /jobs {action:ask-all} runs, reports logs/progress, and GET /job retu
   assert.equal(job.status, 'done', JSON.stringify(job.error));
   assert.equal(job.error, null);
   assert.ok(
-    job.logs.some((l) => l.includes('检索全库')),
+    job.logs.some((l: any) => l.includes('检索全库')),
     'job logs include retrieval'
   );
   assert.ok(job.progress, 'job progress is recorded');
@@ -611,7 +614,7 @@ test('POST /jobs {action:ask-all} runs, reports logs/progress, and GET /job retu
   assert.equal(value.result.sources.length, 2);
   assert.equal(value.result.retrieved, 2, 'perVideo=1 caps retrieved segments to one per source video');
   assert.ok(
-    value.result.sources.every((s) => s.url === `https://example.test/${s.id}`),
+    value.result.sources.every((s: any) => s.url === `https://example.test/${s.id}`),
     'job result sources keep meta.url for citation time-jump'
   );
   assert.equal(value.resultRef, null, 'ask-all has no per-video export snapshot');
@@ -648,7 +651,8 @@ test('POST /jobs {action:ask-all}: read-only (never conflicts with per-video wri
   const blocker = jm.startJob(
     'summary',
     { id: 'xj-conflict' },
-    (log, signal) => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (log: any, signal: any) =>
+      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     await seedVideo('xjc', '梯度下降实战', SEG_A);
@@ -670,7 +674,7 @@ test('POST /jobs {action:ask-all}: POST /jobs/cancel aborts a running ask-all jo
   await seedVideo('xkd', '梯度下降实战', SEG_A);
   const ctx = {
     llm: {
-      stream(options) {
+      stream(options: any) {
         return (async function* () {
           // Wait until the job signal aborts (or a long timeout), then throw AbortError like a real aborted stream.
           await new Promise((resolve) => {
@@ -701,7 +705,7 @@ test('POST /jobs {action:ask-all}: POST /jobs/cancel aborts a running ask-all jo
   const id = JSON.parse(res.body).value.id;
   for (let i = 0; i < 400; i++) {
     const j = jm.jobs.get(id);
-    if (j?.status === 'running' && j.logs.some((l) => l.includes('生成跨视频回答'))) break;
+    if (j?.status === 'running' && j.logs.some((l: any) => l.includes('生成跨视频回答'))) break;
     await tick(5);
   }
   res = mkRes();

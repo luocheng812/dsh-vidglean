@@ -107,13 +107,13 @@ const ASK_QUESTION = '学习率太大时会发生什么？';
 const ASK_ANSWER = '学习率太大时训练会来回震荡 [00:10]。可以把学习率调小，例如先设 0.01 [00:30]。';
 
 /** Fake ctx.llm.stream: records each request and streams the responder's text (or throws an Error). */
-function fakeCtx(responder) {
+function fakeCtx(responder: any) {
   /** @type {any[]} */
   const calls: any[] = [];
   return {
     calls,
     llm: {
-      stream(options) {
+      stream(options: any) {
         calls.push(options);
         const text = typeof responder === 'function' ? responder(options, calls.length - 1) : responder;
         return (async function* () {
@@ -127,7 +127,7 @@ function fakeCtx(responder) {
 }
 
 /** Responder keyed by the system prompt, so each op gets a contract-valid answer. */
-function answer(options) {
+function answer(options: any) {
   if (options.system === prompts.SUMMARY_SYSTEM) return SUMMARY_TEXT;
   if (options.system === prompts.NOTES_SYSTEM) return JSON.stringify(NOTES_RESPONSE);
   if (options.system === prompts.CARDS_SYSTEM) return JSON.stringify(CARDS_RESPONSE);
@@ -136,24 +136,24 @@ function answer(options) {
   throw new Error(`unexpected system prompt: ${String(options.system).slice(0, 60)}`);
 }
 
-function runOpts(ctx, overrides = {}) {
+function runOpts(ctx: any, overrides = {}) {
   /** @type {string[]} */
   const logs: string[] = [];
   /** @type {any[]} */
   const progress: any[] = [];
   return {
     settings: SETTINGS,
-    log: (m) => logs.push(m),
+    log: (m: any) => logs.push(m),
     ctx,
     signal: undefined,
-    setProgress: (p) => progress.push(p),
+    setProgress: (p: any) => progress.push(p),
     logs,
     progress,
     ...overrides,
   };
 }
 
-function metaFor(id, extra = {}) {
+function metaFor(id: any, extra = {}) {
   return {
     id,
     platform: 'ops-test',
@@ -188,8 +188,8 @@ async function writeVideo(id: string, { meta = {}, notes, summary, cards, quiz, 
   return store.writeMeta(id, metaFor(id, seeded));
 }
 
-const readJson = async (file) => JSON.parse(await readFile(file, 'utf8'));
-const fileExists = async (file) => {
+const readJson = async (file: any) => JSON.parse(await readFile(file, 'utf8'));
+const fileExists = async (file: any) => {
   try {
     await readFile(file);
     return true;
@@ -259,12 +259,12 @@ test('opNotes writes normalized notes.json, updates meta.notes and refreshes not
   assert.equal(saved.title, NOTES_RESPONSE.title);
   assert.equal(saved.overview, NOTES_RESPONSE.overview);
   assert.deepEqual(
-    saved.chapters.map((c) => c.title),
+    saved.chapters.map((c: any) => c.title),
     ['学习率太大的问题', '学习率的设置']
   );
   // repairNotesTimestamps derives each chapter start from its evidence timestamp.
   assert.deepEqual(
-    saved.chapters.map((c) => c.start),
+    saved.chapters.map((c: any) => c.start),
     [10, 30]
   );
   assert.equal(saved.chapters[0].points[0].evidence[0].t, 10);
@@ -311,19 +311,19 @@ test('opCards writes cards.json, sets meta.cardCount and refreshes notes.md', as
   const saved = await readJson(join(store.LIB_DIR, id, 'cards.json'));
   assert.equal(saved.length, CARDS_RESPONSE.length);
   assert.deepEqual(
-    saved.map((c) => c.q),
+    saved.map((c: any) => c.q),
     CARDS_RESPONSE.map((c) => c.q)
   );
   assert.deepEqual(
-    saved.map((c) => c.a),
+    saved.map((c: any) => c.a),
     CARDS_RESPONSE.map((c) => c.a)
   );
   assert.deepEqual(
-    saved.map((c) => c.t),
+    saved.map((c: any) => c.t),
     [10, 30]
   );
   assert.deepEqual(
-    saved.map((c) => c.tag),
+    saved.map((c: any) => c.tag),
     ['学习率', '实践']
   );
   assert.deepEqual(res.cards, saved);
@@ -359,11 +359,11 @@ test('opQuiz writes quiz.json with normalized items and refreshes notes.md', asy
   const saved = await readJson(join(store.LIB_DIR, id, 'quiz.json'));
   assert.equal(saved.length, QUIZ_RESPONSE.length);
   assert.deepEqual(
-    saved.map((q) => q.q),
+    saved.map((q: any) => q.q),
     QUIZ_RESPONSE.map((q) => q.q)
   );
   assert.deepEqual(
-    saved.map((q) => q.type),
+    saved.map((q: any) => q.type),
     ['choice', 'short', 'choice']
   );
   assert.deepEqual(saved[0].options, ['A. 震荡', 'B. 收敛更快']);
@@ -372,7 +372,7 @@ test('opQuiz writes quiz.json with normalized items and refreshes notes.md', asy
   assert.deepEqual(saved[1].options, []);
   assert.equal(saved[1].answer, '收敛很慢');
   assert.deepEqual(
-    saved.map((q) => q.t),
+    saved.map((q: any) => q.t),
     [10, 20, 30]
   );
   assert.deepEqual(res.quiz, saved);
@@ -478,13 +478,13 @@ test('opExport writes notes.md containing summary, notes, cards, quiz and transc
 /* ------------------------------ opLearn ------------------------------ */
 
 /** A test-only platform adapter that writes a video through the real store, with no network. */
-function learnAdapter(id, prepared) {
+function learnAdapter(id: any, prepared: any) {
   return {
     id: 'ops-test-site',
     label: 'Ops Test Site',
-    matches: (input) => String(input ?? '').startsWith('ops-test://'),
+    matches: (input: any) => String(input ?? '').startsWith('ops-test://'),
     resolveId: async () => id,
-    async prepare(input, opts) {
+    async prepare(input: any, opts: any) {
       prepared.push({ input, opts });
       opts.log(`解析链接：${input}`);
       opts.log('获取字幕：内置测试字幕');
@@ -496,7 +496,7 @@ function learnAdapter(id, prepared) {
 }
 
 /** Register the test adapter for one test and always remove it again. */
-async function withLearnAdapter(id, run) {
+async function withLearnAdapter(id: any, run: any) {
   /** @type {any[]} */
   const prepared: any[] = [];
   registerAdapter(learnAdapter(id, prepared));
@@ -547,7 +547,7 @@ test('0.6.0 platform consistency: the detected adapter wins over a stale platfor
 
 test('0.6.0 opIngest selects per-site proxy/maxHeight from the detected adapter, not params.platform', async () => {
   const id = 'ops-platform-ingest';
-  await withLearnAdapter(id, async (prepared) => {
+  await withLearnAdapter(id, async (prepared: any) => {
     const ctx = fakeCtx('unused');
     // A non-generic adapter (ops-test-site) for an ops-test:// URL, while the caller hints platform:'generic'.
     const settings = { ...SETTINGS, youtubeProxy: 'http://127.0.0.1:9', youtubeMaxHeight: 1080, genericProxy: 'http://generic:2', genericMaxHeight: 480 };
@@ -567,9 +567,9 @@ test('opIngest passes settings.youtubeBrowser for YouTube only and never for oth
   const ytLike = {
     id: 'ops-test-youtube',
     label: 'Ops Test YouTube',
-    matches: (input) => /youtube\.com\/watch\?v=/.test(String(input ?? '')),
+    matches: (input: any) => /youtube\.com\/watch\?v=/.test(String(input ?? '')),
     resolveId: async () => id,
-    async prepare(input, opts) {
+    async prepare(input: any, opts: any) {
       prepared.push({ input, opts });
       await store.saveTranscript(id, TRANSCRIPT);
       return store.writeMeta(id, metaFor(id, { platform: 'youtube', url: input }));
@@ -592,7 +592,7 @@ test('opIngest passes settings.youtubeBrowser for YouTube only and never for oth
     unregisterAdapter('ops-test-youtube');
   }
   // A non-YouTube adapter (ops-test-site) must not receive the YouTube browser setting.
-  await withLearnAdapter('ops-browser-generic', async (prepared2) => {
+  await withLearnAdapter('ops-browser-generic', async (prepared2: any) => {
     const settings = { ...SETTINGS, youtubeBrowser: 'chrome' };
     await ops.opIngest({ input: 'ops-test://browser', keepMedia: false }, runOpts(fakeCtx('unused'), { settings }));
     assert.equal(prepared2.length, 1);
@@ -602,7 +602,7 @@ test('opIngest passes settings.youtubeBrowser for YouTube only and never for oth
 
 test('opLearn ingests through the adapter then runs summary, notes, cards and quiz, persisting every artifact', async () => {
   const id = 'ops-learn-ok';
-  await withLearnAdapter(id, async (prepared) => {
+  await withLearnAdapter(id, async (prepared: any) => {
     const ctx = fakeCtx(answer);
     const opts = runOpts(ctx);
     const out = await ops.opLearn({ input: 'ops-test://learn-ok', page: 1, keepMedia: false }, opts);
@@ -709,7 +709,7 @@ test('opLearn records one error per failed AI step and persists no artifacts whe
 test('opLearn keeps the successful summary and still builds cards/quiz when notes fails', async () => {
   const id = 'ops-learn-partial';
   await withLearnAdapter(id, async () => {
-    const ctx = fakeCtx((options) => {
+    const ctx = fakeCtx((options: any) => {
       if (options.system === prompts.NOTES_SYSTEM) return '这不是合法的 JSON';
       return answer(options);
     });
@@ -751,7 +751,7 @@ test('opLearn rethrows an abort instead of recording a step error and stops the 
   const id = 'ops-learn-abort';
   await withLearnAdapter(id, async () => {
     const ac = new AbortController();
-    const ctx = fakeCtx((options) => {
+    const ctx = fakeCtx((options: any) => {
       if (options.system === prompts.NOTES_SYSTEM) {
         ac.abort();
         return 'aborted answer';

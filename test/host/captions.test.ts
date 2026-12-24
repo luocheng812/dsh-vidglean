@@ -20,11 +20,11 @@ process.env.VIDGLEAN_YTDLP_BIN = FAKE_YTDLP;
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
 /** Patch child_process.spawn with an in-process child that runs `onSpawn(args)` and exits 0. */
-function withFakeSpawn(onSpawn, fn) {
+function withFakeSpawn(onSpawn: any, fn: any) {
   const calls: any[] = [];
   const cp = childProcess as any;
   const original = cp.spawn;
-  cp.spawn = (cmd, args = [], opts = {}) => {
+  cp.spawn = (cmd: any, args = [], opts = {}) => {
     calls.push({ cmd, args: [...args], opts });
     const child = new EventEmitter() as any;
     child.stdout = new PassThrough();
@@ -155,12 +155,12 @@ test('getCaptions: successful run returns segments and removes cap.* from outDir
   const outDir = join(HOME, 'cap-success');
   const json3 = JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: 'hello' }] }] });
   await withFakeSpawn(
-    async (args) => {
+    async (args: any) => {
       assert.ok(args.includes('--write-subs'));
       await writeFile(join(outDir, 'cap.en.json3'), json3);
       await writeFile(join(outDir, 'meta.json'), '{}');
     },
-    async (calls) => {
+    async (calls: any) => {
       const cap = await getCaptions('https://www.youtube.com/watch?v=abcdefghijk', { outDir, langs: ['en'] });
       assert.equal(cap.lang, 'en');
       assert.equal(cap.segments.length, 1);

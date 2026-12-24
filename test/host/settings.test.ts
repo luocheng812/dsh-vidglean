@@ -21,16 +21,16 @@ function fakeCreds(records: any = {}) {
   const map = new Map<string, any>(Object.entries(records));
   return {
     map,
-    async readRecord(key) {
+    async readRecord(key: any) {
       return map.get(key);
     },
-    async modifyRecord(key, mutate) {
+    async modifyRecord(key: any, mutate: any) {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    async deleteRecord(key) {
+    async deleteRecord(key: any) {
       map.delete(key);
     },
   };
@@ -141,7 +141,7 @@ test('withTempYoutubeCookies writes a private temp file and always removes it', 
   const dir = await makeTempDir();
   const content = '# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tvalue\n';
   let seen = '';
-  await withTempYoutubeCookies(dir, content, async (file) => {
+  await withTempYoutubeCookies(dir, content, async (file: any) => {
     assert.ok(file.startsWith(join(dir, TEMP_COOKIE_PREFIX)));
     seen = file;
     assert.equal(await readFile(file, 'utf8'), content);
@@ -158,7 +158,7 @@ test('withTempYoutubeCookies writes a private temp file and always removes it', 
     (await left(dir)).filter((n) => n.startsWith(TEMP_COOKIE_PREFIX)),
     []
   );
-  const empty = await withTempYoutubeCookies(dir, '', async (file) => file);
+  const empty = await withTempYoutubeCookies(dir, '', async (file: any) => file);
   assert.equal(empty, '');
 });
 

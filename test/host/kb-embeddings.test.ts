@@ -26,7 +26,7 @@ const SETTINGS = { provider: 'p', model: 'm', embeddingProvider: 'ollama', embed
 
 /** Deterministic toy embedding: hashed bag of CJK bigrams + latin words. */
 const DIM = 24;
-function toyVec(text) {
+function toyVec(text: any) {
   const v = new Array(DIM).fill(0);
   const s = String(text || '').toLowerCase();
   for (const w of s.match(/[a-z0-9]+/g) || []) {
@@ -44,16 +44,16 @@ function toyVec(text) {
 /** Fake fetch for Ollama /api/embed and /api/tags. */
 /** @returns {any} */
 function fakeOllama({ tags = ['fake-embed'], fail = false, embedCalls = [] }: any = {}) {
-  const fn = async (url, init) => {
+  const fn = async (url: any, init: any) => {
     const u = String(url);
     if (fail) throw new Error('connect ECONNREFUSED 127.0.0.1:11434');
     if (u.endsWith('/api/tags')) {
-      return { ok: true, status: 200, json: async () => ({ models: tags.map((name) => ({ name })) }) };
+      return { ok: true, status: 200, json: async () => ({ models: tags.map((name: any) => ({ name })) }) };
     }
     if (u.endsWith('/api/embed')) {
       const body = JSON.parse(init.body);
       embedCalls.push(body);
-      return { ok: true, status: 200, json: async () => ({ embeddings: body.input.map((t) => toyVec(t)) }) };
+      return { ok: true, status: 200, json: async () => ({ embeddings: body.input.map((t: any) => toyVec(t)) }) };
     }
     throw new Error(`unexpected ${u}`);
   };
@@ -220,7 +220,7 @@ test('embedTexts: a caller abort propagates AbortError instead of EMBED_UNAVAILA
   const ac = new AbortController();
   const pending = emb.embedTexts(['x'], {
     signal: ac.signal,
-    fetchImpl: async (_u, init) =>
+    fetchImpl: async (_u: any, init: any) =>
       new Promise((_, reject) => {
         init.signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })));
         ac.abort();
@@ -482,11 +482,11 @@ function mkRes() {
   res.headers = {};
   res.body = '';
   res.writableEnded = false;
-  res.writeHead = function (s, h) {
+  res.writeHead = function (s: any, h: any) {
     this.status = s;
     this.headers = h;
   };
-  res.end = function (b) {
+  res.end = function (b: any) {
     this.body = String(b || '');
     this.writableEnded = true;
     this.emit('close');
@@ -529,7 +529,7 @@ test('retrieveCrossSources: semantic-first when embedding is configured; returns
   assert.equal(sem.sources[0].id, 'v1');
   assert.ok(sem.sources[0].segments.length >= 1);
   assert.ok(
-    sem.sources[0].segments.some((g) => g.text.includes('学习率')),
+    sem.sources[0].segments.some((g: any) => g.text.includes('学习率')),
     'the 学习率 transcript window is retained'
   );
   assert.deepEqual(sem.sources[0].matchedTerms, []);
@@ -554,7 +554,7 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
   const calls: any[] = [];
   const ctx = {
     llm: {
-      stream(options) {
+      stream(options: any) {
         calls.push(options);
         return (async function* () {
           yield { type: 'text-delta', text: '学习率太大会震荡 [#1 00:25]。' };
@@ -568,7 +568,7 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
   const realFetch = globalThis.fetch;
   globalThis.fetch = fakeOllama() as any;
   try {
-    const ok = await ops.opAskAll({ question: '学习率太大会怎么样' }, { settings: SETTINGS, log: (m) => logs.push(m), ctx });
+    const ok = await ops.opAskAll({ question: '学习率太大会怎么样' }, { settings: SETTINGS, log: (m: any) => logs.push(m), ctx });
     assert.equal((ok as any).retrieval.mode, 'semantic');
     assert.ok(ok.retrieval.model);
     assert.ok(ok.sources.length >= 1);
@@ -577,7 +577,7 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
     globalThis.fetch = fakeOllama({ fail: true }) as any;
   }
   try {
-    const fallback = await ops.opAskAll({ question: '学习率' }, { settings: SETTINGS, log: (m) => logs.push(m), ctx });
+    const fallback = await ops.opAskAll({ question: '学习率' }, { settings: SETTINGS, log: (m: any) => logs.push(m), ctx });
     assert.equal((fallback as any).retrieval.mode, 'keyword');
     assert.ok(
       logs.some((l) => l.includes('回退')),
@@ -598,8 +598,8 @@ test('opReindex: rebuilds the embedding index through a cancellable job and reje
     globalThis.fetch = fakeOllama() as any;
     const out = await ops.opReindex({ force: true }, {
       settings: SETTINGS,
-      log: (m) => logs.push(m),
-      setProgress: (p) => {
+      log: (m: any) => logs.push(m),
+      setProgress: (p: any) => {
         progress = p;
       },
     } as any);

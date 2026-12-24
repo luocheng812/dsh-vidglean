@@ -86,7 +86,7 @@ test('downloadArgs passes retries and keeps yt-dlp partial downloads enabled', (
   const fmt = args[args.indexOf('-f') + 1];
   assert.ok(fmt.includes('height<=480'));
   assert.equal(fmt.split('/').includes('best'), false);
-  assert.ok(fmt.split('/').every((b) => b.includes('height<=480')));
+  assert.ok(fmt.split('/').every((b: any) => b.includes('height<=480')));
   const audio = yt.downloadArgs('https://example.com/v', { mode: 'audio' });
   assert.equal(audio[audio.indexOf('-f') + 1], 'bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best');
   assert.equal(audio.includes('--retries'), true);

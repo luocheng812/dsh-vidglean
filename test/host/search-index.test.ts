@@ -68,8 +68,8 @@ test('searchLibrary persists the index and a simulated restart serves from disk 
   assert.equal(wrapper.version, kb.SEARCH_INDEX_VERSION);
   assert.equal(wrapper.encoding, 'gzip+base64');
   assert.ok(!Number.isNaN(Date.parse(wrapper.savedAt)));
-  assert.deepEqual(entries.map((e) => e.n).sort(), [a, b].sort());
-  assert.ok(entries.every((e) => typeof e.s === 'string' && e.t.includes(e.n === a ? '量子纠缠' : 'warmup') && Array.isArray(e.k) && e.k.length));
+  assert.deepEqual(entries.map((e: any) => e.n).sort(), [a, b].sort());
+  assert.ok(entries.every((e: any) => typeof e.s === 'string' && e.t.includes(e.n === a ? '量子纠缠' : 'warmup') && Array.isArray(e.k) && e.k.length));
 
   // Simulated process restart: memory cache is dropped, the on-disk index survives.
   const before = kb.searchCacheStats();
@@ -156,7 +156,7 @@ test('persisted index prunes deleted videos, adds new ones and forgetSearchVideo
     [a]
   );
   assert.deepEqual(
-    (await readPersisted()).entries.map((e) => e.n),
+    (await readPersisted()).entries.map((e: any) => e.n),
     [a],
     'deleted entry must be pruned from the persisted index'
   );
@@ -165,13 +165,13 @@ test('persisted index prunes deleted videos, adds new ones and forgetSearchVideo
   assert.equal((await kb.searchLibrary('fresh token')).length, 1);
   kb.clearSearchCache();
   assert.equal((await kb.searchLibrary('fresh token')).length, 1);
-  assert.deepEqual((await readPersisted()).entries.map((e) => e.n).sort(), [a, c].sort());
+  assert.deepEqual((await readPersisted()).entries.map((e: any) => e.n).sort(), [a, c].sort());
 
   // opDelete removes the video directory: the persisted index must not keep the deleted entry.
   await ops.opDelete({ id: a });
   assert.equal(existsSync(join(LIB, a)), false);
   assert.deepEqual(
-    (await readPersisted()).entries.map((e) => e.n),
+    (await readPersisted()).entries.map((e: any) => e.n),
     [c]
   );
   // forgetSearchVideo also works when the index was loaded from disk and then invalidated.
@@ -180,7 +180,7 @@ test('persisted index prunes deleted videos, adds new ones and forgetSearchVideo
   await rm(join(LIB, c), { recursive: true, force: true });
   await kb.forgetSearchVideo(c);
   assert.equal(
-    (await readPersisted()).entries.some((e) => e.n === c),
+    (await readPersisted()).entries.some((e: any) => e.n === c),
     false
   );
 });
@@ -253,7 +253,7 @@ test('concurrent cold-start searches share one disk load instead of rebuilding t
 /* ------------------------- cross-process search-index lock ------------------------- */
 
 const LOCK = kb.SEARCH_INDEX_LOCK_FILE;
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: any) => new Promise((r) => setTimeout(r, ms));
 /** Spawn an idle child and return its pid; caller must kill it in a finally block. */
 async function liveChild() {
   const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { stdio: 'ignore' });
@@ -269,7 +269,7 @@ async function deadPid() {
   await new Promise((done) => child.once('exit', done));
   return child.pid;
 }
-async function withLockEnv(overrides, fn) {
+async function withLockEnv(overrides: any, fn: any) {
   const prev = {};
   for (const k of Object.keys(overrides)) prev[k] = process.env[k];
   for (const [k, v] of Object.entries(overrides)) process.env[k] = String(v);
@@ -310,7 +310,7 @@ test('search-index write lock: a lock held by another live pid blocks the save u
       assert.equal(hits.length, 1);
       assert.equal(hits[0].id, id);
       assert.ok(
-        (await readPersisted()).entries.some((e) => e.t.includes('newlockwaittoken')),
+        (await readPersisted()).entries.some((e: any) => e.t.includes('newlockwaittoken')),
         'after release the new snapshot is written'
       );
       assert.equal(existsSync(LOCK), false, 'our lock file is removed after the write');
@@ -344,7 +344,7 @@ test('search-index write lock: a lock held for the whole wait budget skips the w
     await rm(LOCK, { force: true });
     await kb.searchLibrary('skiplocknewtoken');
     assert.ok(
-      (await readPersisted()).entries.some((e) => e.t.includes('skiplocknewtoken')),
+      (await readPersisted()).entries.some((e: any) => e.t.includes('skiplocknewtoken')),
       'the pending snapshot is written on the next scan'
     );
     assert.equal(existsSync(LOCK), false);
@@ -363,6 +363,6 @@ test('search-index write lock: a stale lock from a dead pid is cleaned and the w
   const t0 = Date.now();
   assert.equal((await kb.searchLibrary('deadlocknewtoken')).length, 1);
   assert.ok(Date.now() - t0 < 1500, 'a dead-pid lock is cleaned instead of waiting out the whole budget');
-  assert.ok((await readPersisted()).entries.some((e) => e.t.includes('deadlocknewtoken')));
+  assert.ok((await readPersisted()).entries.some((e: any) => e.t.includes('deadlocknewtoken')));
   assert.equal(existsSync(LOCK), false, 'the stale lock was removed and our lock released');
 });

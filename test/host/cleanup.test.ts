@@ -90,7 +90,7 @@ test('opDelete serializes with an in-flight updateMeta: no resurrected half-empt
   const gate = new Promise((r) => {
     release = r;
   });
-  const upd = store.updateMeta(id, async (m) => {
+  const upd = store.updateMeta(id, async (m: any) => {
     entered();
     await gate;
     m.title = 'updated';
@@ -121,18 +121,18 @@ test('storageClean also removes stale .part downloads but never completed media 
   await writeFile(join(vdir, '.durl-parts', 'merged.mp4'), 'y');
   const state: { handler: ((req: any, res: any) => void) | null } = { handler: null };
   const ctx = {
-    get: (name) => (name === 'credentials' ? undefined : undefined),
-    inject(names, cb) {
+    get: (name: any) => (name === 'credentials' ? undefined : undefined),
+    inject(names: any, cb: any) {
       const child = {
-        effect(fn) {
+        effect(fn: any) {
           fn();
         },
         tools: { register: () => () => {} },
-        webServer: { register: (o) => ((state.handler = o.handler), () => {}) },
+        webServer: { register: (o: any) => ((state.handler = o.handler), () => {}) },
       };
       cb(child);
     },
-    effect(fn) {
+    effect(fn: any) {
       fn();
     },
   };

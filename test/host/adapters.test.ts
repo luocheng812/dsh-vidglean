@@ -116,7 +116,7 @@ test('resolveIdFromUrl: YouTube and generic ids resolve without any network call
 test('resolveIdFromUrl: Bilibili resolves async via API and keeps the <BV>-p<page> id contract', async () => {
   const realFetch = globalThis.fetch;
   const calls: any[] = [];
-  globalThis.fetch = (async (url, init) => {
+  globalThis.fetch = (async (url: any, init: any) => {
     calls.push({ url: String(url), init });
     return {
       ok: true,
@@ -173,11 +173,11 @@ test('capability flags: only YouTube accepts YouTube cookies; generic/bilibili m
 test('prepare dispatch (injected handlers): forwards platform, strips YouTube cookies for generic/bilibili', async () => {
   const calls: any[] = [];
   const adapters = createBuiltinAdapters({
-    prepareBili: async (input, opts) => {
+    prepareBili: async (input: any, opts: any) => {
       calls.push(['bilibili', input, opts]);
       return { id: 'BV1JHJD6fEU8-p1', platform: 'bilibili' };
     },
-    prepareYtdlp: async (input, opts) => {
+    prepareYtdlp: async (input: any, opts: any) => {
       calls.push([opts.platform, input, opts]);
       return { id: opts.platform === 'youtube' ? 'yt-dQw4w9WgXcQ' : 'web-vimeo-abc', platform: opts.platform };
     },
@@ -219,11 +219,11 @@ test('pipeline.prepare dispatches through the registry (explicit platform or det
   const demo: any = {
     id: 'demo',
     label: 'Demo 站',
-    matches: (input) => String(input ?? '').startsWith('demo://'),
-    async resolveId(input) {
+    matches: (input: any) => String(input ?? '').startsWith('demo://'),
+    async resolveId(input: any) {
       return `demo-${String(input).replace('demo://', '')}`;
     },
-    async prepare(input, opts) {
+    async prepare(input: any, opts: any) {
       calls.push({ input, opts });
       return { id: `demo-${input.replace('demo://', '')}`, platform: 'demo', passed: opts };
     },
@@ -281,7 +281,7 @@ test('registerAdapter validates and supports priority control', () => {
   const early: any = {
     id: 'early-site',
     label: 'Early',
-    matches: (input) => String(input ?? '').startsWith('early://'),
+    matches: (input: any) => String(input ?? '').startsWith('early://'),
     resolveId: async () => 'early-1',
     prepare: async () => ({ id: 'early-1', platform: 'early-site' }),
     capabilities: Object.freeze({ usesCookies: false, acceptsYoutubeCookies: false, cookieKind: 'none' }),
@@ -300,7 +300,7 @@ test('registerAdapter validates and supports priority control', () => {
   );
 
   // `before: null` appends after the generic catch-all (matches would never be reached for http URLs).
-  const late = { ...early, id: 'late-site', matches: (input) => String(input ?? '') === 'late' };
+  const late = { ...early, id: 'late-site', matches: (input: any) => String(input ?? '') === 'late' };
   registerAdapter(late, { before: null });
   try {
     assert.equal(PLATFORM_ADAPTERS.at(-1).id, 'late-site');

@@ -106,8 +106,8 @@ test('docs headers do not carry stale version bands (CHANGELOG history is exempt
 
 test('ARCHITECTURE key numbers equal docs-counts computed from the tree', () => {
   const arch = readFileSync(join(ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
-  const num = (s) => Number(String(s).replace(/,/g, ''));
-  const one = (re, what) => {
+  const num = (s: any) => Number(String(s).replace(/,/g, ''));
+  const one = (re: any, what: any) => {
     const m = arch.match(re);
     assert.ok(m, `ARCHITECTURE should state ${what} (pattern ${re})`);
     return num(m[1]);
@@ -195,7 +195,7 @@ test('markdown docs have unique headings and no file-title spliced into a body l
 });
 
 test('markdown tables keep a consistent column count (GLOSSARY corruption guard)', () => {
-  const strip = (line) => line.replace(/`[^`]*`/g, '');
+  const strip = (line: any) => line.replace(/`[^`]*`/g, '');
   const offenders: any[] = [];
   for (const rel of docs) {
     const lines = readFileSync(join(ROOT, rel), 'utf8').split(/\r?\n/);

@@ -24,14 +24,14 @@ function fakeCreds(initial: any = {}) {
   const map = new Map<string, any>(Object.entries(initial));
   return {
     map,
-    readRecord: async (key) => map.get(key),
-    modifyRecord: async (key, mutate) => {
+    readRecord: async (key: any) => map.get(key),
+    modifyRecord: async (key: any, mutate: any) => {
       const cur = map.get(key);
       const next = await mutate(cur);
       if (next !== undefined) map.set(key, next);
       return next ?? cur;
     },
-    deleteRecord: async (key) => {
+    deleteRecord: async (key: any) => {
       map.delete(key);
     },
   };
@@ -41,13 +41,13 @@ async function startServer(creds: any) {
   const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t) => {
+      register: (t: any) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts) => {
+      register: (opts: any) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -56,11 +56,11 @@ async function startServer(creds: any) {
     agentDefaultModel: null,
   };
   const ctx = {
-    get: (name) => (name === 'credentials' ? creds : (services[name] ?? undefined)),
+    get: (name: any) => (name === 'credentials' ? creds : (services[name] ?? undefined)),
     credentials: creds,
-    inject(names, cb) {
+    inject(names: any, cb: any) {
       const child = {
-        effect(fn) {
+        effect(fn: any) {
           const d = fn();
           if (typeof d === 'function') state.disposers.push(d);
         },
@@ -72,7 +72,7 @@ async function startServer(creds: any) {
       if (names.includes('tools') || names.includes('webServer')) cb(child);
       else cb(child);
     },
-    effect(fn) {
+    effect(fn: any) {
       const d = fn();
       if (typeof d === 'function') state.disposers.push(d);
     },
@@ -85,11 +85,11 @@ async function startServer(creds: any) {
   const base = `http://127.0.0.1:${port}/api/vidglean`;
   return { state, server, base };
 }
-const post = async (base, path, body) => {
+const post = async (base: any, path: any, body: any) => {
   const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
   return { status: r.status, json: await r.json() };
 };
-const get = async (base, path) => {
+const get = async (base: any, path: any) => {
   const r = await fetch(base + path);
   return { status: r.status, json: await r.json() };
 };
@@ -285,7 +285,7 @@ test('oversized JSON request bodies are rejected with 413', async () => {
   }
 });
 
-async function waitJob(base, id) {
+async function waitJob(base: any, id: any) {
   for (let i = 0; i < 100; i++) {
     const j = await get(base, `/job?id=${encodeURIComponent(id)}`);
     if (j.status === 404) return j;
@@ -400,7 +400,7 @@ test('environmentCached reuses one probe unless fresh is requested', async () =>
 
 test('GET /job exposes job progress and reads a persisted resultRef after restart', async () => {
   const { startJob } = await import('../../src/host/runtime/jobs.ts');
-  const job = startJob('summary', { id: 'vid-ref' }, async (log, signal, setProgress) => {
+  const job = startJob('summary', { id: 'vid-ref' }, async (log: any, signal: any, setProgress: any) => {
     setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
     return { id: 'vid-ref', text: 'x' };
   });

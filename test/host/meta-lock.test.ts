@@ -19,9 +19,9 @@ after(async () => {
 const store = await import('../../src/host/library/store.ts');
 const ops = await import('../../src/host/ops.ts');
 
-const readMeta = async (id) => JSON.parse(await readFile(join(store.LIB_DIR, id, 'meta.json'), 'utf8'));
+const readMeta = async (id: any) => JSON.parse(await readFile(join(store.LIB_DIR, id, 'meta.json'), 'utf8'));
 
-async function seed(id, extra = {}) {
+async function seed(id: any, extra = {}) {
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   const meta = { id, platform: 'bilibili', title: `Lock test ${id}`, tags: ['base'], createdAt: '2026-01-01T00:00:00.000Z', ...extra };
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), JSON.stringify(meta, null, 2));
@@ -89,7 +89,7 @@ test('withMetaLock serializes tasks and a failing task does not poison the queue
 
 test('updateMeta returns null for an unknown video and does not create one', async () => {
   assert.equal(
-    await store.updateMeta('ml-ghost', (m) => {
+    await store.updateMeta('ml-ghost', (m: any) => {
       m.x = 1;
     }),
     null
@@ -121,7 +121,7 @@ test('concurrent updateMeta callbacks run one after another (no interleaved read
   const seen: any[] = [];
   await Promise.all(
     Array.from({ length: 20 }, (_, i) =>
-      store.updateMeta(id, async (m) => {
+      store.updateMeta(id, async (m: any) => {
         m.n = (m.n || 0) + 1;
         seen.push(m.n);
         await new Promise((r) => setTimeout(r, 1));
@@ -141,13 +141,13 @@ function fakeCtx() {
   const state: { tools: any[]; handler: ((req: any, res: any) => void) | null; disposers: any[] } = { tools: [], handler: null, disposers: [] };
   const services = {
     tools: {
-      register: (t) => {
+      register: (t: any) => {
         state.tools.push(t);
         return () => {};
       },
     },
     webServer: {
-      register: (opts) => {
+      register: (opts: any) => {
         state.handler = opts.handler;
         return () => {};
       },
@@ -158,24 +158,24 @@ function fakeCtx() {
   return {
     state,
     ctx: {
-      get: (name) => services[name],
-      inject(names, cb) {
+      get: (name: any) => services[name],
+      inject(names: any, cb: any) {
         cb({
-          effect: (fn) => {
+          effect: (fn: any) => {
             const d = fn();
             if (typeof d === 'function') state.disposers.push(d);
           },
           ...services,
         });
       },
-      effect(fn) {
+      effect(fn: any) {
         const d = fn();
         if (typeof d === 'function') state.disposers.push(d);
       },
     },
   };
 }
-const post = async (base, path, body) => {
+const post = async (base: any, path: any, body: any) => {
   const r = await fetch(base + path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body ?? {}) });
   return { status: r.status, json: await r.json() };
 };
@@ -218,7 +218,7 @@ test('opSummary writes only summary fields: tags/review present at start survive
   const calls: any[] = [];
   const ctx = {
     llm: {
-      stream(options) {
+      stream(options: any) {
         calls.push(options);
         return (async function* () {
           yield { type: 'text-delta', text: summaryText };
@@ -301,8 +301,8 @@ async function liveChild() {
   return child;
 }
 
-const lockFileOf = (id) => join(store.LIB_DIR, id, store.META_LOCK_FILE);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const lockFileOf = (id: any) => join(store.LIB_DIR, id, store.META_LOCK_FILE);
+const sleep = (ms: any) => new Promise((r) => setTimeout(r, ms));
 
 test('cross-process file lock: a lock held by another live pid blocks meta writes until released', async () => {
   const id = 'ml-file-wait';
@@ -406,7 +406,7 @@ test('two OS processes patching the same meta do not lose updates (real child pr
   const exited = new Promise((resolveExit) => child.once('exit', (code) => resolveExit(code)));
   const parentWork = Promise.all(
     Array.from({ length: 15 }, () =>
-      store.updateMeta(id, (m) => {
+      store.updateMeta(id, (m: any) => {
         m.n = (m.n || 0) + 1;
       })
     )
@@ -419,7 +419,7 @@ test('two OS processes patching the same meta do not lose updates (real child pr
 });
 
 test('unknown video: updateMeta creates no directory and no lock file', async () => {
-  await store.updateMeta('ml-file-ghost', (m) => {
+  await store.updateMeta('ml-file-ghost', (m: any) => {
     m.x = 1;
   });
   assert.equal(existsSyncCompatLocal(join(store.LIB_DIR, 'ml-file-ghost')), false);
@@ -485,7 +485,7 @@ test('concurrent appendChat calls never lose a chat entry', async () => {
   await Promise.all(writes);
   const { chat } = await store.loadVideo(id);
   assert.equal(chat.length, 20, 'all 20 chat entries survive');
-  assert.deepEqual(chat.map((c) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
+  assert.deepEqual(chat.map((c: any) => c.q).sort(), Array.from({ length: 20 }, (_, i) => `q${i}`).sort());
 });
 
 test('a video directory deleted while a writer waits for .meta.lock does not surface raw ENOENT', async () => {

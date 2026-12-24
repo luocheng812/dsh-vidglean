@@ -15,8 +15,8 @@ const CLIENT_FILE = path.join(ROOT, 'client.js');
 const SRC_DIR = path.join(ROOT, 'src', 'client');
 const clientSource = readFileSync(CLIENT_FILE, 'utf8');
 const FRAGMENTS = listClientFragments();
-const fragmentSource = (name) => readFileSync(path.join(SRC_DIR, name), 'utf8');
-const lineCount = (text) => text.replace(/\n$/, '').split('\n').length;
+const fragmentSource = (name: any) => readFileSync(path.join(SRC_DIR, name), 'utf8');
+const lineCount = (text: any) => text.replace(/\n$/, '').split('\n').length;
 
 // ---------------------------------------------------------------------------
 // Build reproducibility + bundle shape
@@ -77,10 +77,10 @@ test('src/client holds focused non-trivial fragments and StudyApp stays a small 
 // Loader / plugin contract
 // ---------------------------------------------------------------------------
 
-function createReactStub(hooks) {
+function createReactStub(hooks: any) {
   const React = {
     Fragment: Symbol('react.fragment'),
-    createElement(type, props, ...children) {
+    createElement(type: any, props: any, ...children) {
       const merged = { ...(props || {}) };
       if (children.length === 1) merged.children = children[0];
       else if (children.length > 1) merged.children = children;
@@ -102,14 +102,14 @@ function loadClientModule(options: any = {}) {
   const React = createReactStub(options.hooks || null);
   const document: any = {
     activeElement: null,
-    createElement(tag) {
+    createElement(tag: any) {
       const el = {
         tag,
         attrs: {},
         textContent: '',
         appended: false,
         removed: false,
-        setAttribute(k, v) {
+        setAttribute(k: any, v: any) {
           this.attrs[k] = v;
         },
         remove() {
@@ -120,7 +120,7 @@ function loadClientModule(options: any = {}) {
       return el;
     },
     head: {
-      appendChild(el) {
+      appendChild(el: any) {
         el.appended = true;
       },
     },
@@ -135,7 +135,7 @@ function loadClientModule(options: any = {}) {
   const sandbox = {
     window: {
       __ModuleLoader__: {
-        load(def) {
+        load(def: any) {
           defs.push(def);
         },
       },
@@ -156,8 +156,8 @@ function loadClientModule(options: any = {}) {
   return { def: defs[0], React, document, styleNodes };
 }
 
-function createPlugin(def, React) {
-  const plugin = def.factory((name) => {
+function createPlugin(def: any, React: any) {
+  const plugin = def.factory((name: any) => {
     assert.equal(name, 'react', 'the client may only require react');
     return React;
   });
@@ -167,26 +167,26 @@ function createPlugin(def, React) {
 // Minimal stand-in for the DSH Client locale service: register() records the
 // dictionaries and bind() returns a stable translator that reads the active
 // language at call time (like ctx.locale.bind(NS) in the host).
-function createLocaleStub(initial) {
+function createLocaleStub(initial: any) {
   let active = initial || 'zh';
   const registrations: any[] = [];
   return {
     get language() {
       return active;
     },
-    setLanguage(lang) {
+    setLanguage(lang: any) {
       active = lang;
     },
     registrations,
-    register(ns, dicts) {
+    register(ns: any, dicts: any) {
       registrations.push({ ns, dicts });
       return () => {
         const i = registrations.findIndex((r) => r.ns === ns && r.dicts === dicts);
         if (i >= 0) registrations.splice(i, 1);
       };
     },
-    bind(ns) {
-      return (key, params) => {
+    bind(ns: any) {
+      return (key: any, params: any) => {
         const reg = registrations.find((r) => r.ns === ns);
         const dict = reg && (reg.dicts[active] || reg.dicts.en || reg.dicts.zh);
         let text = dict && typeof dict[key] === 'string' ? dict[key] : key;
@@ -211,15 +211,15 @@ test('loader contract: id, inject, locale registration and both slot registratio
   const effects: any[] = [];
   const locale = createLocaleStub('zh');
   plugin.apply({
-    effect(fn, label) {
+    effect(fn: any, label: any) {
       effects.push({ fn, label });
     },
     slots: {
-      inject(name, cb) {
+      inject(name: any, cb: any) {
         injects.push(name);
         return cb();
       },
-      register(meta, comp) {
+      register(meta: any, comp: any) {
         registers.push({ meta, comp });
         return () => {};
       },
@@ -288,10 +288,10 @@ test('legacy ctx without locale: apply still works and falls back to the zh dict
   plugin.apply({
     effect() {},
     slots: {
-      inject(_name, cb) {
+      inject(_name: any, cb: any) {
         return cb();
       },
-      register(meta) {
+      register(meta: any) {
         if (typeof meta.label === 'function') labels.push(meta.label);
         return () => {};
       },
@@ -306,11 +306,11 @@ test('apply injects one stylesheet and its cleanup removes it', () => {
   const plugin = createPlugin(def, React);
   let styleEffect: any = null;
   plugin.apply({
-    effect(fn, label) {
+    effect(fn: any, label: any) {
       if (label === 'dsh-vidglean: styles') styleEffect = fn;
     },
     slots: {
-      inject(_name, cb) {
+      inject(_name: any, cb: any) {
         return cb();
       },
       register() {
@@ -345,11 +345,11 @@ function createHooksHarness() {
   let dirty = false;
   let cleanups: any[] = [];
   const api: any = {
-    useState(initial) {
+    useState(initial: any) {
       const i = cursor++;
       if (!hooks[i]) hooks[i] = { kind: 'state', value: typeof initial === 'function' ? initial() : initial };
       const slot = hooks[i];
-      const set = (next) => {
+      const set = (next: any) => {
         const value = typeof next === 'function' ? next(slot.value) : next;
         if (!Object.is(value, slot.value)) {
           slot.value = value;
@@ -359,19 +359,19 @@ function createHooksHarness() {
       setters[i] = set;
       return [slot.value, set];
     },
-    useRef(initial) {
+    useRef(initial: any) {
       const i = cursor++;
       if (!hooks[i]) hooks[i] = { kind: 'ref', current: initial };
       return hooks[i];
     },
-    useCallback(fn) {
+    useCallback(fn: any) {
       cursor++;
       return fn;
     },
-    useEffect(fn, deps) {
+    useEffect(fn: any, deps: any) {
       const i = cursor++;
       const prev = hooks[i];
-      const same = prev && prev.deps && deps && prev.deps.length === deps.length && deps.every((d, j) => Object.is(d, prev.deps[j]));
+      const same = prev && prev.deps && deps && prev.deps.length === deps.length && deps.every((d: any, j: any) => Object.is(d, prev.deps[j]));
       hooks[i] = { kind: 'effect', deps: deps || null, fn };
       if (!same) pendingEffects.push(fn);
     },
@@ -390,7 +390,7 @@ function createHooksHarness() {
       // Simulate React's commit phase: element refs are attached before effects run.
       // Only plain element nodes are walked here (function components are not re-invoked).
       const doc: any = api.document || null;
-      const attachRefs = (node) => {
+      const attachRefs = (node: any) => {
         if (!node || typeof node !== 'object') return;
         if (Array.isArray(node)) {
           for (const child of node) attachRefs(child);
@@ -439,14 +439,14 @@ function createHooksHarness() {
     /** First hook slot of each function component seen in the last tree walk. */
     componentStart,
     /** Rewind the cursor so a subtree can be re-expanded at its own slot base. */
-    seek(index) {
+    seek(index: any) {
       cursor = index;
     },
-    state(name) {
+    state(name: any) {
       const slot = hooks[ST[name]];
       return slot ? slot.value : undefined;
     },
-    set document(doc) {
+    set document(doc: any) {
       api.document = doc;
     },
     reset() {
@@ -604,7 +604,7 @@ const STORAGE = {
 
 function createFetchStub(): any {
   const calls: any[] = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url: any, init: any) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
     calls.push({ url: u, method });
@@ -638,16 +638,16 @@ function createAppHarness(options: any = {}) {
   const locale = options.locale || createLocaleStub('zh');
   let main: any = null;
   plugin.apply({
-    effect(fn, label) {
+    effect(fn: any, label: any) {
       // Run the dictionary registration effect like the host does; the styles
       // effect needs a real CSS engine and is covered by the stylesheet test.
       if (label === 'dsh-vidglean: dictionaries') fn();
     },
     slots: {
-      inject(_name, cb) {
+      inject(_name: any, cb: any) {
         return cb();
       },
-      register(meta, comp) {
+      register(meta: any, comp: any) {
         if (meta.name === 'main' && meta.key === 'dsh-vidglean') main = comp;
         return () => {};
       },
@@ -656,12 +656,12 @@ function createAppHarness(options: any = {}) {
   });
   const App = main().type;
   hooks.document = document;
-  const textOf = (tree) => {
+  const textOf = (tree: any) => {
     const parts: any[] = [];
     // Re-expand function components from the hook base of the last full render,
     // so hook-using views (KbApp, settingsBili) see their own slots.
     hooks.seek(hooks.childCursor);
-    const visit = (node) => {
+    const visit = (node: any) => {
       if (node === null || node === undefined || typeof node === 'boolean') return;
       if (typeof node === 'string' || typeof node === 'number') {
         parts.push(String(node));
@@ -705,7 +705,7 @@ function createAppHarness(options: any = {}) {
     document,
     locale,
     App,
-    set(name, value) {
+    set(name: any, value: any) {
       hooks.setters[ST[name]](value);
     },
     render,
@@ -868,7 +868,7 @@ test('StudyApp renders every study view and settings pane without runtime errors
 // ---------------------------------------------------------------------------
 
 function collectNodes(tree: any, pred: (n: any) => any, out: any[] = []): any[] {
-  const visit = (node) => {
+  const visit = (node: any) => {
     if (node === null || node === undefined || typeof node === 'boolean') return;
     if (typeof node === 'string' || typeof node === 'number') return;
     if (Array.isArray(node)) {
@@ -889,7 +889,7 @@ function collectNodes(tree: any, pred: (n: any) => any, out: any[] = []): any[] 
 
 /** Text of plain node types only (does not expand function components), so nested
  *  native buttons can be inspected in isolation. */
-function nodeText(node) {
+function nodeText(node: any) {
   if (node === null || node === undefined || typeof node === 'boolean') return '';
   if (typeof node === 'string' || typeof node === 'number') return String(node);
   if (Array.isArray(node)) return node.map(nodeText).join(' ');
@@ -899,9 +899,9 @@ function nodeText(node) {
 
 /** Interactive controls nested inside an interactive ancestor (invalid ARIA: a
  *  role=button/button hides descendant semantics, and a <button> cannot contain one). */
-function nestedInteractive(tree) {
+function nestedInteractive(tree: any) {
   const bad: any[] = [];
-  const visit = (node, ancestor) => {
+  const visit = (node: any, ancestor: any) => {
     if (node === null || node === undefined || typeof node === 'boolean') return;
     if (typeof node === 'string' || typeof node === 'number') return;
     if (Array.isArray(node)) {
@@ -989,7 +989,7 @@ test('progress view: measured progress exposes aria-valuemin/max/now, percent an
 test('runJob clears jobProgress after the job settles and reports no numeric bar', async () => {
   let jobGetCount = 0;
   const calls: any[] = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url: any, init: any) => {
     const u = String(url);
     calls.push(u);
     const value = u.startsWith('api/vidglean/status')
@@ -1011,7 +1011,7 @@ test('runJob clears jobProgress after the job settles and reports no numeric bar
   };
   const app = createAppHarness({
     fetch,
-    setTimeout: (fn) => {
+    setTimeout: (fn: any) => {
       fn();
       return 1;
     },
@@ -1073,7 +1073,7 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
 function findConfirmDialog(tree: any) {
   // ConfirmDialog is a function component; return its element so tests can call it with isolated hooks.
   let found: any = null;
-  const visit = (node) => {
+  const visit = (node: any) => {
     if (found || !node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
       for (const child of node) visit(child);
@@ -1089,12 +1089,12 @@ function findConfirmDialog(tree: any) {
   return found;
 }
 
-function buttonByText(container, needle) {
+function buttonByText(container: any, needle: any) {
   return collectNodes(container, (n) => n.type === 'button' && String(n.props.children).includes(needle))[0];
 }
 
 // Build a ConfirmDialog instance from the built bundle for interaction tests.
-function loadConfirmDialog(hooks) {
+function loadConfirmDialog(hooks: any) {
   const React = createReactStub(hooks.api);
   const doc: any = { activeElement: null };
   const start = clientSource.indexOf('/* ---------------- in-page confirmation dialog');
@@ -1108,7 +1108,7 @@ function loadConfirmDialog(hooks) {
     useRef: hooks.api.useRef,
     useCallback: hooks.api.useCallback,
     // Translate default labels to a recognisable marker (the real bundle's t comes from lib/i18n.js).
-    t: (key) => `T:${key}`,
+    t: (key: any) => `T:${key}`,
     document: doc,
   };
   vm.runInNewContext(`${clientSource.slice(start, end)}; globalThis.__ConfirmDialog = ConfirmDialog;`, sandbox, { filename: 'confirm-dialog.test.js' });
@@ -1159,7 +1159,7 @@ test('ConfirmDialog: Esc and the cancel button resolve false, confirm resolves t
   const hooks = createHooksHarness();
   const { ConfirmDialog, document: doc } = loadConfirmDialog(hooks);
   hooks.document = doc;
-  const makeEl = (tag) => ({
+  const makeEl = (tag: any) => ({
     tag,
     isConnected: true,
     focused: 0,
@@ -1172,7 +1172,7 @@ test('ConfirmDialog: Esc and the cancel button resolve false, confirm resolves t
   const opener = makeEl('button');
   opener.focus();
   const danger = { title: '删除视频', description: '确定删除？', confirmLabel: '删除', cancelLabel: '取消', tone: 'danger', resolve() {} };
-  let tree = hooks.render(() => ConfirmDialog({ dialog: danger, onClose: (ok) => closed.push(ok) }));
+  let tree = hooks.render(() => ConfirmDialog({ dialog: danger, onClose: (ok: any) => closed.push(ok) }));
   const cancelBtnEl = buttonByText(tree, '取消');
   const confirmBtnEl = buttonByText(tree, '删除');
   assert.ok(cancelBtnEl && confirmBtnEl, 'cancel and confirm buttons render');
@@ -1236,12 +1236,12 @@ test('ConfirmDialog: Esc and the cancel button resolve false, confirm resolves t
   assert.equal(ev.prevented, 1);
   assert.deepEqual(closed, [false]);
   // Re-render closed: nothing renders and focus returns to the opener.
-  tree = hooks.render(() => ConfirmDialog({ dialog: null, onClose: (ok) => closed.push(ok) }));
+  tree = hooks.render(() => ConfirmDialog({ dialog: null, onClose: (ok: any) => closed.push(ok) }));
   assert.equal(tree, null, 'closed dialog renders nothing');
   assert.equal(doc.activeElement, opener, 'focus returns to the opener');
   // Reopen with a default-tone prompt.
   const plain = { title: '确认', description: '', confirmLabel: '继续', cancelLabel: '取消', tone: 'default', resolve() {} };
-  tree = hooks.render(() => ConfirmDialog({ dialog: plain, onClose: (ok) => closed.push(ok) }));
+  tree = hooks.render(() => ConfirmDialog({ dialog: plain, onClose: (ok: any) => closed.push(ok) }));
   // Backdrop click cancels; clicking the inner dialog does not.
   tree.props.onClick({ target: tree, currentTarget: tree });
   assert.deepEqual(closed, [false, false], 'backdrop click cancels');
@@ -1280,7 +1280,7 @@ test('qr focus trap: Tab/Shift+Tab wrap inside the QR dialog and Esc cancels (he
     },
   };
   const container = { querySelectorAll: () => [first, last] };
-  const mk = (key, shiftKey) => ({
+  const mk = (key: any, shiftKey: any) => ({
     key,
     shiftKey,
     currentTarget: container,
@@ -1478,7 +1478,7 @@ test('i18n dictionaries: zh and en have identical keys, non-empty strings and ma
     assert.equal(typeof en[key], 'string', `en[${key}] must be a string`);
     assert.ok(zh[key].trim().length > 0, `zh[${key}] is empty`);
     assert.ok(en[key].trim().length > 0, `en[${key}] is empty`);
-    const placeholders = (text) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+    const placeholders = (text: any) => [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
     assert.deepEqual(placeholders(zh[key]), placeholders(en[key]), `placeholder mismatch for key ${key}`);
   }
   // English must actually be English (apart from brand/product tokens).
@@ -1576,7 +1576,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
 test('i18n: action closures use t with placeholders for en status/error messages', async () => {
   // Exercise the exported action closures directly against a fake apiPost/fetch.
   const calls: any[] = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url: any, init: any) => {
     const u = String(url);
     calls.push({ u, method: (init && init.method) || 'GET' });
     let value = {};
@@ -1621,7 +1621,7 @@ test('i18n: action closures use t with placeholders for en status/error messages
 
 function kbFetchStub() {
   const calls: any[] = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url: any, init: any) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
     let body: any = null;
@@ -1669,7 +1669,7 @@ test('overview: review state control renders all four states, shows count, and c
   assert.equal(app.hooks.state('current').meta.review.state, 'mastered', 'current meta review updated');
   assert.equal(app.hooks.state('current').meta.review.count, 3);
   const lib = app.hooks.state('library');
-  assert.equal(lib.find((v) => v.id === 'v1').state, 'mastered', 'library list updated with review state');
+  assert.equal(lib.find((v: any) => v.id === 'v1').state, 'mastered', 'library list updated with review state');
   text = await app.render();
   assert.ok(text.includes('已复习 3 次'), 'updated count rendered');
   assert.ok(text.includes('复习状态已更新'), 'success banner shown');
@@ -1703,7 +1703,7 @@ test('overview: collections chips render and the edit input saves through POST /
   assert.deepEqual(call.body, { id: 'v1', collections: '深度学习, 论文精读' });
   assert.deepEqual(app.hooks.state('current').meta.collections, ['深度学习']);
   assert.equal(app.hooks.state('collectionEdit'), '', 'edit field cleared after save');
-  assert.deepEqual(app.hooks.state('library').find((v) => v.id === 'v1').collections, ['深度学习']);
+  assert.deepEqual(app.hooks.state('library').find((v: any) => v.id === 'v1').collections, ['深度学习']);
   app.hooks.dispose();
 });
 
@@ -1713,7 +1713,7 @@ test('library: review-state and collection filters narrow the list; review badge
     collections: v.id === 'v1' ? ['深度学习'] : v.id === 'v2' ? ['英语口语'] : [],
     state: v.id === 'v1' ? 'mastered' : 'new',
   }));
-  const fetch = async (url) => {
+  const fetch = async (url: any) => {
     const u = String(url);
     let value = {};
     if (u.startsWith('api/vidglean/status')) value = STATUS;
@@ -1855,7 +1855,7 @@ function deferred() {
 /** Fetch stub wrapper that answers from a handler and records every call. */
 function recordingFetch(handler: any) {
   const calls: any[] = [];
-  const fetch = async (url, init) => {
+  const fetch = async (url: any, init: any) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
     let body;
@@ -1872,7 +1872,7 @@ function recordingFetch(handler: any) {
   return fetch;
 }
 
-const baseApiValue = (u) => {
+const baseApiValue = (u: any) => {
   if (u.startsWith('api/vidglean/status')) return STATUS;
   if (u === 'api/vidglean/library') return LIBRARY;
   if (u === 'api/vidglean/account') return ACCOUNT;
@@ -1880,15 +1880,15 @@ const baseApiValue = (u) => {
   return {};
 };
 
-const classHas = (n, cls) =>
+const classHas = (n: any, cls: any) =>
   String((n.props && n.props.className) || '')
     .split(/\s+/)
     .includes(cls);
-const libraryRows = (tree) => collectNodes(tree, (n) => classHas(n, 'vg-lib-item'));
-const libraryOpenButtons = (tree) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-lib-open'));
+const libraryRows = (tree: any) => collectNodes(tree, (n) => classHas(n, 'vg-lib-item'));
+const libraryOpenButtons = (tree: any) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-lib-open'));
 
 test('library a11y: row is not a button; a native open button names the video, and tag chips are siblings', async () => {
-  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/video?id=') ? VIDEO : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u.startsWith('api/vidglean/video?id=') ? VIDEO : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
   const rows = libraryRows(app.tree);
@@ -1958,7 +1958,7 @@ test('library a11y: row is not a button; a native open button names the video, a
 });
 
 test('library: review badge reads the list summary state (v.state), not the absent v.review', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/library') {
       return [
         { ...LIBRARY[0], title: 'Mastered One', state: 'mastered', reviewCount: 5, lastReviewedAt: '2026-12-20T08:00:00.000Z' },
@@ -1989,7 +1989,7 @@ test('library: review badge reads the list summary state (v.state), not the abse
 
 test('doLearn: a failed learn with no current video returns to the overview instead of stranding the progress tab', async () => {
   const app = createAppHarness({
-    fetch: async (url) => {
+    fetch: async (url: any) => {
       const u = String(url);
       if (u === 'api/vidglean/jobs') {
         return { ok: true, status: 200, json: async () => ({ ok: false, error: '不支持的链接' }) };
@@ -2013,7 +2013,7 @@ test('doLearn: a failed learn with no current video returns to the overview inst
 
 test('doLearn: a failed learn with a video already loaded also leaves the hidden progress tab', async () => {
   const app = createAppHarness({
-    fetch: async (url) => {
+    fetch: async (url: any) => {
       const u = String(url);
       if (u === 'api/vidglean/jobs') {
         return { ok: true, status: 200, json: async () => ({ ok: false, error: '该视频还有任务正在运行', code: 'JOB_CONFLICT' }) };
@@ -2056,7 +2056,7 @@ test('progress view: the back-to-overview button is shown even when no current v
 });
 
 test('runJob: a stale closure submit does not clear a running job’s busy/activeJobId', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/jobs') return { ok: false, error: '该视频已有任务在运行，请等待完成' };
     return baseApiValue(u);
   });
@@ -2078,7 +2078,7 @@ test('runJob: a stale closure submit does not clear a running job’s busy/activ
 
 test('runJob: same-tick double submit is blocked by the synchronous lock (one POST /jobs)', async () => {
   const pending = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs') return pending.promise;
     if (u === 'api/vidglean/job?id=j-double') return { id: 'j-double', status: 'done', logs: [], result: { id: 'v1' } };
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
@@ -2102,7 +2102,7 @@ test('runJob: same-tick double submit is blocked by the synchronous lock (one PO
 
 test('ask: two Enter presses in the same tick submit a single question', async () => {
   const pending = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs') return pending.promise;
     if (u === 'api/vidglean/job?id=j-ask') return { id: 'j-ask', status: 'done', logs: [], result: { text: '回答', citations: [] } };
     return baseApiValue(u);
@@ -2131,7 +2131,7 @@ test('ask: two Enter presses in the same tick submit a single question', async (
 
 test('doTabAction: a stale closure does not reclaim the video the user switched to', async () => {
   const pollWait = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs') return { id: 'j-switch', action: 'summary', status: 'running' };
     if (u.startsWith('api/vidglean/job?id=j-switch')) return pollWait.promise;
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
@@ -2139,7 +2139,7 @@ test('doTabAction: a stale closure does not reclaim the video the user switched 
   });
   const app = createAppHarness({
     fetch,
-    setTimeout: (fn) => {
+    setTimeout: (fn: any) => {
       fn();
       return 1;
     },
@@ -2165,7 +2165,7 @@ test('doTabAction: a stale closure does not reclaim the video the user switched 
 
 test('pollJob: an interrupted job is terminal (reported as error, busy cleared, no endless polling)', async () => {
   let jobGets = 0;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs') return { id: 'j-interrupted', status: 'running' };
     if (u.startsWith('api/vidglean/job?id=j-interrupted')) {
       jobGets++;
@@ -2182,7 +2182,7 @@ test('pollJob: an interrupted job is terminal (reported as error, busy cleared, 
   let timers = 0;
   const app = createAppHarness({
     fetch,
-    setTimeout: (fn) => {
+    setTimeout: (fn: any) => {
       timers++;
       fn();
       return 1;
@@ -2206,7 +2206,7 @@ test('pollJob: an interrupted job is terminal (reported as error, busy cleared, 
 test('openVideo: out-of-order responses keep the last requested video', async () => {
   const v1Wait = deferred();
   const v2Data = { ...VIDEO, meta: { ...VIDEO.meta, id: 'v2', title: '第二个视频' } };
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/video?id=v1') return v1Wait.promise;
     if (u === 'api/vidglean/video?id=v2') return v2Data;
     return baseApiValue(u);
@@ -2228,7 +2228,7 @@ test('openVideo: out-of-order responses keep the last requested video', async ()
 
 test('runKbSearch: out-of-order responses keep the newest query’s hits', async () => {
   const firstWait = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u.startsWith('api/vidglean/search')) {
       if (u.includes('q=old')) return firstWait.promise;
       return [{ id: 'new', title: 'New', snippet: 'new hit' }];
@@ -2257,7 +2257,7 @@ test('runKbSearch: out-of-order responses keep the newest query’s hits', async
   await app.render();
   assert.equal(app.hooks.state('kbSearchQ'), 'new', 'the stale query does not overwrite the newest hits');
   assert.deepEqual(
-    app.hooks.state('kbSearchHits').map((h) => h.id),
+    app.hooks.state('kbSearchHits').map((h: any) => h.id),
     ['new']
   );
   app.hooks.dispose();
@@ -2271,7 +2271,7 @@ test('header: en UI localizes Bilibili/YouTube status from structured fields, no
       youtube: { cookiesOk: true, cookiesConfigured: true, title: '已配置 cookies' },
     },
   };
-  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? englishStatus : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u.startsWith('api/vidglean/status') ? englishStatus : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
   app.locale.setLanguage('en');
@@ -2384,7 +2384,7 @@ test('A4 host: stageTap and measured phases attach i18n keys (phase kept in Chin
 
 test('A5 loadStatus: an unsaved settings draft survives the refresh triggered by saving SESSDATA; a clean state still syncs', async () => {
   let statusCalls = 0;
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u.startsWith('api/vidglean/status')) {
       statusCalls++;
       return { ...STATUS, settings: { ...STATUS.settings, youtubeProxy: 'http://host:7890', asrModel: 'medium' } };
@@ -2423,7 +2423,7 @@ test('A5 loadStatus: an unsaved settings draft survives the refresh triggered by
 
 test('A5 loadStatus: dirty tracking is per field — an untouched field still syncs from the host', async () => {
   let statusCalls = 0;
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u.startsWith('api/vidglean/status')) {
       statusCalls++;
       // The host value of asrModel changes on the second load (e.g. changed in another window).
@@ -2459,7 +2459,7 @@ test('A5 loadStatus: dirty tracking is per field — an untouched field still sy
 
 test('A5 loadStatus: after a successful settings save the draft flag clears and fresh host values are adopted', async () => {
   let hostProxy = 'http://host:7890';
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u.startsWith('api/vidglean/status')) return { ...STATUS, settings: { ...STATUS.settings, youtubeProxy: hostProxy } };
     if (u === 'api/vidglean/account') return ACCOUNT;
     if (u === 'api/vidglean/storage') return STORAGE;
@@ -2502,7 +2502,7 @@ test('A6 status filter: imported packs without transcriptSource but with study a
     { id: 'imp3', title: 'Imported Empty', platform: 'generic', transcriptSource: null, hasSummary: false, hasNotes: false },
     { id: 'bad', title: 'Failed Item', platform: 'bilibili', transcriptSource: '字幕', hasSummary: true, hasNotes: true, error: 'boom' },
   ];
-  const fetch = recordingFetch((u) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
   app.set('libStatus', 'done');
@@ -2526,7 +2526,7 @@ test('A6 status filter: imported packs without transcriptSource but with study a
 
 test('v0.5.0: a library item whose meta.json failed to parse is flagged with an invalid badge', async () => {
   const lib = [{ id: 'broken-dir', title: 'broken-dir', platform: '', author: '', duration: 0, invalid: true, metaError: 'meta.json 无法解析：Unexpected token' }];
-  const fetch = recordingFetch((u) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u === 'api/vidglean/library' ? lib : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   const text = await app.render();
   assert.ok(text.includes('broken-dir'), 'placeholder entry is still listed');
@@ -2538,7 +2538,7 @@ test('v0.5.0: a library item whose meta.json failed to parse is flagged with an 
 });
 
 test('A7 IME: Enter while composing does not submit learn/search/tags/collections/ask', async () => {
-  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? STATUS : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u.startsWith('api/vidglean/status') ? STATUS : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
   app.set('url', 'https://example.com/watch?v=1');
@@ -2560,7 +2560,7 @@ test('A7 IME: Enter while composing does not submit learn/search/tags/collection
 });
 
 test('A7 IME: composing Enter does not save a tag draft; ask Enter does not submit while composing', async () => {
-  const fetch = recordingFetch((u) => baseApiValue(u));
+  const fetch = recordingFetch((u: any) => baseApiValue(u));
   const app = createAppHarness({ fetch });
   await app.render();
   app.set('current', VIDEO);
@@ -2585,7 +2585,7 @@ test('A7 IME: composing Enter does not save a tag draft; ask Enter does not subm
 
 test('A8 tags: Enter + button in the same tick submit one POST /video-tags (synchronous lock)', async () => {
   const pending = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/video-tags') return pending.promise;
     return baseApiValue(u);
   });
@@ -2616,7 +2616,7 @@ test('A8 tags: Enter + button in the same tick submit one POST /video-tags (sync
 
 test('A8 import: two same-tick import clicks submit one POST /knowledge-pack-import', async () => {
   const pending = deferred();
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/knowledge-pack-import') return pending.promise;
     if (u === 'api/vidglean/storage') return STORAGE;
     return baseApiValue(u);
@@ -2644,7 +2644,7 @@ test('A8 import: two same-tick import clicks submit one POST /knowledge-pack-imp
 test('A9 QR: a closed session ignores the late bili-qr response and starts no timers', async () => {
   const qrPending = deferred();
   let intervalCalls = 0;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/bili-qr') return qrPending.promise;
     return baseApiValue(u);
   });
@@ -2681,7 +2681,7 @@ test('A9 QR: a stale in-flight poll after refresh cannot overwrite the new sessi
   const pollPending = deferred();
   const intervals: any[] = [];
   let qrCount = 0;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/bili-qr') {
       qrCount++;
       return { key: `k${qrCount}`, dataUrl: 'data:image/png;base64,AAAA', url: '' };
@@ -2691,7 +2691,7 @@ test('A9 QR: a stale in-flight poll after refresh cannot overwrite the new sessi
   });
   const app = createAppHarness({
     fetch,
-    setInterval: (fn) => {
+    setInterval: (fn: any) => {
       intervals.push(fn);
       return intervals.length;
     },
@@ -2728,7 +2728,7 @@ test('A9 QR: a stale in-flight poll after refresh cannot overwrite the new sessi
 test('A9 QR: unmount invalidates an in-flight QR request (late response ignored)', async () => {
   const qrPending = deferred();
   let intervals = 0;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/bili-qr') return qrPending.promise;
     return baseApiValue(u);
   });
@@ -2771,7 +2771,7 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
   await app.render();
   const noteTs = collectNodes(app.tree, (n) => String(n.props.className || '').includes('vg-ts'));
   assert.ok(noteTs.length > 0);
-  const keyboardable = (n) => n.type === 'button' || (n.props.role === 'button' && n.props.tabIndex === 0 && typeof n.props.onKeyDown === 'function');
+  const keyboardable = (n: any) => n.type === 'button' || (n.props.role === 'button' && n.props.tabIndex === 0 && typeof n.props.onKeyDown === 'function');
   assert.ok(noteTs.every(keyboardable), 'all notes timestamps are keyboard operable');
   // quiz timestamp
   app.set('tab', 'quiz');
@@ -2841,9 +2841,9 @@ test('A10: vg-h1 wraps long titles, dead CSS removed, and en aboutLine carries t
 // v0.6.0 a11y: tabs (tablist/tab/tabpanel + roving tabindex), flashcards, labels, live regions
 // ---------------------------------------------------------------------------
 
-const tabsFor = (tree, group) =>
+const tabsFor = (tree: any, group: any) =>
   collectNodes(tree, (n) => n.props.role === 'tab' && String(n.props.id || '').startsWith(`vg-${group}-tab-`) && !(n.props.style && n.props.style.display === 'none'));
-const panelFor = (tree, id) => collectNodes(tree, (n) => n.props.role === 'tabpanel' && n.props.id === id)[0];
+const panelFor = (tree: any, id: any) => collectNodes(tree, (n) => n.props.role === 'tabpanel' && n.props.id === id)[0];
 
 test('a11y tabs: platform filter is a complete ARIA tablist/tab/tabpanel with roving tabindex', async () => {
   const app = createAppHarness();
@@ -2878,7 +2878,7 @@ test('a11y tabs: platform filter ArrowRight/ArrowLeft/Home/End rove selection, f
   const app = createAppHarness();
   await app.render();
   const focused: any[] = [];
-  app.document.getElementById = (id) => ({ focus: () => focused.push(id) });
+  app.document.getElementById = (id: any) => ({ focus: () => focused.push(id) });
   let tabs = tabsFor(app.tree, 'libfilter');
   let prevented = 0;
   tabs[0].props.onKeyDown({ key: 'ArrowRight', preventDefault: () => prevented++ });
@@ -2893,7 +2893,7 @@ test('a11y tabs: platform filter ArrowRight/ArrowLeft/Home/End rove selection, f
     'roving tabindex follows the selection'
   );
   assert.equal(tabs[1].props['aria-selected'], true);
-  app.document.getElementById = (id) => ({ focus: () => focused.push(id) });
+  app.document.getElementById = (id: any) => ({ focus: () => focused.push(id) });
   tabs[1].props.onKeyDown({ key: 'ArrowRight', preventDefault() {} });
   await app.render();
   assert.equal(app.hooks.state('libFilter'), 'youtube');
@@ -3027,7 +3027,7 @@ test('a11y tabs: settings tablist has aria-controls, one tabpanel, roving tabind
   app.hooks.dispose();
 });
 
-const flashToggles = (tree) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'));
+const flashToggles = (tree: any) => collectNodes(tree, (n) => n.type === 'button' && classHas(n, 'vg-flash-toggle'));
 
 test('a11y flashcards: native toggle button carries aria-expanded/aria-controls, with a stable answer region and no nested controls', async () => {
   const app = createAppHarness();
@@ -3087,7 +3087,7 @@ test('a11y no-nested-controls: the new toggle/open buttons get focus rings and a
   }
   assert.equal(/\.vg-flash:focus-visible/.test(css), false, 'the old flash card container focus ring is gone');
   assert.equal(/\.vg-lib-item:focus-visible/.test(css), false, 'the old library row focus ring is gone');
-  const rule = (cls) => {
+  const rule = (cls: any) => {
     const m = css.match(new RegExp(`\\${cls}\\{([^}]*)\\}`));
     assert.ok(m, `missing ${cls} rule`);
     return m[1];
@@ -3182,7 +3182,7 @@ test('v0.6.0 generic settings: source defaults exist for genericProxy/genericMax
 
 test('v0.6.0 generic settings: defaults, loadStatus merge and draft protection for genericProxy/genericMaxHeight', async () => {
   let statusCalls = 0;
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u.startsWith('api/vidglean/status')) {
       statusCalls++;
       return {
@@ -3218,7 +3218,7 @@ test('v0.6.0 generic settings: defaults, loadStatus merge and draft protection f
 });
 
 test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height controls and ownYoutubeSave posts them', async () => {
-  const fetch = recordingFetch((u) => baseApiValue(u));
+  const fetch = recordingFetch((u: any) => baseApiValue(u));
   const app = createAppHarness({ fetch });
   await app.render();
   app.set('tab', 'settings');
@@ -3261,7 +3261,7 @@ test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height con
 test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job until done before rendering the answer', async () => {
   let jobGets = 0;
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-aa', action: 'ask-all', status: 'running' };
     if (u.startsWith('api/vidglean/job?id=j-aa')) {
@@ -3274,7 +3274,7 @@ test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job un
     return baseApiValue(u);
   });
   let tick: any = null;
-  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const kb = createKbHarness({ fetch, setTimeout: (fn: any) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
   };
@@ -3320,7 +3320,7 @@ test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job un
 test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancelled job shows no error banner and clears busy', async () => {
   let cancelled = false;
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-cc', action: 'ask-all', status: 'running' };
     if (u === 'api/vidglean/jobs/cancel') {
@@ -3332,7 +3332,7 @@ test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancel
     return baseApiValue(u);
   });
   let tick: any = null;
-  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const kb = createKbHarness({ fetch, setTimeout: (fn: any) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
   };
@@ -3368,7 +3368,7 @@ test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancel
 test('KB ask (P1-1): empty questions and IME Enter do not submit; busy guards duplicate submits', async () => {
   const pendingPost = deferred();
   const calls: any[] = [];
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     calls.push(u);
     if (u === 'api/vidglean/jobs') return pendingPost.promise;
     if (u.startsWith('api/vidglean/job?id=j-aa')) return { id: 'j-aa', status: 'done', logs: [], result: KB_ASK };
@@ -3404,7 +3404,7 @@ test('KB ask (P1-1): empty questions and IME Enter do not submit; busy guards du
 });
 
 test('KB ask (P1-1): a job-level JOB_CONFLICT from POST /jobs is shown in English and no Chinese leaks', async () => {
-  const fetch = async (url) => {
+  const fetch = async (url: any) => {
     const u = String(url);
     if (u === 'api/vidglean/jobs') return { ok: true, status: 409, json: async () => ({ ok: false, error: '该视频已有任务在运行', code: 'JOB_CONFLICT' }) };
     return { ok: true, status: 200, json: async () => ({ ok: true, value: baseApiValue(u) }) };
@@ -3430,7 +3430,7 @@ test('KB ask (P1-1): a job-level JOB_CONFLICT from POST /jobs is shown in Englis
 });
 
 test('P1-C EN host error codes: META_LOCK_TIMEOUT localizes via errorText and other codes have dictionary entries', async () => {
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u.startsWith('api/vidglean/video?id=')) {
       const err = new Error('meta.json 写入锁等待超时，请稍后重试') as any;
       err.code = 'META_LOCK_TIMEOUT';
@@ -3469,7 +3469,7 @@ test('P1-C GET /jobs: mount-time re-attach adopts a running job, shows busy/prog
   let jobGets = 0;
   let libGets = 0;
   let tick: any = null;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs?list=1')
       return [{ id: 'j-run', action: 'summary', status: 'running', logs: ['转写中'], progress: { mode: 'measured', phase: '转写 1 / 2', current: 1, total: 2 } }];
     if (u.startsWith('api/vidglean/job?id=j-run')) {
@@ -3486,7 +3486,7 @@ test('P1-C GET /jobs: mount-time re-attach adopts a running job, shows busy/prog
   });
   const app = createAppHarness({
     fetch,
-    setTimeout: (fn) => {
+    setTimeout: (fn: any) => {
       tick = fn;
       return 1;
     },
@@ -3520,7 +3520,7 @@ test('P1-C GET /jobs: mount-time re-attach adopts a running job, shows busy/prog
 
 test('P1-C GET /jobs: an interrupted job shows a one-time notice and does not start polling', async () => {
   let jobGets = 0;
-  const fetch = recordingFetch(async (u) => {
+  const fetch = recordingFetch(async (u: any) => {
     if (u === 'api/vidglean/jobs?list=1')
       return [{ id: 'j-old', action: 'ask', status: 'interrupted', error: { code: 'JOB_INTERRUPTED', message: '插件进程重启，任务中断；可重新提交' } }];
     if (u.startsWith('api/vidglean/job?id=')) jobGets++;
@@ -3628,7 +3628,7 @@ const HOME_FIXTURE = {
 };
 
 test('knowledge home: renders stats, the static review queue, concept index and recent videos', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/knowledge-home') return HOME_FIXTURE;
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
     return baseApiValue(u);
@@ -3717,7 +3717,7 @@ test('in-page player: local media renders a <video>/<audio> from /media and time
 });
 
 test('YouTube settings: browser cookie source select, browser test and save round-trip', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/yt-test') return { ok: true, ms: 123, title: 'Never Gonna Give You Up', browser: 'chrome', mode: 'browser', proxy: '' };
     return baseApiValue(u);
   });
@@ -3762,7 +3762,7 @@ test('YouTube settings: browser cookie source select, browser test and save roun
 });
 
 test('YouTube settings: loadStatus adopts youtubeBrowser unless the draft is dirty', async () => {
-  const fetch = recordingFetch((u) => (u.startsWith('api/vidglean/status') ? { ...STATUS, settings: { ...STATUS.settings, youtubeBrowser: 'firefox' } } : baseApiValue(u)));
+  const fetch = recordingFetch((u: any) => (u.startsWith('api/vidglean/status') ? { ...STATUS, settings: { ...STATUS.settings, youtubeBrowser: 'firefox' } } : baseApiValue(u)));
   const app = createAppHarness({ fetch });
   await app.render();
   assert.equal(app.hooks.state('settings').youtubeBrowser, 'firefox', 'saved browser is adopted from status');
@@ -3777,7 +3777,7 @@ test('YouTube settings: loadStatus adopts youtubeBrowser unless the draft is dir
 test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies and updates status', async () => {
   let loggedIn = false;
   let tick: any = null;
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     if (u === 'api/vidglean/yt-login') {
       if ((init && init.method) === 'POST') return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
       return loggedIn ? { active: true, phase: 'logged-in', loggedIn: true, browser: 'chrome' } : { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
@@ -3788,7 +3788,7 @@ test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies
   });
   const app = createAppHarness({
     fetch,
-    setInterval: (fn) => {
+    setInterval: (fn: any) => {
       tick = fn;
       return 1;
     },
@@ -3847,7 +3847,7 @@ test('YouTube Chrome login: a poll response arriving after cancel is ignored (no
   let tick: any = null;
   let pending: any = null;
   let polls = 0;
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     if (u === 'api/vidglean/yt-login') {
       if ((init && init.method) === 'POST') return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
       polls++;
@@ -3864,7 +3864,7 @@ test('YouTube Chrome login: a poll response arriving after cancel is ignored (no
   });
   const app = createAppHarness({
     fetch,
-    setInterval: (fn) => {
+    setInterval: (fn: any) => {
       tick = fn;
       return 1;
     },
@@ -3897,7 +3897,7 @@ test('YouTube Chrome login: a poll response arriving after cancel is ignored (no
   app.hooks.dispose();
 });
 test('knowledge home: clicking a concept source seeks to the concept timestamp', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/knowledge-home') return HOME_FIXTURE;
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
     return baseApiValue(u);
@@ -3919,7 +3919,7 @@ test('knowledge home: clicking a concept source seeks to the concept timestamp',
 
 test('overview: saving a review state refreshes the knowledge home stats', async () => {
   let homeGets = 0;
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/knowledge-home') {
       homeGets++;
       return HOME_FIXTURE;
@@ -4053,7 +4053,7 @@ const KB_ASK = {
 function createKbHarness(options: any = {}) {
   const fetch =
     options.fetch ||
-    recordingFetch((u, init) => {
+    recordingFetch((u: any, init: any) => {
       if (u === 'api/vidglean/kb/status' || u.startsWith('api/vidglean/kb/status?')) return KB_STATUS;
       if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
       if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
@@ -4073,7 +4073,7 @@ function createKbHarness(options: any = {}) {
     locale: options.locale,
     setTimeout:
       options.setTimeout ||
-      ((fn) => {
+      ((fn: any) => {
         fn();
         return 1;
       }),
@@ -4082,7 +4082,7 @@ function createKbHarness(options: any = {}) {
   const hooks = app.hooks;
   let lastTree: any = null;
   let started = false;
-  const findKbEl = (node) => {
+  const findKbEl = (node: any) => {
     if (!node || typeof node !== 'object') return null;
     if (Array.isArray(node)) {
       for (const child of node) {
@@ -4106,9 +4106,9 @@ function createKbHarness(options: any = {}) {
     return lastTree;
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
-  const textOf = (tree) => {
+  const textOf = (tree: any) => {
     const parts: any[] = [];
-    const visit = (node) => {
+    const visit = (node: any) => {
       if (node === null || node === undefined || typeof node === 'boolean') return;
       if (typeof node === 'string' || typeof node === 'number') {
         parts.push(String(node));
@@ -4162,14 +4162,14 @@ test('KB is an in-app view of the single VidGlean panel: no second sidebar, main
   const plugin = createPlugin(def, React);
   const entries: any[] = [];
   plugin.apply({
-    effect(fn, label) {
+    effect(fn: any, label: any) {
       if (label === 'dsh-vidglean: dictionaries') fn();
     },
     slots: {
-      inject(_n, cb) {
+      inject(_n: any, cb: any) {
         return cb();
       },
-      register(meta, comp) {
+      register(meta: any, comp: any) {
         entries.push({ meta, comp });
         return () => {};
       },
@@ -4194,7 +4194,7 @@ test('KB is an in-app view of the single VidGlean panel: no second sidebar, main
 
 test('KB filters (P1-2): platform and tag filters are sent to kb/search and as ask-all job params', async () => {
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-f', action: 'ask-all', status: 'running' };
     if (u.startsWith('api/vidglean/job?id=j-f')) return { id: 'j-f', action: 'ask-all', status: 'done', logs: [], result: KB_ASK };
@@ -4249,7 +4249,7 @@ test('KB filters (P1-2): platform and tag filters are sent to kb/search and as a
 });
 
 test('KB ask (P1-1): a resumed ask-all job switches to the KB view and displays the finished answer via the shared seed ref', async () => {
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u === 'api/vidglean/jobs?list=1') return [{ id: 'j-res', action: 'ask-all', status: 'running', logs: ['检索中'], progress: null }];
     if (u.startsWith('api/vidglean/job?id=j-res'))
       return { id: 'j-res', action: 'ask-all', status: 'done', logs: ['完成'], params: { question: '学习率太大会怎么样' }, result: KB_ASK };
@@ -4326,7 +4326,7 @@ test('KB search: finds nothing before a query; a search shows hit cards with kin
 
 test('KB search: mode switch changes the request and an empty result offers samples; a failed search shows an error', async () => {
   const calls: any[] = [];
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     calls.push(u);
     if (u.includes('/kb/search')) {
       if (decodeURIComponent(u).includes('没有结果')) return { ...KB_SEARCH, query: '没有结果', hits: [] };
@@ -4389,7 +4389,7 @@ test('KB ask: a question renders the answer, citations and sources (clicking jum
 
 test('KB data pane: shows paths, the pipeline, per-video coverage and embedding settings; saving POSTs /settings', async () => {
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
     if (u === 'api/vidglean/settings') return {};
@@ -4424,7 +4424,7 @@ test('KB data pane: shows paths, the pipeline, per-video coverage and embedding 
 test('KB data pane: the reindex button POSTs a reindex job, polls it and reports completion', async () => {
   let getCount = 0;
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
     if (u === 'api/vidglean/jobs') return { id: 'j-reindex', action: 'reindex', status: 'running' };
@@ -4512,7 +4512,7 @@ test('KB ask: inline [#n mm:ss] marks become clickable chips that jump to the ci
 
 test('KB data pane: reindexed rows are flagged, paths are code chips and the pipeline is numbered once', async () => {
   const partial = { ...KB_STATUS, needsReindex: ['v2'], videos: KB_STATUS.videos.map((v) => (v.id === 'v2' ? { ...v, indexed: false, embedded: 0, modelMatch: false } : v)) };
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     if (u.startsWith('api/vidglean/kb/status')) return partial;
     return baseApiValue(u);
   });
@@ -4548,7 +4548,7 @@ test('KB page renders in en with no Chinese left in the visible copy', async () 
 
 test('KB is reached from the single panel header and home page, and returns to the study view', async () => {
   const app = createAppHarness({
-    fetch: recordingFetch((u) => {
+    fetch: recordingFetch((u: any) => {
       if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
       if (u.startsWith('api/vidglean/kb/search')) return KB_SEARCH;
       return baseApiValue(u);
@@ -4556,13 +4556,13 @@ test('KB is reached from the single panel header and home page, and returns to t
   });
   // After a full app render the cursor sits at the end of the last text walk; rewind to
   // the child hook base before expanding the live tree (KbApp owns hook slots too).
-  const collectApp = (pred) => {
+  const collectApp = (pred: any) => {
     app.hooks.seek(app.hooks.childCursor);
     return collectNodes(app.tree, pred);
   };
   let text = await app.render();
   assert.equal(app.hooks.state('tab'), 'overview', 'the app starts on the study home');
-  const homeEnter = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-enter'))[0];
+  const homeEnter = collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-kb-enter'))[0];
   assert.ok(homeEnter, 'the home page offers the knowledge base entry');
   assert.equal(String(homeEnter.props.children).includes('知识库'), true);
   await homeEnter.props.onClick();
@@ -4571,13 +4571,13 @@ test('KB is reached from the single panel header and home page, and returns to t
   assert.ok(text.includes('语义知识库'), 'the KB renders within the same StudyApp tree');
   app.hooks.seek(app.hooks.childCursor);
   assert.equal(tabsFor(app.tree, 'study').length, 0, 'the study tab bar is not rendered over the KB view');
-  assert.equal(collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back')).length, 1, 'the KB view has a back-to-study button');
+  assert.equal(collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-kb-back')).length, 1, 'the KB view has a back-to-study button');
 
   // The header entry is part of the same panel, not a second sidebar entry.
-  const headerKb = collectApp((n) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
+  const headerKb = collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
   assert.ok(headerKb, 'the StudyApp header carries the KB entry');
 
-  const back = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
+  const back = collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
   await back.props.onClick();
   await app.render();
   assert.equal(app.hooks.state('tab'), 'overview', 'back returns to the study view');
@@ -4588,11 +4588,11 @@ test('KB is reached from the single panel header and home page, and returns to t
   await app.render();
   app.hooks.seek(app.hooks.childCursor);
   assert.equal(tabsFor(app.tree, 'study').length, 8, 'the study tabs are shown for a current video');
-  const headerKb2 = collectApp((n) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
+  const headerKb2 = collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-btn-kb') && !classHas(n, 'vg-kb-enter'))[0];
   await headerKb2.props.onClick();
   await app.render();
   assert.equal(app.hooks.state('tab'), 'kb');
-  const back2 = collectApp((n) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
+  const back2 = collectApp((n: any) => n.type === 'button' && classHas(n, 'vg-kb-back'))[0];
   await back2.props.onClick();
   await app.render();
   assert.equal(app.hooks.state('tab'), 'notes', 'back returns to the study tab the KB was opened from');
@@ -4626,7 +4626,7 @@ test('opening settings from the KB view returns to a study view, not back into t
 test('KB data pane (P2-2): reindex runs on the shared job runner, shows progress and cancels via /jobs/cancel', async () => {
   let cancelled = false;
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
     if (u === 'api/vidglean/jobs') return { id: 'j-rx', action: 'reindex', status: 'running' };
@@ -4647,7 +4647,7 @@ test('KB data pane (P2-2): reindex runs on the shared job runner, shows progress
     return baseApiValue(u);
   });
   let tick: any = null;
-  const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
+  const kb = createKbHarness({ fetch, setTimeout: (fn: any) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
   };
@@ -4725,7 +4725,7 @@ test('progress view (P2-3): task history lists compact jobs, refreshes when the 
     { id: 'j3', action: 'ask-all', status: 'running', startedAt: '2026-12-23T06:10:00.000Z', params: { question: '学习率太大会怎么样' }, logs: ['检索中'] },
   ];
   const calls: any[] = [];
-  const fetch = recordingFetch((u, init) => {
+  const fetch = recordingFetch((u: any, init: any) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs?list=1') return list;
     if (u === 'api/vidglean/jobs/clear' && init && init.method === 'POST') {
@@ -4808,7 +4808,7 @@ test('sidebar <-> KB filters (P2-12): selecting a platform in the KB updates the
   const go = collectNodes(kb.tree, (n) => n.type === 'button' && classHas(n, 'vg-kb-go'))[0];
   await go.props.onClick();
   await kb.render();
-  const searchCall = kb.fetch.calls.find((c) => c.url.startsWith('api/vidglean/kb/search'));
+  const searchCall = kb.fetch.calls.find((c: any) => c.url.startsWith('api/vidglean/kb/search'));
   assert.ok(
     searchCall && searchCall.url.includes('platform=bilibili') && searchCall.url.includes('tag=tagA') && searchCall.url.includes('collection='),
     'KB search forwards the shared filters'
@@ -4824,7 +4824,7 @@ test('sidebar <-> KB filters (P2-12): selecting a platform in the KB updates the
 
 test('sidebar <-> KB filters (P2-12): the sidebar full-text search forwards platform, tag and collection; clicking a KB filter chip writes libFilter', async () => {
   const calls: any[] = [];
-  const fetch = recordingFetch((u) => {
+  const fetch = recordingFetch((u: any) => {
     calls.push(u);
     if (u === 'api/vidglean/library') return LIBRARY;
     if (u.startsWith('api/vidglean/search')) return [{ id: 'v2', title: '英语视频', snippet: '命中' }];

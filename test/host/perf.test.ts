@@ -11,7 +11,7 @@ const kb = await import('../../src/host/library/knowledge.ts');
 const { mapLimit } = await import('../../src/host/shared/map-limit.ts');
 
 const N = 120;
-const makeMeta = (i) => ({
+const makeMeta = (i: any) => ({
   id: `perf-${i}`,
   platform: i % 2 ? 'youtube' : 'bilibili',
   title: `性能测试视频 ${i}`,
@@ -82,7 +82,7 @@ test('searchLibrary early-exits once limit hits are collected', async () => {
 test('mapLimit preserves order, bounds concurrency and propagates failures', async () => {
   let active = 0;
   let peak = 0;
-  const out = await mapLimit([5, 1, 4, 2, 3], 2, async (n) => {
+  const out = await mapLimit([5, 1, 4, 2, 3], 2, async (n: any) => {
     active++;
     peak = Math.max(peak, active);
     await new Promise((r) => setTimeout(r, 5));
@@ -93,7 +93,7 @@ test('mapLimit preserves order, bounds concurrency and propagates failures', asy
   assert.equal(peak, 2);
   assert.deepEqual(await mapLimit([], 4, async () => 1), []);
   await assert.rejects(
-    mapLimit([1, 2, 3], 2, async (n) => {
+    mapLimit([1, 2, 3], 2, async (n: any) => {
       if (n === 2) throw new Error('boom');
       return n;
     }),

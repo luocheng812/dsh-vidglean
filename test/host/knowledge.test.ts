@@ -78,7 +78,7 @@ test('knowledge pack: default omits transcript/chat, projects meta, records only
   assert.equal(metaProj.files, undefined);
   assert.equal(metaProj.cover, undefined);
   const all: any[] = [];
-  const walk = async (d) => {
+  const walk = async (d: any) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
       const p = join(d, e.name);
       if (e.isDirectory()) await walk(p);

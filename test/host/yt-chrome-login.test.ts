@@ -40,9 +40,9 @@ function harness({ jar = [], browser = 'chrome' }: any = {}) {
   const deps = {
     env: { VIDGLEAN_CHROME_BIN: 'C:/fake/chrome.exe' },
     platform: 'win32',
-    existsSync: (p) => p === 'C:/fake/chrome.exe',
+    existsSync: (p: any) => p === 'C:/fake/chrome.exe',
     getFreePort: async () => 9333,
-    mkdtemp: async (prefix) => `${prefix}TEST`,
+    mkdtemp: async (prefix: any) => `${prefix}TEST`,
     rmrf: async (dir: string) => {
       state.removed.push(dir);
     },
@@ -54,7 +54,7 @@ function harness({ jar = [], browser = 'chrome' }: any = {}) {
       if (!state.alive) throw new Error('ECONNREFUSED');
       return { webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/x' };
     },
-    request: async (ws, method) => {
+    request: async (ws: any, method: any) => {
       if (method === 'Storage.getCookies') return { cookies: state.jar };
       if (method === 'Browser.close') {
         state.closed++;
@@ -67,7 +67,7 @@ function harness({ jar = [], browser = 'chrome' }: any = {}) {
       state.saved = content;
     },
     now: () => state.t,
-    sleep: async (ms) => {
+    sleep: async (ms: any) => {
       state.t += ms;
     },
   };
@@ -76,16 +76,16 @@ function harness({ jar = [], browser = 'chrome' }: any = {}) {
 }
 
 test('findChrome picks an installed browser from env override and returns null when none exists', () => {
-  assert.deepEqual(findChrome({ env: { VIDGLEAN_CHROME_BIN: 'C:/x/chrome.exe' }, platform: 'win32', existsSync: (p) => p === 'C:/x/chrome.exe' }), {
+  assert.deepEqual(findChrome({ env: { VIDGLEAN_CHROME_BIN: 'C:/x/chrome.exe' }, platform: 'win32', existsSync: (p: any) => p === 'C:/x/chrome.exe' }), {
     bin: 'C:/x/chrome.exe',
     browser: 'chrome',
   });
   assert.equal(findChrome({ env: {}, platform: 'win32', existsSync: () => false }), null);
-  const edge = findChrome({ env: {}, platform: 'win32', existsSync: (p) => String(p).includes('msedge.exe') });
+  const edge = findChrome({ env: {}, platform: 'win32', existsSync: (p: any) => String(p).includes('msedge.exe') });
   assert.ok(edge && edge.browser === 'edge', 'falls back to Edge when Chrome is absent');
-  const linux = findChrome({ env: { PATH: '/usr/bin' }, platform: 'linux', existsSync: (p) => p === '/usr/bin/google-chrome' });
+  const linux = findChrome({ env: { PATH: '/usr/bin' }, platform: 'linux', existsSync: (p: any) => p === '/usr/bin/google-chrome' });
   assert.ok(linux && String(linux.bin).endsWith('google-chrome'));
-  const mac = findChrome({ env: {}, platform: 'darwin', existsSync: (p) => String(p).includes('Google Chrome') });
+  const mac = findChrome({ env: {}, platform: 'darwin', existsSync: (p: any) => String(p).includes('Google Chrome') });
   assert.ok(mac && mac.browser === 'chrome');
 });
 
@@ -327,10 +327,10 @@ test('chrome login routes: start/status/finish/cancel are wired and never echo c
     const out = { status: 0, body: '' };
     return {
       out,
-      writeHead(s) {
+      writeHead(s: any) {
         out.status = s;
       },
-      end(b) {
+      end(b: any) {
         out.body = b;
       },
     };
