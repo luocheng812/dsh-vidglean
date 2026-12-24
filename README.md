@@ -276,6 +276,7 @@ shared  → node:* only
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 常见问题：FFmpeg / yt-dlp / Whisper / 代理 / cookies / LLM / 任务 |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md)               | 术语表：action、job、meta、review、知识包、DASH、WBI…             |
 | [docs/PERFORMANCE.md](docs/PERFORMANCE.md)         | 性能基准（`pnpm run bench`）、优化前后数字、已知上限              |
+| [docs/ROADMAP.md](docs/ROADMAP.md)                 | 未实现能力推进计划：分阶段、验收标准、估算                        |
 | [docs/PUBLISHING.md](docs/PUBLISHING.md)           | 发版清单（bump → tag → CI → Release → npm）                       |
 | [docs/PROVENANCE.md](docs/PROVENANCE.md)           | 来源、第三方依赖与许可                                            |
 | [CHANGELOG.md](CHANGELOG.md)                       | 各版本变更                                                        |

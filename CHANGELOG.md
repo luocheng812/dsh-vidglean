@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (ROADMAP — 2026-12-24)
+
+- 新增 [`docs/ROADMAP.md`](docs/ROADMAP.md)：把 ARCHITECTURE §12 的已知缺口落成可执行计划（编号/价值/估算/前置/批次，逐项范围、数据与 API 设计、测试验收、风险）；README 文档地图与 ARCHITECTURE §12 已链接。
+
 ### Changed (显式 any 清零 — 2026-12-24)
 
 - **全仓显式 `any` 清零**：`src/host`（60 模块）、`src/client`（28 分片）、`test/`（35 文件）、`scripts/`、`index.ts`、`types/client-globals.d.ts` 里不再有 `: any` / `as any` / `<any>` / `any[]` / JSDoc `any` 类型标注，也无 `@ts-ignore`。源码中 `\bany\b` 的其余命中都是注释散文、i18n 文案与筛选值 `'any'`。三份 tsconfig 全 strict（含全套附加开关）仍 0 error，648 用例全过。

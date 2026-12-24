@@ -327,6 +327,8 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
 
 ## 12. 已知缺口 / 后续方向
 
+> 各项的推进顺序、设计与验收标准见 [docs/ROADMAP.md](ROADMAP.md)。
+
 > 0.3.0 已清掉：长视频 notes/cards/quiz 分块、复习状态 / 合辑 / 知识包导入、VTT/SRT 字幕回退、generic 去 utm + 旧 id 懒别名、删除清 cache、storage/clean 清 .part、job 30 天保留、`src/client` 纳入 tsc、`snapToTranscript` 恒 0 的 bug。0.2.0 及更早已清掉见 CHANGELOG。
 > 0.6.0 已清掉：持久搜索索引（`cache/search-index.json`，gzip+base64，签名失效/损坏回退）；跨视频问答（`ask` 无 id / `ask-all`，`POST /ask-all`，`[#n mm:ss]` 引用验证）；多进程 meta 文件锁（`library/<id>/.meta.lock`，stale 清理，超时 `META_LOCK_TIMEOUT`）；job 重启自动续跑（白名单 `summary/notes/cards/quiz/export`）；B 站 durl 多段（`parts` + ffmpeg concat，`DURL_CONCAT`）；per-site 网络设置（`genericProxy`/`genericMaxHeight`）；a11y 专项（tablist/tab/tabpanel、aria-selected/controls、方向键、闪卡 aria-expanded、label htmlFor、live region）；`HF_ENDPOINT` 覆盖 Silero VAD；transcode 100% / whisper 98.9% 覆盖率；bumpp 12 尝试后回退（peer 图破坏 dsh-tools import，保持 10.4.1）；branch protection（7 required checks）+ vulnerability alerts。
 > 0.5.0 已清掉：YouTube `cap.*` 字幕残留（含 re-ingest 与 `/storage/clean`）；搜索缓存签名加 ctime/inode + 500 条上限；坏 meta.json 占位可见；进度 phase 本地化（`phaseKey`）、设置草稿不再被 `loadStatus` 覆盖、导入包状态筛选、IME 回车、标签/导入双提交、QR 轮询竞态、时间戳键盘可达；`tools.js`/`ai/json.js`/whisper 下载测试补齐（覆盖率 87.2%→90.4% line）；`pnpm run coverage:gate` 门禁 + CI `coverage` job + Dependabot；eslint 10 / @types/node 26 / https-proxy-agent 9 / pnpm 12.30.1；Node ≥22.18。
