@@ -281,6 +281,43 @@ test('concurrent cold-start searches share one disk load instead of rebuilding t
   assert.equal(persisted.entries.length, 2);
 });
 
+test('schema @2 persists an inverted postings payload and postings prefilter keeps results identical to tokens', async () => {
+  await seedVideo({ id: 'inv-1', title: '倒排索引', summary: { text: 'postinglisttoken 倒排 检索 频率' } });
+  await seedVideo({ id: 'inv-2', title: '另一篇', summary: { text: '另一个 postinglisttoken 文档' } });
+  await seedVideo({ id: 'inv-3', title: '无关', summary: { text: '完全无关的正文' } });
+  const direct = await kb.searchLibrary('postinglisttoken');
+  assert.deepEqual(direct.map((h) => h.id).sort(), ['inv-1', 'inv-2']);
+  const rawWrapper = JSON.parse(await readFile(kb.SEARCH_INDEX_FILE, 'utf8')) as PersistedWrapper & { postings?: string };
+  assert.equal(typeof rawWrapper.postings, 'string', 'schema @2 stores a gzip+base64 postings payload');
+  const postings = JSON.parse(gunzipSync(Buffer.from(rawWrapper.postings!, 'base64')).toString('utf8')) as Array<[string, Array<[string, number]>]>;
+  const terms = new Map(postings.map(([term, list]) => [term, list]));
+  assert.ok(terms.has('postinglisttoken'), 'query term is present in the postings map');
+  assert.deepEqual(
+    terms
+      .get('postinglisttoken')!
+      .map(([n]) => n)
+      .sort(),
+    ['inv-1', 'inv-2'],
+    'posting list holds the matching video dir names'
+  );
+  assert.ok(
+    terms.get('postinglisttoken')!.every(([, tf]) => Number.isInteger(tf) && tf >= 1),
+    'postings carry a positive term frequency'
+  );
+  // After a simulated restart the postings are restored from disk (no rebuild) and the same query answers identically.
+  kb.clearSearchCache();
+  const before = kb.searchCacheStats();
+  const restarted = await kb.searchLibrary('postinglisttoken');
+  assert.deepEqual(restarted.map((h) => h.id).sort(), direct.map((h) => h.id).sort());
+  assert.equal(kb.searchCacheStats().builds, before.builds, 'restored postings do not rebuild the index');
+  // Scored partial-match search still returns candidates through the union of postings.
+  const scored = await kb.searchLibraryScored('postinglisttoken 文档');
+  assert.ok(scored.length >= 2);
+  assert.ok(scored.some((h) => h.id === 'inv-1'));
+  // A query with no posting list entry returns nothing without scanning every doc.
+  assert.deepEqual(await kb.searchLibrary('definitelynotpresentterm'), []);
+});
+
 /* ------------------------- cross-process search-index lock ------------------------- */
 
 const LOCK = kb.SEARCH_INDEX_LOCK_FILE;

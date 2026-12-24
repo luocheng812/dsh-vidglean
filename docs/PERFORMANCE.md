@@ -27,6 +27,8 @@
 
 （优化前基线来自同一台机器、同一形状的 200 条合成库；具体数值随磁盘与负载波动，看数量级即可。）
 
+**倒排索引（schema @2）复测，同一机器 200 条合成库**：`pnpm run bench` 输出 `search cold 32 ms` / `search warm 2 ms` / `search warm ×20 24 ms`。与上表同量级（上表为较早一次实测，绝对数随机器波动）；这一版仍对全部候选做签名校验与逐条 `tokens` 终判，posting 预过滤尚未带来数量级差异，主要收益是持久化结构从「每视频 token 数组」变为可增量构建的倒排。
+
 ## 3. 做了什么
 
 1. **`listVideos` 并发读 meta（`mapLimit` 16 路）**：原来是 `for … await readJson` 串行 N 次 stat+read，N=200 时约 55ms、500+ 条时面板可见卡顿。现在用 `src/host/shared/map-limit.js` 的 `mapLimit(items, 16, fn)` 并发读，保持输出顺序不变。
@@ -36,7 +38,7 @@
 
 ## 4. 已知上限与下一步（不作过度承诺）
 
-- **没有持久倒排索引**：0.6.0 起搜索索引落盘到 `cache/search-index.json`（gzip+base64，按 6 文件 `size+mtimeMs+ctimeMs+ino` 签名逐条失效）；重启后首次搜索读盘，未变视频不重建（`searchCacheStats().loads` 计数）。仍是每视频 token 数组的全量快照，不是 posting list；体积随全库正文线性增长（>500 条或 p95 >200ms 时再考虑真倒排，见 ARCHITECTURE §12）；**向量语义索引已在 0.6.0 落地**（`cache/embeddings/<id>.json`，hybrid 检索见 ARCHITECTURE §9.1）。
+- **已落盘倒排 posting list（schema @2）**：0.6.0 起搜索索引落盘到 `cache/search-index.json`（gzip+base64，按 6 文件 `size+mtimeMs+ctimeMs+ino` 签名逐条失效）；重启后首次搜索读盘，未变视频不重建（`searchCacheStats().loads` 计数）。schema @2 起同一文件还有 `postings` 载荷（`term -> [[videoDir, tf]]`）：`searchLibrary` 用 AND 交集预过滤候选，`searchLibraryScored` 用并集预过滤部分匹配，逐条 `tokens` 仍是最终判定。entry 快照（每视频 token 数组 + 全文）仍为持久化与片段生成保留，体积仍随全库正文线性增长。**向量语义索引已在 0.6.0 落地**（`cache/embeddings/<id>.json`，hybrid 检索见 ARCHITECTURE §9.1）。
 - **`listVideos` 仍 O(N) 读全部 meta.json**：已并发，但没有索引文件；N 上千时仍会线性增长。
 - **媒体/转写/AI 是外部耗时**（yt-dlp、FFmpeg、Whisper、LLM），不在本基准内，也不是本项目的瓶颈；长视频分块串行调用 LLM（每块可续跑）。
 - **客户端**是单 bundle `client.js`（~380 KB，380,392 字节）无 code-splitting；`src/client` 共 79 个 `useState(...)` 调用（`state.ts` 的 StudyApp 56 个 + `views-kb.ts` 的 KbApp 23 个），是一次渲染的固定成本，当前未做 React 重渲染 profiling。

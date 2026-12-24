@@ -186,8 +186,8 @@ const SEARCH_FILES = ['meta.json', 'notes.json', 'cards.json', 'quiz.json', 'sum
 export const SEARCH_CACHE_MAX = 500;
 
 /** Persisted search-index schema/version. A mismatch (or an unreadable payload) is ignored and rebuilt. */
-export const SEARCH_INDEX_SCHEMA = 'dsh-vidglean/search-index@1';
-export const SEARCH_INDEX_VERSION = 1;
+export const SEARCH_INDEX_SCHEMA = 'dsh-vidglean/search-index@2';
+export const SEARCH_INDEX_VERSION = 2;
 /** Persistent search index: derived data, safe to delete, rebuilt on the next search. */
 export const SEARCH_INDEX_FILE = join(store.DATA_ROOT, 'cache', 'search-index.json');
 /** Cross-process lock guarding writes to SEARCH_INDEX_FILE (plugin host + CLI can both write it). */
@@ -203,17 +203,69 @@ export interface SearchDoc {
   text: string;
   hay: string;
   tokens: Set<string>;
+  /** Token frequencies used to build the inverted index postings. */
+  tf?: Map<string, number> | undefined;
 }
 
 interface SearchCacheEntry {
   sig: string;
   doc: SearchDoc | null;
 }
+
+/**
+ * In-memory inverted index: token -> (video dir name -> term frequency). It is derived from the
+ * cached documents and persisted alongside them (schema @2). Candidate selection for a query is a
+ * postings lookup + set intersection instead of checking every document's token Set.
+ */
+const searchPostings = new Map<string, Map<string, number>>();
+/** Reverse map: video dir name -> tokens it contributes (so a rebuild/removal can unindex exactly). */
+const searchPostingDocs = new Map<string, string[]>();
+
+function unindexPostings(name: string) {
+  const old = searchPostingDocs.get(name);
+  if (!old) return;
+  for (const term of old) {
+    const docs = searchPostings.get(term);
+    if (!docs) continue;
+    docs.delete(name);
+    if (docs.size === 0) searchPostings.delete(term);
+  }
+  searchPostingDocs.delete(name);
+}
+
+function indexPostings(name: string, doc: SearchDoc | null) {
+  unindexPostings(name);
+  if (!doc) return;
+  const terms: string[] = [];
+  for (const [term, n] of doc.tf ?? new Map<string, number>()) {
+    let docs = searchPostings.get(term);
+    if (!docs) {
+      docs = new Map<string, number>();
+      searchPostings.set(term, docs);
+    }
+    docs.set(name, n);
+    terms.push(term);
+  }
+  searchPostingDocs.set(name, terms);
+}
+
+/** Does the posting list of one term contain this video? */
+function postingsHave(term: string, name: string): boolean {
+  return Boolean(searchPostings.get(term)?.has(name));
+}
+
+/** Union of the posting lists for a term list (any-term candidate set for partial-match scoring). */
+function postingUnion(terms: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const term of terms) for (const name of searchPostings.get(term)?.keys() ?? []) out.add(name);
+  return out;
+}
 interface SearchIndexWrapper {
   schema?: unknown;
   version?: unknown;
   encoding?: unknown;
   data?: unknown;
+  postings?: unknown;
 }
 interface SearchIndexLockRecord {
   pid?: unknown;
@@ -389,6 +441,8 @@ async function releaseSearchIndexLock(held: { file: string; token: string }) {
  */
 export function clearSearchCache() {
   searchCache.clear();
+  searchPostings.clear();
+  searchPostingDocs.clear();
   searchIndexLoaded = false;
   searchIndexLoad = null;
   searchIndexBroken = false;
@@ -422,10 +476,12 @@ async function searchSignature(dir: string) {
 function putSearchCache(name: string, entry: SearchCacheEntry) {
   searchCache.delete(name);
   searchCache.set(name, entry);
+  indexPostings(name, entry.doc);
   while (searchCache.size > SEARCH_CACHE_MAX) {
     const oldest = searchCache.keys().next().value;
     if (oldest === undefined) break;
     searchCache.delete(oldest);
+    unindexPostings(oldest);
   }
 }
 
@@ -473,8 +529,11 @@ async function buildSearchDoc(dir: string): Promise<SearchDoc | null> {
   const text = textParts.filter((p): p is string => typeof p === 'string' && p.length > 0).join('\n');
   const hay = text.toLowerCase();
   // Index tokens include CJK unigrams so a one-character query can match a multi-character word.
-  const tokens = new Set(tokenizeIndex(hay));
-  return { meta, text, hay, tokens };
+  const all = tokenizeIndex(hay);
+  const tokens = new Set(all);
+  const tf = new Map<string, number>();
+  for (const term of all) tf.set(term, (tf.get(term) || 0) + 1);
+  return { meta, text, hay, tokens, tf };
 }
 
 /* ------------------------------ persistent search index ------------------------------ */
@@ -490,12 +549,18 @@ function encodeSearchIndex() {
     entries.push({ n: name, s: entry.sig, m: entry.doc.meta, t: entry.doc.text, k: [...entry.doc.tokens] });
   }
   const gz = gzipSync(Buffer.from(JSON.stringify(entries), 'utf8')).toString('base64');
+  // Inverted index payload (schema @2): term -> [video dir name, term frequency] pairs. It is
+  // derived from the same documents; a mismatch/corruption just rebuilds it from entries.
+  const postings: Array<[string, Array<[string, number]>]> = [];
+  for (const [term, docs] of searchPostings) postings.push([term, [...docs]]);
+  const postingsGz = gzipSync(Buffer.from(JSON.stringify(postings), 'utf8')).toString('base64');
   return JSON.stringify({
     schema: SEARCH_INDEX_SCHEMA,
     version: SEARCH_INDEX_VERSION,
     savedAt: new Date().toISOString(),
     encoding: 'gzip+base64',
     data: gz,
+    postings: postingsGz,
   });
 }
 
@@ -561,8 +626,43 @@ async function loadSearchIndex() {
       const e = asSearchIndexEntry(rawEntry);
       if (!e) continue;
       // Valid per-entry shape: restore it with the same in-memory doc shape buildSearchDoc produces.
-      putSearchCache(e.n, { sig: e.s, doc: { meta: e.m, text: e.t, hay: e.t.toLowerCase(), tokens: new Set(e.k) } });
+      // The persisted per-entry token array is the tf source: rebuild the postings from it, so a
+      // legacy/missing postings payload still yields a correct inverted index (frequency=1).
+      const tf = new Map<string, number>();
+      for (const term of e.k) tf.set(term, (tf.get(term) || 0) + 1);
+      putSearchCache(e.n, { sig: e.s, doc: { meta: e.m, text: e.t, hay: e.t.toLowerCase(), tokens: new Set(e.k), tf } });
       loaded++;
+    }
+    // Prefer the persisted postings payload when present; if it is missing/corrupt, the postings
+    // rebuilt from entries above remain valid (still an inverted index, just without frequencies).
+    if (typeof wrapper.postings === 'string') {
+      try {
+        const rawPostings: unknown = JSON.parse(gunzipSync(Buffer.from(wrapper.postings, 'base64')).toString('utf8'));
+        if (Array.isArray(rawPostings)) {
+          const restored = new Map<string, Map<string, number>>();
+          for (const raw of rawPostings as unknown[]) {
+            if (!Array.isArray(raw) || typeof raw[0] !== 'string' || !Array.isArray(raw[1])) continue;
+            const term = raw[0] as string;
+            const list = new Map<string, number>();
+            for (const pair of raw[1] as unknown[]) {
+              if (Array.isArray(pair) && typeof pair[0] === 'string' && Number.isFinite(Number(pair[1]))) list.set(pair[0], Math.max(1, Math.trunc(Number(pair[1]))));
+            }
+            if (list.size) restored.set(term, list);
+          }
+          searchPostings.clear();
+          searchPostingDocs.clear();
+          for (const [term, docs] of restored) {
+            searchPostings.set(term, docs);
+            for (const name of docs.keys()) {
+              const arr = searchPostingDocs.get(name);
+              if (arr) arr.push(term);
+              else searchPostingDocs.set(name, [term]);
+            }
+          }
+        }
+      } catch {
+        // Postings rebuilt from the entries are already in place.
+      }
     }
     searchLoads += loaded;
   })();
@@ -615,6 +715,7 @@ export async function forgetSearchVideo(id: string | number | null | undefined) 
     return;
   }
   searchCache.delete(name);
+  unindexPostings(name);
   if (searchIndexLoaded && !searchIndexBroken) await saveSearchIndex();
 }
 
@@ -638,6 +739,7 @@ export async function searchLibrary(query: unknown, { platform = '', tag = '', c
   for (const key of searchCache.keys())
     if (!present.has(key)) {
       searchCache.delete(key);
+      unindexPostings(key);
       indexDirty = true;
     }
   const hits: LibrarySearchHit[] = [];
@@ -661,15 +763,20 @@ export async function searchLibrary(query: unknown, { platform = '', tag = '', c
   for (let start = 0; start < names.length && hits.length < limit; start += CHUNK) {
     const chunk = names.slice(start, start + CHUNK);
     const entries = await mapLimit(chunk, CHUNK, entryFor);
-    for (const entry of entries) {
+    for (let ci = 0; ci < entries.length; ci++) {
+      const entry = entries[ci];
+      if (!entry) continue;
       const doc = entry.doc;
       if (!doc) continue;
+      const entryName = chunk[ci] ?? '';
       const meta = doc.meta;
       if (platform && (meta.platform || 'bilibili') !== platform) continue;
       const tags = normTags(meta.tags);
       if (tag && !tags.includes(normTag(tag))) continue;
       if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
-      if (terms.length && !terms.every((t) => doc.tokens.has(t))) continue;
+      // Postings lookup: every query term must list this video (still guarded by doc.tokens for a
+      // rebuilt-but-not-yet-reindexed entry, which is equal to the old check).
+      if (terms.length && !terms.every((tm) => doc.tokens.has(tm) && postingsHave(tm, entryName))) continue;
       let snippet = '';
       if (terms.length) {
         // Prefer the earliest query token that appears verbatim; fall back to a particle-stripped match.
@@ -715,9 +822,10 @@ export async function searchLibraryScored(query: unknown, { platform = '', tag =
   for (const key of searchCache.keys())
     if (!present.has(key)) {
       searchCache.delete(key);
+      unindexPostings(key);
       indexDirty = true;
     }
-  const docs: Array<{ doc: SearchDoc; order: number }> = [];
+  const docs: Array<{ doc: SearchDoc; order: number; name: string }> = [];
   let order = 0;
   const CHUNK = 16;
   const entryFor = async (name: string): Promise<SearchCacheEntry> => {
@@ -736,7 +844,9 @@ export async function searchLibraryScored(query: unknown, { platform = '', tag =
   for (let start = 0; start < names.length; start += CHUNK) {
     const chunk = names.slice(start, start + CHUNK);
     const entries = await mapLimit(chunk, CHUNK, entryFor);
-    for (const entry of entries) {
+    for (let ci = 0; ci < entries.length; ci++) {
+      const entry = entries[ci];
+      if (!entry) continue;
       const doc = entry.doc;
       if (!doc) continue;
       const meta = doc.meta;
@@ -744,16 +854,21 @@ export async function searchLibraryScored(query: unknown, { platform = '', tag =
       const tags = normTags(meta.tags);
       if (tag && !tags.includes(normTag(tag))) continue;
       if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
-      docs.push({ doc, order: order++ });
+      docs.push({ doc, order: order++, name: chunk[ci] ?? '' });
     }
   }
   const n = docs.length;
   if (n) {
+    // Postings prefilter: docs that contain none of the query terms cannot score. (The per-doc
+    // tokens check below stays as the final word after any rebuild.)
+    const candidates = postingUnion(terms);
     const df = new Map<string, number>();
     for (const { doc } of docs) for (const t of terms) if (doc.tokens.has(t)) df.set(t, (df.get(t) || 0) + 1);
     const idf = (t: string) => Math.log(1 + (n - (df.get(t) || 0) + 0.5) / ((df.get(t) || 0) + 0.5));
     const scored: Array<{ hit: LibraryScoredHit; score: number; order: number }> = [];
-    for (const { doc, order: ord } of docs) {
+    for (const { doc, order: ord, name } of docs) {
+      // Postings prefilter: a video that no query term's posting list contains cannot match.
+      if (candidates && !candidates.has(name)) continue;
       const matched = terms.filter((t) => doc.tokens.has(t));
       if (!matched.length) continue;
       const meta = doc.meta;

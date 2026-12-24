@@ -4,6 +4,12 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (倒排索引 schema @2 — 2026-12-24)
+
+- **搜索索引改为倒排 posting list**：`SEARCH_INDEX_SCHEMA` / `SEARCH_INDEX_VERSION` 升到 `dsh-vidglean/search-index@2` / 2。持久化文件在原有 entry 快照（`data`）之外新增 `postings`（gzip+base64：`term -> [[videoDir, tf]]`）；内存维护 `searchPostings` + 反向表 `searchPostingDocs`，重建/删除/清缓存时同步增删。
+- `searchLibrary` 用 posting 的 AND 交集做候选预过滤，`searchLibraryScored` 用 posting 并集做部分匹配预过滤，逐条 `tokens` 仍为最终依据；读盘时若 `postings` 缺失/损坏可由 entry 的 `k` 重建（频率按 1）；旧 @1 版本按版本不符自动重建。
+- 新增测试：postings 载荷形状（term → video tf）、重启后从磁盘恢复不重建、部分匹配查询与精确查询结果一致。ARCHITECTURE §8/§12、PERFORMANCE 已同步；`pnpm run bench` 复测 200 条：cold 32ms / warm 2ms / warm×20 24ms。
+
 ### Added (SM-2 间隔重复 — 2026-12-24)
 
 - **SM-2 间隔重复调度**：新 `src/host/library/sm2.ts`（纯函数 `scheduleReview` / `sm2State` / `reviewWithState` / `isDue` / `gradeQuality`，ease 1.3–2.5、间隔上限 365 天、q<3 重置并记 lapse）。`meta.review` 扩展 `ease / intervalDays / reps / dueAt / lapses`（旧记录由 `normalizeReview` 默认补齐，不写盘）；`VideoSummary`、`HomeQueueItem` 同步暴露这些字段。
