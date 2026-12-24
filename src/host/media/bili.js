@@ -318,17 +318,17 @@ export async function qrPoll(key) {
     const name = pair.slice(0, i).trim();
     if (LOGIN_COOKIE_KEEP.includes(name)) cookies[name] = pair.slice(i + 1).trim();
   }
-  if (!cookies.SESSDATA && j.data?.url) {
+  if (!cookies['SESSDATA'] && j.data?.url) {
     try {
       const u = new URL(j.data.url);
       for (const k of LOGIN_COOKIE_KEEP) if (u.searchParams.get(k)) cookies[k] = u.searchParams.get(k);
     } catch {}
   }
-  if (!cookies.SESSDATA) throw new BiliError('QR_NO_COOKIE', '扫码成功但没拿到登录信息，请重试');
+  if (!cookies['SESSDATA']) throw new BiliError('QR_NO_COOKIE', '扫码成功但没拿到登录信息，请重试');
   const cookie = LOGIN_COOKIE_KEEP.filter((k) => cookies[k])
     .map((k) => `${k}=${cookies[k]}`)
     .join('; ');
-  return { state: 'ok', cookie, userId: cookies.DedeUserID || '', cookies };
+  return { state: 'ok', cookie, userId: cookies['DedeUserID'] || '', cookies };
 }
 /* ---------- media download ---------- */
 export const MEDIA_HEADERS = { 'user-agent': UA, referer: 'https://www.bilibili.com/' };
@@ -500,7 +500,7 @@ async function downloadAttempt(url, { dest, part, onProgress, signal }) {
     partBytes = (await stat(part)).size;
   } catch {}
   const headers = { ...MEDIA_HEADERS };
-  if (partBytes > 0) headers.range = `bytes=${partBytes}-`;
+  if (partBytes > 0) headers['range'] = `bytes=${partBytes}-`;
   // Use node:http(s) rather than fetch() here: on Node 20 a truncated chunked
   // response ends the WHATWG stream silently (done=true), so a broken transfer
   // could be mistaken for a complete small file. node:http emits 'aborted'/

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 // Hermetic: set VIDGLEAN_HOME before importing any host module (store.js reads it at load).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-media-route-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const { createApiHandler } = await import('../../src/host/http/router.ts');
 const { mediaContentType, parseByteRange, isSafeMediaId } = await import('../../src/host/http/routes/library.ts');
 

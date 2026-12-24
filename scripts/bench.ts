@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 const home = await mkdtemp(join(tmpdir(), 'vg-bench-'));
-process.env.VIDGLEAN_HOME = home;
+process.env['VIDGLEAN_HOME'] = home;
 const store = await import(pathToFileURL(join(import.meta.dirname, '..', 'src', 'host', 'library', 'store.js')).href);
 const kb = await import(pathToFileURL(join(import.meta.dirname, '..', 'src', 'host', 'library', 'knowledge.js')).href);
 await store.ensureRoot();

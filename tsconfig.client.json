@@ -19,7 +19,8 @@
     "noImplicitOverride": true,
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "noPropertyAccessFromIndexSignature": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }

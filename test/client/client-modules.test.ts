@@ -4097,11 +4097,11 @@ function createKbHarness(options: any = {}) {
   // Re-expand KbApp at its own hook slots (the shared hooks harness keeps one slot map).
   const expandKb = () => {
     const kbEl = findKbEl(app.tree);
-    if (!kbEl || hooks.componentStart.KbApp === undefined) {
+    if (!kbEl || hooks.componentStart['KbApp'] === undefined) {
       lastTree = null;
       return null;
     }
-    hooks.seek(hooks.componentStart.KbApp);
+    hooks.seek(hooks.componentStart['KbApp']);
     lastTree = kbEl.type(kbEl.props);
     return lastTree;
   };

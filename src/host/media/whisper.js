@@ -17,7 +17,7 @@ const WINDOW = 512; // Silero VAD window at 16 kHz
 const MAX_SEGMENT = 28; // Whisper hard limit is 30 s per decode; stay under it
 /** Hugging Face base for model files (override with HF_ENDPOINT, e.g. a local mirror). */
 function hfBase() {
-  return (process.env.HF_ENDPOINT || 'https://huggingface.co').replace(/\/$/, '');
+  return (process.env['HF_ENDPOINT'] || 'https://huggingface.co').replace(/\/$/, '');
 }
 /** Pinned model files: exact size + SHA-256 (from the HF repositories LFS metadata). */
 const SHARED_TOKENS_SHA = 'b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126';

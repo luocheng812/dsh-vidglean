@@ -13,10 +13,10 @@ import { parseVtt, parseSrt, parseCueTime, getCaptions, cleanupCaptionFiles } fr
 // Hermetic: getCaptions writes into an explicit temp outDir; set a fake yt-dlp binary path so
 // ensureYtdlp() never downloads a real one. No network or real captions are involved (spawn is faked).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-captions-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const FAKE_YTDLP = join(HOME, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 await writeFile(FAKE_YTDLP, '');
-process.env.VIDGLEAN_YTDLP_BIN = FAKE_YTDLP;
+process.env['VIDGLEAN_YTDLP_BIN'] = FAKE_YTDLP;
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
 /** Patch child_process.spawn with an in-process child that runs `onSpawn(args)` and exits 0. */

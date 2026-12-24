@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 // Hermetic: point VIDGLEAN_HOME at a fresh temp dir before importing host modules.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ingest-bili-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 
 const { prepareBili, ensureMedia, concatDurlParts, buildConcatList } = await import('../../src/host/media/ingest-bili.ts');
 const bili = await import('../../src/host/media/bili.ts');

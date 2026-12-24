@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import http from 'node:http';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-api-'));
-process.env.VIDGLEAN_HOME = dir;
+process.env['VIDGLEAN_HOME'] = dir;
 const mod = await import('../../index.ts');
 const { CREDENTIAL_KEYS } = await import('../../src/host/settings/settings.ts');
 const { jobs, jobConflict, flushJobWrites } = await import('../../src/host/runtime/jobs.ts');

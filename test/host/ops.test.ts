@@ -7,7 +7,7 @@ import { join } from 'node:path';
 
 // Hermetic: point VIDGLEAN_HOME at a fresh temp dir before importing any host module.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ops-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 
 const store = await import('../../src/host/library/store.ts');
 const ops = await import('../../src/host/ops.ts');
@@ -182,9 +182,9 @@ async function writeVideo(id: string, { meta = {}, notes, summary, cards, quiz, 
   // Keep meta's artifact summaries in step with the seeded files, like a real library entry.
   /** @type {Record<string, any>} */
   const seeded: Record<string, any> = { ...meta };
-  if (summary) seeded.summary = { chars: summary.text.length, createdAt: summary.createdAt };
-  if (notes) seeded.notes = { title: notes.title, chapters: notes.chapters.length };
-  if (cards) seeded.cardCount = cards.length;
+  if (summary) seeded['summary'] = { chars: summary.text.length, createdAt: summary.createdAt };
+  if (notes) seeded['notes'] = { title: notes.title, chapters: notes.chapters.length };
+  if (cards) seeded['cardCount'] = cards.length;
   return store.writeMeta(id, metaFor(id, seeded));
 }
 

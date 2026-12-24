@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-jobs-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const jm = await import('../../src/host/runtime/jobs.ts');
 
 after(async () => {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-tools-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });

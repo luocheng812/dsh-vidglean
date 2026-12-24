@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 // Hermetic: every test runs against a temp data root; set VIDGLEAN_HOME before importing store/knowledge.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-knowledge-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 /** @type {string[]} */
 const packDirs: string[] = [];
 const mkPackDir = async () => {

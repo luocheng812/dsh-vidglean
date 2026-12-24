@@ -138,14 +138,14 @@
             // proxy and then saving SESSDATA must not reset the proxy).
             const dirty = settingsDirtyRef.current;
             const next = { ...p, hasCookie: s.settings.hasCookie, hasYoutubeCookies: s.settings.hasYoutubeCookies };
-            if (!dirty.youtubeProxy) next.youtubeProxy = s.settings.youtubeProxy || '';
-            if (!dirty.youtubeMaxHeight) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
-            if (!dirty.genericProxy) next.genericProxy = s.settings.genericProxy || '';
-            if (!dirty.genericMaxHeight) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
-            if (!dirty.youtubeBrowser) next.youtubeBrowser = s.settings.youtubeBrowser || '';
-            if (!dirty.asrModel) next.asrModel = s.settings.asrModel;
-            if (!dirty.language) next.language = s.settings.language;
-            if (!dirty.keepMedia) next.keepMedia = s.settings.keepMedia;
+            if (!dirty['youtubeProxy']) next.youtubeProxy = s.settings.youtubeProxy || '';
+            if (!dirty['youtubeMaxHeight']) next.youtubeMaxHeight = s.settings.youtubeMaxHeight || 720;
+            if (!dirty['genericProxy']) next.genericProxy = s.settings.genericProxy || '';
+            if (!dirty['genericMaxHeight']) next.genericMaxHeight = s.settings.genericMaxHeight || 720;
+            if (!dirty['youtubeBrowser']) next.youtubeBrowser = s.settings.youtubeBrowser || '';
+            if (!dirty['asrModel']) next.asrModel = s.settings.asrModel;
+            if (!dirty['language']) next.language = s.settings.language;
+            if (!dirty['keepMedia']) next.keepMedia = s.settings.keepMedia;
             return next;
           });
         } catch (e) {

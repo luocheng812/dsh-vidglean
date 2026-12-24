@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { mapLimit } from '../shared/map-limit.js';
 import { homedir } from 'node:os';
 import { clock } from '../shared/clock.js';
-const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh');
-export const DATA_ROOT = process.env.VIDGLEAN_HOME || join(DSH_HOME, 'vidglean');
+const DSH_HOME = process.env['DSH_HOME'] || join(homedir(), '.dsh');
+export const DATA_ROOT = process.env['VIDGLEAN_HOME'] || join(DSH_HOME, 'vidglean');
 export const LIB_DIR = join(DATA_ROOT, 'library');
 export async function ensureRoot() {
   await fs.mkdir(LIB_DIR, { recursive: true });

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 // Hermetic: point VIDGLEAN_HOME at a temp dir before importing host modules.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-transcode-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 const { asrTranscribe, muxAudioVideo, extractAudioWav } = await import('../../src/host/media/transcode.ts');
 

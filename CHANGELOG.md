@@ -4,6 +4,11 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (noPropertyAccessFromIndexSignature 开启 — 2026-12-24)
+
+- **`noPropertyAccessFromIndexSignature: true`** 开在 `tsconfig.json` 与 `tsconfig.client.json`（shared 继承主配置）：主配置 119 条、client 8 条，全部改为 `obj['key']` 访问（`process.env[...]`、cookies 字段、HTTP headers 的 `range`、`dirty[...]` 等），0 error。语义等价，只是索引签名不再允许点访问。
+- 顺带把 `scripts/verify-pack.ts` 的 `peerDependencies?.[...]` 写法保留正确（机械替换波及后手工修复）。
+
 ### Changed (strict 子项补全 + 额外严格开关 — 2026-12-24)
 
 - **`useUnknownInCatchVariables: true` 在三份 tsconfig 全开**：host/scripts 的 79 个 catch 变量改为显式 `catch (e: any)`（与开启前等价）；client 的 5 处 catch 用 JSDoc 收窄（`/** @type {any} */ (e).code`、`err.message`）。主配置 & shared 从 114 条降到 0。

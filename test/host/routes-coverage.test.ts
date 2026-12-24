@@ -14,15 +14,15 @@ import { join } from 'node:path';
 
 // Hermetic: point VIDGLEAN_HOME at a temp dir before importing any host module.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-routes-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const BIN_DIR = join(HOME, 'bin');
 await mkdir(BIN_DIR, { recursive: true });
 const FFMPEG_BIN = join(BIN_DIR, process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg');
 const YTDLP_BIN = join(BIN_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 await writeFile(FFMPEG_BIN, '');
 await writeFile(YTDLP_BIN, '');
-process.env.VIDGLEAN_FFMPEG = FFMPEG_BIN;
-process.env.VIDGLEAN_YTDLP_BIN = YTDLP_BIN;
+process.env['VIDGLEAN_FFMPEG'] = FFMPEG_BIN;
+process.env['VIDGLEAN_YTDLP_BIN'] = YTDLP_BIN;
 
 const { createApiHandler } = await import('../../src/host/http/router.ts');
 const { ctxRefRef, loadSettings, saveSettings } = await import('../../src/host/runtime/state.ts');
@@ -465,8 +465,8 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
 
   // No explicit or saved proxy: resolveProxy() is consulted (HTTPS_PROXY makes it deterministic).
   await saveSettings({ youtubeProxy: '' });
-  const previousHttpsProxy = process.env.HTTPS_PROXY;
-  process.env.HTTPS_PROXY = 'http://127.0.0.1:4567';
+  const previousHttpsProxy = process.env['HTTPS_PROXY'];
+  process.env['HTTPS_PROXY'] = 'http://127.0.0.1:4567';
   try {
     await withFakeSpawn(spawnPlan(), async () => {
       const r = await apiPost('/yt-test', {});
@@ -474,8 +474,8 @@ test('POST /yt-test reports yt-dlp success, unavailability and metadata errors w
       assert.equal(r.json.value.proxy, 'http://127.0.0.1:4567');
     });
   } finally {
-    if (previousHttpsProxy === undefined) delete process.env.HTTPS_PROXY;
-    else process.env.HTTPS_PROXY = previousHttpsProxy;
+    if (previousHttpsProxy === undefined) delete process.env['HTTPS_PROXY'];
+    else process.env['HTTPS_PROXY'] = previousHttpsProxy;
   }
 });
 
@@ -514,27 +514,27 @@ test('POST /yt-test picks genericProxy for platform:generic and youtubeProxy oth
     });
     // genericProxy set but no youtubeProxy and no env proxy → auto-detection is consulted for generic.
     await saveSettings({ youtubeProxy: '', genericProxy: 'http://127.0.0.1:7897' });
-    const prevHttps = process.env.HTTPS_PROXY;
-    const prevAll = process.env.ALL_PROXY;
-    delete process.env.HTTPS_PROXY;
-    delete process.env.https_proxy;
-    delete process.env.ALL_PROXY;
-    delete process.env.all_proxy;
+    const prevHttps = process.env['HTTPS_PROXY'];
+    const prevAll = process.env['ALL_PROXY'];
+    delete process.env['HTTPS_PROXY'];
+    delete process.env['https_proxy'];
+    delete process.env['ALL_PROXY'];
+    delete process.env['all_proxy'];
     try {
       await withFakeSpawn(spawnPlan(), async () => {
         const r = await apiPost('/yt-test', { platform: 'generic' });
         assert.equal(r.json.value.proxy, 'http://127.0.0.1:7897', 'genericProxy still wins without a youtube proxy');
       });
     } finally {
-      if (prevHttps === undefined) delete process.env.HTTPS_PROXY;
-      else process.env.HTTPS_PROXY = prevHttps;
-      if (prevAll === undefined) delete process.env.ALL_PROXY;
-      else process.env.ALL_PROXY = prevAll;
+      if (prevHttps === undefined) delete process.env['HTTPS_PROXY'];
+      else process.env['HTTPS_PROXY'] = prevHttps;
+      if (prevAll === undefined) delete process.env['ALL_PROXY'];
+      else process.env['ALL_PROXY'] = prevAll;
     }
     // With neither configured, HTTPS_PROXY is used by auto-detection for both.
     await saveSettings({ youtubeProxy: '', genericProxy: '' });
-    const prevProxy = process.env.HTTPS_PROXY;
-    process.env.HTTPS_PROXY = 'http://127.0.0.1:4567';
+    const prevProxy = process.env['HTTPS_PROXY'];
+    process.env['HTTPS_PROXY'] = 'http://127.0.0.1:4567';
     try {
       await withFakeSpawn(spawnPlan(), async () => {
         const ytR = await apiPost('/yt-test', {});
@@ -543,8 +543,8 @@ test('POST /yt-test picks genericProxy for platform:generic and youtubeProxy oth
         assert.equal(gR.json.value.proxy, 'http://127.0.0.1:4567', 'auto-detected proxy is the generic fallback');
       });
     } finally {
-      if (prevProxy === undefined) delete process.env.HTTPS_PROXY;
-      else process.env.HTTPS_PROXY = prevProxy;
+      if (prevProxy === undefined) delete process.env['HTTPS_PROXY'];
+      else process.env['HTTPS_PROXY'] = prevProxy;
     }
   } finally {
     await rm(join(HOME, '.yt-test'), { recursive: true, force: true });

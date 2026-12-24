@@ -10,7 +10,7 @@ import http from 'node:http';
 
 // Hermetic: set VIDGLEAN_HOME before importing any host module (store.js reads it at load).
 const HOME = await mkdtemp(join(tmpdir(), 'vg-kb-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const kb = await import('../../src/host/library/knowledge.ts');
 const store = await import('../../src/host/library/store.ts');
 
@@ -254,10 +254,10 @@ test('importKnowledgePack waits on the cross-process meta lock (overwrite) and t
     child.once('error', reject);
   });
   const lock = join(localDir, store.META_LOCK_FILE);
-  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
-  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '150';
-  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '15';
+  const prevWait = process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+  const prevRetry = process.env['VIDGLEAN_META_LOCK_RETRY_MS'];
+  process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = '150';
+  process.env['VIDGLEAN_META_LOCK_RETRY_MS'] = '15';
   try {
     await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'other-process' }), 'utf8');
     const blocked = await kb.importKnowledgePack(dir, { overwrite: true });
@@ -273,10 +273,10 @@ test('importKnowledgePack waits on the cross-process meta lock (overwrite) and t
     assert.equal((await store.getVideo(id)).meta.title, 'Pack New');
     assert.equal(existsSync(lock), false, 'lock released and removed after the import');
   } finally {
-    if (prevWait === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = prevWait;
-    if (prevRetry === undefined) delete process.env.VIDGLEAN_META_LOCK_RETRY_MS;
-    else process.env.VIDGLEAN_META_LOCK_RETRY_MS = prevRetry;
+    if (prevWait === undefined) delete process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+    else process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = prevWait;
+    if (prevRetry === undefined) delete process.env['VIDGLEAN_META_LOCK_RETRY_MS'];
+    else process.env['VIDGLEAN_META_LOCK_RETRY_MS'] = prevRetry;
     child.kill();
     await rm(lock, { force: true }).catch(() => {});
   }

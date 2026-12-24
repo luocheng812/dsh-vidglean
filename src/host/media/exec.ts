@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import * as store from '../library/store.ts';
 
 export function findFfmpeg() {
-  if (process.env.VIDGLEAN_FFMPEG && existsSync(process.env.VIDGLEAN_FFMPEG)) return process.env.VIDGLEAN_FFMPEG;
+  if (process.env['VIDGLEAN_FFMPEG'] && existsSync(process.env['VIDGLEAN_FFMPEG'])) return process.env['VIDGLEAN_FFMPEG'];
   const cands = [join(homedir(), 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links', 'ffmpeg.exe'), join(store.DATA_ROOT, 'bin', 'ffmpeg.exe')];
   for (const c of cands) if (existsSync(c)) return c;
   return 'ffmpeg';

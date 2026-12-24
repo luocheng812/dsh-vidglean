@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 // Hermetic: every test uses a temp data root; set VIDGLEAN_HOME before importing store-aware modules.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-media-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const bili = await import('../../src/host/media/bili.ts');
 const { pickAsrLang, ensureMedia } = await import('../../src/host/media/ingest-bili.ts');
 const store = await import('../../src/host/library/store.ts');

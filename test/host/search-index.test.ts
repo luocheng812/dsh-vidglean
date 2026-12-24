@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-search-index-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });

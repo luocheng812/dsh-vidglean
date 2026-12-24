@@ -134,7 +134,7 @@ function tcpOpen(port, timeoutMs = 350) {
 export async function resolveProxy(settings = {}) {
   const explicit = String(settings.youtubeProxy ?? settings.proxy ?? '').trim();
   if (explicit) return explicit;
-  const env = process.env.HTTPS_PROXY || process.env.https_proxy || process.env.ALL_PROXY || process.env.all_proxy || '';
+  const env = process.env['HTTPS_PROXY'] || process.env['https_proxy'] || process.env['ALL_PROXY'] || process.env['all_proxy'] || '';
   if (env) return env;
   for (const port of [7890, 7897, 10809, 1080]) {
     if (await tcpOpen(port)) return `http://127.0.0.1:${port}`;
@@ -161,7 +161,7 @@ export function ytdlpAssetName(platform = process.platform, arch = process.arch)
 }
 /** Path of the managed yt-dlp binary under <DATA_ROOT>/bin/yt-dlp(.exe). */
 export function ytdlpPath() {
-  if (process.env.VIDGLEAN_YTDLP_BIN && existsSync(process.env.VIDGLEAN_YTDLP_BIN)) return process.env.VIDGLEAN_YTDLP_BIN;
+  if (process.env['VIDGLEAN_YTDLP_BIN'] && existsSync(process.env['VIDGLEAN_YTDLP_BIN'])) return process.env['VIDGLEAN_YTDLP_BIN'];
   return join(BIN_DIR, process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp');
 }
 async function sha256(file) {
@@ -405,7 +405,7 @@ export function netArgs({ proxy, cookies, browser } = {}) {
   // Only when no cookies file is given do we ask yt-dlp to read cookies from a local browser.
   if (cookies) a.push('--cookies', cookies);
   else if (browser) a.push('--cookies-from-browser', browser);
-  if (process.env.VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES === '1') a.push('--no-check-certificates');
+  if (process.env['VIDGLEAN_YTDLP_NO_CHECK_CERTIFICATES'] === '1') a.push('--no-check-certificates');
   return a;
 }
 /** @param {string} raw @param {number} [maxHeight] */

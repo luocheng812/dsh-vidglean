@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 // This file must set VIDGLEAN_HOME before importing any host module.
-process.env.VIDGLEAN_HOME = await mkdtemp(join(tmpdir(), 'vg-perf-'));
+process.env['VIDGLEAN_HOME'] = await mkdtemp(join(tmpdir(), 'vg-perf-'));
 const store = await import('../../src/host/library/store.ts');
 const kb = await import('../../src/host/library/knowledge.ts');
 const { mapLimit } = await import('../../src/host/shared/map-limit.ts');
@@ -41,7 +41,7 @@ test.before(async () => {
 });
 
 test.after(async () => {
-  await rm(process.env.VIDGLEAN_HOME ?? '', { recursive: true, force: true });
+  await rm(process.env['VIDGLEAN_HOME'] ?? '', { recursive: true, force: true });
 });
 
 test('listVideos reads all metas within budget (bounded concurrency, no N-serial round trips)', async () => {

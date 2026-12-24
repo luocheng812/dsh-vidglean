@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-whisper-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 const wavDirs: any[] = [];
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
@@ -25,8 +25,8 @@ test('whisper model manifest pins every model size with sizes and sha256', () =>
       assert.ok(part.name.endsWith('.onnx') || part.name.endsWith('.txt'));
     }
   }
-  assert.equal(w.WHISPER_MODELS.small.encoder.size, 112442483);
-  assert.equal(w.WHISPER_MODELS.small.decoder.size, 262226114);
+  assert.equal(w.WHISPER_MODELS['small'].encoder.size, 112442483);
+  assert.equal(w.WHISPER_MODELS['small'].decoder.size, 262226114);
 });
 
 test('whisperModelReady is false before the ONNX files exist and true once present', async () => {
@@ -34,7 +34,7 @@ test('whisperModelReady is false before the ONNX files exist and true once prese
   const dir = w.whisperModelDir('small');
   await import('node:fs/promises').then((m) => m.mkdir(dir, { recursive: true }));
   for (const p of [w.whisperModelDir('small'), w.whisperVadDir()]) await import('node:fs/promises').then((m) => m.mkdir(p, { recursive: true }));
-  const m = w.WHISPER_MODELS.small;
+  const m = w.WHISPER_MODELS['small'];
   for (const part of [m.encoder, m.decoder, m.tokens]) await writeFile(join(dir, part.name), 'x');
   await writeFile(join(w.whisperVadDir(), 'silero_vad.onnx'), 'x');
   assert.equal(w.whisperModelReady('small'), true);
@@ -479,25 +479,25 @@ test('ensureWhisperModel rejects unsupported models and honours a pre-aborted si
 /* ---------- HF_ENDPOINT-derived model/VAD URLs and ensureWhisperModel orchestration ---------- */
 
 test('modelUrl and vadUrl both honour HF_ENDPOINT (trimming a trailing slash)', () => {
-  const prev = process.env.HF_ENDPOINT;
+  const prev = process.env['HF_ENDPOINT'];
   try {
-    delete process.env.HF_ENDPOINT;
+    delete process.env['HF_ENDPOINT'];
     assert.equal(w.modelUrl('small', 'small-encoder.int8.onnx'), 'https://huggingface.co/csukuangfj/sherpa-onnx-whisper-small/resolve/main/small-encoder.int8.onnx');
     assert.equal(w.vadUrl(), 'https://huggingface.co/csukuangfj/vad/resolve/main/silero_vad.onnx');
-    process.env.HF_ENDPOINT = 'https://hf-mirror.example';
+    process.env['HF_ENDPOINT'] = 'https://hf-mirror.example';
     assert.equal(w.vadUrl(), 'https://hf-mirror.example/csukuangfj/vad/resolve/main/silero_vad.onnx');
     assert.equal(w.modelUrl('tiny', 'tiny-tokens.txt'), 'https://hf-mirror.example/csukuangfj/sherpa-onnx-whisper-tiny/resolve/main/tiny-tokens.txt');
-    process.env.HF_ENDPOINT = 'https://hf-mirror.example/';
+    process.env['HF_ENDPOINT'] = 'https://hf-mirror.example/';
     assert.equal(w.vadUrl(), 'https://hf-mirror.example/csukuangfj/vad/resolve/main/silero_vad.onnx', 'one trailing slash is trimmed');
   } finally {
-    if (prev === undefined) delete process.env.HF_ENDPOINT;
-    else process.env.HF_ENDPOINT = prev;
+    if (prev === undefined) delete process.env['HF_ENDPOINT'];
+    else process.env['HF_ENDPOINT'] = prev;
   }
 });
 
 test('ensureWhisperModel downloads all four pinned files and routes the VAD through HF_ENDPOINT', async () => {
-  const prev = process.env.HF_ENDPOINT;
-  process.env.HF_ENDPOINT = 'http://127.0.0.1:9/mirror/';
+  const prev = process.env['HF_ENDPOINT'];
+  process.env['HF_ENDPOINT'] = 'http://127.0.0.1:9/mirror/';
   const calls: any[] = [];
   try {
     const deps = {
@@ -512,7 +512,7 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
     assert.equal(got.modelDir, w.whisperModelDir('tiny'));
     assert.equal(got.vadPath, w.whisperVadPath());
     assert.equal(calls.length, 4, 'encoder, decoder, tokens + VAD');
-    const tiny = w.WHISPER_MODELS.tiny;
+    const tiny = w.WHISPER_MODELS['tiny'];
     assert.deepEqual(
       calls.map((c) => c.url),
       [
@@ -538,13 +538,13 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
     calls[0].opts.log('ensure-log');
     assert.ok(logs.includes('ensure-log'));
   } finally {
-    if (prev === undefined) delete process.env.HF_ENDPOINT;
-    else process.env.HF_ENDPOINT = prev;
+    if (prev === undefined) delete process.env['HF_ENDPOINT'];
+    else process.env['HF_ENDPOINT'] = prev;
   }
 });
 
 test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over HTTP', async () => {
-  const prev = process.env.HF_ENDPOINT;
+  const prev = process.env['HF_ENDPOINT'];
   const seenUrls: any[] = [];
   const payloads: Record<string, Buffer> = {
     'tiny-encoder.int8.onnx': makeData(1200, 21),
@@ -565,7 +565,7 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
       sendBuffer(payloads[name]!, req, res);
     },
     async (url: any) => {
-      process.env.HF_ENDPOINT = url.replace('/model.bin', '');
+      process.env['HF_ENDPOINT'] = url.replace('/model.bin', '');
       /** @type {any} */
       const deps: any = {
         downloadModelFile: async (u: any, dest: any, meta: any, opts: any) => {
@@ -585,8 +585,8 @@ test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over 
     'VAD is fetched from the HF_ENDPOINT mirror, not huggingface.co'
   );
   assert.equal(seenUrls.length, 4);
-  if (prev === undefined) delete process.env.HF_ENDPOINT;
-  else process.env.HF_ENDPOINT = prev;
+  if (prev === undefined) delete process.env['HF_ENDPOINT'];
+  else process.env['HF_ENDPOINT'] = prev;
 });
 
 test('ensureWhisperModel passes the abort signal through to the downloader and rejects when aborted mid-way', async () => {

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 
 // Hermetic: point VIDGLEAN_HOME at a fresh temp dir before importing host modules.
 const HOME = await mkdtemp(join(tmpdir(), 'vg-ingest-ytdlp-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 
 const { prepareYtdlp } = await import('../../src/host/media/ingest-ytdlp.ts');
 const store = await import('../../src/host/library/store.ts');

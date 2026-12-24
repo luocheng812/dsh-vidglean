@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import http from 'node:http';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-metalock-'));
-process.env.VIDGLEAN_HOME = HOME;
+process.env['VIDGLEAN_HOME'] = HOME;
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
 });
@@ -365,10 +365,10 @@ test('a lock that stays held until the wait budget throws META_LOCK_TIMEOUT with
   await seed(id, { untouched: true });
   const child = await liveChild();
   const lock = lockFileOf(id);
-  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
-  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '120';
-  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '15';
+  const prevWait = process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+  const prevRetry = process.env['VIDGLEAN_META_LOCK_RETRY_MS'];
+  process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = '120';
+  process.env['VIDGLEAN_META_LOCK_RETRY_MS'] = '15';
   try {
     await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'held' }), 'utf8');
     await assert.rejects(
@@ -379,10 +379,10 @@ test('a lock that stays held until the wait budget throws META_LOCK_TIMEOUT with
     assert.equal(meta.timeoutPatch, undefined, 'no write happens while the lock is held');
     assert.ok(existsSyncCompatLocal(lock), 'the holder’s lock is left in place for it to release');
   } finally {
-    if (prevWait === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = prevWait;
-    if (prevRetry === undefined) delete process.env.VIDGLEAN_META_LOCK_RETRY_MS;
-    else process.env.VIDGLEAN_META_LOCK_RETRY_MS = prevRetry;
+    if (prevWait === undefined) delete process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+    else process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = prevWait;
+    if (prevRetry === undefined) delete process.env['VIDGLEAN_META_LOCK_RETRY_MS'];
+    else process.env['VIDGLEAN_META_LOCK_RETRY_MS'] = prevRetry;
     child.kill();
     await rm(lock, { force: true }).catch(() => {});
   }
@@ -438,12 +438,12 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
   const id = 'ml-file-poison';
   await seed(id);
   const lock = lockFileOf(id);
-  const prevWait = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-  const prevRetry = process.env.VIDGLEAN_META_LOCK_RETRY_MS;
-  const prevStale = process.env.VIDGLEAN_META_LOCK_STALE_MS;
-  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '400';
-  process.env.VIDGLEAN_META_LOCK_RETRY_MS = '10';
-  process.env.VIDGLEAN_META_LOCK_STALE_MS = '50';
+  const prevWait = process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+  const prevRetry = process.env['VIDGLEAN_META_LOCK_RETRY_MS'];
+  const prevStale = process.env['VIDGLEAN_META_LOCK_STALE_MS'];
+  process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = '400';
+  process.env['VIDGLEAN_META_LOCK_RETRY_MS'] = '10';
+  process.env['VIDGLEAN_META_LOCK_STALE_MS'] = '50';
   try {
     for (const [label, body] of [
       ['empty', ''],
@@ -459,7 +459,7 @@ test('a zero-byte or corrupt .meta.lock is stale after staleMs and never spins f
       assert.equal((await readMeta(id))[label], true);
     }
     // Fresh broken lock that is NOT yet stale must still time out (not delete a writer's lock).
-    process.env.VIDGLEAN_META_LOCK_STALE_MS = '60000';
+    process.env['VIDGLEAN_META_LOCK_STALE_MS'] = '60000';
     await writeFile(lock, '', 'utf8');
     await assert.rejects(
       () => store.patchMeta(id, { freshBroken: true }),
@@ -494,8 +494,8 @@ test('a video directory deleted while a writer waits for .meta.lock does not sur
   const lock = lockFileOf(id);
   // Another process holds a fresh lock; a concurrent opDelete removes the whole video dir.
   const child = await liveChild();
-  const waitMs = process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-  process.env.VIDGLEAN_META_LOCK_WAIT_MS = '900';
+  const waitMs = process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+  process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = '900';
   try {
     await writeFile(lock, JSON.stringify({ pid: child.pid, ts: Date.now(), token: 'deleter' }), 'utf8');
     const pending = store.patchMeta(id, { shouldNotThrow: true });
@@ -505,8 +505,8 @@ test('a video directory deleted while a writer waits for .meta.lock does not sur
     const ret = await pending;
     assert.equal(ret, null, 'a vanished video is treated as no-meta, not a thrown ENOENT');
   } finally {
-    if (waitMs === undefined) delete process.env.VIDGLEAN_META_LOCK_WAIT_MS;
-    else process.env.VIDGLEAN_META_LOCK_WAIT_MS = waitMs;
+    if (waitMs === undefined) delete process.env['VIDGLEAN_META_LOCK_WAIT_MS'];
+    else process.env['VIDGLEAN_META_LOCK_WAIT_MS'] = waitMs;
     child.kill();
     await rm(join(store.LIB_DIR, id), { recursive: true, force: true }).catch(() => {});
   }

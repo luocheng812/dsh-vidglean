@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const dir = await mkdtemp(join(tmpdir(), 'vg-clean-'));
-process.env.VIDGLEAN_HOME = dir;
+process.env['VIDGLEAN_HOME'] = dir;
 after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
