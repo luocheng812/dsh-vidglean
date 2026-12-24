@@ -198,7 +198,7 @@ test('dedupeBy / dedupeKey / capEvenly keep order, normalise text, and always co
 
 test('notes: short transcript keeps single-call legacy path, uses NOTES_SYSTEM, works without onProgress', async () => {
   const tr = shortTranscript();
-  const ctx = fakeCtx((o: any) =>
+  const ctx = fakeCtx((_o: any) =>
     JSON.stringify({
       title: '梯度下降',
       overview: '讲学习率选择',
@@ -1019,7 +1019,7 @@ test('opLearn forwards force=true to summary/notes/cards/quiz so chunk caches ar
     label: 'Long Learn Test',
     matches: (input: any) => String(input ?? '').startsWith('longlearn://'),
     resolveId: async () => id,
-    async prepare(input: any, opts: any) {
+    async prepare(input: any, _opts: any) {
       await storeMod.saveTranscript(id, tr);
       return storeMod.writeMeta(id, {
         id,

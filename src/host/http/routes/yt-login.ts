@@ -20,15 +20,15 @@ function login() {
   return instance;
 }
 
-export async function ytLoginStart({ req, res, url, settings, ctx }: any) {
+export async function ytLoginStart({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   json(res, 200, { ok: true, value: await login().start() });
 }
 
-export async function ytLoginStatus({ req, res, url, settings, ctx }: any) {
+export async function ytLoginStatus({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   json(res, 200, { ok: true, value: await login().status() });
 }
 
-export async function ytLoginFinish({ req, res, url, settings, ctx }: any) {
+export async function ytLoginFinish({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   const r = await login().finish();
   if (!r || !r.ok) {
     json(res, 200, { ok: false, code: (r && r.code) || 'YT_LOGIN_FAILED', error: (r && r.error) || '保存 YouTube 登录失败', phase: r && r.phase });
@@ -38,6 +38,6 @@ export async function ytLoginFinish({ req, res, url, settings, ctx }: any) {
   json(res, 200, { ok: true, value: r.value });
 }
 
-export async function ytLoginCancel({ req, res, url, settings, ctx }: any) {
+export async function ytLoginCancel({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   json(res, 200, { ok: true, value: await login().cancel() });
 }

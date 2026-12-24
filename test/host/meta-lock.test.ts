@@ -120,7 +120,7 @@ test('concurrent updateMeta callbacks run one after another (no interleaved read
   await seed(id);
   const seen: any[] = [];
   await Promise.all(
-    Array.from({ length: 20 }, (_, i) =>
+    Array.from({ length: 20 }, (_, _i) =>
       store.updateMeta(id, async (m: any) => {
         m.n = (m.n || 0) + 1;
         seen.push(m.n);
@@ -159,7 +159,7 @@ function fakeCtx() {
     state,
     ctx: {
       get: (name: any) => (services as any)[name],
-      inject(names: any, cb: any) {
+      inject(_names: any, cb: any) {
         cb({
           effect: (fn: any) => {
             const d = fn();

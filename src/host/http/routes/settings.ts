@@ -11,7 +11,7 @@ import { invalidateBiliLoginCache } from '../../runtime/account.ts';
 import { validateSettingsPatch, YOUTUBE_BROWSER_CHOICES } from '../../settings/validate.ts';
 import { json, readBody } from '../http.ts';
 
-export async function ytTest({ req, res, url, settings: currentSettings, ctx }: any) {
+export async function ytTest({ req, res, url: _url, settings: currentSettings, ctx: _ctx }: any) {
   const body = await readBody(req);
   // Explicit body.browser wins for this probe; otherwise use the saved choice. Invalid → 400.
   const requestedBrowser = body.browser !== undefined && body.browser !== null ? body.browser : currentSettings.youtubeBrowser || '';
@@ -57,7 +57,7 @@ export async function ytTest({ req, res, url, settings: currentSettings, ctx }: 
   }
 }
 
-export async function settings({ req, res, url, settings: currentSettings, ctx }: any) {
+export async function settings({ req, res, url: _url, settings: _currentSettings, ctx: _ctx }: any) {
   const body = await readBody(req);
   const rejected = Object.keys(body).filter((k: any) => !HTTP_WRITABLE_SETTINGS.includes(k));
   if (rejected.length) {

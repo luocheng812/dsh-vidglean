@@ -651,8 +651,8 @@ test('POST /jobs {action:ask-all}: read-only (never conflicts with per-video wri
   const blocker = jm.startJob(
     'summary',
     { id: 'xj-conflict' },
-    (log: any, signal: any) =>
-      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (_log: any, signal: any) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     await seedVideo('xjc', '梯度下降实战', SEG_A);

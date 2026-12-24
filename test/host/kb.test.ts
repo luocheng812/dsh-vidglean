@@ -506,7 +506,7 @@ async function startServer() {
   const ctx = {
     get: (name: any) => (name === 'credentials' ? fakeCreds() : ((services as any)[name] ?? undefined)),
     credentials: fakeCreds(),
-    inject(names: any, cb: any) {
+    inject(_names: any, cb: any) {
       cb({
         effect: (fn: any) => {
           const d = fn();

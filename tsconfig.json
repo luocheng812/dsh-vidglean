@@ -22,7 +22,8 @@
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
-    "noPropertyAccessFromIndexSignature": true
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedParameters": true
   },
   "include": ["index.ts", "src/host/**/*.ts", "scripts/**/*.ts", "test/host/**/*.ts", "test/client/**/*.ts", "eslint.config.mjs", "bump.config.mjs"],
   "exclude": ["node_modules", "client.js", "src/client"]

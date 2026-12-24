@@ -26,7 +26,7 @@ function fakeChild() {
 }
 
 /** Build a fake login environment whose CDP cookie jar is `state.jar` and whose browser is 'alive'. */
-function harness({ jar = [], browser = 'chrome' }: any = {}) {
+function harness({ jar = [], browser: _browser = 'chrome' }: any = {}) {
   const state: { jar: any[]; alive: boolean; closed: number; removed: any[]; saved: string | null; spawnArgs: any; t: number } = {
     jar,
     alive: true,
@@ -54,7 +54,7 @@ function harness({ jar = [], browser = 'chrome' }: any = {}) {
       if (!state.alive) throw new Error('ECONNREFUSED');
       return { webSocketDebuggerUrl: 'ws://127.0.0.1:9333/devtools/browser/x' };
     },
-    request: async (ws: any, method: any) => {
+    request: async (_ws: any, method: any) => {
       if (method === 'Storage.getCookies') return { cookies: state.jar };
       if (method === 'Browser.close') {
         state.closed++;

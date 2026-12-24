@@ -4,10 +4,10 @@ import { renderQr } from '../../media/qr.js';
 import { accountInfo, invalidateBiliLoginCache } from '../../runtime/account.js';
 import { settingsStore, saveSettings } from '../../runtime/state.js';
 import { json, readBody } from '../http.js';
-export async function account({ req, res, url, settings, ctx }) {
+export async function account({ req: _req, res, url: _url, settings, ctx: _ctx }) {
   json(res, 200, { ok: true, value: await accountInfo(settings) });
 }
-export async function youtubeCookies({ req, res, url, settings, ctx }) {
+export async function youtubeCookies({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const content = String(body.content ?? '');
   const clearFirst = Boolean(body.clear);
@@ -42,13 +42,13 @@ export async function youtubeCookies({ req, res, url, settings, ctx }) {
   await settingsStore.setYoutubeCookies(content);
   json(res, 200, { ok: true, value: { configured: true, storage: 'dsh-credentials', bytes: Buffer.byteLength(content, 'utf8') } });
 }
-export async function biliLogout({ req, res, url, settings, ctx }) {
+export async function biliLogout({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
   await settingsStore.clearBilibiliCookie();
   await saveSettings({ biliUid: '', biliUname: '' });
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: false } });
 }
-export async function biliSessdata({ req, res, url, settings, ctx }) {
+export async function biliSessdata({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const raw = String(body.cookie ?? '').trim();
   if (!raw) {
@@ -73,7 +73,7 @@ export async function biliSessdata({ req, res, url, settings, ctx }) {
   invalidateBiliLoginCache();
   json(res, 200, { ok: true, value: { hasCookie: true, verified: Boolean(info && info.loggedIn), uname: info?.uname || '' } });
 }
-export async function biliQr({ req, res, url, settings, ctx }) {
+export async function biliQr({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
   try {
     const q = await bili.qrGenerate();
     // Pure-JS QR rendering (uqr) — no Python / qrcode package required.
@@ -83,7 +83,7 @@ export async function biliQr({ req, res, url, settings, ctx }) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
 }
-export async function biliQrPoll({ req, res, url, settings, ctx }) {
+export async function biliQrPoll({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   try {
     const r = await bili.qrPoll(body.key || '');

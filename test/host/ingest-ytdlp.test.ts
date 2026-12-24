@@ -243,15 +243,15 @@ test('prepareYtdlp: generic 站点 SRT 回退字幕成功并规范化 URL/id', a
 test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites', async () => {
   const seen: { yt: any[]; generic: any[] } = { yt: [], generic: [] };
   const ytDeps = makeDeps({
-    getMeta: async (url: any, opts: any) => {
+    getMeta: async (_url: any, opts: any) => {
       seen.yt.push({ kind: 'meta', opts });
       return infoOf({ subtitles: ['en'] });
     },
-    getThumbnail: async (url: any, opts: any) => {
+    getThumbnail: async (_url: any, opts: any) => {
       seen.yt.push({ kind: 'thumb', opts });
       return null;
     },
-    getCaptions: async (url: any, opts: any) => {
+    getCaptions: async (_url: any, opts: any) => {
       seen.yt.push({ kind: 'captions', opts });
       return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
     },
@@ -279,15 +279,15 @@ test('prepareYtdlp: browser is passed to YouTube deps but never to generic sites
   for (const opts of downloads) assert.equal(opts.browser, 'firefox');
   // Generic sites must never receive the YouTube browser cookie source.
   const genericDeps = makeDeps({
-    getMeta: async (url: any, opts: any) => {
+    getMeta: async (_url: any, opts: any) => {
       seen.generic.push({ kind: 'meta', opts });
       return infoOf({ extractor: 'vimeo', subtitles: ['en'] });
     },
-    getThumbnail: async (url: any, opts: any) => {
+    getThumbnail: async (_url: any, opts: any) => {
       seen.generic.push({ kind: 'thumb', opts });
       return null;
     },
-    getCaptions: async (url: any, opts: any) => {
+    getCaptions: async (_url: any, opts: any) => {
       seen.generic.push({ kind: 'captions', opts });
       return { lang: 'en', segments: [{ start: 0, end: 1, text: 'hi' }] };
     },

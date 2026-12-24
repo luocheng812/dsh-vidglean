@@ -6,7 +6,7 @@ import * as kb from '../../library/knowledge.js';
 import { loadVideo, opAskAll } from '../../ops.js';
 import { findRunningJobFor, beginActiveOp } from '../../runtime/jobs.js';
 import { json, readBody } from '../http.js';
-export async function videoTags({ req, res, url, settings, ctx }) {
+export async function videoTags({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const id = String(body.id || '');
   if (!id) {
@@ -31,7 +31,7 @@ export async function videoTags({ req, res, url, settings, ctx }) {
  * state must be one of new | learning | reviewed | mastered. Every accepted call increments
  * review count by 1 and stamps lastReviewedAt; the response echoes the stored review record.
  */
-export async function videoReview({ req, res, url, settings, ctx }) {
+export async function videoReview({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const id = String(body.id || '');
   const state = String(body.state || '');
@@ -56,7 +56,7 @@ export async function videoReview({ req, res, url, settings, ctx }) {
   json(res, 200, { ok: true, value });
 }
 /** POST /knowledge-pack-import { dir, overwrite? } — import a portable knowledge pack directory. */
-export async function knowledgePackImport({ req, res, url, settings, ctx }) {
+export async function knowledgePackImport({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const dir = String(body?.dir || '').trim();
   if (!dir) {
@@ -81,7 +81,7 @@ export async function knowledgePackImport({ req, res, url, settings, ctx }) {
     json(res, 400, { ok: false, error: String(e?.message || e) });
   }
 }
-export async function knowledgePack({ req, res, url, settings, ctx }) {
+export async function knowledgePack({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   try {
     const r = await kb.buildKnowledgePack(Array.isArray(body.ids) && body.ids.length ? body.ids : null, {
@@ -93,7 +93,7 @@ export async function knowledgePack({ req, res, url, settings, ctx }) {
     json(res, 500, { ok: false, error: String(e?.message || e) });
   }
 }
-export async function video({ req, res, url, settings, ctx }) {
+export async function video({ req: _req, res, url, settings: _settings, ctx: _ctx }) {
   const id = url.searchParams.get('id') || '';
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
@@ -193,7 +193,7 @@ export async function fetchRemoteCover(url, { timeoutMs = COVER_FETCH_TIMEOUT_MS
  * platform an arbitrary http(s) meta.cover from a pack / yt-dlp is never fetched server-side —
  * the client falls back to its placeholder when there is no local file (404).
  */
-export async function cover({ req, res, url, settings, ctx }) {
+export async function cover({ req: _req, res, url, settings: _settings, ctx: _ctx }) {
   const id = url.searchParams.get('id') || '';
   if (!id) {
     json(res, 400, { ok: false, error: 'missing id' });
@@ -432,7 +432,7 @@ export async function media({ req, res, url }) {
  * and its signal is forwarded to opAskAll (retrieval + LLM). res 'close' also fires after a normal
  * response, so we abort only while !res.writableEnded (and never after we ended the response).
  */
-export async function askAll({ req, res, url, settings, ctx }) {
+export async function askAll({ req, res, url: _url, settings, ctx }) {
   // Bind the abort listeners BEFORE reading the body: a client can disconnect while the body is
   // still being consumed (req 'aborted' may fire during readBody), and that must still cancel.
   const ac = new AbortController();

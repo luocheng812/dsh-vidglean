@@ -91,7 +91,7 @@ export function ingestSiteSettings(settings: any, platform: any, input: any) {
   };
 }
 
-export async function opIngest(params: any, { settings, log, ctx, signal, setProgress }: any) {
+export async function opIngest(params: any, { settings, log, ctx: _ctx, signal, setProgress }: any) {
   throwIfAborted(signal);
   const tap = stageTap(setProgress);
   const stageLog = (m: any) => {
@@ -397,7 +397,7 @@ export async function opLearn(params: any, { settings, log, ctx, signal, setProg
   return out;
 }
 
-export async function opExport(params: any, { settings, log }: any) {
+export async function opExport(params: any, { settings: _settings, log: _log }: any) {
   const data = await loadVideo(params.id);
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);

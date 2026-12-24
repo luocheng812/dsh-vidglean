@@ -4,6 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (noUnusedParameters 开启 — 2026-12-24)
+
+- **`noUnusedParameters: true`** 开在 `tsconfig.json` 与 `tsconfig.client.json`（shared 继承主配置）。178 条 TS6133 + 1 条 TS6198 清零：
+  - host 路由的 `{ req, res, url, settings, ctx }: any` 请求上下文里未用的字段在解构时改名为 `req: _req` 等（不删字段、不改调用形状，只改本地绑定名，仍保留对象的完整读取）；
+  - 测试 / scripts 里未用的回调参数、解构绑定同样改 `_name`（如 `_log`、`_resolve`、`_names`、`_url`）；函数形参 `(x: any)` → `_x`；
+  - `ops.ts` 的 `opExport(params, { settings, log })` 改为 `{ settings: _settings, log: _log }`（TS6198 全解构未用）。
+- `client.js` 的 `factory(require)` 加了一行 `void require;`（TS7 把 `require` 当作内置特殊符号，不加时 `noUnusedParameters` 会在 `factory(require)` 报 TS6133；加了后 client 在 noUnusedParameters 下 0 error，且 `require('react')` 上下文类型保持完好）。
+- 同步 `docs/ARCHITECTURE.md` 的 client 行数（6,089）与最小分片行数（13）。
+
 ### Changed (noPropertyAccessFromIndexSignature 开启 — 2026-12-24)
 
 - **`noPropertyAccessFromIndexSignature: true`** 开在 `tsconfig.json` 与 `tsconfig.client.json`（shared 继承主配置）：主配置 119 条、client 8 条，全部改为 `obj['key']` 访问（`process.env[...]`、cookies 字段、HTTP headers 的 `range`、`dirty[...]` 等），0 error。语义等价，只是索引签名不再允许点访问。

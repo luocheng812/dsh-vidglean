@@ -81,7 +81,7 @@ export function extractPage(text: any) {
 }
 
 /** @param {string} input @param {{ cookie?: string, timeoutMs?: number, signal?: AbortSignal }} [opts] */
-export async function resolveInput(input: any, { cookie = '', timeoutMs = 20000, signal }: any = {}) {
+export async function resolveInput(input: any, { cookie: _cookie = '', timeoutMs: _timeoutMs = 20000, signal }: any = {}) {
   throwIfAborted(signal);
   const raw = String(input ?? '').trim();
   if (!raw) throw new BiliError('BAD_INPUT', '请提供 B 站视频链接或 BV 号');

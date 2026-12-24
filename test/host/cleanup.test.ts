@@ -122,7 +122,7 @@ test('storageClean also removes stale .part downloads but never completed media 
   const state: { handler: ((req: any, res: any) => void) | null } = { handler: null };
   const ctx = {
     get: (name: any) => (name === 'credentials' ? undefined : undefined),
-    inject(names: any, cb: any) {
+    inject(_names: any, cb: any) {
       const child = {
         effect(fn: any) {
           fn();

@@ -31,7 +31,7 @@ export async function dirStats(root: any) {
   return { files, bytes };
 }
 
-export async function storageInfo(settings: any) {
+export async function storageInfo(_settings: any) {
   const parts: Record<string, any> = {};
   const roots: [string, string][] = [
     ['library', store.LIB_DIR],

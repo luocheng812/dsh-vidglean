@@ -38,7 +38,7 @@ index.js (apply(ctx))  ──http──►  /api/vidglean/*  ◄──fetch─�
 
 ## 2. 模块职责（按域分层，高内聚低耦合）
 
-宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,081 行（`src/host` 11,998 + `index.js` 83）；另有 28 个客户端分片 6,086 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
+宿主按「变化的原因」分域；依赖只能向下，不能反向。共 **60 个宿主模块** + 根 `index.js` = 61 个文件，12,081 行（`src/host` 11,998 + `index.js` 83）；另有 28 个客户端分片 6,089 行、35 个测试文件 648 用例。**这些数字由 `pnpm run docs:counts` 重算（本批实测）；改动 src 后请重跑，下表同。**
 
 ```
 src/host/
@@ -69,7 +69,7 @@ src/host/
 |              | `http/routes/*.js`                                                                                                     |               7–484 | status / library / storage / account / settings / jobs / kb / home / yt-login 的 handler。                                                                                                                      |
 | **编排**     | `ops.js`                                                                                                               |                 422 | 11 个 `op*`：两条入口共用（含 `opAskAll` / `opReindex`）。                                                                                                                                                      |
 |              | `tools.js` · `format.js` · `pipeline.js`                                                                               |              21–282 | 工具定义与分发；文本格式化；`prepare` 分发器。                                                                                                                                                                  |
-| **客户端**   | `src/client/**/*.ts`（28 片，4 个子目录）                                                                              |              10–449 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                |
+| **客户端**   | `src/client/**/*.ts`（28 片，4 个子目录）                                                                              |              13–449 | 见 §10；`client.js` 为构建产物。                                                                                                                                                                                |
 | **测试**     | `test/host/*.test.ts` + `test/client/*.test.ts`                                                                        | 648 用例（35 文件） | `node --test`。含 QR / yt-dlp / Whisper / Chrome 登录注入式测试；**以 `pnpm run docs:counts` 输出为准**。                                                                                                       |
 
 ### 2.1 依赖方向（必须成立；`test/host/release.test.ts` 有断言守住）

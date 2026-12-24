@@ -20,7 +20,8 @@
     "noUncheckedSideEffectImports": true,
     "erasableSyntaxOnly": true,
     "isolatedModules": true,
-    "noPropertyAccessFromIndexSignature": true
+    "noPropertyAccessFromIndexSignature": true,
+    "noUnusedParameters": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }

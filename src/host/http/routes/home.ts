@@ -2,6 +2,6 @@
 import { json } from '../http.ts';
 import { buildKnowledgeHome } from '../../library/home.ts';
 
-export async function knowledgeHome({ req, res, url, settings, ctx }: any) {
+export async function knowledgeHome({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   json(res, 200, { ok: true, value: await buildKnowledgeHome() });
 }

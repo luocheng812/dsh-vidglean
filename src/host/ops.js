@@ -87,7 +87,7 @@ export function ingestSiteSettings(settings, platform, input) {
     maxHeight: isGeneric ? Number(settings?.genericMaxHeight) || 720 : Number(settings?.youtubeMaxHeight) || 720,
   };
 }
-export async function opIngest(params, { settings, log, ctx, signal, setProgress }) {
+export async function opIngest(params, { settings, log, ctx: _ctx, signal, setProgress }) {
   throwIfAborted(signal);
   const tap = stageTap(setProgress);
   const stageLog = (m) => {
@@ -385,7 +385,7 @@ export async function opLearn(params, { settings, log, ctx, signal, setProgress 
   }
   return out;
 }
-export async function opExport(params, { settings, log }) {
+export async function opExport(params, { settings: _settings, log: _log }) {
   const data = await loadVideo(params.id);
   if (!data) throw new Error(`找不到视频：${params.id}`);
   const md = renderNotesMarkdown(data.meta, data.transcript, data.summary?.text || '', data.notes, data.quiz, data.cards);

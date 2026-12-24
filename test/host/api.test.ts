@@ -400,7 +400,7 @@ test('environmentCached reuses one probe unless fresh is requested', async () =>
 
 test('GET /job exposes job progress and reads a persisted resultRef after restart', async () => {
   const { startJob } = await import('../../src/host/runtime/jobs.ts');
-  const job = startJob('summary', { id: 'vid-ref' }, async (log: any, signal: any, setProgress: any) => {
+  const job = startJob('summary', { id: 'vid-ref' }, async (_log: any, _signal: any, setProgress: any) => {
     setProgress({ mode: 'measured', phase: '分块总结 1 / 2', current: 1, total: 2 });
     return { id: 'vid-ref', text: 'x' };
   });

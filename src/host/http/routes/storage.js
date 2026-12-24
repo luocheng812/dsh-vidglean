@@ -7,7 +7,7 @@ import * as kb from '../../library/knowledge.js';
 import { hasRunningJobs } from '../../runtime/jobs.js';
 import { dirStats, storageInfo } from '../../runtime/storage.js';
 import { json, readBody } from '../http.js';
-export async function openFolder({ req, res, url, settings, ctx }) {
+export async function openFolder({ req, res, url: _url, settings: _settings, ctx: _ctx }) {
   const body = await readBody(req);
   const which = String(body.which || 'dataRoot');
   const target = which === 'library' ? store.LIB_DIR : store.DATA_ROOT;
@@ -30,7 +30,7 @@ export async function openFolder({ req, res, url, settings, ctx }) {
     json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });
   }
 }
-export async function storageClean({ req, res, url, settings, ctx }) {
+export async function storageClean({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }) {
   // Remove only known temp artifacts. Never touch library, models, venv, settings or cookies.
   // Re-checked after each async gap (TOCTOU): a job may start while we are scanning, and
   // deleting its in-flight download / ASR temp files would corrupt that job.
@@ -125,7 +125,7 @@ export async function storageClean({ req, res, url, settings, ctx }) {
   }
   json(res, 200, { ok: true, value: { removed, freed, names, partRemoved, captionRemoved, durlPartsRemoved, asrLeftoversRemoved } });
 }
-export async function storage({ req, res, url, settings, ctx }) {
+export async function storage({ req: _req, res, url: _url, settings, ctx: _ctx }) {
   // `search` exposes the persistent search cache diagnostics ({size,builds,loads,saves}) beside
   // the disk usage; it is read-only and does not load or rebuild the index.
   json(res, 200, { ok: true, value: { ...(await storageInfo(settings)), search: kb.searchCacheStats() } });

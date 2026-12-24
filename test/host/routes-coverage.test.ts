@@ -148,7 +148,7 @@ function spawnPlan(overrides: any = {}) {
   const ffmpeg = overrides.ffmpeg ?? { code: 0, stdout: 'ffmpeg version 7.0-test\n' };
   const version = overrides.version ?? { code: 0, stdout: '2026.12.12\n' };
   const meta = overrides.meta ?? { code: 0, stdout: JSON.stringify({ title: 'Fake Video', duration: 42 }) };
-  return (cmd: any, args: any) => {
+  return (_cmd: any, args: any) => {
     if (args.includes('-version')) return ffmpeg;
     if (args.includes('--version')) return version;
     if (args.includes('-J')) return meta;
@@ -1053,8 +1053,8 @@ test('GET /cover remote fetch enforces timeout, size cap and image/* content-typ
   );
   // A stalling upstream is aborted by the timeout (short test override of the 8s default).
   await withFetch(
-    async (url: any, init: any) => {
-      return new Promise((resolve, reject) => {
+    async (_url: any, init: any) => {
+      return new Promise((_resolve, reject) => {
         const t = setTimeout(() => reject(new Error('should have timed out first')), 1500);
         init.signal.addEventListener('abort', () => {
           clearTimeout(t);
@@ -1068,7 +1068,7 @@ test('GET /cover remote fetch enforces timeout, size cap and image/* content-typ
   );
   // Redirects are disabled.
   await withFetch(
-    async (url: any, init: any) => {
+    async (_url: any, init: any) => {
       assert.equal(init.redirect, 'error');
       throw Object.assign(new Error('redirect blocked'), { name: 'TypeError' });
     },
@@ -1281,7 +1281,7 @@ test('POST /bili-sessdata verifies via nav, stores uid/uname and tolerates probe
 
   // A bare token is normalized to SESSDATA=... before verification.
   await withFetch(
-    async (url: any, init: any) => {
+    async (_url: any, init: any) => {
       seenCookie = init.headers.cookie;
       return jsonResponse({ code: 0, data: { isLogin: true, uname: '', mid: 0 } });
     },

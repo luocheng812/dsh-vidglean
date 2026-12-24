@@ -989,7 +989,7 @@ test('progress view: measured progress exposes aria-valuemin/max/now, percent an
 test('runJob clears jobProgress after the job settles and reports no numeric bar', async () => {
   let jobGetCount = 0;
   const calls: any[] = [];
-  const fetch = async (url: any, init: any) => {
+  const fetch = async (url: any, _init: any) => {
     const u = String(url);
     calls.push(u);
     const value = u.startsWith('api/vidglean/status')

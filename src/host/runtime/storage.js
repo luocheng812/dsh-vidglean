@@ -29,7 +29,7 @@ export async function dirStats(root) {
   await walk(root);
   return { files, bytes };
 }
-export async function storageInfo(settings) {
+export async function storageInfo(_settings) {
   const parts = {};
   const roots = [
     ['library', store.LIB_DIR],

@@ -97,7 +97,7 @@ test('isRetryableDownloadError: abort is never retryable; transient network erro
 
 test('downloadTo writes via .part and renames only after a complete 200 body', async () => {
   const body = Buffer.from('0123456789abcdef');
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     res.writeHead(200, { 'content-length': String(body.length), connection: 'close' });
     res.end(body);
   });
@@ -177,7 +177,7 @@ test('downloadTo restarts when the server ignores Range and answers 200', async 
 });
 
 test('downloadTo rejects a 206 whose Content-Range does not match the .part and discards the .part', async () => {
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     res.writeHead(206, { 'content-range': 'bytes 500-999/1000', 'content-length': '500', connection: 'close' });
     res.end(Buffer.alloc(500));
   });
@@ -194,7 +194,7 @@ test('downloadTo rejects a 206 whose Content-Range does not match the .part and 
 });
 
 test('downloadTo rejects a mismatched content-length (content-range slice differs)', async () => {
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     res.writeHead(206, { 'content-range': 'bytes 50-99/100', 'content-length': '30', connection: 'close' });
     res.end(Buffer.alloc(30));
   });
@@ -210,7 +210,7 @@ test('downloadTo rejects a mismatched content-length (content-range slice differ
 });
 
 test('downloadTo never overwrites an existing complete dest when the download fails', async () => {
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     res.writeHead(500, { 'content-length': '5', connection: 'close' });
     res.end('error');
   });
@@ -229,7 +229,7 @@ test('downloadTo never overwrites an existing complete dest when the download fa
 test('downloadTo retries transient failures with backoff (2 retries by default, bounded attempts)', async () => {
   const body = Buffer.from('recovered');
   let hits = 0;
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     hits += 1;
     if (hits === 1) {
       res.writeHead(503, { 'content-length': '0', connection: 'close' });
@@ -253,7 +253,7 @@ test('downloadTo retries transient failures with backoff (2 retries by default, 
 
 test('downloadTo stops after the configured retry budget and does not retry 404', async () => {
   let hits = 0;
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     hits += 1;
     res.writeHead(503, { 'content-length': '0', connection: 'close' });
     res.end();
@@ -266,7 +266,7 @@ test('downloadTo stops after the configured retry budget and does not retry 404'
     await srv.close();
   }
   let notFoundHits = 0;
-  const srv404 = await withServer((req: any, res: any) => {
+  const srv404 = await withServer((_req: any, res: any) => {
     notFoundHits += 1;
     res.writeHead(404, { 'content-length': '0', connection: 'close' });
     res.end();
@@ -290,7 +290,7 @@ test('downloadTo wraps synchronous connection failures as retryable DOWNLOAD_NET
 
 test('downloadTo abort keeps .part and does not retry', async () => {
   let hits = 0;
-  const srv = await withServer((req: any, res: any) => {
+  const srv = await withServer((_req: any, res: any) => {
     hits += 1;
     res.writeHead(200, { 'content-length': '100000', connection: 'close' });
     res.write(Buffer.alloc(2000, 1));
@@ -631,7 +631,7 @@ test('ensureMedia keeps the normal DASH+mux path when getDash succeeds', async (
     { keepMedia: true, log: () => {} },
     {
       api,
-      mux: async (a: any, v: any, dest: any) => {
+      mux: async (_a: any, _v: any, dest: any) => {
         calls.mux += 1;
         await writeFile(dest, 'MUXED');
         return { ok: true };
@@ -779,7 +779,7 @@ test('ensureMedia removes a stale DASH .part before downloading the durl fallbac
     async getDurl() {
       return { url: 'https://cdn/durl', backupUrls: [] };
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(_url: any, dest: any) {
       assert.equal(existsSync(`${dest}.part`), false, 'DASH .part must be discarded before durl download');
       await writeFile(dest, 'DURL-OK');
       return { path: dest, bytes: 7 };
@@ -802,7 +802,7 @@ test('ensureMedia reuses a durl single-file artifact from the ASR pass instead o
     async getDurl() {
       return { url: 'https://cdn/single', backupUrls: [] };
     },
-    async downloadTo(url: any, dest: any) {
+    async downloadTo(_url: any, dest: any) {
       await writeFile(dest, 'COMBINED');
       return { path: dest, bytes: 8 };
     },

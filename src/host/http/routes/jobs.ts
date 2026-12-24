@@ -83,7 +83,7 @@ export function createResumeDispatch({ getCtx, getSettings }: any) {
   return (action: any, params: any, rec: any = null) => jobExecutor(action, params, { getSettings, getCtx, getJob: () => rec });
 }
 
-export async function start({ req, res, url, settings, ctx }: any) {
+export async function start({ req, res, url: _url, settings, ctx }: any) {
   const body = await readBody(req);
   // Own-property lookup only: 'toString'/'constructor' must not resolve to Object.prototype members.
   const handler = Object.hasOwn(JOB_HANDLERS, body.action) ? JOB_HANDLERS[body.action] : null;
@@ -104,7 +104,7 @@ export async function start({ req, res, url, settings, ctx }: any) {
   json(res, 200, { ok: true, value: compactJob(job) });
 }
 
-export async function list({ req, res, url, settings, ctx }: any) {
+export async function list({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   // Tool-side active ops (vidglean tool learn/summary/...) are not persistent jobs but are running
   // work: include them as read-only synthetic rows so the task history / storage-clean refusal is visible.
   const active = listActiveOps().map((op: any) => ({ ...op, synthetic: true }));
@@ -112,7 +112,7 @@ export async function list({ req, res, url, settings, ctx }: any) {
   json(res, 200, { ok: true, value: sorted.slice(0, 30).map((j: any) => (j.synthetic ? { ...compactJob(j), synthetic: true } : compactJob(j))) });
 }
 
-export async function get({ req, res, url, settings, ctx }: any) {
+export async function get({ req: _req, res, url, settings: _settings, ctx: _ctx }: any) {
   const job = jobs.get(url.searchParams.get('id') || '');
   if (!job) {
     json(res, 404, { ok: false, error: 'job not found' });
@@ -133,7 +133,7 @@ export async function get({ req, res, url, settings, ctx }: any) {
   json(res, 200, { ok: true, value: { ...compactJob(job), logs: job.logs, result, resultRef: job.resultRef || null } });
 }
 
-export async function cancel({ req, res, url, settings, ctx }: any) {
+export async function cancel({ req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   const body = await readBody(req);
   const job = jobs.get(String(body.id || ''));
   if (!job) {
@@ -151,7 +151,7 @@ export async function cancel({ req, res, url, settings, ctx }: any) {
   json(res, 200, { ok: true, value: { ...compactJob(job), cancelling: true } });
 }
 
-export async function clear({ req, res, url, settings, ctx }: any) {
+export async function clear({ req: _req, res, url: _url, settings: _settings, ctx: _ctx }: any) {
   const removed = clearFinishedJobs();
   json(res, 200, { ok: true, value: { removed } });
 }

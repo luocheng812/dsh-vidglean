@@ -125,8 +125,8 @@ test('unknown/failed job settles to error with message and code', async () => {
 });
 
 test('cancelling a running job sets status cancelled', async () => {
-  const job = jm.startJob('ingest', { id: 'v-cancel' }, async (log: any, signal: any) => {
-    await new Promise((resolve, reject) => {
+  const job = jm.startJob('ingest', { id: 'v-cancel' }, async (_log: any, signal: any) => {
+    await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
     return 'never';
@@ -171,8 +171,8 @@ test('recoverJobs turns persisted running jobs into interrupted and keeps finish
 test('clearFinishedJobs removes only settled jobs and their files', async () => {
   const done = jm.startJob('summary', { id: 'v-clear-done' }, async () => ({ ok: 1 }));
   await waitSettled(done.id);
-  const running = jm.startJob('ingest', { id: 'v-clear-run' }, async (log: any, signal: any) => {
-    await new Promise((resolve, reject) => {
+  const running = jm.startJob('ingest', { id: 'v-clear-run' }, async (_log: any, signal: any) => {
+    await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
   });
@@ -187,8 +187,8 @@ test('clearFinishedJobs removes only settled jobs and their files', async () => 
 });
 
 test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running jobs', async () => {
-  const blocker = jm.startJob('ingest', { id: 'v-blocker' }, async (log: any, signal: any) => {
-    await new Promise((resolve, reject) => {
+  const blocker = jm.startJob('ingest', { id: 'v-blocker' }, async (_log: any, signal: any) => {
+    await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
   });
@@ -211,8 +211,8 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
 });
 
 test('jobConflict still serializes per-video writes', async () => {
-  const j = jm.startJob('summary', { id: 'v-conflict' }, async (log: any, signal: any) => {
-    await new Promise((resolve, reject) => {
+  const j = jm.startJob('summary', { id: 'v-conflict' }, async (_log: any, signal: any) => {
+    await new Promise((_resolve, reject) => {
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
   });
@@ -230,14 +230,14 @@ test('ask-all job is read-only: it never conflicts with per-video writes and a r
   const askAll = jm.startJob(
     'ask-all',
     { question: '学习率' },
-    (log: any, signal: any) =>
-      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (_log: any, signal: any) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   const write = jm.startJob(
     'summary',
     { id: 'v-askall-conflict' },
-    (log: any, signal: any) =>
-      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (_log: any, signal: any) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     assert.equal(jm.jobTargetKey({}), '');
@@ -263,8 +263,8 @@ test('reindex job holds a global write lock: conflicts with writers and other re
   const reindex = jm.startJob(
     'reindex',
     { force: true },
-    (log: any, signal: any) =>
-      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (_log: any, signal: any) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     assert.equal(reindex.status, 'running');
@@ -289,8 +289,8 @@ test('a running writer blocks starting a reindex (reindex needs exclusive writes
   const write = jm.startJob(
     'summary',
     { id: 'v-reindex-lock' },
-    (log: any, signal: any) =>
-      new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
+    (_log: any, signal: any) =>
+      new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }))
   );
   try {
     assert.match(jm.jobConflict('reindex', { force: true }) || '', /独占写入|正在运行/, 'a running writer blocks reindex');
@@ -306,7 +306,7 @@ test('a running writer blocks starting a reindex (reindex needs exclusive writes
 test('ask-all job can be cancelled cooperatively and does not auto-resume after a restart', async () => {
   const job = jm.startJob('ask-all', { question: '学习率' }, async (log: any, signal: any) => {
     log('检索全库并筛选相关视频片段...');
-    await new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
+    await new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true }));
     return 'never';
   });
   assert.equal(job.status, 'running');
@@ -491,7 +491,7 @@ test('resumeJobs marks a resumed job running immediately (before the executor se
   let calls = 0;
   const dispatch = () => {
     calls++;
-    return async (log: any, signal: any, progress: any) => {
+    return async (_log: any, _signal: any, progress: any) => {
       progress({ mode: 'measured', current: 1, total: 2 });
       await gate;
       return { id: 'v-gated', ok: true };
@@ -844,7 +844,7 @@ test('index.js boot wiring: apply() resumes a persisted export job end-to-end an
   const mod = await import('../../index.ts');
   const ctx = {
     get: () => undefined,
-    inject(names: any, cb: any) {
+    inject(_names: any, cb: any) {
       cb({
         effect(fn: any) {
           fn();

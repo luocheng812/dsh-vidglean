@@ -181,7 +181,7 @@ test('downloadModelFile: accepts a plain 200 for a single full-body chunk when t
   const meta = { size: data.length, sha256: sha256(data) };
   const dest = join(DL_DIR, 'plain200', 'm.onnx');
   await withServer(
-    (req: any, res: any) => {
+    (_req: any, res: any) => {
       res.writeHead(200, { 'content-type': 'application/octet-stream' });
       res.end(data);
     },
@@ -349,7 +349,7 @@ test('downloadModelFile: an abort during the retry backoff rejects promptly with
   const dest = join(DL_DIR, 'abort-retry', 'm.onnx');
   let hits = 0;
   await withServer(
-    (req: any, res: any) => {
+    (_req: any, res: any) => {
       hits++;
       res.writeHead(500);
       res.end('fail');
