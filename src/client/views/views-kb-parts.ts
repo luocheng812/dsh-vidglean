@@ -1,6 +1,9 @@
 /* ---------------- knowledge base: presentational pieces shared by the search and ask panes ---------------- */
-/** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency). */
-function kbIcon(name = /** @type {any} */ (undefined), size = /** @type {any} */ (undefined)) {
+/** Tiny inline icon set: one stroke-based svg per concept (no icon font dependency).
+ * @param {any} [name]
+ * @param {any} [size]
+ */
+function kbIcon(name,size) {
   const s = size || 16;
   const p = { stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' };
   let kids;
@@ -19,8 +22,10 @@ function kbIcon(name = /** @type {any} */ (undefined), size = /** @type {any} */
   return h('svg', { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true', className: 'vg-kb-ico' }, kids);
 }
 
-/** Hero: one status pill + model facts read from GET /kb/status. */
-function kbStatusPill(status = /** @type {any} */ (undefined)) {
+/** Hero: one status pill + model facts read from GET /kb/status.
+ * @param {any} [status]
+ */
+function kbStatusPill(status) {
   if (!status) return h('span', { className: 'vg-kb-pill vg-kb-pill-wait' }, t('kb.search.busy'));
   if (!status.enabled) return h('span', { className: 'vg-kb-pill vg-kb-pill-off' }, t('kb.status.disabled'));
   if (!status.probe || !status.probe.reachable) return h('span', { className: 'vg-kb-pill vg-kb-pill-err' }, t('kb.status.offline'));
@@ -30,7 +35,10 @@ function kbStatusPill(status = /** @type {any} */ (undefined)) {
   return h('span', { className: 'vg-kb-pill vg-kb-pill-ok' }, t('kb.status.ready'));
 }
 
-function kbStatCards(status = /** @type {any} */ (undefined)) {
+/**
+ * @param {any} [status]
+ */
+function kbStatCards(status) {
   const totals = (status && status.totals) || {};
   const chunks = Number(totals.chunks) || 0;
   const embedded = Number(totals.embedded) || 0;
@@ -68,7 +76,12 @@ function kbStatCards(status = /** @type {any} */ (undefined)) {
   );
 }
 
-function kbHitCard(hit = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined), open = /** @type {any} */ (undefined)) {
+/**
+ * @param {any} [hit]
+ * @param {any} [i]
+ * @param {any} [open]
+ */
+function kbHitCard(hit,i,open) {
   const sem = hit.semantic !== null && hit.semantic !== undefined ? Number(hit.semantic) : null;
   const lex = hit.lexical !== null && hit.lexical !== undefined && Number(hit.lexical) > 0 ? Number(hit.lexical) : null;
   return h(
@@ -98,9 +111,16 @@ function kbHitCard(hit = /** @type {any} */ (undefined), i = /** @type {any} */ 
   );
 }
 
-/** Render an answer with its [#n mm:ss] citations turned into clickable chips. */
-function kbAnswerBody(text = /** @type {any} */ (undefined), cites = /** @type {any} */ (undefined), openCite = /** @type {any} */ (undefined)) {
-  const inline = (line = /** @type {any} */ (undefined)) => {
+/** Render an answer with its [#n mm:ss] citations turned into clickable chips.
+ * @param {any} [text]
+ * @param {any} [cites]
+ * @param {any} [openCite]
+ */
+function kbAnswerBody(text,cites,openCite) {
+/**
+   * @param {any} [line]
+   */
+  const inline = (line) => {
     const out = [];
     const re = /\[#\s*(\d+)(?:\s+((?:\d{1,3}:)?\d{1,2}:\d{2}))?\]/g;
     let last = 0;
@@ -111,7 +131,7 @@ function kbAnswerBody(text = /** @type {any} */ (undefined), cites = /** @type {
       const raw = m[0];
       const label = Number(m[1]);
       if (from > last) out.push(h(React.Fragment, { key: 't' + k++ }, line.slice(last, from)));
-      const cite = cites.find((c = /** @type {any} */ (undefined)) => Number(c.label) === label);
+      const cite = cites.find(/** @param {any} [c] */ (c)=> Number(c.label) === label);
       if (cite) out.push(h('button', { key: 'c' + k++, type: 'button', className: 'vg-kb-cite vg-kb-cite-inline', onClick: () => openCite(cite), title: t('kb.result.openTitle') }, '#' + cite.label + (cite.t !== undefined ? ' ' + clock(cite.t) : '')));
       else out.push(h(React.Fragment, { key: 'x' + k++ }, raw));
       last = re.lastIndex;
@@ -126,8 +146,10 @@ function kbAnswerBody(text = /** @type {any} */ (undefined), cites = /** @type {
   return blocks.map((b, i) => h('p', { key: i, className: 'vg-kb-answer-p' }, inline(b.replace(/\n/g, ' '))));
 }
 
-/** Filters shared by the KB search and ask panes: platform chips + tag / collection selects. */
-function kbFilterBar(props = /** @type {any} */ (undefined)) {
+/** Filters shared by the KB search and ask panes: platform chips + tag / collection selects.
+ * @param {any} [props]
+ */
+function kbFilterBar(props) {
   const { library, filters, setFilter, disabled } = props;
   const lib = Array.isArray(library) ? library : [];
   const f = filters || { platform: 'all', tag: '', collection: '' };
@@ -174,7 +196,7 @@ function kbFilterBar(props = /** @type {any} */ (undefined)) {
         'aria-label': t('kb.filter.tagAria'),
         value: f.tag,
         disabled,
-        onChange: (e = /** @type {any} */ (undefined)) => setFilter('tag', e.target.value),
+        onChange: /** @param {any} [e] */ (e)=> setFilter('tag', e.target.value),
       },
       [['', t('kb.filter.allTags')], ...tags.map((x) => [x, '#' + x])].map(([k, l]) => h('option', { key: k, value: k }, l))
     ),
@@ -185,7 +207,7 @@ function kbFilterBar(props = /** @type {any} */ (undefined)) {
         'aria-label': t('library.collectionFilterAria'),
         value: f.collection,
         disabled,
-        onChange: (e = /** @type {any} */ (undefined)) => setFilter('collection', e.target.value),
+        onChange: /** @param {any} [e] */ (e)=> setFilter('collection', e.target.value),
       },
       [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
     ),
@@ -193,13 +215,19 @@ function kbFilterBar(props = /** @type {any} */ (undefined)) {
   );
 }
 
-function kbAskPane(props = /** @type {any} */ (undefined)) {
+/**
+ * @param {any} [props]
+ */
+function kbAskPane(props) {
   const { askQ, setAskQ, askBusy, askRes, askErr, askProgress, askLogs, canCancel, runAsk, cancelAsk, openHit, openSource, library, filters, setFilter } = props;
   const cites = (askRes && askRes.citations) || [];
   const sources = (askRes && askRes.sources) || [];
   const retrieval = askRes && askRes.retrieval;
   const samples = [t('kb.ask.sample1'), t('kb.ask.sample2'), t('kb.ask.sample3')];
-  const openCite = (c = /** @type {any} */ (undefined)) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
+/**
+   * @param {any} [c]
+   */
+  const openCite = (c) => openHit({ id: c.id, start: c.t, kind: 'transcript', title: c.title });
   const askSamples = h(
     'div',
     { className: 'vg-kb-samples' },
@@ -224,8 +252,8 @@ function kbAskPane(props = /** @type {any} */ (undefined)) {
           placeholder: t('kb.ask.placeholder'),
           'aria-label': t('kb.ask.aria'),
           disabled: askBusy,
-          onChange: (e = /** @type {any} */ (undefined)) => setAskQ(e.target.value),
-          onKeyDown: (e = /** @type {any} */ (undefined)) => {
+          onChange: /** @param {any} [e] */ (e)=> setAskQ(e.target.value),
+          onKeyDown: /** @param {any} [e] */ (e)=> {
             if (e.key === 'Enter' && !isImeComposing(e)) runAsk();
           },
         })
@@ -260,7 +288,7 @@ function kbAskPane(props = /** @type {any} */ (undefined)) {
                 'div',
                 { className: 'vg-kb-cites' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.cites', { n: cites.length })),
-                cites.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+                cites.map(/** @param {any} [c] @param {any} [i] */ (c,i) =>
                   h(
                     'button',
                     { key: i, type: 'button', className: 'vg-kb-cite', onClick: () => openCite(c) },
@@ -276,7 +304,7 @@ function kbAskPane(props = /** @type {any} */ (undefined)) {
                 'div',
                 { className: 'vg-kb-sources' },
                 h('div', { className: 'vg-kb-cites-title' }, t('kb.ask.sources', { n: sources.length })),
-                sources.map((s = /** @type {any} */ (undefined)) =>
+                sources.map(/** @param {any} [s] */ (s)=>
                   h(
                     'div',
                     { key: s.id, className: 'vg-kb-source' },

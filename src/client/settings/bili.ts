@@ -1,4 +1,7 @@
-    function settingsBili(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function settingsBili(props) {
       const { account, loadAccount, qr, qrMsg, qrLeft, settings, settingsMsg, setSettings, openBiliQr, closeBiliQr, ownBiliSave, biliLogout } = props;
       const acc = account?.bilibili;
       const loggedIn = Boolean(acc && acc.loggedIn);
@@ -52,7 +55,7 @@
                 'aria-label': t('bili.qrDialogAria'),
                 tabIndex: -1,
                 ref: qrBoxRef,
-                onKeyDown: (ev = /** @type {any} */ (undefined)) => {
+                onKeyDown: /** @param {any} [ev] */ (ev)=> {
                   if (ev.key === 'Escape') {
                     dialogPrevent(ev);
                     closeBiliQr();
@@ -100,7 +103,7 @@
               className: 'vg-input',
               placeholder: settings.hasCookie ? t('bili.sessdataPlaceholderSaved') : t('bili.sessdataPlaceholderEmpty'),
               value: settings.cookie,
-              onChange: (e = /** @type {any} */ (undefined)) => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, cookie: e.target.value })),
+              onChange: /** @param {any} [e] */ (e)=> setSettings(/** @param {any} [s] */ (s)=> ({ ...s, cookie: e.target.value })),
             }),
             h('div', { className: 'vg-hint' }, t('bili.sessdataHow'))
           )

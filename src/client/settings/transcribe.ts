@@ -1,4 +1,7 @@
-    function settingsTranscribe(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function settingsTranscribe(props) {
       const { status, settings, settingsMsg, setSettings, ownTranscribeSave } = props;
       const m = status?.model;
       // tiny/base/small/medium/large-v3 match the host allow-list; keep an unknown
@@ -24,7 +27,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.asrModel === mm ? ' on' : ''),
                   'aria-pressed': settings.asrModel === mm,
-                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, asrModel: mm })),
+                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, asrModel: mm })),
                 },
                 mm
               )
@@ -51,7 +54,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.language === v ? ' on' : ''),
                   'aria-pressed': settings.language === v,
-                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, language: v })),
+                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, language: v })),
                 },
                 l
               )
@@ -77,7 +80,7 @@
                   type: 'button',
                   className: 'vg-seg-btn' + (settings.keepMedia === v ? ' on' : ''),
                   'aria-pressed': settings.keepMedia === v,
-                  onClick: () => setSettings((s = /** @type {any} */ (undefined)) => ({ ...s, keepMedia: v })),
+                  onClick: () => setSettings(/** @param {any} [s] */ (s)=> ({ ...s, keepMedia: v })),
                 },
                 l
               )

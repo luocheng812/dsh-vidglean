@@ -1,5 +1,9 @@
     /* ---------------- markdown renderers ---------------- */
-    function renderInline(text = /** @type {any} */ (undefined), meta = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [text]
+     * @param {any} [meta]
+     */
+    function renderInline(text,meta) {
       const parts = String(text).split(/(\[(?:\d{1,2}:)?\d{2}:\d{2}\]|`[^`]+`|\*\*[^*]+\*\*)/g);
       return parts.map((p, i) => {
         if (!p) return null;
@@ -57,11 +61,14 @@
         }
         if (/^\|/.test(line) && /^\|?\s*:?-{2,}/.test((lines[i + 1] || '').trim())) {
           flush();
-          const cells = (l = /** @type {any} */ (undefined)) =>
+/**
+           * @param {any} [l]
+           */
+          const cells = (l) =>
             l
               .replace(/^\||\|$/g, '')
               .split('|')
-              .map((c = /** @type {any} */ (undefined)) => c.trim());
+              .map(/** @param {any} [c] */ (c)=> c.trim());
           const head = cells(line);
           const rows = [];
           i += 2;
@@ -70,12 +77,12 @@
             i++;
           }
           i--;
-          const th = head.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
+          const th = head.map(/** @param {any} [c] @param {any} [j] */ (c,j) => h('th', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px', textAlign: 'left' } }, c));
           const trs = rows.map((r, ri) =>
             h(
               'tr',
               { key: ri },
-              r.map((c = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
+              r.map(/** @param {any} [c] @param {any} [j] */ (c,j) => h('td', { key: j, style: { border: '1px solid var(--dsw-alias-border-l2)', padding: '5px 8px' } }, renderInline(c, meta)))
             )
           );
           out.push(

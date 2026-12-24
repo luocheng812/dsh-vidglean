@@ -1,6 +1,9 @@
     /* ---------------- settings dispatcher ---------------- */
     const SETTINGS_PANEL_ARIA = { bili: 'bili.panelAria', youtube: 'yt.panelAria', transcribe: 'tr.panelAria', storage: 'st.panelAria' };
-    function viewSettings(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewSettings(props) {
       const { settingsTab } = props;
       return h(
         'div',

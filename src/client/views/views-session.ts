@@ -1,4 +1,7 @@
-    function viewTranscript(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewTranscript(props) {
       const { current, meta } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const segs = current.transcript?.segments || [];
@@ -7,7 +10,7 @@
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('transcript.sourceHint', { source: meta.transcriptSource || '', n: segs.length })),
-        segs.map((s = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+        segs.map(/** @param {any} [s] @param {any} [i] */ (s,i) =>
           h(
             'div',
             { key: i, style: { display: 'flex', gap: 10, margin: '5px 0', alignItems: 'baseline' } },
@@ -18,7 +21,7 @@
                 style: { flex: 'none' },
                 role: 'button',
                 tabIndex: 0,
-                onKeyDown: (e = /** @type {any} */ (undefined)) => {
+                onKeyDown: /** @param {any} [e] */ (e)=> {
                   if (isActivationKey(e)) {
                     e.preventDefault();
                     openAt(meta, s.start);
@@ -34,7 +37,10 @@
       );
     }
 
-    function viewAsk(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewAsk(props) {
       const { current, meta, question, setQuestion, ask, askBusy } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const chat = current.chat || [];
@@ -43,7 +49,7 @@
         { className: 'vg-chat' },
         h('div', { className: 'vg-muted' }, t('ask.intro')),
         chat.length
-          ? chat.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+          ? chat.map(/** @param {any} [c] @param {any} [i] */ (c,i) =>
               h(
                 'div',
                 { key: i },
@@ -54,7 +60,7 @@
                       'details',
                       { style: { fontSize: 11, opacity: 0.65, marginBottom: 8 } },
                       h('summary', null, t('ask.citations', { n: c.citations.length })),
-                      c.citations.map((ct = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
+                      c.citations.map(/** @param {any} [ct] @param {any} [j] */ (ct,j) =>
                         h(
                           'div',
                           { key: j },
@@ -64,7 +70,7 @@
                               className: 'vg-ts',
                               role: 'button',
                               tabIndex: 0,
-                              onKeyDown: (e = /** @type {any} */ (undefined)) => {
+                              onKeyDown: /** @param {any} [e] */ (e)=> {
                                 if (isActivationKey(e)) {
                                   e.preventDefault();
                                   openAt(meta, ct.t);
@@ -90,8 +96,8 @@
             'aria-label': t('ask.placeholder'),
             placeholder: t('ask.placeholder'),
             value: question,
-            onChange: (e = /** @type {any} */ (undefined)) => setQuestion(e.target.value),
-            onKeyDown: (e = /** @type {any} */ (undefined)) => {
+            onChange: /** @param {any} [e] */ (e)=> setQuestion(e.target.value),
+            onKeyDown: /** @param {any} [e] */ (e)=> {
               if (e.key === 'Enter' && !isImeComposing(e)) ask();
             },
             disabled: askBusy,
@@ -101,8 +107,10 @@
       );
     }
 
-    /** Measured progress percent (0-100) from a host job.progress object, or null when unknown. */
-    function progressPercent(p = /** @type {any} */ (undefined)) {
+    /** Measured progress percent (0-100) from a host job.progress object, or null when unknown.
+     * @param {any} [p]
+     */
+    function progressPercent(p) {
       if (!p || p.mode !== 'measured') return null;
       if (typeof p.current === 'number' && typeof p.total === 'number' && p.total > 0) {
         return Math.max(0, Math.min(100, Math.round((p.current / p.total) * 100)));
@@ -114,8 +122,11 @@
       return null;
     }
 
-    /** Accessible progress block for the running job. Always renders a progressbar while running. */
-    function progressBlock(p = /** @type {any} */ (undefined), busy = /** @type {any} */ (undefined)) {
+    /** Accessible progress block for the running job. Always renders a progressbar while running.
+     * @param {any} [p]
+     * @param {any} [busy]
+     */
+    function progressBlock(p,busy) {
       const measured = Boolean(p && p.mode === 'measured');
       const pct = measured ? progressPercent(p) : null;
       const hasPct = pct !== null;
@@ -147,24 +158,34 @@
       );
     }
 
-    /** Human label for a job-history action; unknown actions fall back to the raw id. */
-    function jobActionLabel(action = /** @type {any} */ (undefined)) {
+    /** Human label for a job-history action; unknown actions fall back to the raw id.
+     * @param {any} [action]
+     */
+    function jobActionLabel(action) {
       const key = 'jobs.action.' + String(action || '').replace(/-([a-z])/g, (_, c) => c.toUpperCase());
       const s = t(key);
       return s === key ? String(action || '') : s;
     }
-    /** A short one-line summary of what a history row worked on (question / video / url). */
-    function jobHistoryTarget(j = /** @type {any} */ (undefined)) {
+    /** A short one-line summary of what a history row worked on (question / video / url).
+     * @param {any} [j]
+     */
+    function jobHistoryTarget(j) {
       const p = (j && j.params) || {};
       const raw = p.question || p.url || p.id || p.title || '';
       const s = String(raw || '');
       return s.length > 90 ? s.slice(0, 89) + '…' : s;
     }
-    function jobHistoryList(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function jobHistoryList(props) {
       const { jobHistory, jobHistoryBusy, jobHistoryMsg, jobHistoryErr, loadJobHistory, clearJobHistory } = props;
       const list = Array.isArray(jobHistory) ? jobHistory : [];
       const settledCount = list.filter((j) => j && j.status !== 'running').length;
-      const stamp = (j = /** @type {any} */ (undefined)) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
+/**
+       * @param {any} [j]
+       */
+      const stamp = (j) => String((j && (j.startedAt || j.finishedAt)) || '').slice(0, 16).replace('T', ' ');
       return h(
         'div',
         { className: 'vg-job-history' },
@@ -212,7 +233,10 @@
       );
     }
 
-    function viewProgress(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewProgress(props) {
       const { busy, error, activeJobId, cancelJob, logs, setTab, jobProgress } = props;
       const running = Boolean(busy);
       const progress = running && jobProgress && typeof jobProgress === 'object' ? jobProgress : null;
@@ -236,13 +260,16 @@
       );
     }
 
-    function partialBanner(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function partialBanner(props) {
       const { partial, current, doTabAction, setPartial } = props;
       if (!partial || !current || partial.id !== current.meta.id) return null;
       return h(
         'div',
         { className: 'vg-banner err', role: 'alert', style: { marginBottom: 10 } },
-        t('partial.failed', { labels: partial.fails.map((f = /** @type {any} */ (undefined)) => f.label).join(t('list.separator')) }),
+        t('partial.failed', { labels: partial.fails.map(/** @param {any} [f] */ (f)=> f.label).join(t('list.separator')) }),
         h(
           'button',
           {

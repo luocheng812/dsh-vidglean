@@ -2,7 +2,10 @@
     // Header status labels are composed from structured account fields, never from
     // the host-supplied (Chinese) title, so the English UI stays English. The host's
     // `loginExpired` condition is "cookie saved but not logged in".
-    function biliHeaderStatus(status = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [status]
+     */
+    function biliHeaderStatus(status) {
       const b = status?.account?.bilibili || {};
       if (b.loggedIn) {
         const who = b.uname || (b.uid ? t('account.uid', { id: b.uid }) : '');
@@ -11,17 +14,26 @@
       if (status?.settings?.hasCookie) return t('header.biliExpired');
       return t('header.notLoggedIn');
     }
-    function youtubeHeaderStatus(status = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [status]
+     */
+    function youtubeHeaderStatus(status) {
       const y = status?.account?.youtube || {};
       const configured = Boolean(y.cookiesOk || y.cookiesConfigured || status?.settings?.hasYoutubeCookies);
       return configured ? t('header.youtubeConfigured') : t('header.youtubeNotConfigured');
     }
     // listVideos summaries expose state/reviewCount/lastReviewedAt; older records
     // may carry a nested review object instead. Accept both shapes.
-    function reviewOfLibraryItem(v = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [v]
+     */
+    function reviewOfLibraryItem(v) {
       return reviewOf(v && (v.state || v.reviewCount !== undefined) ? v : (v && v.review) || v);
     }
-    function appHeader(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function appHeader(props) {
       const { status, tab, url, busy, error, packMsg, packBusy, setUrl, setError, setSettingsTab, setTab, openSettings, backFromSettings, doLearn, exportKnowledgePack, openKb } = props;
       return h(
         'div',
@@ -81,8 +93,8 @@
                 'aria-label': t('header.urlAria'),
                 placeholder: t('header.urlPlaceholder'),
                 value: url,
-                onChange: (e = /** @type {any} */ (undefined)) => setUrl(e.target.value),
-                onKeyDown: (e = /** @type {any} */ (undefined)) => {
+                onChange: /** @param {any} [e] */ (e)=> setUrl(e.target.value),
+                onKeyDown: /** @param {any} [e] */ (e)=> {
                   if (e.key === 'Enter' && !busy && !isImeComposing(e)) doLearn(false);
                 },
                 disabled: !!busy,
@@ -113,7 +125,10 @@
       );
     }
 
-    function libraryPane(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function libraryPane(props) {
       const {
         library, visibleLibrary, current, libFilter, libStatus, libTag, libCollection, libReview, libQuery,
         kbSearchHits, kbSearchQ, kbSearchBusy, filtersActive,
@@ -136,7 +151,7 @@
             'div',
             { className: 'vg-lib-filter', role: 'tablist', 'aria-label': t('library.platformFilterAria') },
             (() => {
-              const hasGeneric = library.some((v = /** @type {any} */ (undefined)) => !['bilibili', 'youtube'].includes(v.platform));
+              const hasGeneric = library.some(/** @param {any} [v] */ (v)=> !['bilibili', 'youtube'].includes(v.platform));
               const tabs = [
                 ['all', t('library.filter.all')],
                 ['bilibili', t('library.filter.bilibili')],
@@ -148,7 +163,7 @@
                 const n =
                   k === 'all'
                     ? library.length
-                    : library.filter((v = /** @type {any} */ (undefined)) => (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
+                    : library.filter(/** @param {any} [v] */ (v)=> (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') === k).length;
                 return h(
                   'button',
                   tabButtonProps('libfilter', k, libFilter === k, tabKeys, setLibFilter, {
@@ -162,7 +177,7 @@
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: (e = /** @type {any} */ (undefined)) => setLibStatus(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.statusFilterAria'), value: libStatus, onChange: /** @param {any} [e] */ (e)=> setLibStatus(e.target.value) },
             [
               ['any', t('library.status.any')],
               ['done', t('library.status.done')],
@@ -173,13 +188,13 @@
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: (e = /** @type {any} */ (undefined)) => setLibReview(e.target.value) },
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.reviewFilterAria'), value: libReview, onChange: /** @param {any} [e] */ (e)=> setLibReview(e.target.value) },
             [['any', t('library.review.any')], ...REVIEW_STATES.map((s) => [s, t('overview.reviewState.' + s)])].map(([k, l]) => h('option', { key: k, value: k }, l))
           ),
           h(
             'select',
-            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: (e = /** @type {any} */ (undefined)) => setLibCollection(e.target.value) },
-            [['', t('library.collection.all')], ...[...new Set(library.flatMap((v = /** @type {any} */ (undefined)) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
+            { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: /** @param {any} [e] */ (e)=> setLibCollection(e.target.value) },
+            [['', t('library.collection.all')], ...[...new Set(library.flatMap(/** @param {any} [v] */ (v)=> (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
               h('option', { key: k, value: k }, l)
             )
           ),
@@ -191,8 +206,8 @@
               type: 'search',
               placeholder: t('library.searchPlaceholder'),
               value: libQuery,
-              onChange: (e = /** @type {any} */ (undefined)) => setLibQuery(e.target.value),
-              onKeyDown: (e = /** @type {any} */ (undefined)) => {
+              onChange: /** @param {any} [e] */ (e)=> setLibQuery(e.target.value),
+              onKeyDown: /** @param {any} [e] */ (e)=> {
                 if (e.key === 'Enter' && !isImeComposing(e)) runKbSearch();
               },
               'aria-label': t('library.searchAria'),
@@ -225,7 +240,7 @@
                   t('library.kbSearchSummary', { q: kbSearchQ || libQuery, n: kbSearchHits.length }),
                   h('button', { type: 'button', className: 'vg-link-btn', onClick: clearKbSearch }, t('library.clear'))
                 ),
-                kbSearchHits.slice(0, 8).map((hit = /** @type {any} */ (undefined)) =>
+                kbSearchHits.slice(0, 8).map(/** @param {any} [hit] */ (hit)=>
                   h(
                     'button',
                     {
@@ -250,7 +265,7 @@
           !library.length
             ? h('div', { className: 'vg-lib-empty' }, t('library.emptyTitle'), h('br'), t('library.emptyHint'))
             : visibleLibrary.length
-              ? visibleLibrary.map((v = /** @type {any} */ (undefined)) =>
+              ? visibleLibrary.map(/** @param {any} [v] */ (v)=>
                   h(
                     'div',
                     {
@@ -266,7 +281,7 @@
                         type: 'button',
                         className: 'vg-lib-open',
                         // Stop the bubbling row click from opening the same video twice.
-                        onClick: (ev = /** @type {any} */ (undefined)) => {
+                        onClick: /** @param {any} [ev] */ (ev)=> {
                           if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
                           return openVideo(v.id);
                         },
@@ -289,14 +304,14 @@
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.collections.slice(0, 5).map((c = /** @type {any} */ (undefined)) =>
+                          v.collections.slice(0, 5).map(/** @param {any} [c] */ (c)=>
                             h(
                               'button',
                               {
                                 key: c,
                                 type: 'button',
                                 className: 'vg-tag vg-collection-chip',
-                                onClick: (ev = /** @type {any} */ (undefined)) => {
+                                onClick: /** @param {any} [ev] */ (ev)=> {
                                   ev.stopPropagation();
                                   setLibCollection(c === libCollection ? '' : c);
                                   setLibQuery('');
@@ -311,14 +326,14 @@
                       ? h(
                           'div',
                           { className: 'vg-lib-tags' },
-                          v.tags.slice(0, 5).map((t = /** @type {any} */ (undefined)) =>
+                          v.tags.slice(0, 5).map(/** @param {any} [t] */ (t)=>
                             h(
                               'button',
                               {
                                 key: t,
                                 type: 'button',
                                 className: 'vg-tag',
-                                onClick: (ev = /** @type {any} */ (undefined)) => {
+                                onClick: /** @param {any} [ev] */ (ev)=> {
                                   ev.stopPropagation();
                                   setLibTag(t === libTag ? '' : t);
                                   setLibQuery('');

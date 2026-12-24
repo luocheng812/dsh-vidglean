@@ -7,27 +7,39 @@
      */
     const I18N_NS = 'dsh-vidglean';
 
-    function interpolate(text = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [text]
+     * @param {any} [params]
+     */
+    function interpolate(text,params) {
       if (text === null || text === undefined) return text;
       const s = String(text);
       if (!params) return s;
       return s.replace(/\{(\w+)\}/g, (m, name) => (params[name] === undefined || params[name] === null ? m : String(params[name])));
     }
 
-    /** Translate with the zh dictionary only (no locale service). */
-    function fallbackT(key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) {
+    /** Translate with the zh dictionary only (no locale service).
+     * @param {any} [key]
+     * @param {any} [params]
+     */
+    function fallbackT(key,params) {
       const s = /** @type {any} */ (ZH)[key];
       return interpolate(typeof s === 'string' ? s : key, params);
     }
 
     let t = fallbackT;
 
-    function setTranslator(fn = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [fn]
+     */
+    function setTranslator(fn) {
       t = typeof fn === 'function' ? fn : fallbackT;
     }
 
-    /** Bind the active translator to the DSH Client locale service (or fall back to zh). */
-    function bindLocale(locale = /** @type {any} */ (undefined)) {
+    /** Bind the active translator to the DSH Client locale service (or fall back to zh).
+     * @param {any} [locale]
+     */
+    function bindLocale(locale) {
       let bound = /** @type {any} */ (null);
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
@@ -38,7 +50,7 @@
         setTranslator(null);
         return;
       }
-      setTranslator((key = /** @type {any} */ (undefined), params = /** @type {any} */ (undefined)) => {
+      setTranslator(/** @param {any} [key] @param {any} [params] */ (key,params) => {
         let s;
         try {
           s = bound(key, params);

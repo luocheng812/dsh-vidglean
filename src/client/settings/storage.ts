@@ -1,4 +1,7 @@
-    function settingsStorage(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function settingsStorage(props) {
       const { status, storage, storageMsg, loadStatus, loadStorage, setStorageMsg, cleanStorage, openFolder, copyPath, importDir, importOverwrite, importBusy, setImportDir, setImportOverwrite, importKnowledgePack } = props;
       const st = storage;
       const env = status?.env || {};
@@ -100,8 +103,8 @@
               placeholder: t('st.importPackPlaceholder'),
               'aria-label': t('st.importPackAria'),
               value: importDir || '',
-              onChange: (e = /** @type {any} */ (undefined)) => setImportDir(e.target.value),
-              onKeyDown: (e = /** @type {any} */ (undefined)) => {
+              onChange: /** @param {any} [e] */ (e)=> setImportDir(e.target.value),
+              onKeyDown: /** @param {any} [e] */ (e)=> {
                 if (e.key === 'Enter' && !importBusy && !isImeComposing(e)) importKnowledgePack();
               },
               disabled: Boolean(importBusy),
@@ -111,7 +114,7 @@
           h(
             'label',
             { htmlFor: 'vg-st-import-overwrite', className: 'vg-row', style: { marginTop: 6, fontSize: 12, cursor: 'pointer' } },
-            h('input', { id: 'vg-st-import-overwrite', type: 'checkbox', checked: Boolean(importOverwrite), onChange: (e = /** @type {any} */ (undefined)) => setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
+            h('input', { id: 'vg-st-import-overwrite', type: 'checkbox', checked: Boolean(importOverwrite), onChange: /** @param {any} [e] */ (e)=> setImportOverwrite(e.target.checked), disabled: Boolean(importBusy) }),
             h('span', null, t('st.importPackOverwrite'))
           )
         ),

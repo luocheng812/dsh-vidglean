@@ -3,7 +3,10 @@
      * media ref and seek effect live in state.js (hooks are only allowed there).
      * Timestamp chips call openAt -> activePlayer.seek -> state.seek -> effect here.
      */
-    function mediaKind(meta = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [meta]
+     */
+    function mediaKind(meta) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;
       if (!f) return '';
       if (f.mp4 || f.video) return 'video';
@@ -11,7 +14,10 @@
       return '';
     }
 
-    function playerBar(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function playerBar(props) {
       const { meta, mediaRef, seek } = props;
       const kind = mediaKind(meta);
       if (!kind) return null;

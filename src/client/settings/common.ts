@@ -1,5 +1,9 @@
     /* ---------------- settings chrome: tab bar, heading, account status card ---------------- */
-    function settingsTabSub(k = /** @type {any} */ (undefined), props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [k]
+     * @param {any} [props]
+     */
+    function settingsTabSub(k,props) {
       const { account, settings, status, storage } = props;
       const acc = status?.account;
       if (k === 'bili') return acc?.bilibili?.loggedIn ? t('settings.sub.loggedIn') : t('settings.sub.loggedOut');
@@ -12,9 +16,15 @@
       return '';
     }
 
-    function settingsTabBar(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function settingsTabBar(props) {
       const { settingsTab, status, account, storage, settings, loadAccount, loadStorage, setSettingsTab, setSettingsMsg } = props;
-      function switchSettingsTab(k = /** @type {any} */ (undefined)) {
+/**
+       * @param {any} [k]
+       */
+      function switchSettingsTab(k) {
         setSettingsTab(k);
         setSettingsMsg('');
         if (k === 'bili' || k === 'youtube') loadAccount();
@@ -47,7 +57,10 @@
       );
     }
 
-    function accountCard(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function accountCard(props) {
       const { kind, account, loadAccount } = props;
       const acc = account?.[kind];
       let on = false,

@@ -1,7 +1,10 @@
     /* ---------------- in-page confirmation dialog + shared dialog focus helpers ---------------- */
     const DIALOG_FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-    function dialogFocusables(container = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [container]
+     */
+    function dialogFocusables(container) {
       if (!container || typeof container.querySelectorAll !== 'function') return [];
       try {
         return Array.prototype.slice.call(container.querySelectorAll(DIALOG_FOCUSABLE));
@@ -10,12 +13,18 @@
       }
     }
 
-    function dialogPrevent(ev = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [ev]
+     */
+    function dialogPrevent(ev) {
       if (ev && typeof ev.preventDefault === 'function') ev.preventDefault();
     }
 
-    /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled. */
-    function trapDialogTab(container = /** @type {any} */ (undefined), ev = /** @type {any} */ (undefined)) {
+    /** Keep Tab / Shift+Tab inside a dialog; returns true when the key was handled.
+     * @param {any} [container]
+     * @param {any} [ev]
+     */
+    function trapDialogTab(container,ev) {
       if (!ev || ev.key !== 'Tab') return false;
       const items = dialogFocusables(container);
       if (!items.length) {
@@ -45,8 +54,10 @@
      * Focus starts on the safe (cancel) button for danger prompts, Tab loops
      * inside the dialog, Esc / backdrop click cancels, and focus returns to the
      * element that opened the dialog once it closes.
-     */
-    function ConfirmDialog(props = /** @type {any} */ (undefined)) {
+
+      * @param {any} [props]
+      */
+    function ConfirmDialog(props) {
       const { dialog, onClose } = props;
       const boxRef = useRef(/** @type {any} */ (null));
       const cancelRef = useRef(/** @type {any} */ (null));
@@ -86,14 +97,17 @@
       const danger = dialog.tone === 'danger';
       const titleId = 'vg-confirm-title';
       const descId = 'vg-confirm-desc';
-      const close = (ok = /** @type {any} */ (undefined)) => {
+/**
+       * @param {any} [ok]
+       */
+      const close = (ok) => {
         if (typeof onClose === 'function') onClose(ok);
       };
       return h(
         'div',
         {
           className: 'vg-dialog-backdrop',
-          onClick: (ev = /** @type {any} */ (undefined)) => {
+          onClick: /** @param {any} [ev] */ (ev)=> {
             if (ev.target === ev.currentTarget) close(false);
           },
         },
@@ -107,7 +121,7 @@
             'aria-describedby': dialog.description ? descId : undefined,
             tabIndex: -1,
             ref: boxRef,
-            onKeyDown: (ev = /** @type {any} */ (undefined)) => {
+            onKeyDown: /** @param {any} [ev] */ (ev)=> {
               if (ev.key === 'Escape') {
                 dialogPrevent(ev);
                 if (typeof ev.stopPropagation === 'function') ev.stopPropagation();

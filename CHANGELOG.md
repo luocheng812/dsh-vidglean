@@ -4,6 +4,16 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (client 恢复函数 .length：默认参数改回 JSDoc 可选 @param — 2026-12-24)
+
+- **移除 client 全部 281 处 `param = /** @type {any} */ (undefined)` 默认值**，改为等价的 JSDoc **可选参数** 注解（`/** @param {any} [x] */`）：
+  - `function foo(x)` → 紧邻函数前插入/合并 JSDoc `* @param {any} [x]`；
+  - `const f = (x) => ...` → 函数声明前的 JSDoc；
+  - 对象属性/回调内联箭头 → `onChange: /** @param {any} [e] */ (e) => ...`；async 箭头为 `/** @param {any} [e] */ async (e) => ...`；
+  - `apply(ctx)` 方法 → 方法前 JSDoc。
+- 这样恢复了函数 `.length` 语义（默认参数会少算参数个数），严格类型检查仍 0 error，全部 648 用例通过；client 源码 6,089 → 6,452 行（大量 JSDoc 注释），`client.js` 380,393 字节。
+- 测试 static marker `function confirmDialog(opts)` / `function closeDialog(ok)` 同步回无默认值签名。
+
 ### Changed (client 编译选项对齐 + 文档数字校准 — 2026-12-24)
 
 - `tsconfig.client.json` 补上 `noFallthroughCasesInSwitch: true` 与 `forceConsistentCasingInFileNames: true`（与主配置对齐，0 error）。

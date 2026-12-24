@@ -2,11 +2,14 @@
 
     // Timestamp chips are keyboard-operable: role=button + Enter/Space with the
     // activation keys stopped so they cannot reach an enclosing control.
-    function tsA11y(onActivate = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [onActivate]
+     */
+    function tsA11y(onActivate) {
       return {
         role: 'button',
         tabIndex: 0,
-        onKeyDown: (e = /** @type {any} */ (undefined)) => {
+        onKeyDown: /** @param {any} [e] */ (e)=> {
           if (isActivationKey(e)) {
             e.preventDefault();
             e.stopPropagation();
@@ -16,7 +19,10 @@
         onClick: onActivate,
       };
     }
-    function viewOverview(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewOverview(props) {
       const { meta, busy, doDelete, doExport, doTabAction, favBusy, reviewBusy, saveTagsFor, setTagEdit, tagEdit, toggleFavorite, saveCollectionsFor, setCollectionEdit, collectionEdit, setReviewState } = props;
       if (!meta) return h('div', { className: 'vg-empty' }, t('overview.pick'));
       return h(
@@ -62,15 +68,15 @@
               'div',
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.tagsLabel')),
-              (meta.tags || []).map((t = /** @type {any} */ (undefined)) => h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
+              (meta.tags || []).map(/** @param {any} [t] */ (t)=> h('span', { key: t, className: 'vg-tag on' }, '#' + t)),
               h('input', {
                 className: 'vg-input',
                 style: { maxWidth: 240, padding: '4px 8px', fontSize: 11 },
                 placeholder: t('overview.tagsPlaceholder'),
                 value: tagEdit,
                 'aria-label': t('overview.tagsAria'),
-                onChange: (e = /** @type {any} */ (undefined)) => setTagEdit(e.target.value),
-                onKeyDown: async (e = /** @type {any} */ (undefined)) => {
+                onChange: /** @param {any} [e] */ (e)=> setTagEdit(e.target.value),
+                onKeyDown: /** @param {any} [e] */ async (e) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveTagsFor(meta.id, tagEdit)) setTagEdit('');
                   }
@@ -93,7 +99,7 @@
               { className: 'vg-row', style: { marginTop: 8 } },
               h('span', { className: 'vg-muted' }, t('overview.collectionsLabel')),
               (meta.collections || []).length
-                ? (meta.collections || []).map((c = /** @type {any} */ (undefined)) => h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
+                ? (meta.collections || []).map(/** @param {any} [c] */ (c)=> h('span', { key: c, className: 'vg-chip' }, '📁 ' + c))
                 : h('span', { className: 'vg-muted' }, t('overview.noCollections')),
               h('input', {
                 className: 'vg-input',
@@ -101,8 +107,8 @@
                 placeholder: t('overview.collectionsPlaceholder'),
                 value: collectionEdit,
                 'aria-label': t('overview.collectionsAria'),
-                onChange: (e = /** @type {any} */ (undefined)) => setCollectionEdit(e.target.value),
-                onKeyDown: async (e = /** @type {any} */ (undefined)) => {
+                onChange: /** @param {any} [e] */ (e)=> setCollectionEdit(e.target.value),
+                onKeyDown: /** @param {any} [e] */ async (e) => {
                   if (e.key === 'Enter' && !isImeComposing(e)) {
                     if (await saveCollectionsFor(meta.id, collectionEdit)) setCollectionEdit('');
                   }
@@ -174,7 +180,10 @@
       );
     }
 
-    function viewSummary(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewSummary(props) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       if (!current.summary?.text)
@@ -188,7 +197,10 @@
       return h('div', { className: 'vg-doc vg-summary' }, h(Markdown, { text: current.summary.text, meta }));
     }
 
-    function viewNotes(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewNotes(props) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
@@ -200,16 +212,20 @@
           h('br'),
           h('button', { className: 'vg-btn vg-btn-primary', disabled: !!busy, onClick: () => doTabAction('notes') }, t('action.extractNotes'))
         );
-      const ts = (sec = /** @type {any} */ (undefined), title = /** @type {any} */ (undefined)) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
-      const chapterEls = (n.chapters || []).map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => {
-        const points = (c.points || []).map((p = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
+/**
+       * @param {any} [sec]
+       * @param {any} [title]
+       */
+      const ts = (sec,title) => h('span', { className: 'vg-ts', title: title || '', ...tsA11y(() => openAt(meta, sec)) }, '[' + clock(sec) + ']');
+      const chapterEls = (n.chapters || []).map(/** @param {any} [c] @param {any} [i] */ (c,i) => {
+        const points = (c.points || []).map(/** @param {any} [p] @param {any} [j] */ (p,j) =>
           h(
             'li',
             { key: j },
             h('strong', null, p.title),
             t('punct.colon'),
             renderInline(p.detail, meta),
-            (p.evidence || []).map((e = /** @type {any} */ (undefined), k = /** @type {any} */ (undefined)) => h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']'))
+            (p.evidence || []).map(/** @param {any} [e] @param {any} [k] */ (e,k) => h('span', { key: k, className: 'vg-ts', title: e.quote, ...tsA11y(() => openAt(meta, e.t)) }, '[' + clock(e.t) + ']'))
           )
         );
         return h(
@@ -228,7 +244,7 @@
             h(
               'ul',
               null,
-              n.concepts.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
+              n.concepts.map(/** @param {any} [c] @param {any} [i] */ (c,i) => h('li', { key: i }, h('strong', null, c.term), t('punct.colon'), c.meaning, ' ', ts(c.t)))
             )
           )
         : null;
@@ -240,7 +256,7 @@
             h(
               'ul',
               null,
-              n.formulas.map((f = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, h('strong', null, f.name), t('punct.colon'), f.value, f.note ? t('notes.parenthetical', { note: f.note }) : '', ' ', ts(f.t)))
+              n.formulas.map(/** @param {any} [f] @param {any} [i] */ (f,i) => h('li', { key: i }, h('strong', null, f.name), t('punct.colon'), f.value, f.note ? t('notes.parenthetical', { note: f.note }) : '', ' ', ts(f.t)))
             )
           )
         : null;
@@ -252,7 +268,7 @@
             h(
               'ul',
               null,
-              n.tips.map((t = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, t))
+              n.tips.map(/** @param {any} [t] @param {any} [i] */ (t,i) => h('li', { key: i }, t))
             )
           )
         : null;
@@ -264,14 +280,17 @@
             h(
               'ul',
               null,
-              n.takeaways.map((t = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => h('li', { key: i }, t))
+              n.takeaways.map(/** @param {any} [t] @param {any} [i] */ (t,i) => h('li', { key: i }, t))
             )
           )
         : null;
       return h('div', { className: 'vg-doc' }, h('h2', null, n.title || meta.title), h('p', null, n.overview), chapterEls, concepts, formulas, tips, takeaways);
     }
 
-    function viewMindmap(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewMindmap(props) {
       const { current, meta, busy, doTabAction } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const n = current.notes;
@@ -291,12 +310,12 @@
           'div',
           { className: 'vg-map' },
           h('div', { className: 'vg-map-root' }, '🎯 ' + (n.title || t('mindmap.rootFallback'))),
-          (n.chapters || []).map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+          (n.chapters || []).map(/** @param {any} [c] @param {any} [i] */ (c,i) =>
             h(
               'div',
               { key: i, className: 'vg-map-branch' },
               h('div', { className: 'vg-map-node' }, h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, c.start)) }, clock(c.start)), h('strong', null, c.title)),
-              (c.points || []).map((p = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) =>
+              (c.points || []).map(/** @param {any} [p] @param {any} [j] */ (p,j) =>
                 h(
                   'div',
                   { key: j, className: 'vg-map-branch vg-map-leaf' },
@@ -310,7 +329,10 @@
       );
     }
 
-    function viewCards(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewCards(props) {
       const { current, meta, busy, doTabAction, flashOpen, setFlashOpen } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const cards = current.cards || [];
@@ -326,7 +348,7 @@
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 6 } }, t('cards.countHint', { n: cards.length })),
-        cards.map((c = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) => {
+        cards.map(/** @param {any} [c] @param {any} [i] */ (c,i) => {
           const open = Boolean(flashOpen[i]);
           // The question block is a native disclosure button (Enter/Space come for
           // free). The answer region is its sibling, so the timestamp chip inside
@@ -342,7 +364,7 @@
                 className: 'vg-flash-toggle',
                 'aria-expanded': open,
                 'aria-controls': answerId,
-                onClick: () => setFlashOpen((o = /** @type {any} */ (undefined)) => ({ ...o, [i]: !o[i] })),
+                onClick: () => setFlashOpen(/** @param {any} [o] */ (o)=> ({ ...o, [i]: !o[i] })),
               },
               h('span', { className: 'vg-flash-q' }, i + 1 + '. ' + c.q),
               h('span', { className: 'vg-flash-tip' }, open ? t('quiz.hideAnswer') : t('cards.showAnswer') + (c.tag ? ' · ' + c.tag : ''))
@@ -366,7 +388,10 @@
       );
     }
 
-    function viewQuiz(props = /** @type {any} */ (undefined)) {
+/**
+     * @param {any} [props]
+     */
+    function viewQuiz(props) {
       const { current, meta, busy, doTabAction, quizShow, setQuizShow } = props;
       if (!current) return h('div', { className: 'vg-empty' }, t('view.noSelection'));
       const quiz = current.quiz || [];
@@ -382,12 +407,12 @@
         'div',
         { className: 'vg-doc' },
         h('div', { className: 'vg-muted', style: { marginBottom: 8 } }, t('quiz.countHint', { n: quiz.length })),
-        quiz.map((q = /** @type {any} */ (undefined), i = /** @type {any} */ (undefined)) =>
+        quiz.map(/** @param {any} [q] @param {any} [i] */ (q,i) =>
           h(
             'div',
             { key: i, className: 'vg-card' },
             h('div', { style: { fontWeight: 600, marginBottom: 6 } }, i + 1 + '. ' + q.q),
-            (q.options || []).map((o = /** @type {any} */ (undefined), j = /** @type {any} */ (undefined)) => {
+            (q.options || []).map(/** @param {any} [o] @param {any} [j] */ (o,j) => {
               const letter = String.fromCharCode(65 + j);
               const raw = String(o);
               const shown = raw.replace(/^[A-Z][.、)．]\s*/, '');
@@ -399,7 +424,7 @@
               { className: 'vg-row', style: { marginTop: 8 } },
               h(
                 'button',
-                { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow((s = /** @type {any} */ (undefined)) => ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
+                { className: 'vg-btn vg-btn-sm', onClick: () => setQuizShow(/** @param {any} [s] */ (s)=> ({ ...s, [i]: s[i] ? '' : q.answer || 'show' })) },
                 quizShow[i] ? t('quiz.hideAnswer') : t('quiz.showAnswer')
               ),
               q.t ? h('span', { className: 'vg-ts', ...tsA11y(() => openAt(meta, q.t)) }, '[' + clock(q.t) + ']') : null
