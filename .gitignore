@@ -44,8 +44,12 @@ coverage/
 # local release artifacts (built zip/tgz, checksums)
 dist/
 
-# scratch directory used by scripts/build-host.mjs
+# scratch directory used by scripts/build-host.ts
 .tmp-host-build/
 
 # scratch/temp files used during local audits and builds
 .tmp-*
+# common scratch names that do not start with a dot (never inside src/)
+*.tmp
+tmp/
+.cache/

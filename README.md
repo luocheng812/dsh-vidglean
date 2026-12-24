@@ -194,17 +194,17 @@ src/
                      summarize.js · notes.js · cards.js · quiz.js · ask.js · markdown.js
     settings/        settings.js · validate.js · cookie-files.js
     runtime/         state.js · jobs.js · environment.js · account.js · storage.js
-    http/            http.js · router.js · routes/{status,library,storage,account,settings,jobs}.js
+    http/            http.js · router.js · routes/{status,home,library,storage,account,settings,jobs,kb,yt-login}.js
     pipeline.js      21 行的 ingest 分发器：PlatformAdapter 注册表（getAdapter → adapter.prepare）
     ops.js           操作编排：ingest/summary/notes/cards/quiz/ask/ask-all/learn/export/delete
     tools.js         vidglean 工具定义（defineTool schema + action 分发）
     format.js        vidglean 文本结果格式化
-  client/            客户端（React h()）源码，23 个分片（4 个子目录），由 scripts/build-client.ts 拼接
+  client/            客户端（React h()）源码，28 个分片（4 个子目录），由 scripts/build-client.ts 拼接
     bundle-header.js / styles.js / state.js / video-actions.js / settings-actions.js /
     app-shell.js / study-app.js / panel-apply.js           # 入口、状态与动作
     components/         confirm-dialog.js                   # ConfirmDialog + 焦点陷阱工具
     lib/                api.js / format.js / markdown.js / i18n.js / i18n-zh.js / i18n-en.js   # 纯工具（HTTP、时间/字节格式化、Markdown 渲染、i18n 字典）
-    views/              views-study.js / views-session.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅）
+     views/              views-study.js / views-session.js / views-home.js / views-player.js / views-kb*.js  # 内容视图（概览/总结/笔记/导图/闪卡/自测；原文/追问/进度/横幅；知识库首页/播放器/KB）
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试，strict:true）
 tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
@@ -230,11 +230,11 @@ locale/              界面文案 en.json / zh.json
 - `src/host/ai`：文本 → 模型 → 文本。纯函数子集（prompts/json/timestamps/markdown）不依赖 media 或磁盘。
 - `src/host/settings`：设置 schema 3、凭据记录、schema 2 迁移、临时 cookies 文件、POST 校验。
 - `src/host/runtime`：进程级状态与诊断（ctx 绑定、任务 Map、环境探测缓存、登录态缓存、存储统计）。
-- `src/host/http`：传输层（JSON/2 MiB body、36 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、6 个按资源拆的 handler）。
+- `src/host/http`：传输层（JSON/2 MiB body、36 条路由表含 `POST /ask-all`、`POST /yt-login`、`GET /yt-login`、`POST /yt-login/finish`、`POST /yt-login/cancel`、`GET /knowledge-home`、`GET /media` + 统一错误边界、9 个按资源拆的 routes handler 文件）。
 - `src/host/pipeline.js` + `ops.js` + `tools.js`：入口薄壳与编排（两条入口共用同一套 `op*`）。
 - `src/client/`：浏览器面板源码，按领域分 `lib/`（纯工具）· `views/`（内容视图）· `settings/`（设置面板 + 路由）与根级入口/状态/动作；`pnpm run build` 生成根 `client.js`，运行期只加载 `client.js`。
 - `media/whisper*.js`：本地 Whisper（sherpa-onnx-node + ONNX 模型）；`media/youtube.js` 直接调用独立 yt-dlp；`media/qr.js` 纯 JS 二维码。**没有 Python。**
-- `scripts/`、`test/` 与 `docs/` 的大部分是开发用，不进 npm 包；仅 `docs/ARCHITECTURE.md` / `docs/PUBLISHING.md` / `docs/PROVENANCE.md` 随包（见 `files` 白名单）。
+- `scripts/`、`test/` 与 `docs/` 的大部分是开发用，不进 npm 包；随包的只有 `docs/ARCHITECTURE.md` / `docs/PUBLISHING.md` / `docs/PROVENANCE.md` / `docs/DETAIL.md`、`README.md` / `README.zh.md`、`CHANGELOG.md` 与 `preview.svg`（见 `files` 白名单；详情页不声明 `meta.detail`，回退到 `README.md`，其余仓库文档只在 GitHub 上看）。
 - `THIRD-PARTY-NOTICES.md`：第三方许可声明。分发包里保留的合规文本，不参与运行；`LICENSE` 是本项目自己的 MIT 许可。
 
 依赖方向（单向，无环；`test/host/release.test.ts` 有断言守住）：
@@ -272,6 +272,7 @@ shared  → node:* only
 
 | 文档                                               | 看什么                                                             |
 | -------------------------------------------------- | ------------------------------------------------------------------ |
+| [README.zh.md](README.zh.md)                       | 中文版入口标识（主 README 本身即中文，完整内容见 README.md）       |
 | [docs/DETAIL.md](docs/DETAIL.md)                   | 深度使用指南：SM-2 复习、主题树、per-site 设置、知识包 merge、导出 |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)       | 架构、模块职责、数据流、安全边界、已知缺口                         |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)       | 开发环境、pnpm 强制、ESLint/TS 规范、测试分层、提交规范            |

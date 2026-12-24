@@ -44,8 +44,8 @@ pnpm run check
 # = verify:pnpm → build:check → format:check → typecheck → lint（--max-warnings=0）→ test（node --test）→ verify:pack
 ```
 
-- CI：`.github/workflows/ci.yml` 的 7 个 job：6 矩阵（ubuntu-latest + windows-latest × Node 22/24/26）+ 1 个 ubuntu Node 24 覆盖率门禁 `coverage`（`timeout-minutes: 25`，同 ref 并发会取消旧 run）在**发版 commit/tag 上**必须 success：`gh run list --limit 3`。
-- `pnpm run verify:pack`（内部 `pnpm pack` 到临时目录后读 JSON 清单）校验 tarball 白名单：必须含 `index.js`、`client.js`、`src/host/**`、`locale/*.json`、`icon.svg`、`cordis.patch.yml`、`README.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md`、`docs/PROVENANCE.md`、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`package.json`；不打包 `src/client/**`、`test/`、`scripts/`、`.github/`。`docs/PUBLISHING.md` 已列入 `files`（随包分发，方便维护者）。
+- CI：`.github/workflows/ci.yml` 的 7 个必绿检查：6 矩阵（ubuntu-latest + windows-latest × Node 22/24/26）+ 1 个 ubuntu Node 24 覆盖率门禁 `coverage`（`timeout-minutes: 25`，同 ref 并发会取消旧 run）在**发版 commit/tag 上**必须 success：`gh run list --limit 3`；另有 `e2e` job（`continue-on-error`）作为可选质量信号。分支保护实测正是这 7 项。
+- `pnpm run verify:pack`（内部 `pnpm pack` 到临时目录后读 JSON 清单）校验 tarball 白名单：必须含 `index.js`、`client.js`、`src/host/**`、`locale/*.json`、`icon.svg`、`cordis.patch.yml`、`README.md`、`README.zh.md`、`CHANGELOG.md`、`docs/ARCHITECTURE.md`、`docs/PUBLISHING.md`、`docs/PROVENANCE.md`、`docs/DETAIL.md`、`preview.svg`、`LICENSE`、`THIRD-PARTY-NOTICES.md`、`package.json`；不打包 `src/client/**`、`test/`、`scripts/`、`.github/` 与其余开发文档。
 - `package.json` 的 `prepublishOnly` = `pnpm run check`（npm publish 前自动再跑一次）。
 
 ## 3. 发版步骤（推荐顺序）
@@ -56,7 +56,7 @@ pnpm run check
 4. **bump**：`pnpm run release`（bumpp 10.4.1，confirm 会让确认；CI/非交互可用 `npx bumpp patch --yes --execute "pnpm run check"`）。`pnpm-lock.yaml` 不参与 bump（无 root version）；若升级依赖用 `pnpm add` / `pnpm remove` 更新 lock。生成 `chore(release): vX.Y.Z` commit + `vX.Y.Z` annotated tag；**不 push**。
 5. **确认 tag 指向最终 commit**：先改 docs 再 bump，tag 才会直接指向最终版（0.1.2 曾因 docs 提交在 bump 之后重打过三次 tag）。**tag 一旦推送就不回改**（与 §1「已发布 tag 不回改」一致）：若推送后才发现漏了文档，发下个 patch，不要 `git tag -f` / force push 已发布的 tag。只有**本地未推**的 tag 才允许重打。
 6. **推送**：`git push --follow-tags origin main`（或 `git push origin main && git push origin vX.Y.Z`）。
-7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个 job success（用 GitHub API `actions/runs`）。
+7. **等 CI**：`gh run list --limit 3` 确认 tag/commit 的 7 个必绿检查 success（用 GitHub API `actions/runs`；e2e 可选）。
 8. **GitHub Release**：`node scripts/release-notes.ts --out notes.md` 生成 UTF-8 notes（从 CHANGELOG 该版本段 + compare 链接；Windows 上别用 `>` 重定向，PowerShell 会写 UTF-16LE 带 NUL），再 `gh release create vX.Y.Z --title "vX.Y.Z — <一句话>" --notes-file notes.md`；核对 `gh release view vX.Y.Z --json tagName,isDraft,isPrerelease`。**不是 draft、不是 prerelease** 才是正式发布。
 9. **npm publish**（可选 / 需要凭据）：`npm login` → `npm publish --access public`。`prepublishOnly` 自动跑 `pnpm run check`。发布后 `npm view dsh-vidglean version` 应为 X.Y.Z；再在 DSH 里用 `dsh plugin --profile desktop add dsh-vidglean` 验证可安装（发布后）。
    - **当前未发布**：本机 `npm whoami` 未登录（ENEEDAUTH）、无 `~/.npmrc` / `NPM_TOKEN`；npm registry 对 `dsh-vidglean` 返回 404。要发布得先有 npm 账号登录态（或让维护者配 token）。
@@ -76,7 +76,7 @@ pnpm run check
 - [ ] `CHANGELOG.md` 顶部是 `## [X.Y.Z] - YYYY-MM-DD`（发版时把 `[Unreleased]` 段并进本次条目，不留未发布的 Unreleased 段）
 - [ ] README / ARCHITECTURE / package.json 三处版本一致（pnpm-lock 无 root 版本）；`pnpm-lock.yaml` 已随依赖变更更新
 - [ ] `pnpm run check` 全绿（build:check / format / typecheck / lint / test / verify:pack）
-- [ ] CI 7 个 job：6 矩阵（ubuntu/windows × 22/24/26）+ coverage 门禁 success
+- [ ] CI 7 个必绿检查：6 矩阵（ubuntu/windows × 22/24/26）+ coverage 门禁 success
 - [ ] tag 是 annotated 且指向 `main` 最新 commit；`gh release view` 非 draft 非 prerelease
 - [ ] Release notes 含「新增/修复/未验证」
 - [ ] 若要发 npm：`npm whoami` 已登录；`npm publish --access public` 后 `npm view dsh-vidglean version` 一致

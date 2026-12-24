@@ -120,7 +120,7 @@ test('ARCHITECTURE key numbers equal docs-counts computed from the tree', () => 
   assert.equal(num(total[1]), COUNTS.hostModules + 1, 'host file total = host modules + index.js');
   assert.equal(num(total[2]), COUNTS.hostPlusIndexLines, 'host + index line total');
   assert.equal(num(total[3]), COUNTS.hostLines, 'src/host line total');
-  assert.equal(num(total[4]), COUNTS.indexLines, 'index.js line count');
+  assert.equal(num(total[4]), COUNTS.indexLines, 'index.ts source line count');
   const row = arch.match(/另有 ([\d,]+) 个客户端分片 ([\d,]+) 行、([\d,]+) 个测试文件 ([\d,]+) 用例/);
   assert.ok(row, 'ARCHITECTURE should state client fragments and test totals');
   assert.equal(num(row[1]), COUNTS.clientFragments, 'client fragment count');
@@ -144,6 +144,15 @@ test('ARCHITECTURE key numbers equal docs-counts computed from the tree', () => 
   for (const n of i18nMentions) assert.equal(n, COUNTS.i18nKeys, `ARCHITECTURE i18n key count ${n} != dictionaries ${COUNTS.i18nKeys}`);
   const readme = readFileSync(join(ROOT, 'README.md'), 'utf8');
   assert.ok(readme.includes(`${COUNTS.routes} 条路由`), `README should state the current route count (${COUNTS.routes})`);
+  // Static counts outside ARCHITECTURE are drift-prone; derive them from the tree/build output.
+  assert.ok(readme.includes(`${COUNTS.clientFragments} 个分片`), 'README directory tree states the current client fragment count');
+  const clientBytes = statSync(join(ROOT, 'client.js')).size;
+  const useStateCalls = (readFileSync(join(ROOT, 'client.js'), 'utf8').match(/useState\(/g) || []).length;
+  const perf = readFileSync(join(ROOT, 'docs/PERFORMANCE.md'), 'utf8');
+  assert.ok(perf.includes(`${clientBytes.toLocaleString('en-US')} 字节`), 'PERFORMANCE states the current client.js byte size');
+  assert.ok(perf.includes(`${useStateCalls} 个`), 'PERFORMANCE states the current useState call count');
+  const routesDir = readdirSync(join(ROOT, 'src/host/http/routes')).filter((f) => f.endsWith('.ts'));
+  assert.ok(readme.includes(`${routesDir.length} 个按资源拆的`), 'README states the current routes handler file count');
 });
 
 test('README documents ask-all/topK and the meta-lock env knobs; CONTRIBUTING names every host test file', () => {

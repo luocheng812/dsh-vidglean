@@ -1,6 +1,8 @@
 # VidGlean 观笺 — 深度使用指南
 
 > 面向已经装好插件、想用顺手的读者。安装步骤见 [README](../README.md)；内部结构与模块职责见 [ARCHITECTURE](ARCHITECTURE.md)；本文只讲怎么用与排错。
+>
+> **文件定位**：这是仓库/发行包里的「深度使用指南」（README 文档地图指向它），**不是** DSH 插件详情页的 `meta.detail` 单图文档。`locale/*.json` 故意不声明 `meta.detail`，详情页回退到 `README.md`；根 `preview.svg` 是 README 头图的面板示意，同样不是官方单图详情规格里的预览图。
 
 ## 1. 一份视频的完整生命周期
 

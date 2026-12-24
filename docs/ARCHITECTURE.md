@@ -106,7 +106,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 ### 2.3 TypeScript 源码与类型门禁
 
-- **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
+- **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（62 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
 - - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`、两份 `.mjs` 配置，**`strict: true`**，0 error）+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**，0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strict:true`**，0 error）。三个均 0 error；三份配置的 strict 子项（含 `useUnknownInCatchVariables` / `noImplicitThis`）全部开启。
 - **显式 `any` 已清零**（2026-12-24）：host、scripts、tests、client 源码再无 `: any` / `as any` / `<any>` / `any[]` / JSDoc `any`（`word-boundary any` 的剩余命中都是注释散文、i18n 文案与筛选值 `'any'`）；领域模型集中在 `src/host/shared/types.ts`，client 侧共享类型在 `types/client-globals.d.ts`。
@@ -126,7 +126,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 - ESLint 9 flat config；`eslint . --max-warnings=0`（warning 即失败）。
   - 全文件（含生成的 `client.js`）：`eqeqeq`、`no-var`、`prefer-const`、`no-throw-literal`、`no-return-await`、`no-unneeded-ternary`、`no-useless-return`、`no-loop-func`、`no-useless-concat`、`object-shorthand`。
   - 仅宿主/测试/脚本：`prefer-template`、`no-shadow`、`no-param-reassign(props:false)`、`consistent-return`。
-  - `client.js` 是 25 个片段拼接的生成物，`src/client/**` 不单独 lint（闭包跨文件），只在重建后整体 lint；`prefer-template` 对其关闭（历史字符串拼接 519 处，单独特化无收益）。
+  - `client.js` 是 28 个片段拼接的生成物，`src/client/**` 不单独 lint（闭包跨文件），只在重建后整体 lint；`prefer-template` 对其关闭（历史字符串拼接，单独特化无收益）。
 - 类型门禁见 §2.3；JSDoc 用 `@param` / `@returns` 标注公开函数，tsc 的 `checkJs` 兜底。
 - 约定：依赖只能向下（§2.1）；磁盘布局只经 `library/store.js`；`shared/` 只 import `node:*`；每个域一个目录、一文件一职责；测试用 `node:test` + `node:assert/strict` + `mkdtemp` 隔离 `VIDGLEAN_HOME`，网络/进程一律注入 fake。详见 `docs/CONTRIBUTING.md`。
 - 文档：`test/host/docs.test.ts` 守 README/docs 相对链接、版本串、当前工具名、5 份新文档存在与 ESLint/pnpm 配置存在；并从 `scripts/docs-counts.ts` 的 `collectDocsCounts()` 动态取数（host 模块 / 行数、client 分片 / 行数、测试数 / 文件数、路由数、i18n key 数）与本文断言一致；文档头不得残留旧版本带（`0.4.x`/`0.5.x` 等，CHANGELOG 历史除外）；README 必须写 `ask-all`/`topK` 与 meta 锁环境变量，CONTRIBUTING 的宿主测试表必须点名 `test/host/` 下每个测试文件。
@@ -141,7 +141,7 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
   - 凭据服务通过 `ctx.get('credentials')` 可选读取（不存在时降级，见 §8）；
   - `ctx.effect` / `ctx.inject` 返回 disposer，卸载时注销工具、路由与状态。
 - Client 侧（`src/client/panel-apply.js` → `client.js`）：`ctx.slots.inject('sidebar.panellist')` 注册「观笺」；`ctx.slots.inject('main')` 注册 `StudyApp`；`ctx.effect` 注入 `<style data-dsh-vidglean>`；`window.__ModuleLoader__.load({id:'dsh-vidglean', factory})`。
-- 包清单：`main` 与 `exports["."]` → 根 `index.js`；`exports["./client"]` → 根 `client.js`；`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'`、`peerDependencies["@deepseek-ai/dsh-tools"]="^0.3.0-rc.4"`。
+- 包清单：`main` 与 `exports["."]` → 根 `index.js`；`exports["./client"]` → 根 `client.js`；`dsh.bundle.patch=./cordis.patch.yml`、`dsh.client.platform='web'` + `dsh.client.inject`（客户端加载图声明 locale / slots / sidebar 依赖包，非 Cordis 服务注入）、`peerDependencies["@deepseek-ai/dsh-tools"]="^0.3.0-rc.4"`。
 - 宿主测试从具体模块导入（`index.js` 的 `apply`、`src/host/runtime/{jobs,environment,state}.js`、`src/host/settings/validate.js`、`src/host/library/{store,knowledge}.js`、`src/host/media/{youtube,platforms}.js`、`src/host/ai/{llm,prompts,json}.js`、`src/host/ops.js` 等），不再有 `__testOps` 测试门面。
 
 ## 4. 两条入口、一套 op
@@ -299,9 +299,9 @@ keepMedia? 下载媒体（B 站 DASH→m4s+m4a→mux mp4；yt-dlp ≤ 设置高�
   - `lib/`：`api.js`（apiGet/apiPost）· `format.js`（时间/字节/平台标签/SETTINGS_TABS）· `markdown.js`（renderInline/Markdown）· `i18n.js` / `i18n-zh.js` / `i18n-en.js`（字典/翻译助手）。
   - `views/`：`views-kb.js` / `views-kb-parts.js`（KB 展示件：内联图标、状态 pill、统计卡、命中卡、答案引用渲染）/ `views-kb-data.js`（索引与数据页）· `views-study.js`（概览/总结/笔记/导图/闪卡/自测）· `views-session.js`（原文/追问/进度/横幅；原 `views-ask.js`，4 个组件只有 1 个是 ask，改名）· `views-home.js`（知识库首页：统计/今日复习/概念索引/最近更新）· `views-player.js`（`mediaKind`/`playerBar` 站内 `<video>`/`<audio>`，纯视图不调 hooks）。
   - `settings/`：`common.js`（settingsHead/settingsTabBar/accountCard）· `bili.js` · `youtube.js` · `transcribe.js` · `storage.js` · `router.js`（`viewSettings` dispatcher；原 `settings-view.js`）。
-  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `pnpm run build`（`scripts/build-client.ts` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——实测 SHA-256 `356D4338…D34C17`）。
+  - 仓库里不手改 `client.js`；改 `src/client/**` 后运行 `pnpm run build`（`scripts/build-client.ts` 按 `CLIENT_ORDER` 拼接并 Prettier 格式化，输出根 `client.js`；移动/改名只动文件、不动内容时产物字节不变——当时实测 SHA-256 `356D4338…D34C17`，当前值以 `Get-FileHash client.js` 为准）。
 - 使用 `React.createElement`（别名 `h`），无 JSX、无 bundler、无运行期依赖；CSS class 前缀 `vg-`，样式注入 `<style data-dsh-vidglean>`。
-- `StudyApp()` 持有 state（56 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
+- `StudyApp()` 持有 state（57 个 useState 槽位）：status/library/current/tab/busy/logs/error/flashOpen/quizShow/question/askBusy/settings/settingsTab/account/storage/libFilter/libStatus/libTag/libQuery/kbSearchHits/kbSearchQ/qr/jobProgress/dialog…；各 view/settings 组件为独立函数，只接收自己需要的 props。
 - 布局：顶栏（观笺+v{version}、账号 pills、输入框、一键学习/仅转写/设置/导出知识包）→ 左侧资料库（平台筛选/状态/搜标题/搜正文/标签 chips）→ 右侧 8 个学习 content tabs（概览、AI 总结、知识点、思维导图、闪卡、自测、原文、追问；另有 **知识库** 视图 `tab === 'kb'` 与进度页 `tab === 'progress'`）或 4 设置 tabs（B站/YouTube/转写与模型/存储与依赖）。
 - 轮询：`pollJob` 1.2 s 一次；每次带出 `job.progress` → `jobProgress`，`runJob` 结束清空；进度页运行中渲染 `role="progressbar"`（measured: aria-valuenow + 百分比；否则 indeterminate 动画条）与「取消任务」按钮（`POST /jobs/cancel`）；2 小时超时；`cancelled` 单独处理。异步回写（ask/tags/favorite/生成）按 id 防护。
 - **跨视频问答 UI（UX round 6，0.6.0 Unreleased）**：侧栏旧的「💬 全库提问」按钮 / `askAllPanel` 浮层与 `askAllOpen/askAllQ/askAllResult/askAllBusy` 四个 state 槽位已删除（56 → 52 槽）；全库问答只剩 **知识库 → 全库问答** tab。`KbApp` 自己的 `runAsk` 走 `POST /jobs {action:'ask-all', question, ...filters}`，随后每 1.2 s `GET /job?id=` 轮询：running 时显示 `progressBlock(askProgress)`（`progress.phase.ask` 等）与日志（`role=log`，复用 `.vg-log`）和「取消任务」按钮（`POST /jobs/cancel {id}`；取消不算错误，不弹失败横幅），done 后把 `result` 渲染为答案 + 引用 + 来源。空问题 / IME Enter 不提交，`askRef` 同步锁防同 tick 重复 POST。挂载时 `GET /jobs?list=1` 接回的 `ask-all` job 完成后写 `kbAskSeedRef.current = {question, result}` 并 `setTab('kb')`，`KbApp` 首次挂载消费该 seed 直接显示带引用的答案。EN 错误沿用 `err.code` → `errorText` → `error.code.*`（JOB_CONFLICT 等）；ASR 模型选项与 host 对齐：`tiny` / `base` / `small` / `medium` / `large-v3`（未知值回显）。

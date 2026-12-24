@@ -4,6 +4,14 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (DSH bundle 规范符合性收尾 — 2026-12-24)
+
+- **交付物齐全**：新增 `README.zh.md`（中文入口标识，主 README 本身即中文，避免两份长文档分叉），加入 `package.json#files`、README 文档地图与 `scripts/verify-pack.ts` 的 required 清单；`docs/DETAIL.md` 开头明确「深度使用指南 ≠ 官方 `meta.detail` 单图文档」，根 `preview.svg` 是 README 头图，详情页仍按官方允许的 README fallback。
+- **客户端加载图显式化**：`dsh.client` 补 `inject`（`@deepseek-ai/dsh-client-locale` / `dsh-client-ui-slots` / `dsh-client-ui-entry-customization` / `dsh-client-ui-sidebar`），与 `client.js` 里 `inject:['slots','locale']` 及 sidebar/main slot 的使用对齐；`verify-pack.ts` 新增 `dsh.client.inject` 类型校验（防止只在 DSH 运行期才暴露的错误）。
+- **门禁加固**：`check-pnpm.ts` 改为以 `npm_config_user_agent` 为准并比对 `packageManager` 精确版本（此前路径含 pnpm 字样即可绕过、且不校验版本）；`release.test.ts` 的 icon 用例补透明/无底色断言；`docs.test.ts` 增加 README 分片数 / routes handler 数 / `PERFORMANCE.md` 的 client.js 字节数与 useState 数的动态断言（原为无人守的静态数字）。
+- **文档与 CI 去漂移**：修正 README（23→28 分片、6→9 routes handler、随包文件清单）、ARCHITECTURE（60→62 模块、25→28 片段、56→57 useState、包清单与历史哈希措辞）、PERFORMANCE（399,236 字节 / 83 useState）、CONTRIBUTING（37 文件、删 `docs/design` 过时说明）、ROADMAP（P0-B 反向现状改为已交付、CI 措辞）、PUBLISHING（7 个必绿检查 + e2e 可选、tarball 清单）、ci.yml（删 Node 20 / 旧覆盖率数字注释）；`.gitignore` 补 `*.tmp` / `tmp/` / `.cache/`，修 `.prettierignore` 与 .gitignore 的 `.mjs` 过时脚本名。清理 30 个被忽略的 `.tmp-*` 本地审计残留（不进提交）。
+- 显式不改：`src/client` 分片仍不单独 lint（闭包切片，靠生成的 `client.js` + tsc 守），`meta.detail` 仍不声明，`.js` 同目录产物布局不动（理由见 README/ARCHITECTURE）。
+
 ### Added (复习历史 reviews.jsonl + 冲突值明细 — 2026-12-24)
 
 - **每日复习统计**：`store.setReview` 每次被接受的复习都会向数据根 `reviews.jsonl` 追加一行 `{ at, id, state, grade }`（grade 为归一后的 SM-2 质量或 `null`；best-effort，写失败不影响复习本身）。`readReviewLog(max=5000)` 读取并跳过坏行；`knowledgeHome()` 新增 `stats.reviewsToday` / `stats.reviewsLast7Days` 与 `reviewHistory`（近 14 个本地自然日，按天计数、零填充）；首页 hero 新增「复习记录（近 14 天）」细条与今日/近 7 天徽标（i18n zh/en 各 +3 key）。不是连续打卡 streak，也不在删除视频时改写历史。

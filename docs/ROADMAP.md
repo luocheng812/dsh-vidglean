@@ -35,17 +35,14 @@
 - 步骤：
   1. 决定版本号（本轮是内部重构，建议 0.7.0 minor 或 0.6.1 patch；**需用户拍板**）。
   2. 把 CHANGELOG [Unreleased] 段改为 [X.Y.Z] - 日期，同步 README 顶端、docs/ARCHITECTURE.md 三处版本串（release.test.ts 会断言，当前期望 0.6.0 则必须同批改）。
-  3. 按 docs/PUBLISHING.md §3：git push --follow-tags origin main → 等 7 个 CI job success → gh release create vX.Y.Z → npm publish --access public（需 npm login）。
+  3. 按 docs/PUBLISHING.md §3：git push --follow-tags origin main → 等 7 个必绿 CI 检查（6 条 check 矩阵 + coverage；e2e 为可选）success → gh release create vX.Y.Z → npm publish --access public（需 npm login）。
   4. 验证：npm view dsh-vidglean version == X.Y.Z；dsh plugin --profile desktop add dsh-vidglean（新机器/新 profile）可装。
 - 验收：别的 DSH 实例能一条命令装上；本机 link 安装不受影响。
 
 ### P0-B 文档树
 
-- 现状：package.json 的 files 不含 docs/DETAIL.md，仓库也没有 preview.svg / README.zh.md；release.test.ts:123 断言 !pkg.files.includes('docs/DETAIL.md')。
-- 方案（二选一，先和你确认）：
-  - A. 按项目现状，只补 docs/DETAIL.md（深度使用说明）与 preview.svg，并把 docs/DETAIL.md 加进 package.json#files 与 README 文档地图；同步调整 release.test.ts:123 的断言。
-  - B. 如果坚持「插件交付物清单（AGENTS 全局准则）要 README.zh.md / DETAIL.md / preview.svg」，则三件一起补，README.md 可保留为主，README.zh.md 或删除或作为中文版。
-- 验收：pnpm run check 全绿；README 文档地图新增该行；docs.test 的链接/标题/表格一致性通过。
+- **已交付（原计划保留作为验收记录）**：按 A 方案 + 清单约定补齐全部三件——`docs/DETAIL.md`（深度使用指南）与 `preview.svg` 已加入 `package.json#files`、README 文档地图与 `verify-pack` 校验；`README.zh.md` 作为中文入口标识同样随包。详情页仍**不声明** `meta.detail`，回退到 `README.md`（官方允许），故这两个文件不属于官方单图详情规格；`docs/DETAIL.md` 开头已写明定位。
+- 验收：pnpm run check 全绿；README 文档地图含该行；docs.test 的链接/标题/表格一致性通过；verify-pack 要求三者随包。
 
 ## 2. P1-A SM-2 间隔重复（最高价值）
 

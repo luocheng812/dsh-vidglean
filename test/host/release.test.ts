@@ -159,6 +159,8 @@ test('icon is an original 36x36 transparent LineIcon with no brand fill', () => 
   assert.match(svg, /height="36"/);
   assert.match(svg, /viewBox="0 0 36 36"/);
   assert.equal(/<rect|<text|<style|<image|<script|foreignObject/i.test(svg), false);
+  assert.match(svg, /<svg[^>]*fill="none"/, 'icon background is transparent, not a filled brand tile');
+  assert.equal(/fill="(?!none|currentColor)[#a-zA-Z]/i.test(svg), false, 'no opaque fill color anywhere in the icon');
   assert.equal(/FB7299|bilibili/i.test(svg), false, 'no Bilibili brand tile');
   assert.equal(Buffer.byteLength(svg) <= 256 * 1024, true);
 });
@@ -188,7 +190,7 @@ test('pnpm enforcement: workspace strict settings, check-time pnpm guard, no ins
   assert.match(npmRun.stderr, /pnpm/);
   const pnpmRun = spawnSync(process.execPath, ['scripts/check-pnpm.ts'], {
     cwd: ROOT,
-    env: { ...process.env, npm_execpath: '/usr/bin/pnpm', npm_config_user_agent: 'pnpm/12.18.0 npm/? node/v22 linux' },
+    env: { ...process.env, npm_execpath: '/usr/bin/pnpm', npm_config_user_agent: 'pnpm/12.30.1 npm/? node/v22 linux' },
     encoding: 'utf8',
   });
   assert.equal(pnpmRun.status, 0, 'the guard must accept pnpm');

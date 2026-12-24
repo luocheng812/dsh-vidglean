@@ -112,6 +112,7 @@ const required = [
   'docs/PUBLISHING.md',
   'docs/PROVENANCE.md',
   'README.md',
+  'README.zh.md',
   'CHANGELOG.md',
   'LICENSE',
   'THIRD-PARTY-NOTICES.md',
@@ -143,8 +144,14 @@ for (const locale of ['en', 'zh']) {
 if (!/^\^0\.3\.0-rc\.4$/.test(pkg.engines?.dsh || '')) problems.push(`engines.dsh must be ^0.3.0-rc.4, got ${pkg.engines?.dsh}`);
 if (pkg.engines?.node !== '>=22.18') problems.push(`engines.node must be >=22.18, got ${pkg.engines?.node}`);
 if (!pkg.dsh?.bundle?.patch || !pkg.dsh?.client?.platform) problems.push('package.json is missing the dsh bundle/client manifest');
-if (!pkg.files.includes('docs/DETAIL.md')) problems.push('package.json files must list docs/DETAIL.md');
-if (!pkg.files.includes('preview.svg')) problems.push('package.json files must list preview.svg');
+// dsh.client.inject drives the loader's fiber dependencies; a malformed value only fails at runtime in DSH.
+const clientInject = pkg.dsh?.client?.inject;
+if (clientInject !== undefined && (!Array.isArray(clientInject) || !clientInject.every((n: unknown) => typeof n === 'string' && n.length > 0))) {
+  problems.push('dsh.client.inject must be an array of non-empty package names');
+}
+for (const f of ['README.zh.md', 'docs/DETAIL.md', 'preview.svg']) {
+  if (!pkg.files.includes(f)) problems.push(`package.json files must list ${f}`);
+}
 if (!pkg.exports['./client'] || !pkg.exports['./locale/*.json'] || !pkg.exports['./icon'] || !pkg.exports['.']) problems.push('package.json exports are incomplete');
 if (pkg.main !== 'index.js' || pkg.exports['.'] !== './index.js' || pkg.exports['./client'] !== './client.js')
   problems.push('package entry points must be root index.js/client.js');

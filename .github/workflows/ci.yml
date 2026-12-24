@@ -35,8 +35,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check
 
-  # Coverage gate on one modern matrix entry. Node 20 has no --test-coverage-* flags, so this
-  # job pins Node 24 and sets conservative floors (current: ~87% lines, ~76% branches, ~84% funcs).
+  # Coverage gate as its own job pinned to Node 24; floors live in package.json#scripts.coverage:gate
+  # (85% lines / 70% branches / 80% functions). Do not duplicate current numbers in comments.
   coverage:
     runs-on: ubuntu-latest
     timeout-minutes: 25
