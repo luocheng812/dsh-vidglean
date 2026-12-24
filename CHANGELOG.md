@@ -4,10 +4,15 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (test files prepared for strictNullChecks — 2026-12-24)
+
+- 把 tests 里的 `const x = []`（133 处）与 `x = null`（18 处）幂等地标成 `any[]` / `any`（`(\b(?:const|let|var)\s+\w+)\s*=\s*\[\s*\]\s*;` → `: any[] = []` 等），strictNullChecks 下的 tests 错误 **674 → 243**（-64%）。属于为最终打开 `strictNullChecks` 扫清「推断成 `never[]`/`null`」的机械债，不改断言与运行行为；全部 648 用例仍过。
+- 剩余 243 条多为真实的可空解引用（`noUncheckedIndexedAccess` 带来的 `arr[i]` possibly undefined、`find()` 返回 `| undefined`、`assert.match` 的 `string | null`、`null` 初始化对象）；`tsconfig.json` 仍 strict:false，待后续分批清完再开 tests strict 门禁。
+
 ### Changed (scripts now under the strict TypeScript gate — 2026-12-24)
 
 - `tsconfig.shared.json` 的 `strict: true` 范围从 host 扩展到全部 7 个 `scripts/*.ts`（构建、校验、计数、发布 notes、bench、guard），清掉 38 条 strictNullChecks 与 10 条 noImplicitAny（`problems: string[]`、`walkFragments(...): string[]`、`walkTs/walkJs(dir: string): string[]`、`docs: { rel: string; text: string }[]`、`out: string[]`、`stale: string[]`、`docs-counts` 的 regex group `?? ''`、verify-pack 的 `pack.files.map((f: any) => f.path)` 等）。`eslint.config.mjs` 的 strip 处理器用 JSDoc 标注参数（`// @ts-check` 仍有效）。
-- 现在 strict 域 = `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`；`tsconfig.json` 的 tests 仍是 strict:false（有约 600+ 条 strictNullChecks 债未清），`tsconfig.client.json` 的 client.js 仍 strict:false。
+- 现在 strict 域 = `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`；`tsconfig.json` 的 tests 仍是 strict:false（strictNullChecks 债见下一条，674 → 243），`tsconfig.client.json` 的 client.js 仍 strict:false。
 
 ### Changed (tests and scripts are now TypeScript — 2026-12-24)
 
