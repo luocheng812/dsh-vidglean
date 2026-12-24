@@ -175,7 +175,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - `tsconfig.shared.json`：继承主配置，对 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开启 **`strict:true`**（含 strictNullChecks + noImplicitAny；0 error）。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（`strictNullChecks:true`，`strict:false`）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-- **已知债**：host 与 scripts 已全量 `strict: true`；tests 已全量 `strict:true`（0 error）；client.js（`tsconfig.client.json`）也已开 `strictNullChecks:true`（0 error）。迁移时为参数补的显式 `any` 仍是按域收紧的入口。
+- **已知债**：`tsconfig.json`（host + scripts + tests）与 `tsconfig.shared.json` 已全量 `strict:true`（0 error）；client.js（`tsconfig.client.json`）已开 `strictNullChecks:true`（0 error），但 `noImplicitAny` 仍 false（约 293 条隐式 any，主要是 src/client 的回调参数，待后续补 JSDoc）。
 
 写法约定：
 
