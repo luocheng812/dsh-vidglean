@@ -4,6 +4,11 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (scripts now under the strict TypeScript gate — 2026-12-24)
+
+- `tsconfig.shared.json` 的 `strict: true` 范围从 host 扩展到全部 7 个 `scripts/*.ts`（构建、校验、计数、发布 notes、bench、guard），清掉 38 条 strictNullChecks 与 10 条 noImplicitAny（`problems: string[]`、`walkFragments(...): string[]`、`walkTs/walkJs(dir: string): string[]`、`docs: { rel: string; text: string }[]`、`out: string[]`、`stale: string[]`、`docs-counts` 的 regex group `?? ''`、verify-pack 的 `pack.files.map((f: any) => f.path)` 等）。`eslint.config.mjs` 的 strip 处理器用 JSDoc 标注参数（`// @ts-check` 仍有效）。
+- 现在 strict 域 = `index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`；`tsconfig.json` 的 tests 仍是 strict:false（有约 600+ 条 strictNullChecks 债未清），`tsconfig.client.json` 的 client.js 仍 strict:false。
+
 ### Changed (tests and scripts are now TypeScript — 2026-12-24)
 
 - 全部 35 个 `test/**/*.test.ts` 与 7 个 `scripts/*.ts` 由 `.mjs` 改为 TypeScript 源（含 `docs.test.ts`、`release.test.ts`）；源码包只剩 `.ts`（另 `eslint.config.mjs` / `bump.config.mjs` 两份配置文件仍是 `.mjs`；包内发布物仍是 `index.js` / `client.js` / `src/host/**/*.js` 编译产物）。

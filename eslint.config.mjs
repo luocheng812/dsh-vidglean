@@ -30,9 +30,11 @@ const hostOnlyRules = {
 
 /** TS tests/scripts are type-stripped (whitespace-preserving) before the JS rules run, so line numbers stay exact. */
 const tsStripProcessor = {
+  /** @param {string} text */
   preprocess(text) {
     return [stripTypeScriptTypes(text, { mode: 'strip' })];
   },
+  /** @param {unknown[][]} messages */
   postprocess(messages) {
     return messages.flat();
   },

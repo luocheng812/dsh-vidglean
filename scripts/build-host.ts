@@ -12,7 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 const OUT = path.join(ROOT, '.tmp-host-build');
 
-function compiledFiles(dir, base = dir, out = []) {
+function compiledFiles(dir: string, base: string = dir, out: string[] = []): string[] {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) compiledFiles(p, base, out);
@@ -31,7 +31,7 @@ export async function buildHostSources() {
       process.stderr.write(String(e.stderr || e.stdout || e.message));
       throw new Error('tsc build failed', { cause: e });
     }
-    const docs = [];
+    const docs: { rel: string; text: string }[] = [];
     for (const rel of compiledFiles(OUT)) {
       const raw = fs.readFileSync(path.join(OUT, rel), 'utf8');
       const cfg = await prettier.resolveConfig(path.join(ROOT, rel));
@@ -45,10 +45,10 @@ export async function buildHostSources() {
 }
 
 /** .js files on disk that no longer have a .ts source (renamed/deleted sources leave orphans). */
-export function orphanedHostJs(expectedRel, root = ROOT) {
+export function orphanedHostJs(expectedRel: string[], root: string = ROOT): string[] {
   const want = new Set(expectedRel);
-  const out = [];
-  const walk = (dir) => {
+  const out: string[] = [];
+  const walk = (dir: string) => {
     for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, e.name);
       if (e.isDirectory()) walk(p);
@@ -63,7 +63,7 @@ export function orphanedHostJs(expectedRel, root = ROOT) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const docs = await buildHostSources();
   if (process.argv.includes('--check')) {
-    const stale = [];
+    const stale: string[] = [];
     for (const { rel, text } of docs) {
       const file = path.join(ROOT, rel);
       if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) stale.push(rel);

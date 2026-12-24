@@ -172,7 +172,7 @@ pnpm run check          # verify:pnpm + build:check + format:check + typecheck +
 
 - **只能用 pnpm**：`packageManager: pnpm@12.30.1` + `pnpm-workspace.yaml`（`verifyDepsBeforeRun: error`、`engineStrict`、`strictPeerDependencies`、`autoInstallPeers: false`、`strictDepBuilds: true`）+ **0.4.1 起** `pnpm run check` 的第一步是 `pnpm run verify:pnpm`（`scripts/check-pnpm.ts`；npm/yarn 环境下运行 pnpm 脚本会失败）。0.4.0 曾把守卫做成 `preinstall`，但 `scripts/` 不进 npm tarball，消费者安装时必败，故已移除；现在 npm tarball 不带任何 install 期生命周期脚本。`pnpm install --frozen-lockfile` 是唯一受支持的安装方式。
 - **ESLint 正确性规则加严**：`eqeqeq` / `no-var` / `prefer-const` / `no-throw-literal` / `no-return-await` / `no-unneeded-ternary` / `no-useless-return` / `no-loop-func` / `no-useless-concat` / `object-shorthand` / `prefer-template`（host/test/scripts）+ `no-shadow` / `no-param-reassign` / `consistent-return`；`eslint . --max-warnings=0`。
-- **TS 子项**：**host 源码已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts`，0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。**现在的测试（35 个 `test/**/*.test.ts`）和脚本（7 个 `scripts/*.ts`）也是 TypeScript**（`tsconfig.json`，strict:false）；`tsconfig.client.json`（client.js）同样为 strict:false 的渐进门禁。
+- **TS 子项**：**host 源码 + 构建/校验脚本已全量 `strict: true`**（`tsconfig.shared.json` 覆盖 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts`，0 error：含 strictNullChecks、noImplicitAny、strictFunctionTypes、strictBindCallApply、noImplicitReturns、noUncheckedIndexedAccess、noUnusedLocals、alwaysStrict、noImplicitThis、noFallthroughCasesInSwitch、useUnknownInCatchVariables 等）。**现在的测试（35 个 `test/**/*.test.ts`）也是 TypeScript**（`tsconfig.json`，strict:false）；7 个 `scripts/*.ts` 与 host 一样走 `tsconfig.shared.json` 的 `strict:true`。`tsconfig.client.json`（client.js）同样为 strict:false 的渐进门禁。
 - **性能**：`pnpm run bench`（200 条合成库 listVideos 55→17ms、warm search 4→1ms，详见 [docs/PERFORMANCE.md](docs/PERFORMANCE.md)）；`test/host/perf.test.ts` 守预算。
 
 发布流程（版本约定、门禁、bump/tag/Release/npm publish、回滚）见 [docs/PUBLISHING.md](docs/PUBLISHING.md)。
@@ -206,7 +206,7 @@ src/
     settings/           common.js / bili.js / youtube.js / transcribe.js / storage.js / router.js
 tsconfig.json        TypeScript 类型门禁（noEmit；覆盖 ts 源码、scripts 与测试）
 tsconfig.build.json  宿主构建：tsc .ts → 同目录 .js（rewriteRelativeImportExtensions）
-tsconfig.shared.json 全 host strict 门禁（index.ts + src/host/**/*.ts，strict:true）
+tsconfig.shared.json 全 host + scripts strict 门禁（index.ts + src/host/**/*.ts + scripts/**/*.ts，strict:true）
 tsconfig.client.json client.js 的类型门禁（strict:false）+ types/client-globals.d.ts
 scripts/
   build-client.ts   src/client 分片按 CLIENT_ORDER 拼接 + Prettier → client.js

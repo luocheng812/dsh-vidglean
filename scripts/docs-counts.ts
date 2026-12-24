@@ -12,14 +12,14 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** @param {string} p */
-const count = (p) => (readFileSync(p, 'utf8').match(/\n/g) || []).length;
+const count = (p: string) => (readFileSync(p, 'utf8').match(/\n/g) || []).length;
 
 /**
  * @param {string} dir
  * @param {(p: string) => boolean} filter
  * @param {string[]} [out]
  */
-function walk(dir, filter, out = []) {
+function walk(dir: string, filter: (p: string) => boolean, out: string[] = []): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) walk(p, filter, out);
@@ -35,9 +35,9 @@ function walk(dir, filter, out = []) {
  * @param {'zh' | 'en'} locale
  * @returns {string[]}
  */
-function readI18nKeys(root, locale) {
+function readI18nKeys(root: string, locale: 'zh' | 'en'): string[] {
   const src = readFileSync(join(root, 'src/client/lib', `i18n-${locale}.ts`), 'utf8');
-  return [...src.matchAll(/"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"\s*:/g)].map((m) => m[1]);
+  return [...src.matchAll(/"([a-z][A-Za-z0-9]*(?:\.[A-Za-z0-9]+)+)"\s*:/g)].map((m) => m[1] ?? '');
 }
 
 /**

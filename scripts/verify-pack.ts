@@ -40,11 +40,11 @@ if (!pack || !Array.isArray(pack.files)) {
   rmSync(packDir, { recursive: true, force: true });
   process.exit(1);
 }
-const paths = pack.files.map((f) => f.path).sort();
+const paths: string[] = pack.files.map((f: any) => f.path).sort();
 const tarball = readdirSync(packDir).find((n) => n.endsWith('.tgz'));
 const packedBytes = tarball ? statSync(join(packDir, tarball)).size : Number(pack.size) || 0;
 rmSync(packDir, { recursive: true, force: true });
-const unpackedBytes = paths.reduce((n, f) => {
+const unpackedBytes = paths.reduce((n: number, f: string) => {
   try {
     return n + statSync(join(ROOT, f)).size;
   } catch {
@@ -53,9 +53,9 @@ const unpackedBytes = paths.reduce((n, f) => {
 }, 0);
 
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
-const problems = [];
-function walkTs(dir) {
-  const out = [];
+const problems: string[] = [];
+function walkTs(dir: string): string[] {
+  const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...walkTs(p));
@@ -63,8 +63,8 @@ function walkTs(dir) {
   }
   return out;
 }
-function walkJs(dir) {
-  const out = [];
+function walkJs(dir: string): string[] {
+  const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...walkJs(p));
@@ -151,7 +151,7 @@ if (pkg.scripts?.preinstall || pkg.scripts?.postinstall)
   problems.push('install-time lifecycle scripts must not be shipped in the npm tarball (they run in consumers without scripts/)');
 if (pkg.scripts?.prepublishOnly !== 'pnpm run check') problems.push('prepublishOnly must remain pnpm run check');
 console.log(`tarball files (${paths.length}, ${Math.round(unpackedBytes / 1024)} KiB unpacked, ${Math.round(packedBytes / 1024)} KiB packed):`);
-console.log(paths.map((p) => `  ${p}`).join('\n'));
+console.log(paths.map((p: string) => `  ${p}`).join('\n'));
 if (problems.length) {
   console.error(`\nPACK VERIFY FAILED:\n- ${problems.join('\n- ')}`);
   process.exit(1);

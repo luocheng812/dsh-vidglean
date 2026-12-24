@@ -46,8 +46,8 @@ export const CLIENT_ORDER = [
   'panel-apply.ts',
 ];
 
-function walkFragments(dir, base = dir) {
-  const out = [];
+function walkFragments(dir: string, base: string = dir): string[] {
+  const out: string[] = [];
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
     if (e.isDirectory()) out.push(...walkFragments(p, base));
