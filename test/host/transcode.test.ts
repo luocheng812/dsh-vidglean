@@ -67,7 +67,7 @@ const RESULT = { language: 'zh', duration: 1.25, segments: [{ start: 0, end: 1.2
 
 test('asrTranscribe: spawns the whisper worker, forwards options, and returns parsed outJson', async () => {
   await writeFile(OUT, 'stale');
-  const logs = [];
+  const logs: any[] = [];
   const ac = new AbortController();
   const { deps, calls } = asrDeps({
     spawn: (cmd, args, opts) => {
@@ -176,9 +176,9 @@ test('asrTranscribe: malformed worker outJson rejects instead of returning garba
 });
 
 test('muxAudioVideo: invokes ffmpeg with copy-map-shortest and returns ok on exit 0', async () => {
-  const logs = [];
+  const logs: any[] = [];
   const ac = new AbortController();
-  const runs = [];
+  const runs: any[] = [];
   const res = await muxAudioVideo(
     WAV,
     VIDEO,
@@ -252,7 +252,7 @@ test('muxAudioVideo: default findFfmpeg is used when only run is injected', asyn
 
 test('extractAudioWav: builds 16 kHz mono s16le PCM args and returns true on exit 0', async () => {
   const ac = new AbortController();
-  const runs = [];
+  const runs: any[] = [];
   const ok = await extractAudioWav(
     WAV,
     'out-16k.wav',

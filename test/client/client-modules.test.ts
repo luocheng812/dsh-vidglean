@@ -97,8 +97,8 @@ function createReactStub(hooks) {
 }
 
 function loadClientModule(options: any = {}) {
-  const defs = [];
-  const styleNodes = [];
+  const defs: any[] = [];
+  const styleNodes: any[] = [];
   const React = createReactStub(options.hooks || null);
   const document: any = {
     activeElement: null,
@@ -169,7 +169,7 @@ function createPlugin(def, React) {
 // language at call time (like ctx.locale.bind(NS) in the host).
 function createLocaleStub(initial) {
   let active = initial || 'zh';
-  const registrations = [];
+  const registrations: any[] = [];
   return {
     get language() {
       return active;
@@ -206,9 +206,9 @@ test('loader contract: id, inject, locale registration and both slot registratio
   assert.equal(plugin.inject.length, 2);
   assert.equal(typeof plugin.apply, 'function');
 
-  const injects = [];
-  const registers = [];
-  const effects = [];
+  const injects: any[] = [];
+  const registers: any[] = [];
+  const effects: any[] = [];
   const locale = createLocaleStub('zh');
   plugin.apply({
     effect(fn, label) {
@@ -284,7 +284,7 @@ test('loader contract: id, inject, locale registration and both slot registratio
 test('legacy ctx without locale: apply still works and falls back to the zh dictionary', () => {
   const { def, React } = loadClientModule();
   const plugin = createPlugin(def, React);
-  const labels = [];
+  const labels: any[] = [];
   plugin.apply({
     effect() {},
     slots: {
@@ -304,7 +304,7 @@ test('legacy ctx without locale: apply still works and falls back to the zh dict
 test('apply injects one stylesheet and its cleanup removes it', () => {
   const { def, React, styleNodes } = loadClientModule();
   const plugin = createPlugin(def, React);
-  let styleEffect = null;
+  let styleEffect: any = null;
   plugin.apply({
     effect(fn, label) {
       if (label === 'dsh-vidglean: styles') styleEffect = fn;
@@ -336,14 +336,14 @@ test('apply injects one stylesheet and its cleanup removes it', () => {
 // ---------------------------------------------------------------------------
 
 function createHooksHarness() {
-  const hooks = [];
-  const setters = [];
+  const hooks: any[] = [];
+  const setters: any[] = [];
   let cursor = 0;
   let childCursor = 0;
   const componentStart: Record<string, number> = {};
-  let pendingEffects = [];
+  let pendingEffects: any[] = [];
   let dirty = false;
-  let cleanups = [];
+  let cleanups: any[] = [];
   const api: any = {
     useState(initial) {
       const i = cursor++;
@@ -603,7 +603,7 @@ const STORAGE = {
 };
 
 function createFetchStub(): any {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = async (url, init) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
@@ -636,7 +636,7 @@ function createAppHarness(options: any = {}) {
   });
   const plugin = createPlugin(def, React);
   const locale = options.locale || createLocaleStub('zh');
-  let main = null;
+  let main: any = null;
   plugin.apply({
     effect(fn, label) {
       // Run the dictionary registration effect like the host does; the styles
@@ -657,7 +657,7 @@ function createAppHarness(options: any = {}) {
   const App = main().type;
   hooks.document = document;
   const textOf = (tree) => {
-    const parts = [];
+    const parts: any[] = [];
     // Re-expand function components from the hook base of the last full render,
     // so hook-using views (KbApp, settingsBili) see their own slots.
     hooks.seek(hooks.childCursor);
@@ -688,7 +688,7 @@ function createAppHarness(options: any = {}) {
     return parts.join(' ');
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
-  let lastTree = null;
+  let lastTree: any = null;
   async function render() {
     let tree = hooks.render(App);
     await flush();
@@ -900,7 +900,7 @@ function nodeText(node) {
 /** Interactive controls nested inside an interactive ancestor (invalid ARIA: a
  *  role=button/button hides descendant semantics, and a <button> cannot contain one). */
 function nestedInteractive(tree) {
-  const bad = [];
+  const bad: any[] = [];
   const visit = (node, ancestor) => {
     if (node === null || node === undefined || typeof node === 'boolean') return;
     if (typeof node === 'string' || typeof node === 'number') return;
@@ -988,7 +988,7 @@ test('progress view: measured progress exposes aria-valuemin/max/now, percent an
 
 test('runJob clears jobProgress after the job settles and reports no numeric bar', async () => {
   let jobGetCount = 0;
-  const calls = [];
+  const calls: any[] = [];
   const fetch = async (url, init) => {
     const u = String(url);
     calls.push(u);
@@ -1072,7 +1072,7 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
 
 function findConfirmDialog(tree: any) {
   // ConfirmDialog is a function component; return its element so tests can call it with isolated hooks.
-  let found = null;
+  let found: any = null;
   const visit = (node) => {
     if (found || !node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -1168,7 +1168,7 @@ test('ConfirmDialog: Esc and the cancel button resolve false, confirm resolves t
       doc.activeElement = this;
     },
   });
-  const closed = [];
+  const closed: any[] = [];
   const opener = makeEl('button');
   opener.focus();
   const danger = { title: '删除视频', description: '确定删除？', confirmLabel: '删除', cancelLabel: '取消', tone: 'danger', resolve() {} };
@@ -1549,7 +1549,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
   // (its doc comment is not rendered). Comments and regex literals are ignored; any
   // remaining Chinese string literal or template quasi is a visible-copy leak.
   const allowed = new Set(['lib/i18n-zh.ts', 'lib/i18n-en.ts', 'bundle-header.ts']);
-  const offenders = [];
+  const offenders: any[] = [];
   for (const name of FRAGMENTS) {
     if (allowed.has(name)) continue;
     const src = fragmentSource(name);
@@ -1575,7 +1575,7 @@ test('i18n: no hard-coded Chinese string literals remain outside the dictionary 
 
 test('i18n: action closures use t with placeholders for en status/error messages', async () => {
   // Exercise the exported action closures directly against a fake apiPost/fetch.
-  const calls = [];
+  const calls: any[] = [];
   const fetch = async (url, init) => {
     const u = String(url);
     calls.push({ u, method: (init && init.method) || 'GET' });
@@ -1620,11 +1620,11 @@ test('i18n: action closures use t with placeholders for en status/error messages
 // ---------------------------------------------------------------------------
 
 function kbFetchStub() {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = async (url, init) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
-    let body = null;
+    let body: any = null;
     try {
       body = init && init.body ? JSON.parse(init.body) : null;
     } catch {}
@@ -1854,7 +1854,7 @@ function deferred() {
 
 /** Fetch stub wrapper that answers from a handler and records every call. */
 function recordingFetch(handler: any) {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = async (url, init) => {
     const u = String(url);
     const method = (init && init.method) || 'GET';
@@ -2305,7 +2305,7 @@ test('header: en UI localizes Bilibili/YouTube status from structured fields, no
 });
 
 test('overview: a non-http(s) video URL is never rendered as an executable link or opened via openAt', async () => {
-  const opened = [];
+  const opened: any[] = [];
   const app = createAppHarness({ windowOpen: (...args) => opened.push(args) });
   await app.render();
   app.set('current', { ...VIDEO, meta: { ...VIDEO.meta, url: 'javascript:alert(1)' } });
@@ -2679,7 +2679,7 @@ test('A9 QR: a closed session ignores the late bili-qr response and starts no ti
 
 test('A9 QR: a stale in-flight poll after refresh cannot overwrite the new session message', async () => {
   const pollPending = deferred();
-  const intervals = [];
+  const intervals: any[] = [];
   let qrCount = 0;
   const fetch = recordingFetch(async (u) => {
     if (u === 'api/vidglean/bili-qr') {
@@ -2747,7 +2747,7 @@ test('A9 QR: unmount invalidates an in-flight QR request (late response ignored)
 });
 
 test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript, notes, quiz, cards', async () => {
-  const opened = [];
+  const opened: any[] = [];
   const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
   await app.render();
   app.set('current', VIDEO);
@@ -2808,7 +2808,7 @@ test('A11 a11y: timestamps are keyboard-operable (Enter and Space) in transcript
 });
 
 test('A11 a11y: citation timestamps in the ask view are keyboard operable', async () => {
-  const opened = [];
+  const opened: any[] = [];
   const app = createAppHarness({ windowOpen: (...a) => opened.push(a) });
   await app.render();
   app.set('current', VIDEO);
@@ -2877,7 +2877,7 @@ test('a11y tabs: platform filter is a complete ARIA tablist/tab/tabpanel with ro
 test('a11y tabs: platform filter ArrowRight/ArrowLeft/Home/End rove selection, focus and tabindex', async () => {
   const app = createAppHarness();
   await app.render();
-  const focused = [];
+  const focused: any[] = [];
   app.document.getElementById = (id) => ({ focus: () => focused.push(id) });
   let tabs = tabsFor(app.tree, 'libfilter');
   let prevented = 0;
@@ -3260,7 +3260,7 @@ test('v0.6.0 generic settings: YouTube pane renders generic proxy/max-height con
 
 test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job until done before rendering the answer', async () => {
   let jobGets = 0;
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-aa', action: 'ask-all', status: 'running' };
@@ -3273,7 +3273,7 @@ test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job un
     if (u.startsWith('api/vidglean/video?id=')) return VIDEO;
     return baseApiValue(u);
   });
-  let tick = null;
+  let tick: any = null;
   const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
@@ -3319,7 +3319,7 @@ test('KB ask (P1-1): a question submits POST /jobs ask-all and polls GET /job un
 
 test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancelled job shows no error banner and clears busy', async () => {
   let cancelled = false;
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-cc', action: 'ask-all', status: 'running' };
@@ -3331,7 +3331,7 @@ test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancel
       return { id: 'j-cc', action: 'ask-all', status: cancelled ? 'cancelled' : 'running', logs: ['检索候选片段'], progress: { mode: 'indeterminate', phase: '检索与回答' } };
     return baseApiValue(u);
   });
-  let tick = null;
+  let tick: any = null;
   const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 4; i++) await new Promise((r) => setImmediate(r));
@@ -3367,7 +3367,7 @@ test('KB ask (P1-1): cancel POSTs /jobs/cancel for the running ask job; a cancel
 
 test('KB ask (P1-1): empty questions and IME Enter do not submit; busy guards duplicate submits', async () => {
   const pendingPost = deferred();
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch(async (u) => {
     calls.push(u);
     if (u === 'api/vidglean/jobs') return pendingPost.promise;
@@ -3468,7 +3468,7 @@ test('P1-C EN host error codes: META_LOCK_TIMEOUT localizes via errorText and ot
 test('P1-C GET /jobs: mount-time re-attach adopts a running job, shows busy/progress, polls it to done and refreshes the library', async () => {
   let jobGets = 0;
   let libGets = 0;
-  let tick = null;
+  let tick: any = null;
   const fetch = recordingFetch(async (u) => {
     if (u === 'api/vidglean/jobs?list=1')
       return [{ id: 'j-run', action: 'summary', status: 'running', logs: ['转写中'], progress: { mode: 'measured', phase: '转写 1 / 2', current: 1, total: 2 } }];
@@ -3776,7 +3776,7 @@ test('YouTube settings: loadStatus adopts youtubeBrowser unless the draft is dir
 
 test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies and updates status', async () => {
   let loggedIn = false;
-  let tick = null;
+  let tick: any = null;
   const fetch = recordingFetch((u, init) => {
     if (u === 'api/vidglean/yt-login') {
       if ((init && init.method) === 'POST') return { active: true, phase: 'waiting', loggedIn: false, browser: 'chrome' };
@@ -3844,8 +3844,8 @@ test('YouTube Chrome login: start POSTs /yt-login, polls, finish imports cookies
 });
 
 test('YouTube Chrome login: a poll response arriving after cancel is ignored (no finish, no resurrected active state)', async () => {
-  let tick = null;
-  let pending = null;
+  let tick: any = null;
+  let pending: any = null;
   let polls = 0;
   const fetch = recordingFetch((u, init) => {
     if (u === 'api/vidglean/yt-login') {
@@ -4080,7 +4080,7 @@ function createKbHarness(options: any = {}) {
     clearTimeout: () => {},
   });
   const hooks = app.hooks;
-  let lastTree = null;
+  let lastTree: any = null;
   let started = false;
   const findKbEl = (node) => {
     if (!node || typeof node !== 'object') return null;
@@ -4107,7 +4107,7 @@ function createKbHarness(options: any = {}) {
   };
   const flush = () => new Promise((resolve) => setImmediate(resolve));
   const textOf = (tree) => {
-    const parts = [];
+    const parts: any[] = [];
     const visit = (node) => {
       if (node === null || node === undefined || typeof node === 'boolean') return;
       if (typeof node === 'string' || typeof node === 'number') {
@@ -4160,7 +4160,7 @@ function createKbHarness(options: any = {}) {
 test('KB is an in-app view of the single VidGlean panel: no second sidebar, main panel, conversation tab or layout dependency', async () => {
   const { def, React } = loadClientModule();
   const plugin = createPlugin(def, React);
-  const entries = [];
+  const entries: any[] = [];
   plugin.apply({
     effect(fn, label) {
       if (label === 'dsh-vidglean: dictionaries') fn();
@@ -4193,7 +4193,7 @@ test('KB is an in-app view of the single VidGlean panel: no second sidebar, main
 });
 
 test('KB filters (P1-2): platform and tag filters are sent to kb/search and as ask-all job params', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs') return { id: 'j-f', action: 'ask-all', status: 'running' };
@@ -4325,7 +4325,7 @@ test('KB search: finds nothing before a query; a search shows hit cards with kin
 });
 
 test('KB search: mode switch changes the request and an empty result offers samples; a failed search shows an error', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u) => {
     calls.push(u);
     if (u.includes('/kb/search')) {
@@ -4388,7 +4388,7 @@ test('KB ask: a question renders the answer, citations and sources (clicking jum
 });
 
 test('KB data pane: shows paths, the pipeline, per-video coverage and embedding settings; saving POSTs /settings', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
@@ -4423,7 +4423,7 @@ test('KB data pane: shows paths, the pipeline, per-video coverage and embedding 
 
 test('KB data pane: the reindex button POSTs a reindex job, polls it and reports completion', async () => {
   let getCount = 0;
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
@@ -4625,7 +4625,7 @@ test('opening settings from the KB view returns to a study view, not back into t
 
 test('KB data pane (P2-2): reindex runs on the shared job runner, shows progress and cancels via /jobs/cancel', async () => {
   let cancelled = false;
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u.startsWith('api/vidglean/kb/status')) return KB_STATUS;
@@ -4646,7 +4646,7 @@ test('KB data pane (P2-2): reindex runs on the shared job runner, shows progress
           };
     return baseApiValue(u);
   });
-  let tick = null;
+  let tick: any = null;
   const kb = createKbHarness({ fetch, setTimeout: (fn) => ((tick = fn), 1) });
   const flush = async () => {
     for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r));
@@ -4724,7 +4724,7 @@ test('progress view (P2-3): task history lists compact jobs, refreshes when the 
     { id: 'j2', action: 'summary', status: 'error', startedAt: '2026-12-23T06:20:00.000Z', params: { id: 'v1' }, error: { message: '模型超时' }, logs: [] },
     { id: 'j3', action: 'ask-all', status: 'running', startedAt: '2026-12-23T06:10:00.000Z', params: { question: '学习率太大会怎么样' }, logs: ['检索中'] },
   ];
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u, init) => {
     calls.push({ u, init });
     if (u === 'api/vidglean/jobs?list=1') return list;
@@ -4823,7 +4823,7 @@ test('sidebar <-> KB filters (P2-12): selecting a platform in the KB updates the
 });
 
 test('sidebar <-> KB filters (P2-12): the sidebar full-text search forwards platform, tag and collection; clicking a KB filter chip writes libFilter', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = recordingFetch((u) => {
     calls.push(u);
     if (u === 'api/vidglean/library') return LIBRARY;

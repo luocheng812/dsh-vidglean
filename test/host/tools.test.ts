@@ -14,7 +14,7 @@ const kb = await import('../../src/host/library/knowledge.ts');
 const jm = await import('../../src/host/runtime/jobs.ts');
 
 function harness(overrides = {}) {
-  const calls = [];
+  const calls: any[] = [];
   const meta = { id: 'yt-abc', title: 'T', author: 'A', duration: 65, url: 'https://example.test/v', transcriptSource: 'youtube-auto:en', transcriptChars: 10, files: {} };
   const deps = {
     opIngest: async (p, o) => {
@@ -135,7 +135,7 @@ test('ask, export, delete route to their own ops', async () => {
 });
 
 test('pack passes ids through and defaults to null', async () => {
-  const seen = [];
+  const seen: any[] = [];
   const { tool } = harness({
     buildKnowledgePack: async (ids, opts) => {
       seen.push([ids, opts]);
@@ -164,7 +164,7 @@ test('unknown action and missing url return friendly errors', async () => {
 });
 
 test('execute forwards the caller-owned AbortSignal to operations and rethrows AbortError', async () => {
-  const seen = [];
+  const seen: any[] = [];
   const { tool } = harness({
     opAsk: async (p, o) => {
       seen.push(o.signal);
@@ -250,7 +250,7 @@ test('tool: running job blocks conflicting write actions before any op is called
     );
 
     // ask-all is read-only and never checks jobConflict.
-    const crossCalls = [];
+    const crossCalls: any[] = [];
     const askAll = harness({
       opAskAll: async (p) => {
         crossCalls.push(['askAll', p]);
@@ -484,7 +484,7 @@ test('summary / notes / cards / quiz return friendly not-found for unknown ids',
 test('summary / notes / cards / quiz render the op results once a video exists', async () => {
   await rm(LIB, { recursive: true, force: true });
   const { id } = await seedVideo({ id: 'op-a', title: '操作视频', meta: { url: 'https://example.test/op-a' } });
-  const seen = [];
+  const seen: any[] = [];
   const { tool } = harness({
     opSummary: async () => {
       seen.push('summary');
@@ -564,7 +564,7 @@ test('import-pack registers manifest ids for conflict checks during the import a
   await mkdir(join(pack, 'videos', 'tracked-a'), { recursive: true });
   await writeFile(join(pack, 'manifest.json'), JSON.stringify({ schema: 'dsh-vidglean/knowledge-pack@1', items: [{ id: 'tracked-a', title: 'Tracked' }] }));
   await writeFile(join(pack, 'videos', 'tracked-a', 'meta.json'), JSON.stringify({ id: 'tracked-a', title: 'Tracked' }));
-  let seen = null;
+  let seen: any = null;
   const { tool } = harness({
     importKnowledgePack: async () => {
       seen = {

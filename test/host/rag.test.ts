@@ -22,7 +22,7 @@ function seg(start, end, text) {
 
 /** Fake ctx.llm.stream: records every request, yields the provided text in chunks. */
 function fakeCtx(responder) {
-  const calls = [];
+  const calls: any[] = [];
   return {
     calls,
     llm: {
@@ -190,7 +190,7 @@ test('answerQuestion: abort before retrieval throws AbortError without calling t
 /* -------------------------- chunking + long-video summary -------------------------- */
 
 function longTranscript(n = 60, textLen = 1000) {
-  const segments = [];
+  const segments: any[] = [];
   for (let i = 0; i < n; i++) segments.push(seg(i * 10, i * 10 + 9, `第${i}段 ${'知'.repeat(textLen)}`));
   return { language: 'zh', duration: n * 10, segments };
 }
@@ -238,8 +238,8 @@ test('summarize: long transcript map-reduce calls chunks then reduce, progress r
     if (options.system === prompts.SUMMARY_CHUNK_SYSTEM) return `- [00:00] 分块摘要 ${i}`;
     return '## 一句话总结\n最终总结';
   });
-  const progress = [];
-  const logs = [];
+  const progress: any[] = [];
+  const logs: any[] = [];
   const out = await sum.summarize(ctx, ROUTE, { meta, transcript: tr, sessionId: `vidglean-${id}`, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
   assert.equal(out, '## 一句话总结\n最终总结');
   const total = chunks.chunkTranscript(tr, { maxChars: CHUNK_MAX_CHARS_FOR_TEST() }).length;

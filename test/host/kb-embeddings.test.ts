@@ -168,7 +168,7 @@ test('embeddings: config defaults, vector encode/decode round-trip, cosine & nor
 });
 
 test('embedTexts: batches inputs to POST /api/embed, preserves order and parses vectors', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const fetch = fakeOllama({ embedCalls: calls });
   const texts = Array.from({ length: 5 }, (_, i) => `text ${i}`);
   const vecs = await emb.embedTexts(texts, { baseUrl: 'http://h', model: 'fake-embed', fetchImpl: fetch, batchSize: 2 });
@@ -551,7 +551,7 @@ test('retrieveCrossSources: falls back to lexical when the embedding call fails,
 
 test('opAskAll: reports semantic retrieval mode; falls back with a log when the embedding service is down', async () => {
   await seedIndexed();
-  const calls = [];
+  const calls: any[] = [];
   const ctx = {
     llm: {
       stream(options) {
@@ -563,7 +563,7 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
       },
     },
   };
-  const logs = [];
+  const logs: any[] = [];
   // Semantic path needs a fetch with the fake Ollama; global fetch is stubbed for this test.
   const realFetch = globalThis.fetch;
   globalThis.fetch = fakeOllama() as any;
@@ -591,8 +591,8 @@ test('opAskAll: reports semantic retrieval mode; falls back with a log when the 
 test('opReindex: rebuilds the embedding index through a cancellable job and rejects when disabled', async () => {
   await seedIndexed();
   const realFetch = globalThis.fetch;
-  const logs = [];
-  let progress = null;
+  const logs: any[] = [];
+  let progress: any = null;
   try {
     await assert.rejects(() => ops.opReindex({}, { settings: {}, log: () => {} } as any), /未启用/);
     globalThis.fetch = fakeOllama() as any;

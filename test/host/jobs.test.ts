@@ -192,7 +192,7 @@ test('pruning keeps at most MAX_SETTLED finished jobs and never evicts running j
       signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })), { once: true });
     });
   });
-  const ids = [];
+  const ids: any[] = [];
   for (let i = 0; i < 55; i++) {
     const j = jm.startJob('summary', { id: `v-prune-${i}` }, async () => ({ n: i }));
     ids.push(j.id);
@@ -371,9 +371,9 @@ test('pruneJobs MAX_JOBS branch also removes on-disk job files (no orphans) (0.4
   // Not practical to create 100 real jobs here; assert dropJob is the single teardown path by
   // checking that file removal is queued through the write chain after the cap prune.
   const before = (await readdir(jm.JOBS_DIR).catch(() => [])).length;
-  const blockers = [];
+  const blockers: any[] = [];
   for (let i = 0; i < 50; i++) blockers.push(jm.startJob('summary', { id: `block-${i}` }, () => new Promise(() => {})));
-  const quick = [];
+  const quick: any[] = [];
   for (let i = 0; i < 56; i++) quick.push(jm.startJob('summary', { id: `quick-${i}` }, async () => ({ ok: i })));
   await Promise.all(quick.map((j) => waitSettled(j.id)));
   await jm.flushJobWrites();
@@ -425,10 +425,10 @@ async function cleanupJobs(ids) {
 }
 
 test('resumeJobs auto-resumes all whitelisted actions under their original id and logs the resume', async () => {
-  const ids = [];
+  const ids: any[] = [];
   const actions = ['summary', 'notes', 'cards', 'quiz', 'export'];
   let dispatchCalls = 0;
-  const seen = [];
+  const seen: any[] = [];
   for (const action of actions) {
     const id = `job-resume-ok-${action}`;
     ids.push(id);
@@ -740,7 +740,7 @@ test('two-process: a job started by a live sibling process is left alone, then r
   child.stdout.on('data', (d) => (stdout += d));
   child.stderr.on('data', (d) => (stderr += d));
   const exited = new Promise((resolve) => child.once('exit', resolve));
-  let jobId = null;
+  let jobId: any = null;
   let dispatchCalls = 0;
   const dispatch = (action, params) => {
     dispatchCalls++;

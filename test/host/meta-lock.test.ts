@@ -67,7 +67,7 @@ test('a stale snapshot write must not erase a concurrent review (the P1 race)', 
 test('withMetaLock serializes tasks and a failing task does not poison the queue', async () => {
   const id = 'ml-lock';
   await seed(id);
-  const order = [];
+  const order: any[] = [];
   const p1 = store.withMetaLock(id, async () => {
     order.push('start-1');
     await new Promise((r) => setTimeout(r, 20));
@@ -118,7 +118,7 @@ test('mergeIngestMeta keeps user state and AI artifacts that are newer than the 
 test('concurrent updateMeta callbacks run one after another (no interleaved read-modify-write)', async () => {
   const id = 'ml-serial';
   await seed(id);
-  const seen = [];
+  const seen: any[] = [];
   await Promise.all(
     Array.from({ length: 20 }, (_, i) =>
       store.updateMeta(id, async (m) => {
@@ -191,7 +191,7 @@ test('HTTP: concurrent /video-review and /video-tags keep both updates (no lost 
   const addr = server.address();
   const base = `http://127.0.0.1:${typeof addr === 'object' && addr ? addr.port : 0}/api/vidglean`;
   try {
-    const posts = [];
+    const posts: any[] = [];
     for (let i = 0; i < 5; i++) posts.push(post(base, '/video-review', { id, state: 'learning' }));
     posts.push(post(base, '/video-tags', { id, tags: ['x', 'y'], collections: ['col'], favorite: true }));
     const results = await Promise.all(posts);
@@ -215,7 +215,7 @@ test('opSummary writes only summary fields: tags/review present at start survive
   await seed(id, { tags: ['keepme'], review: { state: 'reviewed', count: 7, lastReviewedAt: '2026-01-02T00:00:00.000Z' } });
   await writeFile(join(store.LIB_DIR, id, 'transcript.json'), JSON.stringify({ language: 'zh', duration: 60, segments: [{ start: 0, end: 10, text: '梯度下降 学习率' }] }));
   const summaryText = '## 概览\n概述\n\n## 章节\n- 章节\n\n## 关键概念\n- 概念\n\n## 公式\n- 公式\n\n## 易错点\n- 点\n\n## 要点\n- 一\n\n## 结论\n- 结';
-  const calls = [];
+  const calls: any[] = [];
   const ctx = {
     llm: {
       stream(options) {

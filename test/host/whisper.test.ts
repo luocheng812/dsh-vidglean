@@ -9,7 +9,7 @@ import { join } from 'node:path';
 
 const HOME = await mkdtemp(join(tmpdir(), 'vg-whisper-'));
 process.env.VIDGLEAN_HOME = HOME;
-const wavDirs = [];
+const wavDirs: any[] = [];
 after(async () => {
   await rm(HOME, { recursive: true, force: true });
   for (const d of wavDirs) await rm(d, { recursive: true, force: true });
@@ -152,7 +152,7 @@ test('downloadModelFile: single-chunk Range download verifies sha256 and creates
   const data = makeData(4000, 1);
   const meta = { size: data.length, sha256: sha256(data), label: 'm.onnx' };
   const dest = join(DL_DIR, 'nested', 'single', 'm.onnx');
-  const logs = [];
+  const logs: any[] = [];
   let hits = 0;
   let seenRange = '';
   await withServer(
@@ -196,7 +196,7 @@ test('downloadModelFile: multi-chunk (>4 MiB) downloads issue parallel Range req
   const data = makeData(CHUNK + 1234, 3);
   const meta = { size: data.length, sha256: sha256(data), label: 'big.onnx' };
   const dest = join(DL_DIR, 'multi', 'big.onnx');
-  const ranges = [];
+  const ranges: any[] = [];
   await withServer(
     (req, res) => {
       ranges.push(req.headers.range);
@@ -443,7 +443,7 @@ test('downloadModelFile: a shared download failure rejects every waiting subscri
   const gate = new Promise((r) => {
     release = r;
   });
-  const got = [];
+  const got: any[] = [];
   await withServer(
     async (req, res) => {
       hits++;
@@ -498,7 +498,7 @@ test('modelUrl and vadUrl both honour HF_ENDPOINT (trimming a trailing slash)', 
 test('ensureWhisperModel downloads all four pinned files and routes the VAD through HF_ENDPOINT', async () => {
   const prev = process.env.HF_ENDPOINT;
   process.env.HF_ENDPOINT = 'http://127.0.0.1:9/mirror/';
-  const calls = [];
+  const calls: any[] = [];
   try {
     const deps = {
       downloadModelFile: async (url, dest, meta, opts) => {
@@ -507,7 +507,7 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
       },
     };
     const ac = new AbortController();
-    const logs = [];
+    const logs: any[] = [];
     const got = await w.ensureWhisperModel('tiny', { log: (m) => logs.push(m), proxy: 'http://127.0.0.1:7890', signal: ac.signal }, deps);
     assert.equal(got.modelDir, w.whisperModelDir('tiny'));
     assert.equal(got.vadPath, w.whisperVadPath());
@@ -545,7 +545,7 @@ test('ensureWhisperModel downloads all four pinned files and routes the VAD thro
 
 test('ensureWhisperModel downloads the VAD from a local HF_ENDPOINT mirror over HTTP', async () => {
   const prev = process.env.HF_ENDPOINT;
-  const seenUrls = [];
+  const seenUrls: any[] = [];
   const payloads = {
     'tiny-encoder.int8.onnx': makeData(1200, 21),
     'tiny-decoder.int8.onnx': makeData(1300, 22),

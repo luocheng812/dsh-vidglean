@@ -66,7 +66,7 @@ async function waitJobSettled(id, ms = 3000) {
 
 /** Fake ctx.llm.stream: records every request; responder(options) returns text or an Error. */
 function fakeCtx(responder) {
-  const calls = [];
+  const calls: any[] = [];
   return {
     calls,
     llm: {
@@ -215,7 +215,7 @@ test('opAskAll answers across two videos and returns source-attributed verified 
   // Source #1 is xb (优化器与预热), source #2 is xa (梯度下降实战).
   const answer = '预热让学习率从很小逐渐升高 [#1 00:05]；学习率太大会震荡 [#2 00:25]。';
   const ctx = fakeCtx(answer);
-  const logs = [];
+  const logs: any[] = [];
   const res = await ops.opAskAll({ question: 'warmup 预热怎么影响学习率？' }, { settings: SETTINGS, log: (m) => logs.push(m), ctx });
   assert.equal(ctx.calls.length, 1, 'one LLM call for the whole cross-video answer');
   const call = ctx.calls[0];
@@ -306,7 +306,7 @@ test('opAskAll drops unverifiable citations and never trusts a fabricated source
 });
 
 test('opAskAll forwards topK/platform/tag/collection filters and caps the context', async () => {
-  const many = [];
+  const many: any[] = [];
   for (let i = 0; i < 8; i++)
     many.push(
       await seedVideo(`xm-${i}`, `学习率视频 ${i}`, [{ start: 0, end: 10, text: `第 ${i} 个视频讲学习率调整经验 ${'补充内容'.repeat(40)}` }], {
@@ -329,7 +329,7 @@ test('opAskAll forwards topK/platform/tag/collection filters and caps the contex
 /* ------------------------------ tool surface ------------------------------ */
 
 function harness(overrides = {}) {
-  const calls = [];
+  const calls: any[] = [];
   const deps = {
     opAsk: async (p, o) => {
       calls.push(['ask', p, o]);
@@ -442,7 +442,7 @@ test('retrieveCrossSources honors an AbortSignal during the candidate loop (stop
   const ac = new AbortController();
   const baseline = await ask.retrieveCrossSources('学习率调整经验', { topK: 4 });
   assert.equal(baseline.sources.length, 4);
-  const progress = [];
+  const progress: any[] = [];
   const pending = ask.retrieveCrossSources('学习率调整经验', {
     topK: 4,
     signal: ac.signal,
@@ -511,7 +511,7 @@ test('askAll HTTP handler: a client disconnect (res close before end) aborts the
   await seedVideo('xha', '梯度下降实战', SEG_A);
   await seedVideo('xhb', '优化器与预热', SEG_B);
   const url = new URL('http://x/ask-all');
-  let release = null;
+  let release: any = null;
   const ctx = {
     calls: [],
     llm: {

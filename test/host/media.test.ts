@@ -104,7 +104,7 @@ test('downloadTo writes via .part and renames only after a complete 200 body', a
   try {
     const dir = await tmpDir('plain');
     const dest = join(dir, 'audio.m4a');
-    const progress = [];
+    const progress: any[] = [];
     const r = await bili.downloadTo(srv.url, dest, { retries: 0, retryDelayMs: 0, onProgress: (p) => progress.push(p) });
     assert.equal(r.path, dest);
     assert.equal(r.bytes, body.length);
@@ -580,7 +580,7 @@ test('ensureMedia falls back to durl when getDash fails and reuses the single fi
     },
     partPath: bili.partPath,
   };
-  const logs = [];
+  const logs: any[] = [];
   const out = await ensureMedia({ bvid: 'BV1fallback1', aid: 1 }, 2, id, { keepMedia: true, log: (m) => logs.push(m) }, { api, mux: async () => ((calls.mux += 1), { ok: true }) });
   assert.equal(calls.dash, 1);
   assert.equal(calls.durl, 1);
@@ -644,7 +644,7 @@ test('ensureMedia uses a backup URL when the primary audio URL fails (DASH path)
   const id = 'bv-backup-url';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const downloads = [];
+  const downloads: any[] = [];
   const api = {
     async getDash() {
       return { audio: { url: 'https://cdn/a-primary', backupUrls: ['https://cdn/a-backup'] }, video: null, duration: 1 };
@@ -670,7 +670,7 @@ test('ensureMedia falls back to durl when the DASH audio download fails, and pre
   const id = 'bv-audio-fail';
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
-  const calls = [];
+  const calls: any[] = [];
   const api = {
     async getDash() {
       calls.push('dash');
@@ -834,7 +834,7 @@ test('ensureMedia with existing DASH audio and keepMedia downloads the durl sing
   const dir = store.videoDir(id);
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'audio.m4a'), 'DASH-AUDIO');
-  const downloads = [];
+  const downloads: any[] = [];
   const api = {
     async getDash() {
       throw new bili.BiliError('PLAYURL', 'dash missing');

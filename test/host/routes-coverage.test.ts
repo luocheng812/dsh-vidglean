@@ -113,7 +113,7 @@ function withFetch(handlerFetch, fn) {
 
 /** Patch child_process.spawn with an in-process child that reports canned stdout/stderr/exit. */
 function withFakeSpawn(plan, fn) {
-  const calls = [];
+  const calls: any[] = [];
   const cp = childProcess as any;
   const original = cp.spawn;
   cp.spawn = (cmd, args = [], opts = {}) => {
@@ -247,7 +247,7 @@ test('GET /status renders Bilibili login title variants, profile fallbacks and Y
   await resetSettings();
   await saveSettings({ youtubeProxy: 'http://127.0.0.1:7890', biliUid: '999', biliUname: 'Saved', youtubeBrowser: 'edge' });
   await cleanLibrary();
-  const urls = [];
+  const urls: any[] = [];
   /** @type {{ isLogin: boolean, uname?: string, mid?: number }} */
   let navReply: { isLogin: boolean; uname?: string; mid?: number } = { isLogin: true, uname: 'Alice', mid: 123 };
   const navFetch = async (url) => {
@@ -943,7 +943,7 @@ test('GET /cover serves local webp first, fetches remote only for bilibili and m
   assert.equal(local.headers.get('cache-control'), 'public, max-age=3600');
   assert.deepEqual(Buffer.from(await local.arrayBuffer()), webp);
   // bilibili metadata still proxies its remote cover with the expected headers.
-  let seen = null;
+  let seen: any = null;
   await withFetch(
     async (url, init) => {
       seen = { url, headers: init.headers, redirect: init.redirect, signal: init.signal };

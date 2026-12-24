@@ -36,7 +36,7 @@ test('exec.run: spawn error resolves with code -1 and message in stderr (no thro
 
 test('exec.run: streams stdout/stderr via onLine, collects stdout, and kills the child on timeout', async () => {
   const { run } = await import('../../src/host/media/exec.ts');
-  const seen = [];
+  const seen: any[] = [];
   const r = await run(process.execPath, ['-e', 'console.log("hello-out"); console.error("hello-err")'], { onLine: (s) => seen.push(s), timeoutMs: 10000 });
   assert.equal(r.code, 0);
   assert.ok(r.stdout.includes('hello-out'));

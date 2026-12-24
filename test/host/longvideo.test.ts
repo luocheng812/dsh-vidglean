@@ -28,7 +28,7 @@ function seg(start, end, text) {
 
 /** Fake ctx.llm.stream: records every request and yields a responder-provided text (or throws). */
 function fakeCtx(responder) {
-  const calls = [];
+  const calls: any[] = [];
   return {
     calls,
     llm: {
@@ -50,7 +50,7 @@ const META = { id: 'lv-video', title: '长视频测试', author: '测试作者',
 
 /** Long transcript: 120 segments x ~900 chars -> notes ~3, cards ~4, quiz ~4 chunks. */
 function longTranscript(count = 120, fill = 900, middleAt = 60) {
-  const segments = [];
+  const segments: any[] = [];
   for (let i = 0; i < count; i++) {
     const marker = i === middleAt ? ' 中部关键标记MID ' : ' ';
     segments.push(seg(i * 20, i * 20 + 19, `第${i}段${marker}${'知'.repeat(fill)} 结尾术语T${i}。`));
@@ -119,7 +119,7 @@ function finalNotes(transcript) {
 }
 
 function chunkCards(info) {
-  const out = [];
+  const out: any[] = [];
   for (let i = 0; i < 5; i++) {
     out.push({ q: `第${info.index}块问题${i}`, a: `答案${i}`, t: info.start + i, tag: `t${info.index}` });
   }
@@ -131,7 +131,7 @@ function chunkCards(info) {
 }
 
 function chunkQuiz(info) {
-  const out = [];
+  const out: any[] = [];
   for (let i = 0; i < 5; i++) {
     out.push(
       i === 0
@@ -274,8 +274,8 @@ test('notes: long transcript maps every chunk then reduces with NOTES_SYSTEM; mi
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(notesResponder(tr));
-  const progress = [];
-  const logs = [];
+  const progress: any[] = [];
+  const logs: any[] = [];
   const notes = await notesMod.buildNotes(ctx, ROUTE, { meta, transcript: tr, sessionId: `vg-${id}`, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
   assert.equal(ctx.calls.length, total + 1, 'one map call per chunk + one reduce call');
   for (let i = 0; i < total; i++) {
@@ -367,11 +367,11 @@ test('notes: second run reuses the chunk cache and only calls the reduce LLM', a
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   const ctx1 = fakeCtx(notesResponder(tr));
-  const progress1 = [];
+  const progress1: any[] = [];
   await notesMod.buildNotes(ctx1, ROUTE, { meta, transcript: tr, onProgress: (p) => progress1.push(p) });
   assert.equal(ctx1.calls.length, total + 1);
   const ctx2 = fakeCtx(notesResponder(tr));
-  const progress2 = [];
+  const progress2: any[] = [];
   const notes2 = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p) => progress2.push(p) });
   assert.equal(ctx2.calls.length, 1, 'only the reduce call should hit the LLM on a warm cache');
   assert.equal(ctx2.calls[0].system, prompts.NOTES_SYSTEM);
@@ -392,7 +392,7 @@ test('notes: reduce failure/illegal JSON falls back to deterministic merge (chap
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   // reduce throws
   const ctx = fakeCtx(notesResponder(tr, () => new Error('reduce exploded')));
-  const logs = [];
+  const logs: any[] = [];
   const notes = await notesMod.buildNotes(ctx, ROUTE, { meta: { ...META, id }, transcript: tr, log: (m) => logs.push(m) });
   assert.equal(ctx.calls.length, total + 1);
   assert.ok(notes && notes.title);
@@ -469,8 +469,8 @@ test('cards: long transcript maps chunks, middle content reaches a map prompt, m
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.CARDS_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(cardsResponder);
-  const progress = [];
-  const logs = [];
+  const progress: any[] = [];
+  const logs: any[] = [];
   const cards = await cardsMod.buildCards(ctx, ROUTE, { meta: { ...META, id }, transcript: tr, log: (m) => logs.push(m), onProgress: (p) => progress.push(p) });
   assert.equal(ctx.calls.length, total, 'cards use map only + deterministic merge (no extra reduce LLM)');
   assert.ok(ctx.calls.every((c) => c.system === prompts.CARDS_CHUNK_SYSTEM));
@@ -549,7 +549,7 @@ test('quiz: long transcript maps chunks, middle content reaches a map prompt, me
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.QUIZ_CHUNK_MAX_CHARS }).length;
   assert.ok(total >= 3);
   const ctx = fakeCtx(quizResponder);
-  const progress = [];
+  const progress: any[] = [];
   const quiz = await quizMod.buildQuiz(ctx, ROUTE, {
     meta: { ...META, id },
     transcript: tr,
@@ -658,7 +658,7 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
   const meta = { ...META, id };
   const total = chunks.chunkTranscript(tr, { maxChars: chunks.NOTES_CHUNK_MAX_CHARS }).length;
   const ac = new AbortController();
-  const progress = [];
+  const progress: any[] = [];
   const ctx = fakeCtx(notesResponder(tr));
   await assert.rejects(
     () =>
@@ -680,7 +680,7 @@ test('abort after the first chunk keeps that chunk cached; resume only generates
   assert.equal(partial.chunks[0].start, 0);
   // resume: cached first chunk is reused -> total-1 map calls + 1 reduce
   const ctx2 = fakeCtx(notesResponder(tr));
-  const progress2 = [];
+  const progress2: any[] = [];
   const resumed = await notesMod.buildNotes(ctx2, ROUTE, { meta, transcript: tr, onProgress: (p) => progress2.push(p) });
   assert.equal(ctx2.calls.length, total - 1 + 1, 'remaining chunks + reduce only');
   assert.equal(ctx2.calls[0].system, prompts.NOTES_CHUNK_SYSTEM);

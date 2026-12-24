@@ -77,7 +77,7 @@ test('knowledge pack: default omits transcript/chat, projects meta, records only
   const metaProj = JSON.parse(await readFile(join(out, 'videos', VIDEO_ID, 'meta.json'), 'utf8'));
   assert.equal(metaProj.files, undefined);
   assert.equal(metaProj.cover, undefined);
-  const all = [];
+  const all: any[] = [];
   const walk = async (d) => {
     for (const e of await readdir(d, { withFileTypes: true })) {
       const p = join(d, e.name);

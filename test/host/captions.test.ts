@@ -21,7 +21,7 @@ after(() => rm(HOME, { recursive: true, force: true }).catch(() => {}));
 
 /** Patch child_process.spawn with an in-process child that runs `onSpawn(args)` and exits 0. */
 function withFakeSpawn(onSpawn, fn) {
-  const calls = [];
+  const calls: any[] = [];
   const cp = childProcess as any;
   const original = cp.spawn;
   cp.spawn = (cmd, args = [], opts = {}) => {

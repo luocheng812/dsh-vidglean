@@ -115,7 +115,7 @@ test('resolveIdFromUrl: YouTube and generic ids resolve without any network call
 
 test('resolveIdFromUrl: Bilibili resolves async via API and keeps the <BV>-p<page> id contract', async () => {
   const realFetch = globalThis.fetch;
-  const calls = [];
+  const calls: any[] = [];
   globalThis.fetch = (async (url, init) => {
     calls.push({ url: String(url), init });
     return {
@@ -171,7 +171,7 @@ test('capability flags: only YouTube accepts YouTube cookies; generic/bilibili m
 });
 
 test('prepare dispatch (injected handlers): forwards platform, strips YouTube cookies for generic/bilibili', async () => {
-  const calls = [];
+  const calls: any[] = [];
   const adapters = createBuiltinAdapters({
     prepareBili: async (input, opts) => {
       calls.push(['bilibili', input, opts]);
@@ -214,7 +214,7 @@ test('pipeline.prepare dispatches through the registry (explicit platform or det
   globalThis.fetch = async () => {
     throw new Error('unexpected network call in dispatch test');
   };
-  const calls = [];
+  const calls: any[] = [];
   /** @type {any} */
   const demo: any = {
     id: 'demo',

@@ -408,7 +408,7 @@ test('prepareBili: 无字幕且 DASH 失败→durl 单文件回退成功；keepM
     },
     getDurl: async () => ({ url: 'https://cdn/single.mp4', backupUrls: ['https://cdn/single-backup.mp4'], size: 10 }),
   });
-  const durlDownloads = [];
+  const durlDownloads: any[] = [];
   deps.api.downloadTo = async (url, dest) => {
     durlDownloads.push({ url, dest });
     await writeFile(dest, 'SINGLE-BYTES');
@@ -961,8 +961,8 @@ test('concatDurlParts: injectable ffmpeg run gets concat demuxer args and an exi
     await writeFile(p0, 'A');
     await writeFile(p1, 'B');
     const out = join(dir, 'merged.mp4');
-    const runs = [];
-    const logs = [];
+    const runs: any[] = [];
+    const logs: any[] = [];
     const ac = new AbortController();
     const res = await concatDurlParts(
       [p0, p1],

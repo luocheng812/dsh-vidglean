@@ -306,7 +306,7 @@ test('chrome login session: a synchronous spawn failure removes the just-created
 
 test('chrome login routes: start/status/finish/cancel are wired and never echo cookie values', async () => {
   const routes = await import('../../src/host/http/routes/yt-login.ts');
-  const calls = [];
+  const calls: any[] = [];
   const fake = {
     start: async () => ({ active: true, phase: 'waiting', loggedIn: false }),
     status: async () => ({ active: true, phase: 'waiting', loggedIn: false }),

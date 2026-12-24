@@ -7,7 +7,7 @@ import { createSettingsStore, CREDENTIAL_KEYS } from '../../src/host/settings/se
 import { withTempYoutubeCookies, TEMP_COOKIE_PREFIX } from '../../src/host/settings/cookie-files.ts';
 
 /** Every temp settings dir created below; removed once after the file finishes. */
-const tempDirs = [];
+const tempDirs: any[] = [];
 async function makeTempDir() {
   const d = await mkdtemp(join(tmpdir(), 'vg-settings-'));
   tempDirs.push(d);

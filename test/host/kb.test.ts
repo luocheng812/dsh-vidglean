@@ -15,7 +15,7 @@ const kb = await import('../../src/host/library/knowledge.ts');
 const store = await import('../../src/host/library/store.ts');
 
 /** Every pack dir handed out by mkPack(); removed with HOME in the file-level after hook. */
-const packDirs = [];
+const packDirs: any[] = [];
 const mkPack = async () => {
   const d = await mkdtemp(join(tmpdir(), 'vg-kb-pack-'));
   packDirs.push(d);
@@ -38,7 +38,7 @@ const fileExists = async (file) => {
 /** Write a valid knowledge pack directory with one video id and optional file overrides. */
 async function writePack(ids: any[] = ['vid-a'], opts: any = {}) {
   const dir = await mkPack();
-  const items = [];
+  const items: any[] = [];
   for (const id of ids) {
     const sub = join(dir, 'videos', id);
     await mkdir(sub, { recursive: true });
@@ -212,7 +212,7 @@ test("importKnowledgePack resets a new import's status to new while overwrite ke
 test('importKnowledgePack reports busy videos via isBusy in errors (not skipped) and leaves no directory', async () => {
   await cleanLibrary();
   const dir = await writePack(['busy-a', 'free-a']);
-  const seenLocks = [];
+  const seenLocks: any[] = [];
   const r = await kb.importKnowledgePack(dir, {
     isBusy: (id) => {
       // The callback runs while the per-video lock is held: a fresh video directory must exist and carry .meta.lock.
@@ -651,7 +651,7 @@ test('listVideos: corrupt meta.json stays visible as an invalid placeholder and 
   const id = 'bad-meta-1';
   await mkdir(join(store.LIB_DIR, id), { recursive: true });
   await writeFile(join(store.LIB_DIR, id, 'meta.json'), '{not valid json');
-  const warnings = [];
+  const warnings: any[] = [];
   const origWarn = console.warn;
   console.warn = (...a) => warnings.push(a.join(' '));
   try {
@@ -706,7 +706,7 @@ test('listVideos: a directory without meta.json is still skipped silently (no pl
   await cleanLibrary();
   await mkdir(join(store.LIB_DIR, 'half-created'), { recursive: true });
   await writeFile(join(store.LIB_DIR, 'half-created', 'audio.m4a'), 'x');
-  const warnings = [];
+  const warnings: any[] = [];
   const origWarn = console.warn;
   console.warn = (...a) => warnings.push(a.join(' '));
   try {
