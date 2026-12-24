@@ -108,8 +108,8 @@ Node 运行期 npm 依赖 3 个：`uqr`、`sherpa-onnx-node`（按平台可选�
 
 - **源码是 TypeScript**：`index.ts`、`src/host/**/*.ts`（60 模块）、`src/client/**/*.ts`（28 分片）。同目录 `.js` 与根 `client.js` 是提交进仓库的编译产物：DSH 加载器与 npm 包运行 `.js`，且 Node 不允许 `node_modules` 内做类型剥离。
 - **构建**：`pnpm run build` → `scripts/build-host.ts`（`tsc -p tsconfig.build.json` → Prettier → 写回 `.js`；`.ts` 相对导入经 `rewriteRelativeImportExtensions` 改为 `.js`）+ `scripts/build-client.ts`（分片拼接 → `stripTypeScriptTypes` → Prettier → `client.js`）。`build:check` 只读比对，过期即失败。
-- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`，**`strictNullChecks:true`**（tests also 0 error））+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**（strictNullChecks + noImplicitAny 等全部 strict 开关），0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`）。三个均 0 error。
-- - **已知债**：host 源码与 scripts 已全量 `strict:true`（`index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`）；tests 已开 **`strictNullChecks:true`**（0 error，`noImplicitAny` 仍为 false，约 990 条隐式 any 债）；`tsconfig.client.json`（client.js）仍为 `strict:false`。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
+- - **门禁**：`pnpm run typecheck` = `tsc -p tsconfig.json`（noEmit；覆盖 `index.ts`、`src/host/**/*.ts`、`scripts/**/*.ts`、`test/**/*.ts`，**`strictNullChecks:true`**（tests also 0 error））+ `tsc -p tsconfig.shared.json`（`index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开 **`strict: true`**（strictNullChecks + noImplicitAny 等全部 strict 开关），0 error）+ `tsc -p tsconfig.client.json`（构建产物 `client.js`，**`strictNullChecks:true`**，0 error）。三个均 0 error。
+- - **已知债**：host 源码与 scripts 已全量 `strict:true`（`index.ts` + `src/host/**/*.ts` + `scripts/**/*.ts`）；tests 已开 **`strictNullChecks:true`**（0 error，`noImplicitAny` 仍为 false，约 990 条隐式 any 债）；`tsconfig.client.json`（client.js）已开 `strictNullChecks:true`（0 error，noImplicitAny 仍 false）。迁移时为通过 tsc 给函数参数补的显式 `any` 有一部分仍然存在，可按域逐步替换为真实类型。
 
 ### 2.4 包管理（pnpm，0.3.1 起）
 

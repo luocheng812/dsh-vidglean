@@ -1053,8 +1053,8 @@ test('static contract: no window.confirm/alert calls remain; ConfirmDialog is mo
   assert.ok(appSrc.includes('h(ConfirmDialog, { dialog, onClose: closeDialog })'), 'StudyApp renders ConfirmDialog at the root');
   const stateSrc = fragmentSource('state.ts');
   for (const marker of [
-    'const [jobProgress, setJobProgress] = useState(null)',
-    'const [dialog, setDialog] = useState(null)',
+    'const [jobProgress, setJobProgress] = useState(/** @type {any} */ (null))',
+    'const [dialog, setDialog] = useState(/** @type {any} */ (null))',
     'function confirmDialog(opts)',
     'function closeDialog(ok)',
   ]) {

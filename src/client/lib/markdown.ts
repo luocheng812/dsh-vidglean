@@ -32,7 +32,7 @@
         list = [];
       };
       for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
+        const line = /** @type {string} */ (lines[i]).trim();
         if (!line) {
           flush();
           continue;
@@ -40,7 +40,7 @@
         const hm = line.match(/^(#{1,4})\s+(.*)$/);
         if (hm) {
           flush();
-          const level = Math.min(3, hm[1].length + 1);
+          const level = Math.min(3, /** @type {string} */ (hm[1]).length + 1);
           out.push(h('h' + level, { key: 'h' + i }, renderInline(hm[2], meta)));
           continue;
         }
@@ -64,8 +64,8 @@
           const head = cells(line);
           const rows = [];
           i += 2;
-          while (i < lines.length && /^\|/.test(lines[i].trim())) {
-            rows.push(cells(lines[i].trim()));
+          while (i < lines.length && /^\|/.test(/** @type {string} */ (lines[i]).trim())) {
+            rows.push(cells(/** @type {string} */ (lines[i]).trim()));
             i++;
           }
           i--;

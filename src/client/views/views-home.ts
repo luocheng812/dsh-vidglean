@@ -25,14 +25,14 @@
       const concepts = homeList(hh.concepts);
       const recent = homeList(hh.recent);
       const libCount = homeList(library).length;
-      const statItems = [
+      const statItems = /** @type {Array<[string, string, string]>} */ ([
         ['videos', 'home.stat.videos', '🎬'],
         ['cards', 'home.stat.cards', '🃏'],
         ['quiz', 'home.stat.quiz', '✅'],
         ['chapters', 'home.stat.chapters', '📑'],
         ['concepts', 'home.stat.concepts', '💡'],
         ['reviewCount', 'home.stat.reviews', '🔁'],
-      ];
+      ]);
       const shownConcepts = homeAll ? concepts : concepts.slice(0, 12);
       const goReview = (it) => {
         const target = homeCount(it.cardCount) > 0 ? 'cards' : 'quiz';
@@ -73,9 +73,9 @@
             statItems.map(([k, lk, icon]) =>
               h(
                 'div',
-                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(stats[k]) > 0 ? ' vg-stat-hot' : '') },
+                { key: k, className: 'vg-stat' + (k === 'reviewCount' && homeCount(/** @type {any} */ (stats)[k]) > 0 ? ' vg-stat-hot' : '') },
                 h('span', { className: 'vg-stat-ico', 'aria-hidden': 'true' }, icon),
-                h('div', { className: 'vg-stat-n' }, String(homeCount(stats[k]))),
+                h('div', { className: 'vg-stat-n' }, String(homeCount(/** @type {any} */ (stats)[k]))),
                 h('div', { className: 'vg-stat-l' }, t(lk))
               )
             )

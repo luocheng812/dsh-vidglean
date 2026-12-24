@@ -59,7 +59,7 @@
     /* The study view mounts an in-page player when the current video has local media.
      * state.js registers the active player here on every render so timestamp chips can
      * seek it; a player-less video (imported pack, media removed) still opens the source URL. */
-    let activePlayer = null;
+    let activePlayer = /** @type {any} */ (null);
 
     function openAt(meta, sec) {
       const f = meta && meta.files && typeof meta.files === 'object' ? meta.files : null;

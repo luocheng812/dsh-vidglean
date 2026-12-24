@@ -17,7 +17,8 @@
     "noImplicitThis": false,
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"],
-    "types": []
+    "types": [],
+    "strictNullChecks": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }

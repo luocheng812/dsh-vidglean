@@ -5,14 +5,14 @@
      * the current render values through one object and return the handlers.
      */
     function useStudyState() {
-      const [status, setStatus] = useState(null);
-      const [library, setLibrary] = useState([]);
-      const [current, setCurrent] = useState(null);
+      const [status, setStatus] = useState(/** @type {any} */ (null));
+      const [library, setLibrary] = useState(/** @type {any[]} */ ([]));
+      const [current, setCurrent] = useState(/** @type {any} */ (null));
       const [tab, setTab] = useState('overview');
       const [url, setUrl] = useState('');
       const [busy, setBusy] = useState('');
       const [activeJobId, setActiveJobId] = useState('');
-      const [logs, setLogs] = useState([]);
+      const [logs, setLogs] = useState(/** @type {any[]} */ ([]));
       const [error, setError] = useState('');
       const [flashOpen, setFlashOpen] = useState({});
       const [quizShow, setQuizShow] = useState({});
@@ -33,8 +33,8 @@
       });
       const [settingsMsg, setSettingsMsg] = useState('');
       const [settingsTab, setSettingsTab] = useState('bili');
-      const [account, setAccount] = useState(null);
-      const [storage, setStorage] = useState(null);
+      const [account, setAccount] = useState(/** @type {any} */ (null));
+      const [storage, setStorage] = useState(/** @type {any} */ (null));
       const [ytCookieText, setYtCookieText] = useState('');
       const [ytTestMsg, setYtTestMsg] = useState('');
       const [ytTestBusy, setYtTestBusy] = useState(false);
@@ -47,7 +47,7 @@
       const [libTag, setLibTag] = useState('');
       const [libCollection, setLibCollection] = useState('');
       const [libReview, setLibReview] = useState('any');
-      const [kbSearchHits, setKbSearchHits] = useState(null);
+      const [kbSearchHits, setKbSearchHits] = useState(/** @type {any} */ (null));
       const [kbSearchQ, setKbSearchQ] = useState('');
       const [kbSearchBusy, setKbSearchBusy] = useState(false);
       const [tagEdit, setTagEdit] = useState('');
@@ -56,40 +56,40 @@
       const [favBusy, setFavBusy] = useState(false);
       const [packBusy, setPackBusy] = useState(false);
       const [packMsg, setPackMsg] = useState('');
-      const [partial, setPartial] = useState(null);
+      const [partial, setPartial] = useState(/** @type {any} */ (null));
       const [libQuery, setLibQuery] = useState('');
-      const [qr, setQr] = useState(null);
+      const [qr, setQr] = useState(/** @type {any} */ (null));
       const [qrMsg, setQrMsg] = useState('');
       const [qrLeft, setQrLeft] = useState(0);
-      const [jobProgress, setJobProgress] = useState(null);
-      const [dialog, setDialog] = useState(null);
-      const [home, setHome] = useState(null);
-      const [seek, setSeek] = useState(null);
+      const [jobProgress, setJobProgress] = useState(/** @type {any} */ (null));
+      const [dialog, setDialog] = useState(/** @type {any} */ (null));
+      const [home, setHome] = useState(/** @type {any} */ (null));
+      const [seek, setSeek] = useState(/** @type {any} */ (null));
       const [homeAll, setHomeAll] = useState(false);
-      const [ytLogin, setYtLogin] = useState(null);
+      const [ytLogin, setYtLogin] = useState(/** @type {any} */ (null));
       const [ytLoginMsg, setYtLoginMsg] = useState('');
       const [ytLoginBusy, setYtLoginBusy] = useState(false);
       // Task history shown on the progress tab (GET /jobs?list=1, cleared via POST /jobs/clear).
-      const [jobHistory, setJobHistory] = useState([]);
+      const [jobHistory, setJobHistory] = useState(/** @type {any[]} */ ([]));
       const [jobHistoryBusy, setJobHistoryBusy] = useState(false);
       const [jobHistoryMsg, setJobHistoryMsg] = useState('');
       const [jobHistoryErr, setJobHistoryErr] = useState('');
-      const qrTimer = useRef(null);
-      const qrTick = useRef(null);
-      const pollRef = useRef(null);
+      const qrTimer = useRef(/** @type {any} */ (null));
+      const qrTick = useRef(/** @type {any} */ (null));
+      const pollRef = useRef(/** @type {any} */ (null));
       const aliveRef = useRef(true);
-      const ytFileRef = useRef(null);
-      const ytLoginTimerRef = useRef(null);
+      const ytFileRef = useRef(/** @type {any} */ (null));
+      const ytLoginTimerRef = useRef(/** @type {any} */ (null));
       // Each Chrome sign-in window gets a session token: a stale poll/finish response must not resurrect state after cancel/reopen.
       const ytLoginSessionRef = useRef(0);
-      const mediaRef = useRef(null);
-      const dialogResolveRef = useRef(null);
+      const mediaRef = useRef(/** @type {any} */ (null));
+      const dialogResolveRef = useRef(/** @type {any} */ (null));
       // Latest-value refs for async callbacks: a closure from an earlier render
       // must not act on a video the user has already moved away from.
-      const currentRef = useRef(null);
+      const currentRef = useRef(/** @type {any} */ (null));
       // Synchronous in-flight lock + job token for runJob; askRef locks Q&A submits.
       const busyRef = useRef('');
-      const jobRef = useRef(null);
+      const jobRef = useRef(/** @type {any} */ (null));
       const askRef = useRef(false);
       const openSeqRef = useRef(0);
       const searchSeqRef = useRef(0);
@@ -179,7 +179,7 @@
       // Where the in-app knowledge-base view returns to ("← Back to video learning").
       const kbReturnRef = useRef('overview');
       // Finished cross-video answer handed to KbApp after a mount-time job resume.
-      const kbAskSeedRef = useRef(null);
+      const kbAskSeedRef = useRef(/** @type {any} */ (null));
 
       // Promise-based confirm dialog: replaces window.confirm so the prompt is
       // rendered in-page, focus-managed and styleable (see components/confirm-dialog.js).

@@ -48,11 +48,11 @@
      */
     function ConfirmDialog(props) {
       const { dialog, onClose } = props;
-      const boxRef = useRef(null);
-      const cancelRef = useRef(null);
-      const confirmRef = useRef(null);
+      const boxRef = useRef(/** @type {any} */ (null));
+      const cancelRef = useRef(/** @type {any} */ (null));
+      const confirmRef = useRef(/** @type {any} */ (null));
       const openRef = useRef(false);
-      const returnFocusRef = useRef(null);
+      const returnFocusRef = useRef(/** @type {any} */ (null));
 
       useEffect(() => {
         if (dialog) {

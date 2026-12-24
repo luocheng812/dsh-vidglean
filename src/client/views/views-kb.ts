@@ -66,7 +66,7 @@ function kbSearchPane(props) {
       'div',
       { className: 'vg-kb-modes' },
       h('div', { className: 'vg-kb-seg', role: 'group', 'aria-label': t('kb.search.modeAria') }, modes.map(([k, labelKey]) => h('button', { key: k, type: 'button', className: 'vg-kb-segbtn' + (mode === k ? ' on' : ''), 'aria-pressed': mode === k, onClick: () => setMode(k) }, t(labelKey)))),
-      h('span', { className: 'vg-kb-hint' }, t(modes.find((m) => m[0] === mode)[2]))
+      h('span', { className: 'vg-kb-hint' }, t(/** @type {string} */ ((modes.find((m) => m[0] === mode) || modes[0])?.[2])))
     ),
     h(kbFilterBar, { library, filters, setFilter, disabled: busy }),
     err ? h('div', { className: 'vg-banner err', role: 'alert' }, err) : null,
@@ -100,19 +100,19 @@ function kbSearchPane(props) {
 function KbApp(props) {
   const kbProps = props || {};
   const [sect, setSect] = useState('search');
-  const [status, setStatus] = useState(null);
+  const [status, setStatus] = useState(/** @type {any} */ (null));
   const [statusErr, setStatusErr] = useState('');
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState('auto');
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState(null);
+  const [res, setRes] = useState(/** @type {any} */ (null));
   const [err, setErr] = useState('');
   const [askQ, setAskQ] = useState('');
   const [askBusy, setAskBusy] = useState(false);
-  const [askRes, setAskRes] = useState(null);
+  const [askRes, setAskRes] = useState(/** @type {any} */ (null));
   const [askErr, setAskErr] = useState('');
-  const [askProgress, setAskProgress] = useState(null);
-  const [askLogs, setAskLogs] = useState([]);
+  const [askProgress, setAskProgress] = useState(/** @type {any} */ (null));
+  const [askLogs, setAskLogs] = useState(/** @type {any[]} */ ([]));
   const [askJobId, setAskJobId] = useState('');
   const [askCancelling, setAskCancelling] = useState(false);
   const [filtersLocal, setFiltersLocal] = useState({ platform: 'all', tag: '', collection: '' });
@@ -124,7 +124,7 @@ function KbApp(props) {
   const [reindexErr, setReindexErr] = useState('');
   // Embedding settings form (data pane) lives here: pane components stay hook-free so
   // their state is owned by one stable component (KbApp) across tab switches.
-  const [embDraft, setEmbDraft] = useState(null);
+  const [embDraft, setEmbDraft] = useState(/** @type {any} */ (null));
   const [embSaving, setEmbSaving] = useState(false);
   const [embMsg, setEmbMsg] = useState('');
   const aliveRef = useRef(true);
@@ -199,7 +199,7 @@ function KbApp(props) {
       const job = await apiPost('jobs', { action: 'ask-all', question: q, ...kbFilterParams(filters) });
       if (seq !== askSeqRef.current || !aliveRef.current) return;
       setAskJobId(job.id || '');
-      let cur = null;
+      let cur = /** @type {any} */ (null);
       for (let i = 0; i < 6000; i++) {
         if (seq !== askSeqRef.current || !aliveRef.current) return;
         cur = await apiGet('job?id=' + encodeURIComponent(job.id));

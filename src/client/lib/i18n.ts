@@ -28,7 +28,7 @@
 
     /** Bind the active translator to the DSH Client locale service (or fall back to zh). */
     function bindLocale(locale) {
-      let bound = null;
+      let bound = /** @type {any} */ (null);
       try {
         if (locale && typeof locale.bind === 'function') bound = locale.bind(I18N_NS);
       } catch (e) {

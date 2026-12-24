@@ -7,8 +7,8 @@
       // when it closes. The effect runs after every render (the client test
       // harness only supports useState/useEffect/useRef/useCallback), so guard
       // with a ref and tolerate missing DOM nodes.
-      const qrBoxRef = useRef(null);
-      const qrTriggerRef = useRef(null);
+      const qrBoxRef = useRef(/** @type {any} */ (null));
+      const qrTriggerRef = useRef(/** @type {any} */ (null));
       const qrWasOpenRef = useRef(false);
       useEffect(() => {
         if (qr) {

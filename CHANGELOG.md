@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Changed (client strictNullChecks enabled — 2026-12-24)
+
+- **`tsconfig.client.json` 开启 `strictNullChecks: true`**：`client.js`（由 `src/client/**/*.ts` 28 分片 strip+拼接）在 strictNullChecks 下 **0 error**（此前 90 条）。
+- 方式：给 `src/client` 的 `useState(null)` / `useState([])` / `useRef(null)` 初始化补 **JSDoc 类型断言**（`/** @type {any} */ (null)`、`/** @type {any[]} */ ([])`，共 4 个分片）；`activePlayer`/i18n `bound` 也用 `/** @type {any} */ (null)` 标注；markdown 表格/标题、home stats 索引、kb mode 查询与 `cur` 轮询结果用 JSDoc 非空断言/`?.[2]` 收敛。**注意：TS 的 `!`/`: type` 注解会被 stripTypeScriptTypes 剥掉，对 client.js 无效 —— 要影响生成的 client.js 必须用 JSDoc 断言（`/** @type {T} */ (expr)`），因为 `checkJs` 读取 client.js 里的 JSDoc。**
+- 文档更新：README/ARCHITECTURE/CONTRIBUTING 的客户端门禁说明由 strict:false → strictNullChecks:true。
+- 现状：`tsconfig.shared.json` strict:true（host + scripts，0 error）；`tsconfig.json` strictNullChecks:true（tests，0 error，noImplicitAny false，约 990 条）；`tsconfig.client.json` strictNullChecks:true（client.js，0 error，noImplicitAny false，约 293 条）。全仓目前仅剩 noImplicitAny 债。
+
 ### Changed (tests now pass strictNullChecks — 2026-12-24)
 
 - **`tsconfig.json` 开启 `strictNullChecks: true`**：tests（35 个 `test/**/*.test.ts`）在 strictNullChecks 下 **0 error**（上一条记录的 243 条全部清掉）。`noImplicitAny` 仍为 false（tests 里还有 ~990 条隐式 any），`strict:true` 尚未开；host/scripts 的 `tsconfig.shared.json` 保持 `strict:true`。
