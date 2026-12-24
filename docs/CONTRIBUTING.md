@@ -175,7 +175,7 @@ pnpm run lint                   # 复核到 0 error / 0 warning
 - `tsconfig.shared.json`：继承主配置，对 `index.ts` + 全部 `src/host/**/*.ts` + `scripts/**/*.ts` 开启 **`strict:true`**（含 strictNullChecks + noImplicitAny；0 error）。
 - `tsconfig.client.json`：检查构建产物 `client.js` + `types/client-globals.d.ts`（**`strict:true`**，全部 strict 子项开启）。
 - `pnpm run typecheck` = 依次 `tsc -p tsconfig.json && tsc -p tsconfig.shared.json && tsc -p tsconfig.client.json`；已进入 `pnpm run check` 与 CI。
-- **已知债**：`tsconfig.json`（host + scripts + tests）、`tsconfig.shared.json`、`tsconfig.client.json`（client.js）现全部 `strict:true`（0 error，含 `useUnknownInCatchVariables` / `noImplicitThis`）。迁移时为通过 tsc 给参数补的显式 `any` 仍可按域替换为真实类型（不是编译错误）。
+- **类型开关**：三份 tsconfig 均 `strict:true`，另开 `noUnusedParameters`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noUncheckedSideEffectImports`、`erasableSyntaxOnly`、`isolatedModules`（0 error）。**已知债**：源码里仍有迁移时为过 tsc 补的显式 `any` 参数（不是编译错误），可按域替换为真实类型。
 
 写法约定：
 

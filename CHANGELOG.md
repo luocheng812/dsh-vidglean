@@ -4,6 +4,10 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Docs (flags 与数字校准 — 2026-12-24)
+
+- README / CONTRIBUTING 补充 `noUnusedParameters`、`noPropertyAccessFromIndexSignature`、`exactOptionalPropertyTypes`、`noImplicitOverride`、`noUncheckedSideEffectImports`、`erasableSyntaxOnly`、`isolatedModules` 等已启用的编译开关；PERFORMANCE 的 client.js 字节数校准为 380,392。
+
 ### Changed (client 恢复函数 .length：默认参数改回 JSDoc 可选 @param — 2026-12-24)
 
 - **移除 client 全部 281 处 `param = /** @type {any} */ (undefined)` 默认值**，改为等价的 JSDoc **可选参数** 注解（`/** @param {any} [x] */`）：
