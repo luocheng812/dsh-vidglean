@@ -231,7 +231,7 @@ test('示例：空资料库 listVideos 返回空数组', async () => {
 
 ### 7.3 覆盖率与「门槛」
 
-- `pnpm run test:coverage` = `node --test --experimental-test-coverage`，只生成报告。**0.5.0 起**有独立覆盖率门禁：`pnpm run coverage:gate` 用 `--test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80` 的保守阈值（`--test-coverage-*` 只在较新 Node 可用；单列一个 Ubuntu + Node 24 的 CI job `coverage`）；`pnpm run check` 本身仍不跑覆盖率（矩阵的 Node 20/22 兼容）。
+- `pnpm run test:coverage` = `node --test --experimental-test-coverage`，只生成报告。**0.5.0 起**有独立覆盖率门禁：`pnpm run coverage:gate` 用 `--test-coverage-lines=85 --test-coverage-branches=70 --test-coverage-functions=80` 的保守阈值（`--test-coverage-*` 只在较新 Node 可用；单列一个 Ubuntu + Node 24 的 CI job `coverage`）；`pnpm run check` 本身仍不跑覆盖率（check 矩阵为 Node 22/24/26）。
 - 约定上的「门槛」：新增 / 修改的逻辑要有测试；不要降低总体行覆盖率；修 bug 带回归用例；新增路由 / 注入分支优先补上（0.4.0 补了 ingest 与 routes 覆盖率）；大段未覆盖分支要说明。历史参考：0.3.1 的 `test:coverage` 报告为 78.61% line（`ops.js` 靠新增 ops 测试到 100% line）；0.4.0 实测数字以本机 `pnpm run test:coverage` 为准，不要引用旧数字。
 - 不要为了让数字好看写无断言测试，也不要私自把硬阈值加进 `check` / CI（先和维护者讨论）。
 - `test/host/perf.test.ts` 的数字是防回退的**宽松预算**，不是性能承诺；不要为了过测试随意调大预算。优化前后对比用 `pnpm run bench` 与 [PERFORMANCE.md](PERFORMANCE.md)。

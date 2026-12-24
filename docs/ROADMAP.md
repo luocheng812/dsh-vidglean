@@ -74,7 +74,7 @@
 ### 验收
 
 - 单测：同一 ease 起点依次 q=5,5,5 → 间隔 1,6,round(6*ease)；q=1 后 reps=0、interval=1、lapses+1；normalizeReview({}) 返回默认且不抛。
-- 旧 API POST /video-review {id,state} 不传 grade 的行为与原测试全部一致（648 用例不回退）。
+- 旧 API POST /video-review {id,state} 不传 grade 的行为与原测试全部一致（制定时 648 用例不回退；现已 745 用例）。
 - pnpm run check 全绿；pnpm run coverage:gate 通过；i18n zh/en 键数一致。
 - 建议先测：home.test.ts、kb.test.ts、routes-coverage.test.ts、client-modules.test.ts。
 
@@ -199,7 +199,7 @@
 
 ## 9. P3-B 覆盖率补洞（不单独立项，随功能）
 
-- 当前（实测 648 用例）：all files line 94.19% / branch 78.60% / funcs 88.66%。低覆盖文件：media/youtube.ts 75.88%、media/bili.ts 80.72%、media/chrome-login.ts 82.95%、ai/notes.ts 84.98%、client/state.ts 87.88%、runtime/jobs.ts 88.24%。
+- 制定时（实测 648 用例）：all files line 94.19% / branch 78.60% / funcs 88.66%。当时的低覆盖文件：media/youtube.ts 75.88%、media/bili.ts 80.72%、media/chrome-login.ts 82.95%、ai/notes.ts 84.98%、client/state.ts 87.88%、runtime/jobs.ts 88.24%（本轮已补测到 youtube 86.38%、bili 98.92%、chrome-login 99.43%、notes 99.57%）。
 - 每做一个新特性顺带补对应测试；新文件必须过 pnpm run coverage:gate（行 85% / 分支 70% / 函数 80%）。不单独为数字写空测试。
 
 ## 10. 明确不做（与 ARCHITECTURE §12 一致）
@@ -208,7 +208,7 @@
 
 ## 11. 每个 commit 的固定节奏（DoD）
 
-1. 先写/改单测（现有 648 用例为回归底）。
+1. 先写/改单测（制定时为 648 用例，现以 `pnpm test` 实际输出为回归底）。
 2. 实现 + pnpm exec prettier --write + pnpm run build（改 host/client 后必须重建 .js/client.js）。
 3. pnpm run check 全绿（含 verify:pack）；涉及行数变化跑 node scripts/docs-counts.ts 并同步 ARCHITECTURE/README 的数字（docs.test.ts 会断言）。
 4. CHANGELOG [Unreleased] 记一条；**不 bump 版本**。

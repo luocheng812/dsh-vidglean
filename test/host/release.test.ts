@@ -122,6 +122,13 @@ test('package metadata is release-ready (version read dynamically)', () => {
   assert.equal(pkg.engines.node, '>=22.18');
   assert.ok(pkg.files.includes('docs/DETAIL.md'), 'DETAIL.md is back and shipped');
   assert.ok(pkg.files.includes('preview.svg'), 'preview.svg ships with the plugin');
+  assert.ok(pkg.files.includes('README.zh.md'), 'README.zh.md ships with the plugin');
+  assert.equal(pkg.dsh.client.platform, 'web');
+  assert.ok(Array.isArray(pkg.dsh.client.inject) && pkg.dsh.client.inject.every((n: unknown) => typeof n === 'string'), 'dsh.client.inject declares loader dependencies');
+  assert.ok(
+    pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-locale') && pkg.dsh.client.inject.includes('@deepseek-ai/dsh-client-ui-slots'),
+    'client inject names the services the factory uses'
+  );
   assert.ok(pkg.files.includes('docs/ARCHITECTURE.md'));
   // Runtime npm dependencies are deliberately few: QR (uqr), local Whisper (sherpa-onnx-node), and a proxy agent.
   assert.deepEqual(Object.keys(pkg.dependencies || {}).sort(), ['https-proxy-agent', 'sherpa-onnx-node', 'uqr']);
@@ -194,6 +201,20 @@ test('pnpm enforcement: workspace strict settings, check-time pnpm guard, no ins
     encoding: 'utf8',
   });
   assert.equal(pnpmRun.status, 0, 'the guard must accept pnpm');
+  // A stale pnpm version must be rejected against the pinned packageManager.
+  const staleRun = spawnSync(process.execPath, ['scripts/check-pnpm.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, npm_execpath: '/usr/bin/pnpm', npm_config_user_agent: 'pnpm/12.18.0 npm/? node/v22 linux' },
+    encoding: 'utf8',
+  });
+  assert.notEqual(staleRun.status, 0, 'the guard must reject a pnpm version other than the pinned one');
+  // execPath containing 'pnpm' is not proof of pnpm when the user agent says yarn.
+  const yarnRun = spawnSync(process.execPath, ['scripts/check-pnpm.ts'], {
+    cwd: ROOT,
+    env: { ...process.env, npm_execpath: '/opt/pnpm-store/bin/yarn', npm_config_user_agent: 'yarn/4.0.0 npm/? node/v22 linux' },
+    encoding: 'utf8',
+  });
+  assert.notEqual(yarnRun.status, 0, 'the guard must reject yarn even when its path contains pnpm');
 });
 
 test('release files: CI, license text, peer dependency pin', () => {
