@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import * as store from './store.ts';
+import { collectionMatches, normCollectionPaths } from './collections.ts';
 import { renderNotesMarkdown } from '../ai/markdown.ts';
 import { tokenize, tokenizeIndex } from '../shared/text.ts';
 import { mapLimit } from '../shared/map-limit.ts';
@@ -789,7 +790,7 @@ export async function searchLibrary(query: unknown, { platform = '', tag = '', c
       if (platform && (meta.platform || 'bilibili') !== platform) continue;
       const tags = normTags(meta.tags);
       if (tag && !tags.includes(normTag(tag))) continue;
-      if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
+      if (collection && !collectionMatches(meta.collections, collection)) continue;
       // Postings lookup: every query term must list this video (still guarded by doc.tokens for a
       // rebuilt-but-not-yet-reindexed entry, which is equal to the old check).
       if (terms.length && !terms.every((tm) => doc.tokens.has(tm) && postingsHave(tm, entryName))) continue;
@@ -869,7 +870,7 @@ export async function searchLibraryScored(query: unknown, { platform = '', tag =
       if (platform && (meta.platform || 'bilibili') !== platform) continue;
       const tags = normTags(meta.tags);
       if (tag && !tags.includes(normTag(tag))) continue;
-      if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(normTag(collection)))) continue;
+      if (collection && !collectionMatches(meta.collections, collection)) continue;
       docs.push({ doc, order: order++, name: chunk[ci] ?? '' });
     }
   }
@@ -1360,7 +1361,7 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
         if (!meta.title) meta.title = (item['title'] || id) as string;
         if (typeof meta.url !== 'string') meta.url = typeof item['url'] === 'string' ? item['url'] : '';
         meta.tags = normTags(meta.tags);
-        meta.collections = normTags(meta.collections);
+        meta.collections = normCollectionPaths(meta.collections);
         meta.favorite = Boolean(meta.favorite);
         meta.studiedAt = meta.studiedAt || null;
         // Only http(s) urls may be rendered as clickable links (imported packs are untrusted input).
@@ -1372,7 +1373,7 @@ export async function importKnowledgePack(dir: string, { overwrite = false, isBu
         if (localMeta) {
           // Overwrite: replace knowledge, keep the local user's state + pointers to local media/transcript.
           meta.tags = normTags([...(Array.isArray(localMeta.tags) ? localMeta.tags : []), ...meta.tags]);
-          meta.collections = normTags([...(Array.isArray(localMeta.collections) ? localMeta.collections : []), ...meta.collections]);
+          meta.collections = normCollectionPaths([...(Array.isArray(localMeta.collections) ? localMeta.collections : []), ...meta.collections]);
           meta.favorite = Boolean(localMeta.favorite);
           meta.studiedAt = localMeta.studiedAt || null;
           meta.review = store.normalizeReview(localMeta.review);

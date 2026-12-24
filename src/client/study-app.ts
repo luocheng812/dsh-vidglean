@@ -98,7 +98,7 @@
         if (activeFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== activeFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
         if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
-        if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
+        if (libCollection && !(Array.isArray(v.collections) && v.collections.some((c) => c === libCollection || String(c).startsWith(libCollection + '/')))) return false;
         if (libTag && !(Array.isArray(v.tags) && v.tags.includes(libTag))) return false;
         if (!q) return true;
         return (

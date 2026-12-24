@@ -4,6 +4,13 @@ All notable changes to this plugin are documented here.
 
 ## [Unreleased]
 
+### Added (主题树 / 多级合辑 — 2026-12-24)
+
+- 合辑支持 `父/子` 路径（`AI/检索` → `AI/检索/向量`）：新增 `src/host/library/collections.ts`（`normCollectionPath / normCollectionPaths / buildCollectionTree / collectionMatches`）；写入时统一归一（`#` 前缀、多余空格、空段），`POST /video-tags` 与知识包导入均用路径归一。
+- 筛选语义：`collection=AI` 匹配 `AI` 及其子树（`AI/检索`、`AI/检索/向量`），不匹配前缀相近的兄弟（`AI 历史`）。search / scored / hybrid / 向量检索 的 collection 过滤全部改用子树匹配；旧平铺值（无 `/`）行为不变。
+- 客户端：资料库侧栏与知识库的合辑筛选改为 `optgroup` 分组（`groupCollections`）；客户端侧栏过滤也用子树匹配。
+- 测试：新增 `test/host/collections.test.ts`（路径归一 / 建树 / 子树匹配 3 例）；用例 669 / 37 文件。
+
 ### Added (逐站点设置与凭据 — 2026-12-24)
 
 - **perSite 设置**（schema 3 的可选字段，不改 schema 号）：`settings.perSite: { host: { proxy?, maxHeight? } }`；`normalizeSettings` 规范化 host（去端口/小写），`validateSettingsPatch` 校验 host/代理 URL/maxHeight 白名单并把 perSite 加入 `HTTP_WRITABLE_SETTINGS`（`POST /settings`、`GET /status` 原样透传）。`ingestSiteSettings` 按 host 精确/父域匹配覆盖 generic 的 proxy/maxHeight，未设回退 generic，再回退 YouTube/自动；YouTube/B 站不受影响。设置页「其他站点」区新增逐站点编辑器（host / 代理 / 画质，可增删）；i18n +7 key。

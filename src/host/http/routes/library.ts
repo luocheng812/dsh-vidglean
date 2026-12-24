@@ -4,6 +4,7 @@ import { extname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as store from '../../library/store.ts';
 import * as kb from '../../library/knowledge.ts';
 import { gradeQuality } from '../../library/sm2.ts';
+import { normCollectionPaths } from '../../library/collections.ts';
 import { loadVideo, opAskAll } from '../../ops.ts';
 import { findRunningJobFor, beginActiveOp } from '../../runtime/jobs.ts';
 import { json, readBody } from '../http.ts';
@@ -22,7 +23,7 @@ export async function videoTags({ req, res }: RouteContext) {
   // that another request or a running AI job just wrote from its own snapshot.
   const meta = await store.updateMeta(id, (m: VideoMeta) => {
     if ('tags' in body) m.tags = kb.normTags(body['tags']);
-    if ('collections' in body) m.collections = kb.normTags(body['collections']);
+    if ('collections' in body) m.collections = normCollectionPaths(body['collections']);
     if ('favorite' in body) m.favorite = body['favorite'] === true;
   });
   if (!meta) {

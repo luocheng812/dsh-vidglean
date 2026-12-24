@@ -2063,6 +2063,43 @@ window.__ModuleLoader__.load({
       return { state, count, lastReviewedAt: typeof r.lastReviewedAt === 'string' && r.lastReviewedAt ? r.lastReviewedAt : null };
     }
 
+    /* collection paths: 'A/B' is a child path under 'A'; used to group the filter dropdowns */
+    /**
+     * @param {string[]} paths
+     * @returns {Array<{ label: string, options: string[] }>}
+     */
+    function groupCollections(paths) {
+      const seen = new Set();
+      const roots = new Map();
+      for (const raw of paths) {
+        const path = String(raw || '').trim();
+        if (!path || seen.has(path)) continue;
+        seen.add(path);
+        const parts = path.split('/').filter(Boolean);
+        let level = roots;
+        let acc = '';
+        for (const part of parts) {
+          acc = acc ? acc + '/' + part : part;
+          if (!level.has(acc)) level.set(acc, new Map());
+          level = level.get(acc);
+        }
+      }
+      const out = [];
+      for (const [rootPath, kids] of roots) {
+        const options = [rootPath];
+        /** @param {Map<string, unknown>} m */
+        const walk = (m) => {
+          for (const [full, child] of m) {
+            options.push(full);
+            walk(/** @type {Map<string, unknown>} */ (child));
+          }
+        };
+        walk(kids);
+        out.push({ label: rootPath.split('/').pop() || rootPath, options });
+      }
+      return out.sort((a, b) => a.label.localeCompare(b.label));
+    }
+
     /* settings panes: [key, labelKey]; labels are resolved at render time so locale switches apply */
     /** @type {Array<[string, string]>} */
     const SETTINGS_TABS = [
@@ -5810,7 +5847,16 @@ window.__ModuleLoader__.load({
             disabled,
             onChange: /** @param {VgValueEvent} e */ (e) => setFilter('collection', e.target.value),
           },
-          [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
+          [
+            h('option', { key: '', value: '' }, t('library.collection.all')),
+            ...groupCollections(collections).flatMap((g) => [
+              h(
+                'optgroup',
+                { key: 'g:' + g.label, label: g.label },
+                g.options.map((c) => h('option', { key: c, value: c }, c))
+              ),
+            ]),
+          ]
         ),
         active ? h('button', { type: 'button', className: 'vg-link-btn vg-kb-filter-clear', onClick: clear, disabled }, t('kb.filter.clear')) : null
       );
@@ -7262,9 +7308,15 @@ window.__ModuleLoader__.load({
               onChange: /** @param {VgValueEvent} e */ (e) => setLibCollection(e.target.value),
             },
             [
-              ['', t('library.collection.all')],
-              ...[...new Set(library.flatMap(/** @param {VgLibraryItem} v */ (v) => (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c]),
-            ].map(([k, l]) => h('option', { key: k, value: k }, l))
+              h('option', { key: '', value: '' }, t('library.collection.all')),
+              ...groupCollections(library.flatMap(/** @param {VgLibraryItem} v */ (v) => (Array.isArray(v.collections) ? v.collections : []))).flatMap((g) => [
+                h(
+                  'optgroup',
+                  { key: 'g:' + g.label, label: g.label },
+                  g.options.map((c) => h('option', { key: c, value: c }, c))
+                ),
+              ]),
+            ]
           ),
           h(
             'div',
@@ -7656,7 +7708,7 @@ window.__ModuleLoader__.load({
         if (activeFilter !== 'all' && (v.platform === 'youtube' ? 'youtube' : v.platform === 'bilibili' ? 'bilibili' : 'generic') !== activeFilter) return false;
         if (libStatus !== 'any' && statusOf(v) !== libStatus) return false;
         if (libReview !== 'any' && (REVIEW_STATES.includes(v.state) ? v.state : reviewOf(v.review).state) !== libReview) return false;
-        if (libCollection && !(Array.isArray(v.collections) && v.collections.includes(libCollection))) return false;
+        if (libCollection && !(Array.isArray(v.collections) && v.collections.some((c) => c === libCollection || String(c).startsWith(libCollection + '/')))) return false;
         if (libTag && !(Array.isArray(v.tags) && v.tags.includes(libTag))) return false;
         if (!q) return true;
         return (

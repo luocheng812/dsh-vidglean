@@ -195,9 +195,7 @@
           h(
             'select',
             { className: 'vg-input vg-lib-status', 'aria-label': t('library.collectionFilterAria'), value: libCollection, onChange: /** @param {VgValueEvent} e */ (e)=> setLibCollection(e.target.value) },
-            [['', t('library.collection.all')], ...[...new Set(library.flatMap(/** @param {VgLibraryItem} v */ (v)=> (Array.isArray(v.collections) ? v.collections : [])))].map((c) => [c, c])].map(([k, l]) =>
-              h('option', { key: k, value: k }, l)
-            )
+            [h('option', { key: '', value: '' }, t('library.collection.all')), ...groupCollections(library.flatMap(/** @param {VgLibraryItem} v */ (v)=> (Array.isArray(v.collections) ? v.collections : []))).flatMap((g) => [h('optgroup', { key: 'g:' + g.label, label: g.label }, g.options.map((c) => h('option', { key: c, value: c }, c)))])]
           ),
           h(
             'div',

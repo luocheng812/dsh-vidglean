@@ -11,6 +11,7 @@ import { promises as fs, type Dirent } from 'node:fs';
 import { join } from 'node:path';
 import type { Card, LoadedVideo, Notes, QuizItem, SummaryFile, Transcript, TranscriptSegment, VideoMeta, VideoSummary } from '../shared/types.ts';
 import * as store from './store.ts';
+import { collectionMatches } from './collections.ts';
 import { metaKnowledge } from './knowledge.ts';
 import { tokenize, tokenizeIndex } from '../shared/text.ts';
 import { throwIfAborted } from '../shared/abort.ts';
@@ -687,7 +688,7 @@ async function semanticChunkScores(
     if (!meta) continue;
     if (platform && (meta.platform || 'bilibili') !== platform) continue;
     if (tag && !(Array.isArray(meta.tags) && meta.tags.includes(tag))) continue;
-    if (collection && !(Array.isArray(meta.collections) && meta.collections.includes(collection))) continue;
+    if (collection && !collectionMatches(meta.collections, collection)) continue;
     if (doc.model !== cfg.model) continue;
     for (const c of doc.chunks) {
       if (!c || typeof c.vec !== 'string' || !c.vec) continue;
@@ -727,7 +728,7 @@ export async function hybridSearch(query: unknown, opts: HybridSearchOptions = {
   const chunkDocs = await mapLimit(library, 4, async (v: VideoSummary) => {
     if (opts.platform && (v.platform || 'bilibili') !== opts.platform) return null;
     if (opts.tag && !(Array.isArray(v.tags) && v.tags.includes(opts.tag))) return null;
-    if (opts.collection && !(Array.isArray(v.collections) && v.collections.includes(opts.collection))) return null;
+    if (opts.collection && !collectionMatches(v.collections, opts.collection)) return null;
     const doc = indexByVideo.get(v.id);
     if (doc && doc.chunks && doc.chunks.length) return { id: v.id, chunks: doc.chunks };
     const video = await loadVideoForIndex(v.id);
@@ -847,7 +848,7 @@ export async function retrieveSemanticSources(question: unknown, opts: RetrieveS
     if (!meta) continue;
     if (opts.platform && (meta.platform || 'bilibili') !== opts.platform) continue;
     if (opts.tag && !(Array.isArray(meta.tags) && meta.tags.includes(opts.tag))) continue;
-    if (opts.collection && !(Array.isArray(meta.collections) && meta.collections.includes(opts.collection))) continue;
+    if (opts.collection && !collectionMatches(meta.collections, opts.collection)) continue;
     if (doc.model !== cfg.model) continue;
     const videoHits: SemanticVideoHit[] = [];
     for (const c of doc.chunks) {

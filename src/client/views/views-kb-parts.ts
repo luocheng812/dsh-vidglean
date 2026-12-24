@@ -213,7 +213,7 @@ function kbFilterBar(props) {
         disabled,
         onChange: /** @param {VgValueEvent} e */ (e)=> setFilter('collection', e.target.value),
       },
-      [['', t('library.collection.all')], ...collections.map((c) => [c, c])].map(([k, l]) => h('option', { key: k, value: k }, l))
+      [h('option', { key: '', value: '' }, t('library.collection.all')), ...groupCollections(collections).flatMap((g) => [h('optgroup', { key: 'g:' + g.label, label: g.label }, g.options.map((c) => h('option', { key: c, value: c }, c)))])]
     ),
     active ? h('button', { type: 'button', className: 'vg-link-btn vg-kb-filter-clear', onClick: clear, disabled }, t('kb.filter.clear')) : null
   );
