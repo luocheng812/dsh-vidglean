@@ -6,7 +6,11 @@ All notable changes to this plugin are documented here.
 
 ### Changed (tests and scripts are now TypeScript — 2026-12-24)
 
-- 全部 35 个 `test/**/*.test.ts` 与 7 个 `scripts/*.ts` 由 `.mjs` 改为 TypeScript 源（包括 docs.test.ts）；Node 26 直接运行 `.ts`（type stripping），`node --test` 自动发现 .test.ts。
+- 全部 35 个 `test/**/*.test.ts` 与 7 个 `scripts/*.ts` 由 `.mjs` 改为 TypeScript 源（含 `docs.test.ts`、`release.test.ts`）；源码包只剩 `.ts`（另 `eslint.config.mjs` / `bump.config.mjs` 两份配置文件仍是 `.mjs`；包内发布物仍是 `index.js` / `client.js` / `src/host/**/*.js` 编译产物）。
+- 运行方式：Node 26 直接执行 `.ts`（type stripping），`node --test` 自动发现 `test/**/*.test.ts`；`package.json#scripts` 的 7 条脚本引用从 `scripts/*.mjs` 改为 `scripts/*.ts`。
+- 类型化：`tsconfig.json` include 改为 `scripts/**/*.ts`、`test/host/**/*.ts`、`test/client/**/*.ts` 并纳入 `eslint.config.mjs` / `bump.config.mjs` 两份配置（`allowJs` 仍开）；此前 442 条 TS 测试/脚本类型错误全部清零——把测试里的 JSDoc `@type {…} (…)` / `@type {T}` 声明机械改成 `as` 断言与 TS 注解，再补了 helper 参数、缓存数组、Map 泛型、`unknown` 错误收窄等标注（如 `fakeCreds(initial: any = {})`、`new Map<string, any>()`、`async function seedVideo(over: any = {})`）。行为未改，648 用例仍全过。
+- ESLint：`.ts` 不被 espree 直接解析，新增极简 **`ts-strip` 处理器**（`stripTypeScriptTypes(text, { mode: 'strip' })` 去类型后再用原 JS 规则）；`test/**/*.ts`、`scripts/**/*.ts` 现在真的被 lint（注入 `var` 违规可报错），不再被静默跳过。`eslint.config.mjs` 相应重新分组。
+- 文档（README / ARCHITECTURE / CONTRIBUTING / GLOSSARY / PERFORMANCE / PUBLISHING）与测试里的 `.mjs` 引用同步为 `.ts`（`eslint.config.mjs` / `bump.config.mjs` 除外）；ARCHITECTURE 的 testLines 由 `docs:counts` 重新校准。
 
 ### Changed (host TypeScript now fully strict:true — 2026-12-24)
 
