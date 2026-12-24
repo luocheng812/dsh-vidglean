@@ -510,7 +510,7 @@ export async function hybridSearch(query: any, opts: any = {}) {
       semanticHits = sem.hits;
       mode = requestedMode === 'semantic' ? 'semantic' : 'hybrid';
       chunksScanned = Math.max(chunksScanned, semanticHits.length);
-    } catch (e) {
+    } catch (e: any) {
       if (e?.name === 'AbortError' || opts.signal?.aborted) throw e;
       degraded = true;
       reason = String(e?.message || e);

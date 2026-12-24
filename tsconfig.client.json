@@ -10,11 +10,11 @@
     "noImplicitReturns": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
-    "noImplicitThis": false,
+    "noImplicitThis": true,
     "skipLibCheck": true,
     "lib": ["ES2022", "DOM"],
     "types": [],
-    "useUnknownInCatchVariables": false
+    "useUnknownInCatchVariables": true
   },
   "include": ["client.js", "types/client-globals.d.ts"]
 }

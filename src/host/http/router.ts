@@ -64,7 +64,7 @@ export function createApiHandler(getCtx: any) {
         return;
       }
       json(res, 404, { ok: false, error: 'not found' });
-    } catch (e) {
+    } catch (e: any) {
       if (e instanceof BodyTooLargeError) {
         json(res, 413, { ok: false, error: e.message, code: 'BODY_TOO_LARGE' });
         return;

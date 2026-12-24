@@ -12,7 +12,7 @@ try {
   const result = transcribeWav(wavPath, { model, language, numThreads: Number(threads) || 4 });
   await fs.writeFile(outJson, JSON.stringify(result), 'utf8');
   process.stdout.write(JSON.stringify({ ok: true, count: result.segments.length, modelDir: whisperModelDir(model), vadPath: whisperVadPath() }));
-} catch (e) {
+} catch (e: any) {
   process.stderr.write(String(e?.stack || e?.message || e));
   process.exitCode = 1;
 }

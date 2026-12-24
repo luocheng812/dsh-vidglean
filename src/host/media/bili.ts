@@ -52,7 +52,7 @@ async function api(url: any, { cookie = '', method = 'GET', timeoutMs = 20000, s
       if (signal?.aborted || ac.signal.aborted) throw signal?.aborted ? abortError() : new BiliError('TIMEOUT', 'B 站接口读取响应超时');
       throw new BiliError('BAD_RESPONSE', 'B 站返回的不是 JSON');
     }
-  } catch (e) {
+  } catch (e: any) {
     if (e instanceof BiliError) throw e;
     if (signal?.aborted) throw abortError();
     if (ac.signal.aborted) {
@@ -162,14 +162,14 @@ export async function getSubtitleList(view: any, cid: any, { cookie = '', signal
     const q = signWbi({ bvid: view.bvid, aid: view.aid, cid }, mixin);
     const j = await api(`${API}/x/player/wbi/v2?${q}`, { cookie, signal });
     if (j.code === 0 && Array.isArray(j.data?.subtitle?.subtitles)) attempts.push(j.data.subtitle.subtitles);
-  } catch (e) {
+  } catch (e: any) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
     /* fall through */
   }
   try {
     const j = await api(`${API}/x/player/v2?bvid=${view.bvid}&aid=${view.aid}&cid=${cid}`, { cookie, signal });
     if (j.code === 0 && Array.isArray(j.data?.subtitle?.subtitles)) attempts.push(j.data.subtitle.subtitles);
-  } catch (e) {
+  } catch (e: any) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
     /* fall through */
   }
@@ -297,7 +297,7 @@ export async function getLoginInfo(cookie: any = '') {
     const j = await api(`${API}/x/web-interface/nav`, { cookie });
     const d = j?.data || {};
     return { loggedIn: Boolean(d.isLogin), uname: d.uname || '', mid: d.mid || 0, face: d.face || '', level: d.level_info?.current_level ?? null };
-  } catch (e) {
+  } catch (e: any) {
     return { loggedIn: false, error: String(e?.message || e) };
   }
 }
@@ -475,7 +475,7 @@ function nodeGet(url: any, headers: any, signal: any) {
       let u;
       try {
         u = new URL(target);
-      } catch (e) {
+      } catch (e: any) {
         reject(e);
         return;
       }
@@ -533,7 +533,7 @@ async function downloadAttempt(url: any, { dest, part, onProgress, signal }: any
   let res: any;
   try {
     res = await nodeGet(url, headers, signal);
-  } catch (e) {
+  } catch (e: any) {
     if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
     const code = e?.code || e?.cause?.code || e?.name || e;
     throw downloadError('DOWNLOAD_NETWORK', `下载中断（${code}）`, true);
@@ -589,7 +589,7 @@ async function downloadAttempt(url: any, { dest, part, onProgress, signal }: any
       got += buf.length;
       onProgress?.({ got, total });
     }
-  } catch (e) {
+  } catch (e: any) {
     if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
     throw downloadError('DOWNLOAD_INTERRUPTED', `下载中断（已保存 ${got} 字节，可续传）：${e?.code || e?.message || e}`, true);
   } finally {
@@ -633,7 +633,7 @@ export async function downloadTo(url: any, dest: any, { onProgress, signal, retr
     throwIfAborted(signal);
     try {
       return await downloadAttempt(url, { dest, part, onProgress, signal });
-    } catch (e) {
+    } catch (e: any) {
       if (signal?.aborted || e?.name === 'AbortError' || e?.code === 'ABORTED') throw abortError();
       lastErr = e;
       if (!isRetryableDownloadError(e) || attempt >= maxAttempts) break;

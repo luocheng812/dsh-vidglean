@@ -298,7 +298,7 @@ export function toolsFor(ctxRefArg: any, deps: any = {}) {
           }
         }
         return `未知 action：${a}。可用：learn | ingest | summary | notes | cards | quiz | ask | ask-all | export | list | show | doctor | delete | search | tag | pack | import-pack`;
-      } catch (e) {
+      } catch (e: any) {
         // Let DSH classify user cancellation as ABORTED instead of returning it as text.
         if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
         const tail = logs.length ? `\n过程日志：\n${logs.slice(-8).join('\n')}` : '';

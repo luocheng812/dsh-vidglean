@@ -156,7 +156,7 @@ async function fetchRange(url: any, start: any, end: any, agent: any, signal: an
       }
       if (r.body.length !== want) throw new Error(`short range ${r.body.length}/${want}`);
       return r.body;
-    } catch (e) {
+    } catch (e: any) {
       if (signal?.aborted) throw abortError();
       lastError = e;
       await sleep(1000 * attempt, signal);
@@ -235,7 +235,7 @@ export async function downloadModelFile(url: any, dest: any, meta: any, { log = 
         }
       };
       await Promise.all(Array.from({ length: Math.min(CONC, chunks) }, () => worker()));
-    } catch (e) {
+    } catch (e: any) {
       await handle.close().catch(() => {});
       await fs.rm(part, { force: true }).catch(() => {});
       throw e;

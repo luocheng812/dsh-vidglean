@@ -48,7 +48,7 @@ export async function renameWithRetry(from: any, to: any, attempts: any = 6) {
     try {
       await fs.rename(from, to);
       return;
-    } catch (e) {
+    } catch (e: any) {
       lastErr = e;
       if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i === attempts - 1) break;
       await new Promise((r: any) => setTimeout(r, 5 * (i + 1)));
@@ -63,7 +63,7 @@ export async function atomicWrite(file: any, text: any) {
   await fs.mkdir(join(file, '..'), { recursive: true });
   try {
     await fs.writeFile(tmp, text, 'utf8');
-  } catch (e) {
+  } catch (e: any) {
     await fs.rm(tmp, { force: true }).catch(() => {});
     throw e;
   }
@@ -102,7 +102,7 @@ function pidAlive(pid: any) {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e) {
+  } catch (e: any) {
     return e?.code === 'EPERM';
   }
 }
@@ -130,7 +130,7 @@ async function acquireMetaFileLock(dir: any) {
     let fh: any = null;
     try {
       fh = await fs.open(file, 'wx');
-    } catch (e) {
+    } catch (e: any) {
       // EEXIST = held by someone. Windows can also surface a transient EPERM/EACCES/EBUSY while
       // another process is creating/removing the lock file; treat those as busy and retry until
       // the wait budget instead of failing the whole meta write with a raw errno.
@@ -140,7 +140,7 @@ async function acquireMetaFileLock(dir: any) {
         // surfacing a raw ENOENT, so retry the lockless path like a never-existing directory.
         try {
           await fs.stat(dir);
-        } catch (st) {
+        } catch (st: any) {
           if (st?.code === 'ENOENT') return null;
         }
       } else if (e?.code !== 'EEXIST') {
@@ -157,7 +157,7 @@ async function acquireMetaFileLock(dir: any) {
         await fh.writeFile(JSON.stringify({ pid: process.pid, ts: Date.now(), token }), 'utf8');
         await fh.close();
         return { file, token };
-      } catch (e) {
+      } catch (e: any) {
         await fh.close().catch(() => {});
         await fs.rm(file, { force: true }).catch(() => {});
         throw e;
@@ -169,7 +169,7 @@ async function acquireMetaFileLock(dir: any) {
     try {
       raw = await fs.readFile(file, 'utf8');
       mtimeMs = (await fs.stat(file)).mtimeMs;
-    } catch (e) {
+    } catch (e: any) {
       if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
       throw e;
     }
@@ -281,7 +281,7 @@ async function runWithMetaFileLock(key: any, fn: any) {
   let exists = false;
   try {
     exists = (await fs.stat(dir)).isDirectory();
-  } catch (e) {
+  } catch (e: any) {
     if (e?.code !== 'ENOENT') throw e;
   }
   if (!exists) return fn();
@@ -397,7 +397,7 @@ async function readListMeta(name: any) {
     if (!meta || typeof meta !== 'object' || Array.isArray(meta)) throw new Error('meta.json 不是 JSON 对象');
     invalidMetaWarned.delete(name);
     return summaryOf(meta);
-  } catch (e) {
+  } catch (e: any) {
     if (!invalidMetaWarned.has(name)) {
       invalidMetaWarned.add(name);
       console.warn(`[vidglean] meta.json 无法解析，条目已按无效记录显示：${file}（${String(e?.message || e)}）`);

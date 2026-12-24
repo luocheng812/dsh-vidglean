@@ -222,7 +222,7 @@
           const text = await f.text();
           await importYtCookies(text, { kind: 'file', name: f.name });
         } catch (err) {
-          setSettingsMsg(t('error.readFile', { message: err.message || err }));
+          setSettingsMsg(t('error.readFile', { message: /** @type {any} */ (err).message || err }));
         }
         try {
           e.target.value = '';
@@ -345,7 +345,7 @@
           }
         } catch (e) {
           if (ytLoginSessionRef.current !== mine) return;
-          const code = e && e.code;
+          const code = /** @type {any} */ (e) && /** @type {any} */ (e).code;
           if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
           else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
           else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));

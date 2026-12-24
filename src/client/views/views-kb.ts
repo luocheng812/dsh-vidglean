@@ -223,7 +223,7 @@ function KbApp(props = /** @type {any} */ (undefined)) {
       if (seq !== askSeqRef.current || !aliveRef.current) return;
       setAskRes(cur.result || null);
     } catch (e) {
-      if (seq === askSeqRef.current && e.code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+      if (seq === askSeqRef.current && /** @type {any} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
     } finally {
       askRef.current = false;
       if (seq === askSeqRef.current) {

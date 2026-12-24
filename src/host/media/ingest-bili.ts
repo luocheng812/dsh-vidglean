@@ -104,13 +104,13 @@ export async function prepareBili(
               subtitleOk = true;
               break;
             }
-          } catch (e) {
+          } catch (e: any) {
             if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
             /* try next subtitle */
           }
         }
       }
-    } catch (e) {
+    } catch (e: any) {
       if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
       log(`字幕接口异常：${e.message}`);
     }
@@ -162,7 +162,7 @@ export async function prepareBili(
       const media = await ensureMedia(view, cid, id, { cookie, keepMedia: true, log, signal }, mediaDeps);
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
-    } catch (e) {
+    } catch (e: any) {
       // Cancellation is not a "skip": propagate it so the job is recorded as cancelled
       // instead of done (the yt-dlp ingest path already rethrows abort errors here).
       if (isAbortLike(e, signal)) throw e;
@@ -186,7 +186,7 @@ async function downloadFirst(url: any, backupUrls: any, dest: any, { signal }: a
     try {
       await api.downloadTo(urls[i], dest, { signal });
       return;
-    } catch (e) {
+    } catch (e: any) {
       if (isAbortLike(e, signal)) throw e;
       lastErr = e;
       // 换备用地址时丢弃上一个源的 .part（不同 URL 的分片不能拼接）。
@@ -340,7 +340,7 @@ export async function ensureMedia(view: any, cid: any, id: any, { cookie, keepMe
   let dashErr: any = null;
   try {
     dash = await api.getDash(view, cid, { cookie, signal });
-  } catch (e) {
+  } catch (e: any) {
     if (isAbortLike(e, signal)) throw e;
     dashErr = e;
     log(`DASH 播放流不可用（${e.message}），尝试 durl 单文件回退...`);
@@ -366,7 +366,7 @@ export async function ensureMedia(view: any, cid: any, id: any, { cookie, keepMe
       out.videoPath = (await nonEmpty(videoPath)) ? videoPath : null;
       out.mp4Path = (await nonEmpty(mp4Path)) ? mp4Path : null;
       return out;
-    } catch (e) {
+    } catch (e: any) {
       if (isAbortLike(e, signal)) throw e;
       // 音频轨已经落盘（之前就有或本次已下完）时，视频轨失败不回退 durl，避免重下/覆盖已得音频。
       if (audioOk || (await nonEmpty(audioPath))) throw e;
@@ -380,7 +380,7 @@ export async function ensureMedia(view: any, cid: any, id: any, { cookie, keepMe
   try {
     log('获取播放流地址（durl 单文件）...');
     durl = await api.getDurl(view, cid, { cookie, signal });
-  } catch (e) {
+  } catch (e: any) {
     if (isAbortLike(e, signal)) throw e;
     // 回退也失败时优先抛原始 DASH 错误（更贴近根因）。
     throw dashErr || e;

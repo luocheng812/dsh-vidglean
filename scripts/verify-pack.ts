@@ -23,7 +23,7 @@ try {
         stdio: ['ignore', 'pipe', 'pipe'],
       })
     : execFileSync(pnpm, ['pack', '--pack-destination', packDir, '--ignore-scripts', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
-} catch (e) {
+} catch (e: any) {
   console.error('pnpm pack failed:', e.stderr?.toString?.() || e.message);
   rmSync(packDir, { recursive: true, force: true });
   process.exit(1);

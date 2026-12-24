@@ -284,7 +284,7 @@ function liveForeignOwner(pid: any) {
   try {
     process.kill(n, 0);
     return true;
-  } catch (e) {
+  } catch (e: any) {
     return e?.code === 'EPERM';
   }
 }
@@ -335,7 +335,7 @@ export async function recoverJobs({ resume = true, dispatch = null }: any = {}) 
       if (resume && AUTO_RESUME_ACTIONS.has(rec.action) && resumableParams(rec.action, rec.params) && typeof dispatch === 'function') {
         try {
           fn = dispatch(rec.action, rec.params, rec);
-        } catch (e) {
+        } catch (e: any) {
           resumeError = String(e?.message || e);
         }
         if (typeof fn !== 'function') {

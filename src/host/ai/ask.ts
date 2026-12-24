@@ -258,7 +258,7 @@ export async function retrieveCrossSources(
       const sem = await retrieveSemanticSources(q, { settings, topK: maxVideos, perVideo: per, maxChars, platform, tag, collection, signal, onProgress, fetchImpl });
       throwIfAborted(signal);
       if (sem.sources.length) return Object.assign({ sources: sem.sources, candidates: sem.candidates }, { retrieval: { mode: 'semantic', model: semCfg.model } });
-    } catch (e) {
+    } catch (e: any) {
       if (e?.name === 'AbortError' || signal?.aborted) throw e;
       // fall through to lexical retrieval
     }

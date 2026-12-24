@@ -84,7 +84,7 @@ export async function biliQr({ req, res, url, settings, ctx }: any) {
     // Pure-JS QR rendering (uqr) — no Python / qrcode package required.
     const { dataUrl, ascii } = renderQr(q.url);
     json(res, 200, { ok: true, value: { key: q.key, url: q.url, dataUrl, ascii } });
-  } catch (e) {
+  } catch (e: any) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
 }
@@ -110,7 +110,7 @@ export async function biliQrPoll({ req, res, url, settings, ctx }: any) {
     } else {
       json(res, 200, { ok: true, value: { state: r.state, message: r.message || '' } });
     }
-  } catch (e) {
+  } catch (e: any) {
     json(res, 200, { ok: false, error: String(e?.message || e), code: e?.code || 'ERROR' });
   }
 }

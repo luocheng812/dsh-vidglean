@@ -94,7 +94,7 @@ export async function prepareYtdlp(
   try {
     info = await ytDeps.getMeta(url, ytOpts);
     if (info.is_live) throw new StudyError(isYt ? 'YOUTUBE_LIVE' : 'SITE_LIVE', '这是正在直播的视频，暂不支持直播录制；请等直播结束后用录播链接。');
-  } catch (e) {
+  } catch (e: any) {
     try {
       await fs.rm(tmpDir, { recursive: true, force: true });
     } catch {}
@@ -183,7 +183,7 @@ export async function prepareYtdlp(
           await store.saveTranscript(id, { source: meta.transcriptSource, language: cap.lang, duration: meta.duration, segments: cap.segments });
           captionOk = true;
         }
-      } catch (e) {
+      } catch (e: any) {
         if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
         log(`字幕获取失败：${e.message}`);
       }
@@ -248,7 +248,7 @@ export async function prepareYtdlp(
       );
       meta.files = { audio: media.audioPath || null, video: media.videoPath || null, mp4: media.mp4Path || null };
       await store.patchMeta(id, { files: meta.files });
-    } catch (e) {
+    } catch (e: any) {
       if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
       log(`媒体下载跳过：${e.message}`);
     }

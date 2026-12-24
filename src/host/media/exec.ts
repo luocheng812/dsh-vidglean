@@ -33,7 +33,7 @@ export function run(cmd: any, args: any, { onLine, timeoutMs = 1800000, cwd, sig
     let child: any;
     try {
       child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (e) {
+    } catch (e: any) {
       resolve({ code: -1, stdout: '', stderr: String(e?.message || e) });
       return;
     }

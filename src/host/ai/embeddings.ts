@@ -94,7 +94,7 @@ export async function embedTexts(texts: any, opts: any = {}) {
         signal: timed.signal,
       });
       payload = await res.json().catch(() => null);
-    } catch (e) {
+    } catch (e: any) {
       timed.cleanup();
       if (isCallerAbort(opts.signal)) throw e?.name === 'AbortError' ? e : Object.assign(new Error('操作已取消'), { name: 'AbortError', code: 'ABORTED' });
       throw embeddingError(`无法连接本地 embedding 服务（${baseUrl}）：${String(e?.message || e)}`);
@@ -176,7 +176,7 @@ export async function probeEmbedding(config: any, { signal, timeoutMs, fetchImpl
     const names = (payload && Array.isArray(payload.models) ? payload.models : []).map((m: any) => String(m?.name || m?.model || ''));
     const modelInstalled = names.includes(cfg.model) || names.some((n: any) => n === `${cfg.model}:latest` || n.split(':')[0] === cfg.model);
     return { ok: true, reachable: true, modelInstalled, models: names, error: '', ms: Date.now() - started };
-  } catch (e) {
+  } catch (e: any) {
     return { ok: false, reachable: false, modelInstalled: false, error: String(e?.message || e), ms: Date.now() - started };
   } finally {
     timed.cleanup();

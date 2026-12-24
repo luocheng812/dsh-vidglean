@@ -83,7 +83,7 @@ function defaultRequest(url: any, method: any, params: any = {}) {
     let ws: any = null;
     try {
       ws = new WebSocket(url);
-    } catch (e) {
+    } catch (e: any) {
       reject(e);
       return;
     }
@@ -101,7 +101,7 @@ function defaultRequest(url: any, method: any, params: any = {}) {
     ws.addEventListener('open', () => {
       try {
         ws.send(JSON.stringify({ id: 1, method, params }));
-      } catch (e) {
+      } catch (e: any) {
         finish(reject, e);
       }
     });
@@ -228,7 +228,7 @@ export function createChromeLogin(overrides: any = {}) {
       if (summary.loggedIn) s.phase = 'logged-in';
       else if (s.phase !== 'starting') s.phase = 'waiting';
       return snapshot();
-    } catch (e) {
+    } catch (e: any) {
       // CDP is not listening yet while the fresh profile is still booting.
       if (s.phase === 'starting') return snapshot();
       if (s.child && (s.child.exitCode !== null || s.exited)) {
@@ -307,7 +307,7 @@ export function createChromeLogin(overrides: any = {}) {
         await d.sleep(300);
       }
       return snapshot();
-    } catch (e) {
+    } catch (e: any) {
       lastPhase = 'error';
       // If spawn threw after mkdtemp, no session exists yet: remove the orphaned temp profile now.
       if (!session && dir) {
@@ -365,7 +365,7 @@ export function createChromeLogin(overrides: any = {}) {
         const v = await d.fetchJson(`http://127.0.0.1:${s.port}/json/version`);
         const r = await d.request(v.webSocketDebuggerUrl, 'Storage.getCookies', {});
         cookies = r && Array.isArray(r.cookies) ? r.cookies : [];
-      } catch (e) {
+      } catch (e: any) {
         return { ok: false, phase: s.phase, code: 'YT_LOGIN_CDP', error: '读取 Chrome 登录窗口的 cookies 失败，请重试或改用导入 cookies.txt。' };
       }
       const content = toNetscapeCookies(cookies);

@@ -40,7 +40,7 @@ export async function streamCompletion(ctx: any, route: any, { system, prompt, m
       if (chunk?.type === 'text-delta') text += chunk.text || '';
       else if (chunk?.type === 'finish') finish = chunk.reason ?? null;
     }
-  } catch (e) {
+  } catch (e: any) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e?.name === 'AbortError' ? e : abortError();
     throw new StudyError('LLM_FAILED', `模型调用失败：${e?.message || e}`);
   }

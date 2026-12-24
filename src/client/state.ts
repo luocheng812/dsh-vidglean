@@ -356,7 +356,7 @@
             }
             await refreshLibrary();
           } catch (e) {
-            if (e.code !== 'CANCELLED') setError(errorText(e));
+            if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
           } finally {
             if (jobRef.current === token) {
               jobRef.current = null;

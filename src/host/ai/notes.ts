@@ -210,7 +210,7 @@ export async function buildNotes(ctx: any, route: any, { meta, transcript, signa
     });
     reduced = normalizeNotes(parseJsonLoose(text));
     if (reduced) repairNotesTimestamps(reduced, transcript);
-  } catch (e) {
+  } catch (e: any) {
     if (e?.name === 'AbortError' || e?.code === 'ABORTED' || signal?.aborted) throw e;
     emitLog(`最终笔记成稿失败，改用分块合并结果：${e?.message || e}`);
     reduced = null;

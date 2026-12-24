@@ -253,7 +253,7 @@
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (e.code !== 'CANCELLED') setError(errorText(e));
+          if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {

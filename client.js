@@ -2500,7 +2500,7 @@ window.__ModuleLoader__.load({
             }
             await refreshLibrary();
           } catch (e) {
-            if (e.code !== 'CANCELLED') setError(errorText(e));
+            if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
           } finally {
             if (jobRef.current === token) {
               jobRef.current = null;
@@ -2940,7 +2940,7 @@ window.__ModuleLoader__.load({
           await refreshLibrary();
           return done;
         } catch (e) {
-          if (e.code !== 'CANCELLED') setError(errorText(e));
+          if (/** @type {any} */ (e).code !== 'CANCELLED') setError(errorText(e));
           await refreshLibrary();
           return null;
         } finally {
@@ -3365,7 +3365,7 @@ window.__ModuleLoader__.load({
           const text = await f.text();
           await importYtCookies(text, { kind: 'file', name: f.name });
         } catch (err) {
-          setSettingsMsg(t('error.readFile', { message: err.message || err }));
+          setSettingsMsg(t('error.readFile', { message: /** @type {any} */ (err).message || err }));
         }
         try {
           e.target.value = '';
@@ -3488,7 +3488,7 @@ window.__ModuleLoader__.load({
           }
         } catch (e) {
           if (ytLoginSessionRef.current !== mine) return;
-          const code = e && e.code;
+          const code = /** @type {any} */ (e) && /** @type {any} */ (e).code;
           if (code === 'YT_LOGIN_NOT_READY') setYtLoginMsg(t('yt.chromeLoginWaiting'));
           else if (code === 'YT_LOGIN_CLOSED') setYtLoginMsg(t('yt.chromeLoginClosed'));
           else setYtLoginMsg(t('yt.chromeLoginFail', { message: errorText(e) }));
@@ -4939,7 +4939,7 @@ window.__ModuleLoader__.load({
           if (seq !== askSeqRef.current || !aliveRef.current) return;
           setAskRes(cur.result || null);
         } catch (e) {
-          if (seq === askSeqRef.current && e.code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
+          if (seq === askSeqRef.current && /** @type {any} */ (e).code !== 'CANCELLED') setAskErr(t('kb.ask.fail', { message: errorText(e) }));
         } finally {
           askRef.current = false;
           if (seq === askSeqRef.current) {

@@ -52,7 +52,7 @@ export async function ytTest({ req, res, url, settings: currentSettings, ctx }: 
       ok: true,
       value: { ok: true, proxy, browser, mode, ms: Date.now() - t0, title: info.title, duration: info.duration },
     });
-  } catch (e) {
+  } catch (e: any) {
     json(res, 200, { ok: true, value: { ok: false, proxy, browser, mode, message: String(e?.message || e).slice(0, 400), code: e?.code || 'ERROR' } });
   }
 }

@@ -80,7 +80,7 @@ export async function knowledgePackImport({ req, res, url, settings, ctx }: any)
     } finally {
       release();
     }
-  } catch (e) {
+  } catch (e: any) {
     json(res, 400, { ok: false, error: String(e?.message || e) });
   }
 }
@@ -93,7 +93,7 @@ export async function knowledgePack({ req, res, url, settings, ctx }: any) {
       includeChat: body.includeChat === true,
     });
     json(res, 200, { ok: true, value: r });
-  } catch (e) {
+  } catch (e: any) {
     json(res, 500, { ok: false, error: String(e?.message || e) });
   }
 }
@@ -188,7 +188,7 @@ export async function fetchRemoteCover(url: any, { timeoutMs = COVER_FETCH_TIMEO
       chunks.push(Buffer.from(value));
     }
     return { buf: Buffer.concat(chunks), contentType: mime };
-  } catch (e) {
+  } catch (e: any) {
     if (ac.signal.aborted) throw new Error('cover 下载超时', { cause: e });
     throw e;
   } finally {
@@ -235,7 +235,7 @@ export async function cover({ req, res, url, settings, ctx }: any) {
     const { buf, contentType } = await fetchRemoteCover(remoteUrl.toString());
     res.writeHead(200, { 'content-type': contentType || 'image/jpeg', 'cache-control': 'public, max-age=3600' });
     res.end(buf);
-  } catch (e) {
+  } catch (e: any) {
     json(res, 502, { ok: false, error: String(e?.message || e) });
   }
 }
@@ -474,7 +474,7 @@ export async function askAll({ req, res, url, settings, ctx }: any) {
         { settings, log: (m: any) => logs.push(m), ctx, signal: ac.signal }
       );
       if (!res.writableEnded) json(res, 200, { ok: true, value, logs });
-    } catch (e) {
+    } catch (e: any) {
       // A client disconnect (close/aborted -> ac.abort()) leaves no usable response: do not write to it.
       // Other errors still get the legacy 400 + message + logs while the response is open.
       if (!ac.signal.aborted && !res.writableEnded) {

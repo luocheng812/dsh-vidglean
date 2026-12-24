@@ -302,7 +302,7 @@ export async function ensureYtdlp({ log = () => {}, proxy = '' }: any = {}) {
       const got = await sha256(tmp);
       if (want !== got) throw new YouTubeError('YTDLP_CHECKSUM', `yt-dlp 下载校验失败：${asset}`);
       log('  yt-dlp SHA-256 校验通过');
-    } catch (e) {
+    } catch (e: any) {
       try {
         await fs.rm(tmp, { force: true });
       } catch {}
@@ -333,7 +333,7 @@ function runYtDlp(args: any, { timeoutMs = 300000, signal, cwd }: any = {}): Pro
     let child;
     try {
       child = spawn(ytdlpPath(), args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (e) {
+    } catch (e: any) {
       resolve({ code: -1, stdout: '', stderr: String(e?.message || e) });
       return;
     }
@@ -822,7 +822,7 @@ export async function getThumbnail(url: any, { proxy, cookies, browser, outDir, 
     const alt = (await fs.readdir(outDir)).find((f: any) => /^cover\.(jpg|jpeg|png|webp)$/i.test(f));
     if (alt) return join(outDir, alt);
     return null;
-  } catch (e) {
+  } catch (e: any) {
     try {
       await fs.rm(out, { force: true });
     } catch {}
@@ -844,7 +844,7 @@ export async function probeYtdlp() {
 export async function ytdlpVersion(proxy: any = '') {
   try {
     await ensureYtdlp({ proxy });
-  } catch (e) {
+  } catch (e: any) {
     return { ok: false, error: String(e?.message || e) };
   }
   const r = await runYtDlp(['--version'], { timeoutMs: 15000 });

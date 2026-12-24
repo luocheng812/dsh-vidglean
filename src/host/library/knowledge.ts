@@ -113,7 +113,7 @@ function searchLockPidAlive(pid: any) {
   try {
     process.kill(pid, 0);
     return true;
-  } catch (e) {
+  } catch (e: any) {
     return e?.code === 'EPERM';
   }
 }
@@ -143,7 +143,7 @@ async function acquireSearchIndexLock() {
     let fh: any = null;
     try {
       fh = await fs.open(file, 'wx');
-    } catch (e) {
+    } catch (e: any) {
       // Windows reports EPERM/EACCES/EBUSY (not EEXIST) while another process is removing the
       // lock file or has it briefly open; that is a transient "held" state, not a real failure.
       // Treat it like EEXIST and retry until the deadline instead of giving up on this write.
@@ -166,7 +166,7 @@ async function acquireSearchIndexLock() {
     try {
       raw = await fs.readFile(file, 'utf8');
       mtimeMs = (await fs.stat(file)).mtimeMs;
-    } catch (e) {
+    } catch (e: any) {
       if (e?.code === 'ENOENT') continue; // released while we looked; retry immediately
       if (TRANSIENT_LOCK_CODES.has(e?.code)) {
         // The holder is mid-remove (Windows EPERM/EACCES/EBUSY): sleep and look again.
@@ -366,7 +366,7 @@ async function loadSearchIndex() {
     let parsed;
     try {
       parsed = JSON.parse(await fs.readFile(SEARCH_INDEX_FILE, 'utf8'));
-    } catch (e) {
+    } catch (e: any) {
       // ENOENT is a normal cold start; an unreadable/corrupt file is repaired after the next scan.
       if (e?.code !== 'ENOENT') searchIndexBroken = true;
       return;
@@ -749,7 +749,7 @@ function packItemDir(videosRoot: any, id: any) {
 async function readPackText(file: any) {
   try {
     return await fs.readFile(file, 'utf8');
-  } catch (e) {
+  } catch (e: any) {
     if (e?.code === 'ENOENT') return null;
     throw e;
   }
@@ -859,7 +859,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
   let manifest;
   try {
     manifest = JSON.parse(await fs.readFile(join(root, 'manifest.json'), 'utf8'));
-  } catch (e) {
+  } catch (e: any) {
     throw new Error(`无法读取知识包 manifest.json：${String(e?.message || e)}`, { cause: e });
   }
   if (!isPackObject(manifest)) throw new Error('知识包 manifest.json 格式不合法');
@@ -879,7 +879,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
   try {
     const vr = await fs.lstat(videosRoot);
     if (!vr.isDirectory() || vr.isSymbolicLink()) throw new Error('知识包的 videos/ 必须是真实目录（不能是符号链接）');
-  } catch (e) {
+  } catch (e: any) {
     if (e?.message?.startsWith('知识包的 videos/')) throw e;
     throw new Error(`知识包的 videos/ 不可用：${String(e?.message || e)}`, { cause: e });
   }
@@ -900,7 +900,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         const realItem = await fs.realpath(itemDir);
         const rr = relative(realRoot, realItem);
         if (!rr || rr === '.' || rr.startsWith('..') || isAbsolute(rr)) throw new Error(`视频目录越界：${id}`);
-      } catch (e) {
+      } catch (e: any) {
         if (e?.message?.startsWith('视频目录越界')) throw e;
         throw e;
       }
@@ -1033,7 +1033,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
           if (chat) await store.writeJson(join(targetDir, 'chat.json'), chat);
           if (localMeta) await fs.rm(join(targetDir, 'notes.md'), { force: true });
           await store.writeJson(join(targetDir, 'meta.json'), meta);
-        } catch (writeError) {
+        } catch (writeError: any) {
           if (localMeta) {
             for (const f of ['summary.json', 'notes.json', 'cards.json', 'quiz.json', 'chat.json', 'notes.md']) {
               const prev = snapshot.get(f);
@@ -1048,7 +1048,7 @@ export async function importKnowledgePack(dir: any, { overwrite = false, isBusy 
         cleanupDir = '';
         out.imported.push(id);
       });
-    } catch (e) {
+    } catch (e: any) {
       if (cleanupDir) {
         try {
           await fs.rm(cleanupDir, { recursive: true, force: true });

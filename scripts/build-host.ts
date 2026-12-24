@@ -27,7 +27,7 @@ export async function buildHostSources() {
   try {
     try {
       execFileSync(process.execPath, [TSC, '-p', path.join(ROOT, 'tsconfig.build.json'), '--outDir', OUT], { cwd: ROOT, stdio: 'pipe', encoding: 'utf8' });
-    } catch (e) {
+    } catch (e: any) {
       process.stderr.write(String(e.stderr || e.stdout || e.message));
       throw new Error('tsc build failed', { cause: e });
     }

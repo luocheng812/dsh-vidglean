@@ -27,7 +27,7 @@ export async function openFolder({ req, res, url, settings, ctx }: any) {
     child.on('error', () => {});
     child.unref();
     json(res, 200, { ok: true, value: { opened: target } });
-  } catch (e) {
+  } catch (e: any) {
     json(res, 200, { ok: false, error: `无法打开文件夹：${String(e?.message || e)}` });
   }
 }

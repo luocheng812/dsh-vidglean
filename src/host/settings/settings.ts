@@ -209,7 +209,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     const tmp = `${file}.${process.pid}.${Date.now()}.${randomBytes(4).toString('hex')}.tmp`;
     try {
       await fs.writeFile(tmp, JSON.stringify(doc, null, 2), 'utf8');
-    } catch (e) {
+    } catch (e: any) {
       await fs.rm(tmp, { force: true }).catch(() => {});
       throw e;
     }
@@ -218,7 +218,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
       try {
         await fs.rename(tmp, file);
         break;
-      } catch (e) {
+      } catch (e: any) {
         if (!['EPERM', 'EACCES', 'EBUSY'].includes(e?.code) || i >= 5) {
           await fs.rm(tmp, { force: true }).catch(() => {});
           throw e;
@@ -275,7 +275,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
           } catch {}
         }
         return { status: 'migrated', migrated: true, migratedBili, migratedYoutube };
-      } catch (e) {
+      } catch (e: any) {
         return { status: 'blocked', migrated: false, error: String(e?.message || e) };
       }
     });
@@ -302,7 +302,7 @@ export function createSettingsStore({ dataRoot, getCredentials, now = () => new 
     let migration: any = { status: 'clean' };
     try {
       migration = await ensureMigrated();
-    } catch (e) {
+    } catch (e: any) {
       migration = { status: 'blocked', error: String(e?.message || e) };
     }
     const creds = getCredentials();
